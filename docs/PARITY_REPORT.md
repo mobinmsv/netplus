@@ -1,6 +1,6 @@
 # Parity report
 
-Date: 2026-12-02  
+Date: 2026-12-03  
 Reference: TSplus Remote Access v19.50 (docs v19; installer 19.50.0.0) and TSplus Advanced Security 7.5.0.0.  
 Analysis basis: official documentation, changelog, signed installer metadata. **No TSplus runtime trial was executed** (no isolated VM).
 
@@ -10,9 +10,9 @@ Analysis basis: official documentation, changelog, signed installer metadata. **
 - VERIFIED: **20**
 - TESTED: **30**
 - IMPLEMENTED: **33**
-- IN_PROGRESS: **10**
+- IN_PROGRESS: **12**
 - DISCOVERED: **3**
-- BLOCKED: **31**
+- BLOCKED: **29**
 - NOT_APPLICABLE: **1**
 - **Verified or tested = 50 / 128 = 39.1% of tracked scope.**
 
