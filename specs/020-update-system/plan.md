@@ -9,6 +9,10 @@
 - Security invariants from `.specify/memory/constitution.md` and `AGENTS.md`.
 - External host/TLS/identity dependencies are documented; no mocked production path.
 
+## Phase 4 traceability
+
+The unsigned server EXE and host-agent MSI built by `021-installers` are installer artifacts, not an update system. There is no signed update manifest, update channel, verification, service-safe update procedure or rollback. Do not let `REF-018`'s IN_PROGRESS status imply update-system progress.
+
 ## Approach
 
 1. Do not add UI claims or placeholder APIs.

@@ -9,6 +9,10 @@
 - Security invariants from `.specify/memory/constitution.md` and `AGENTS.md`.
 - External host/TLS/identity dependencies are documented; no mocked production path.
 
+## Phase 4 traceability
+
+The matrix expanded to 128 rows after Phase 4. The generator now emits a dynamic timestamp and status legend; JSON/CSV/Markdown are generated from one source and checked for parity. Runtime behavioral analysis remains blocked (B-01), so no runtime parity percentage is claimed. Backlog capabilities without a dedicated row are dispositioned in `docs/SPECKIT_PHASE4_AUDIT.md`.
+
 ## Approach
 
 1. Do not add UI claims or placeholder APIs.
