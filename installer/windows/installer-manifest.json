@@ -1,12 +1,12 @@
 {
     "schemaVersion":  1,
-    "generatedAtUtc":  "2026-12-02T22:12:47.7963321Z",
+    "generatedAtUtc":  "2026-12-02T23:14:07.9016575Z",
     "product":  "NetPlus",
     "version":  "0.1.0",
     "releaseType":  "pre-release",
     "buildOnly":  true,
     "signed":  false,
-    "sourceRelease":  "netplus-0.1.0-pre-28160024899e-20261202T172151Z",
+    "sourceRelease":  "netplus-0.1.0-pre-04c86b14bf74-20261202T230058Z",
     "tools":  {
                   "innoSetup":  "7.1.1",
                   "wix":  "5.0.2+aa65968c",
@@ -20,8 +20,8 @@
                           "file":  "NetPlus-Server-Setup-x64.exe",
                           "location":  "NetPlus-Server-Setup-x64.exe",
                           "kind":  "server-inno-exe",
-                          "sizeBytes":  65508263,
-                          "sha256":  "01b999da67c8c7d4546899722141ef6623431b2bf4aecfc2d27d64ff9e104521",
+                          "sizeBytes":  65555862,
+                          "sha256":  "2d1a279b75553de9d1de00e93cda4538f23c4e911e19f06f4b6960b59f496ea0",
                           "signed":  false,
                           "status":  "UNSIGNED/BUILD_ONLY"
                       },
@@ -29,14 +29,14 @@
                           "file":  "NetPlus-Host-Agent-x64.msi",
                           "location":  "NetPlus-Host-Agent-x64.msi",
                           "kind":  "host-agent-wix-msi",
-                          "sizeBytes":  53237518,
-                          "sha256":  "56cf645ff410e8216771e19e23009199008e8f273eaf328929f57a19ade05886",
+                          "sizeBytes":  53249806,
+                          "sha256":  "379d00961559394ff50bf8a5eb55f372a56180f9f22f571e71de312a8dba23db",
                           "signed":  false,
                           "status":  "UNSIGNED/BUILD_ONLY"
                       },
                       {
                           "file":  "NetPlus-Client-Setup-x64.exe",
-                          "location":  "release/netplus-0.1.0-pre-28160024899e-20261202T172151Z/artifacts/electron/NetPlus-Client-Setup-x64.exe",
+                          "location":  "release/netplus-0.1.0-pre-04c86b14bf74-20261202T230058Z/artifacts/electron/NetPlus-Client-Setup-x64.exe",
                           "kind":  "electron-existing",
                           "sizeBytes":  115308037,
                           "sha256":  "d5dc3356148e2e5ac2ef949adb4309b9868330cf735fada24f37f921778b1f25",
@@ -45,7 +45,7 @@
                       },
                       {
                           "file":  "NetPlus-Client-Portable-x64.exe",
-                          "location":  "release/netplus-0.1.0-pre-28160024899e-20261202T172151Z/artifacts/electron/NetPlus-Client-Portable-x64.exe",
+                          "location":  "release/netplus-0.1.0-pre-04c86b14bf74-20261202T230058Z/artifacts/electron/NetPlus-Client-Portable-x64.exe",
                           "kind":  "electron-existing",
                           "sizeBytes":  115094793,
                           "sha256":  "5abdadc614f946ce3d9f32c7d730155a90dc6c6e9abb714bd962801c08094e7e",
