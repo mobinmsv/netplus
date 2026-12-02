@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:53107c4c-d72a-47b4-9154-5eceabf10298",
+  "serialNumber": "urn:uuid:e4003cc2-d220-50fc-aca7-d5d50d461b6f",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-02T17:10:36.897Z",
+    "timestamp": "2026-12-02T15:06:55.615Z",
     "tools": [
       {
         "vendor": "NetPlus",

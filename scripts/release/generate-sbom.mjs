@@ -7,8 +7,8 @@
  * It does not claim vulnerability status. Pair it with `pnpm audit`.
  */
 import { execSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -48,14 +48,22 @@ for (const [license, entries] of Object.entries(byLicense)) {
 }
 components.sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
 
-const lockHash = createHash("sha256").update(readFileSync(resolve(root, "pnpm-lock.yaml"))).digest("hex");
+const lockPath = resolve(root, "pnpm-lock.yaml");
+const lockHash = createHash("sha256").update(readFileSync(lockPath)).digest("hex");
+// Deterministic serial/timestamp: the same lockfile and installed tree produce
+// byte-identical SBOM output, so packaging from a clean tree does not dirty it.
+const serial = `${lockHash.slice(0, 8)}-${lockHash.slice(8, 12)}-5${lockHash.slice(13, 16)}-a${lockHash.slice(17, 20)}-${lockHash.slice(20, 32)}`;
+const sourceDateEpoch = process.env.SOURCE_DATE_EPOCH ? Number(process.env.SOURCE_DATE_EPOCH) * 1000 : null;
+const timestamp = Number.isFinite(sourceDateEpoch) && sourceDateEpoch > 0
+  ? new Date(sourceDateEpoch).toISOString()
+  : statSync(lockPath).mtime.toISOString();
 const sbom = {
   bomFormat: "CycloneDX",
   specVersion: "1.5",
-  serialNumber: `urn:uuid:${randomUUID()}`,
+  serialNumber: `urn:uuid:${serial}`,
   version: 1,
   metadata: {
-    timestamp: new Date().toISOString(),
+    timestamp,
     tools: [{ vendor: "NetPlus", name: "generate-sbom.mjs", version: "0.1.0" }],
     component: {
       type: "application",

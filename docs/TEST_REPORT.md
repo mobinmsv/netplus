@@ -57,8 +57,8 @@ Not part of the 69-test automated suite; documented in `docs/WINDOWS_ACCEPTANCE_
 - `pnpm --filter @netplus/web typecheck` — pass.
 - `pnpm --filter @netplus/host-agent typecheck` — pass.
 - `pnpm typecheck` (API + web + host-agent) — pass after the dependency upgrade.
-- `pnpm --filter @netplus/web build` — pass (Vite 7.3.8, 1853 modules; ~565 KB JS pre-gzip warning).
-- `pnpm --filter @netplus/api build` and `pnpm --filter @netplus/host-agent build` — pass (API ~193 KB, agent ~69 KB).
+- `pnpm --filter @netplus/web build` — pass (Vite 7.3.8; ~566 KB JS pre-gzip warning).
+- `pnpm --filter @netplus/api build` and `pnpm --filter @netplus/host-agent build` — pass (API ~199 KB, agent ~70 KB).
 - `pnpm audit --prod --json` — **0 advisories across 183 production dependencies** at this point-in-time (not a maintained CVE programme).
 - `scripts/release/generate-sbom.mjs` — CycloneDX 1.5, **119 production components**, lockfile SHA-256 `e4003cc2d220f0fc6ca7d5d50d461b6f9ce241029b2200cea5006c7184592e37`.
 - Crypto/build hardening: scrypt **N=32768, r=8, p=1, keylen=64**; recovery codes **80-bit**; API and host-agent production source maps disabled (`tsup.config.ts`).
