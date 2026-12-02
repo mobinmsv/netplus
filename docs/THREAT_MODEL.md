@@ -1,0 +1,67 @@
+# Threat model (STRIDE-oriented)
+
+Date: 2026-12-02  
+Scope: NetPlus control plane, browser portal, Windows host agent, PostgreSQL, WebSocket transport, admin console.
+
+## Assets
+
+- User credentials and TOTP secrets/recovery codes.
+- Host Ed25519 private keys and control-plane signing key.
+- Session tokens and launch authorizations.
+- Application definitions and access assignments.
+- Remote screen frames, keyboard/clipboard content, session metadata.
+- Audit trail and configuration/backups.
+- Windows host process integrity and the user's files/desktop.
+
+## Actors
+
+Anonymous internet user, authenticated portal user, administrator, security administrator, helpdesk, host agent, compromised application, malicious local user on the host, network attacker, insider administrator, dependency attacker.
+
+## Trust boundaries
+
+1. Browser ↔ TLS reverse proxy.
+2. Reverse proxy ↔ API.
+3. API ↔ PostgreSQL.
+4. API ↔ agent (WSS signed handshake).
+5. Agent ↔ launched Windows process/session.
+6. Admin UI ↔ admin API.
+7. Host user ↔ other host users/sessions (currently not separated at OS level).
+8. Build/test tooling ↔ production artifacts.
+
+## STRIDE summary
+
+| Threat | Example | Mitigation | Residual / status |
+|---|---|---|---|
+| Spoofing | Stolen cookie; fake agent; forged launch ticket | HttpOnly cookie, Ed25519 host handshake, signed ticket, key pinning | No WebAuthn; TLS external; agent key file ACL needs installer hardening |
+| Tampering | Modify assignment/app/path; tamper ticket; edit launch message | Server-side authorization, DB constraints, checksummed migrations, signed ticket, fixed admin app definitions | A compromised control plane can sign anything; host integrity/hash pinning missing |
+| Repudiation | Admin denies action; user denies launch | Structured audit with actor/IP/UA/object; session events | No append-only WORM/SIEM export yet |
+| Information disclosure | Cross-user session; logs containing tokens; screen shows other windows; clipboard leak | Owner-bound session tokens; request logging disabled; app-only capture by PID; clipboard policy; secrets excluded from backup; MFA secret encryption | WS token in query may be logged by proxies; app-only capture is not OS isolation; no image/file clipboard policy proof |
+| Denial of service | Login flood; WS input flood; huge messages; many sessions | Rate limit, lockout, body limit 1 MB, WS max payload 2 MB, input budget 500/s, instance limits, timeouts | In-memory limits per instance; no global DDoS protection |
+| Elevation of privilege | User launches unassigned app; shell escape; child process; file dialog access | Deny-by-default, signed ticket, ticket claims, app-only capture | **Critical gap:** no restricted token/AppLocker/WDAC/filesystem/desktop isolation. Do not claim otherwise |
+| Session hijacking | Steal WS token; CSRF; fixation | Short-lived signed session token, cookie HttpOnly/SameSite, CSRF, server-side revocation | Token in URL risk; no device binding |
+| Cross-tenant/IDOR | Guess another user's app/session/host ID | Org-scoped queries, owner checks, UUIDs, 404 for cross-user | Single-org implementation; no multi-tenant test lab |
+| Supply chain | Malicious npm dependency | Lockfile, pinned versions, review | No SBOM/dependency scan yet |
+| Insider admin | Export config, revoke sessions, see audit | Role permissions, audit, config export excludes secrets | Super admin is intentionally powerful; no separation-of-duties workflow |
+| Windows host compromise | Local admin reads agent key, replaces app binary | Key stays local, app path admin-managed | No executable hash pinning, no service ACL hardening, no host attestation |
+| Ransomware | Malicious published app encrypts files | Not claimed; policy-only restrictions | No EDR/ransomware integration; critical blocked scope |
+| Privacy | Hidden monitoring/recording | No shadowing/recording; user receives session message; audit transparent | Future features require explicit consent/notification design |
+
+## Highest-risk issues
+
+1. **OS-level application isolation is not implemented.** The strongest access-control claims stop at server-side launch authorization and process-window capture. This is a critical blocker, not a bug to hide.
+2. **TLS is deployment-dependent.** Running the dev HTTP listener beyond loopback leaks cookies/tokens and allows MITM.
+3. **Single-instance control plane and in-memory WS registries** limit HA/security assumptions.
+4. **Admin/super-admin is a high-value account.** TOTP is available but not enforced; no recovery workflow beyond one-time codes.
+5. **Token in WS query** may be captured by access logs/proxies; routine logging is disabled, but production proxies must redact query strings.
+6. **Host application integrity** (binary replacement) is not verified.
+
+## Assumptions
+
+- The operator deploys behind a correctly configured TLS reverse proxy with no public RDP/3389.
+- PostgreSQL and host filesystem are protected by OS/network controls.
+- Administrators authorize only known applications and test them before publication.
+- Remote access is authorized; no hidden/stealth installation or surveillance.
+
+## Review status
+
+No independent penetration test has been completed. This model is a living engineering document, not a certification. Any claim of production security requires the open findings in `docs/SECURITY_FINDINGS.md` to be closed or explicitly accepted by the operator.

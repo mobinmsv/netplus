@@ -1,0 +1,113 @@
+import * as React from "react";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { api, type User } from "./api";
+
+interface LoginInput {
+  identifier: string;
+  password: string;
+  totp?: string;
+  recoveryCode?: string;
+}
+
+interface AuthContextValue {
+  user: User | null;
+  loading: boolean;
+  login: (input: LoginInput) => Promise<User>;
+  logout: () => Promise<void>;
+  refresh: () => Promise<void>;
+  can: (permission: string) => boolean;
+}
+
+const AuthContext = React.createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [user, setUser] = React.useState<User | null>(null);
+  const [loading, setLoading] = React.useState(true);
+
+  const refresh = React.useCallback(async () => {
+    try {
+      const result = await api<{ user: User }>("/auth/me");
+      setUser(result.user);
+    } catch {
+      setUser(null);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    void refresh();
+    const onUnauthorized = () => setUser(null);
+    window.addEventListener("np:unauthorized", onUnauthorized);
+    return () => window.removeEventListener("np:unauthorized", onUnauthorized);
+  }, [refresh]);
+
+  const login = React.useCallback(async (input: LoginInput) => {
+    const result = await api<{ user: User }>("/auth/login", { method: "POST", body: input });
+    setUser(result.user);
+    return result.user;
+  }, []);
+
+  const logout = React.useCallback(async () => {
+    try {
+      await api("/auth/logout", { method: "POST" });
+    } catch {
+      /* a revoked session is already logged out */
+    }
+    setUser(null);
+  }, []);
+
+  const can = React.useCallback((permission: string) => Boolean(user?.permissions.includes(permission)), [user]);
+
+  const value = React.useMemo<AuthContextValue>(
+    () => ({ user, loading, login, logout, refresh, can }),
+    [user, loading, login, logout, refresh, can],
+  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = React.useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth must be used inside AuthProvider");
+  return ctx;
+}
+
+export function RequireAuth({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+  if (loading) return <FullPageLoader />;
+  if (!user) return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  return <>{children}</>;
+}
+
+export function RequirePermission({ permission, children }: { permission: string; children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  const navigate = useNavigate();
+  if (loading) return <FullPageLoader />;
+  if (!user) return <Navigate to="/login" replace />;
+  if (!user.permissions.includes(permission)) {
+    return (
+      <div className="mx-auto max-w-xl p-8" dir="rtl">
+        <div className="rounded-surface border-line border-destructive/40 bg-card p-6">
+          <h1 className="text-lg font-semibold">دسترسی مجاز نیست</h1>
+          <p className="mt-2 text-sm text-muted-foreground">نقش شما مجوز لازم برای این بخش را ندارد.</p>
+          <button type="button" className="mt-4 text-sm text-primary underline" onClick={() => navigate("/")}>
+            بازگشت به پرتال
+          </button>
+        </div>
+      </div>
+    );
+  }
+  return <>{children}</>;
+}
+
+export function FullPageLoader() {
+  return (
+    <div className="grid min-h-screen place-items-center bg-background" role="status" aria-label="در حال بارگذاری">
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <span className="size-2 animate-pulse rounded-full bg-brand" />
+        در حال بارگذاری…
+      </div>
+    </div>
+  );
+}

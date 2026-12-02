@@ -1,0 +1,362 @@
+import { randomUUID } from "node:crypto";
+import type { Db } from "../db/index.js";
+import type { RuntimeConfig } from "../config.js";
+import type { AgentLaunchApp } from "@netplus/shared";
+import { signCompactToken, sha256Hex } from "../lib/crypto.js";
+import { recordAudit, recordSessionEvent } from "../lib/audit.js";
+import { conflict, notFound, serviceUnavailable } from "../lib/errors.js";
+import { requireApplicationLaunchAccess, applicationPolicy, type ApplicationRow } from "./authorization.js";
+import { selectHost, type HostCandidate } from "./broker.js";
+import type { AgentHub } from "./agent-hub.js";
+
+export interface SessionRow {
+  id: string;
+  org_id: string;
+  user_id: string;
+  application_id: string;
+  host_id: string;
+  status: "requested" | "launching" | "running" | "disconnected" | "ended" | "failed";
+  jti: string;
+  pid: number | null;
+  client_ip: string;
+  user_agent: string;
+  created_at: Date;
+  connected_at: Date | null;
+  last_heartbeat_at: Date | null;
+  ended_at: Date | null;
+  end_reason: string | null;
+  metadata: Record<string, unknown>;
+}
+
+const SESSION_COLUMNS = `id, org_id, user_id, application_id, host_id, status, jti, pid, client_ip, user_agent,
+  created_at, connected_at, last_heartbeat_at, ended_at, end_reason, metadata`;
+
+export function issueSessionToken(config: RuntimeConfig, sessionId: string, userId: string, ttlSeconds = 900): {
+  token: string;
+  expiresAt: Date;
+} {
+  const expiresAt = new Date(Date.now() + ttlSeconds * 1000);
+  const token = signCompactToken(
+    {
+      v: 1,
+      typ: "session",
+      sid: sessionId,
+      sub: userId,
+      iat: Math.floor(Date.now() / 1000),
+      exp: Math.floor(expiresAt.getTime() / 1000),
+    },
+    config.controlKeys.privateKeyPem,
+  );
+  return { token, expiresAt };
+}
+
+async function hostCandidates(db: Db, orgId: string, hub: AgentHub): Promise<HostCandidate[]> {
+  const rows = await db.query<{ id: string; status: string; maintenance: boolean; weight: number }>(
+    "SELECT id, status, maintenance, weight FROM hosts WHERE org_id = $1",
+    [orgId],
+  );
+  const counts = await db.query<{ host_id: string; count: string }>(
+    `SELECT host_id, count(*)::text AS count FROM sessions
+      WHERE status IN ('requested','launching','running','disconnected') GROUP BY host_id`,
+  );
+  const countMap = new Map(counts.rows.map((r) => [r.host_id, Number(r.count)]));
+  return rows.rows.map((r) => ({
+    id: r.id,
+    status: hub.isOnline(r.id) && !r.maintenance ? "online" : r.maintenance ? "maintenance" : "offline",
+    maintenance: r.maintenance,
+    weight: r.weight,
+    activeSessions: countMap.get(r.id) ?? 0,
+  }));
+}
+
+export async function chooseHostForApplication(db: Db, orgId: string, app: ApplicationRow, hub: AgentHub): Promise<HostCandidate | null> {
+  const candidates = await hostCandidates(db, orgId, hub);
+  return selectHost(candidates, app.host_id);
+}
+
+export interface LaunchResult {
+  session: SessionRow;
+  ticket: string;
+  sessionToken: string;
+  sessionTokenExpiresAt: Date;
+  application: ApplicationRow;
+}
+
+export async function launchApplication(
+  db: Db,
+  config: RuntimeConfig,
+  hub: AgentHub,
+  args: {
+    orgId: string;
+    userId: string;
+    userLabel: string;
+    applicationId: string;
+    ip: string;
+    userAgent: string;
+  },
+): Promise<LaunchResult> {
+  const { application, policy } = await requireApplicationLaunchAccess(
+    db,
+    args.orgId,
+    args.userId,
+    args.userLabel,
+    args.applicationId,
+    { ip: args.ip, userAgent: args.userAgent },
+  );
+  if (application.kind === "application" && !application.executable_path) {
+    throw conflict("این برنامه مسیر اجرایی ندارد", "APPLICATION_NOT_CONFIGURED");
+  }
+  const active = await db.query<{ count: string }>(
+    `SELECT count(*)::text AS count FROM sessions
+      WHERE user_id = $1 AND application_id = $2
+        AND status IN ('requested','launching','running','disconnected')`,
+    [args.userId, application.id],
+  );
+  if (Number(active.rows[0]?.count ?? 0) >= application.instance_limit) {
+    throw conflict("حداکثر تعداد نشست هم‌زمان این برنامه برای شما باز است", "INSTANCE_LIMIT");
+  }
+  const host = await chooseHostForApplication(db, args.orgId, application, hub);
+  if (!host) throw serviceUnavailable("هیچ میزبان آنلاینی برای اجرای این برنامه وجود ندارد", "NO_HOST_AVAILABLE");
+
+  const jti = randomUUID();
+  const session = (
+    await db.query<SessionRow>(
+      `INSERT INTO sessions (org_id, user_id, application_id, host_id, status, jti, client_ip, user_agent)
+       VALUES ($1,$2,$3,$4,'launching',$5,$6,$7) RETURNING ${SESSION_COLUMNS}`,
+      [args.orgId, args.userId, application.id, host.id, jti, args.ip, args.userAgent],
+    )
+  ).rows[0]!;
+  const ticketExpiresAt = new Date(Date.now() + 60_000);
+  await db.query(
+    `INSERT INTO launch_tickets (jti, session_id, user_id, application_id, host_id, expires_at)
+     VALUES ($1,$2,$3,$4,$5,$6)`,
+    [jti, session.id, args.userId, application.id, host.id, ticketExpiresAt],
+  );
+  const ticket = signCompactToken(
+    {
+      v: 1,
+      typ: "launch",
+      jti,
+      sid: session.id,
+      sub: args.userId,
+      app: application.id,
+      host: host.id,
+      policy: sha256Hex(JSON.stringify(policy)),
+      iat: Math.floor(Date.now() / 1000),
+      exp: Math.floor(ticketExpiresAt.getTime() / 1000),
+    },
+    config.controlKeys.privateKeyPem,
+  );
+  const agentApp: AgentLaunchApp = {
+    id: application.id,
+    name: application.name,
+    kind: application.kind,
+    executablePath: application.executable_path,
+    arguments: application.arguments,
+    workingDirectory: application.working_directory,
+    environment: application.environment ?? {},
+    captureMode: application.kind === "desktop" ? "desktop" : policy.captureMode,
+    policy: {
+      clipboard: policy.clipboard,
+      fileTransfer: policy.fileTransfer,
+      printing: policy.printing,
+      audio: policy.audio,
+      microphone: policy.microphone,
+      allowedChildProcesses: policy.allowedChildProcesses,
+      allowedDirectories: policy.allowedDirectories,
+      allowedExtensions: policy.allowedExtensions,
+      fileSizeLimitMb: policy.fileSizeLimitMb,
+      network: policy.network,
+      sessionRecording: policy.sessionRecording,
+    },
+  };
+  const sent = hub.sendToAgent(host.id, {
+    type: "launch",
+    sessionId: session.id,
+    ticket,
+    app: agentApp,
+    limits: {
+      maxSessionSeconds: application.session_timeout_seconds,
+      idleSeconds: application.idle_timeout_seconds,
+    },
+  });
+  if (!sent) {
+    await db.query("UPDATE sessions SET status='failed', ended_at=now(), end_reason='host_offline' WHERE id=$1", [session.id]);
+    throw serviceUnavailable("میزبان انتخاب‌شده در دسترس نیست", "HOST_OFFLINE");
+  }
+  await recordSessionEvent(db, session.id, "launch_requested", { hostId: host.id, applicationId: application.id });
+  await recordAudit(db, {
+    orgId: args.orgId,
+    category: "session",
+    actorType: "user",
+    actorId: args.userId,
+    actorLabel: args.userLabel,
+    action: "session.launch_requested",
+    objectType: "session",
+    objectId: session.id,
+    ip: args.ip,
+    userAgent: args.userAgent,
+    detail: { applicationId: application.id, hostId: host.id, policy },
+  });
+  const sessionToken = issueSessionToken(config, session.id, args.userId);
+  return {
+    session,
+    ticket,
+    sessionToken: sessionToken.token,
+    sessionTokenExpiresAt: sessionToken.expiresAt,
+    application,
+  };
+}
+
+export async function getSessionForUser(
+  db: Db,
+  userId: string,
+  sessionId: string,
+): Promise<SessionRow | null> {
+  const row = await db.query<SessionRow>(`SELECT ${SESSION_COLUMNS} FROM sessions WHERE id=$1 AND user_id=$2`, [sessionId, userId]);
+  return row.rows[0] ?? null;
+}
+
+export async function getSession(db: Db, sessionId: string): Promise<SessionRow | null> {
+  const row = await db.query<SessionRow>(`SELECT ${SESSION_COLUMNS} FROM sessions WHERE id=$1`, [sessionId]);
+  return row.rows[0] ?? null;
+}
+
+export async function reconnectSession(
+  db: Db,
+  config: RuntimeConfig,
+  hub: AgentHub,
+  userId: string,
+  sessionId: string,
+): Promise<{ session: SessionRow; token: string; expiresAt: Date }> {
+  const session = await getSessionForUser(db, userId, sessionId);
+  if (!session) throw notFound("نشست یافت نشد");
+  if (!["running", "disconnected", "launching"].includes(session.status)) {
+    throw conflict("این نشست دیگر قابل اتصال نیست", "SESSION_NOT_ACTIVE");
+  }
+  if (!hub.isOnline(session.host_id)) throw serviceUnavailable("میزبان این نشست آفلاین است", "HOST_OFFLINE");
+  const token = issueSessionToken(config, session.id, userId);
+  return { session, token: token.token, expiresAt: token.expiresAt };
+}
+
+export interface TerminateResult {
+  session: SessionRow;
+  alreadyEnded: boolean;
+}
+
+export async function terminateSession(
+  db: Db,
+  hub: AgentHub,
+  sessionId: string,
+  reason: string,
+  actor: { type: "user" | "system" | "admin"; id?: string | null; label?: string },
+): Promise<TerminateResult> {
+  const current = await getSession(db, sessionId);
+  if (!current) throw notFound("نشست یافت نشد");
+  if (["ended", "failed"].includes(current.status)) return { session: current, alreadyEnded: true };
+  const updated = (
+    await db.query<SessionRow>(
+      `UPDATE sessions SET status='ended', ended_at=now(), end_reason=$2
+        WHERE id=$1 AND status NOT IN ('ended','failed') RETURNING ${SESSION_COLUMNS}`,
+      [sessionId, reason],
+    )
+  ).rows[0];
+  if (!updated) return { session: current, alreadyEnded: true };
+  hub.sendToAgent(updated.host_id, { type: "terminate", sessionId, reason });
+  hub.sendToSessionClients(sessionId, { type: "status", status: "ended", reason });
+  hub.closeSessionClients(sessionId, 4000, reason);
+  await recordSessionEvent(db, sessionId, "ended", { reason });
+  await recordAudit(db, {
+    orgId: updated.org_id,
+    category: "session",
+    severity: reason === "access_revoked" ? "warning" : "info",
+    actorType: actor.type === "system" ? "system" : "user",
+    actorId: actor.id ?? null,
+    actorLabel: actor.label ?? "",
+    action: "session.terminated",
+    objectType: "session",
+    objectId: sessionId,
+    detail: { reason },
+  });
+  return { session: updated, alreadyEnded: false };
+}
+
+export async function terminateSessionsForUser(
+  db: Db,
+  hub: AgentHub,
+  orgId: string,
+  userId: string,
+  applicationId: string | null,
+  reason: string,
+): Promise<number> {
+  const rows = await db.query<{ id: string }>(
+    `SELECT id FROM sessions WHERE org_id=$1 AND user_id=$2
+       AND ($3::uuid IS NULL OR application_id=$3)
+       AND status IN ('requested','launching','running','disconnected')`,
+    [orgId, userId, applicationId],
+  );
+  let count = 0;
+  for (const row of rows.rows) {
+    const result = await terminateSession(db, hub, row.id, reason, { type: "system" });
+    if (!result.alreadyEnded) count++;
+  }
+  return count;
+}
+
+/** Revoke active sessions affected by an assignment or group membership change. */
+export async function revokeFromAssignmentChange(
+  db: Db,
+  hub: AgentHub,
+  orgId: string,
+  applicationId: string,
+  principalType: "user" | "group",
+  principalId: string,
+): Promise<number> {
+  const users =
+    principalType === "user"
+      ? [{ id: principalId }]
+      : (await db.query<{ id: string }>("SELECT user_id AS id FROM group_members WHERE group_id=$1", [principalId])).rows;
+  let count = 0;
+  for (const user of users) {
+    count += await terminateSessionsForUser(db, hub, orgId, user.id, applicationId, "access_revoked");
+  }
+  return count;
+}
+
+export function startSessionSweeper(db: Db, hub: AgentHub): NodeJS.Timeout {
+  const tick = async () => {
+    try {
+      const stale = await db.query<SessionRow>(
+        `SELECT s.*, a.session_timeout_seconds, a.idle_timeout_seconds
+           FROM sessions s JOIN applications a ON a.id = s.application_id
+          WHERE s.status IN ('launching','running','disconnected')
+            AND (
+              (s.status = 'launching' AND s.created_at < now() - interval '2 minutes')
+              OR (s.created_at < now() - (a.session_timeout_seconds || ' seconds')::interval)
+              OR (s.status = 'disconnected' AND s.last_heartbeat_at < now() - interval '10 minutes')
+              OR (s.status = 'running' AND coalesce(s.last_heartbeat_at, s.connected_at, s.created_at)
+                    < now() - (a.idle_timeout_seconds || ' seconds')::interval)
+            )
+          LIMIT 100`,
+      );
+      for (const row of stale.rows) {
+        const reason = row.status === "launching" ? "launch_timeout" : row.status === "disconnected" ? "disconnected_timeout" : "session_timeout";
+        await terminateSession(db, hub, row.id, reason, { type: "system" });
+      }
+      const orphaned = await db.query<{ id: string; host_id: string }>(
+        `SELECT id, host_id FROM sessions WHERE status='running'`,
+      );
+      for (const row of orphaned.rows) {
+        if (!hub.isOnline(row.host_id)) {
+          await db.query("UPDATE sessions SET status='disconnected', last_heartbeat_at=now() WHERE id=$1 AND status='running'", [row.id]);
+        }
+      }
+      await db.query("UPDATE hosts SET status='offline' WHERE last_seen_at < now() - interval '2 minutes' AND status='online'");
+    } catch (error) {
+      console.error("[sessions] sweeper error", error);
+    }
+  };
+  const timer = setInterval(() => void tick(), 30_000);
+  timer.unref();
+  return timer;
+}

@@ -1,0 +1,333 @@
+import * as React from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  AppWindow,
+  ArrowUpLeft,
+  Download,
+  ExternalLink,
+  Laptop,
+  LayoutGrid,
+  Loader2,
+  MonitorPlay,
+  Pin,
+  Power,
+  RefreshCw,
+  Search,
+  Star,
+  Wifi,
+} from "lucide-react";
+import { Badge, Button, Card, Input, Skeleton, useToast } from "@netplus/ui";
+import { ApiError, del, formatBytes, get, post, put } from "../lib/api";
+import { useAuth } from "../lib/auth";
+import { formatJalali } from "@netplus/ui";
+import { useI18n } from "../lib/i18n";
+import type { ActiveSession, PortalApplication } from "../lib/types";
+import { EmptyPanel, PageHeader, StatusBadge } from "../components/common";
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
+function AppGlyph({ name, kind, category }: { name: string; kind: string; category: string }) {
+  const initial = name.trim().slice(0, 1) || "N";
+  const palette = ["text-brand", "text-primary", "text-warning", "text-success", "text-destructive"];
+  const index = [...category].reduce((sum, char) => sum + char.charCodeAt(0), 0) % palette.length;
+  return (
+    <span className={`grid size-11 shrink-0 place-items-center rounded-control border-line border-border bg-secondary/70 text-lg font-semibold ${palette[index]}`} aria-hidden="true">
+      {kind === "desktop" ? <Laptop className="size-5" /> : initial}
+    </span>
+  );
+}
+
+export function PortalPage() {
+  const { user } = useAuth();
+  const { t, digits, locale } = useI18n();
+  const { toast } = useToast();
+  const navigate = useNavigate();
+  const [apps, setApps] = React.useState<PortalApplication[]>([]);
+  const [sessions, setSessions] = React.useState<ActiveSession[]>([]);
+  const [categories, setCategories] = React.useState<string[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+  const [search, setSearch] = React.useState("");
+  const [category, setCategory] = React.useState("all");
+  const [launching, setLaunching] = React.useState<string | null>(null);
+  const [installPrompt, setInstallPrompt] = React.useState<BeforeInstallPromptEvent | null>(null);
+
+  const load = React.useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [applicationResult, sessionResult] = await Promise.all([
+        get<{ applications: PortalApplication[]; categories: string[] }>("/portal/applications"),
+        get<{ sessions: ActiveSession[] }>("/portal/sessions"),
+      ]);
+      setApps(applicationResult.applications);
+      setCategories(applicationResult.categories);
+      setSessions(sessionResult.sessions);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "بارگذاری پرتال ناموفق بود");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    void load();
+  }, [load]);
+
+  React.useEffect(() => {
+    const handler = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+    window.addEventListener("beforeinstallprompt", handler);
+    return () => window.removeEventListener("beforeinstallprompt", handler);
+  }, []);
+
+  const toggleFavorite = async (app: PortalApplication) => {
+    const next = apps.map((item) => (item.id === app.id ? { ...item, favorite: !item.favorite } : item));
+    setApps(next);
+    try {
+      await put("/portal/preferences", { favorites: next.filter((item) => item.favorite).map((item) => item.id) });
+    } catch (err) {
+      setApps(apps);
+      toast({ title: err instanceof Error ? err.message : "ذخیره‌ی موردعلاقه ناموفق بود", variant: "error" });
+    }
+  };
+
+  const launch = async (application: PortalApplication) => {
+    setLaunching(application.id);
+    try {
+      const result = await post<{ sessionId: string; wsToken: string }>(`/portal/applications/${application.id}/launch`);
+      sessionStorage.setItem(`np.ws.${result.sessionId}`, result.wsToken);
+      navigate(`/session/${result.sessionId}?title=${encodeURIComponent(application.name)}&kind=${application.kind}`);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "اجرای برنامه ناموفق بود";
+      toast({ title: message, variant: "error" });
+      if (err instanceof ApiError && (err.code === "INSTANCE_LIMIT" || err.code === "NO_HOST_AVAILABLE")) {
+        void load();
+      }
+    } finally {
+      setLaunching(null);
+    }
+  };
+
+  const reconnect = async (session: ActiveSession) => {
+    try {
+      const result = await post<{ sessionId: string; wsToken: string }>(`/portal/sessions/${session.id}/reconnect`);
+      sessionStorage.setItem(`np.ws.${result.sessionId}`, result.wsToken);
+      navigate(`/session/${session.id}?title=${encodeURIComponent(session.application_name)}&kind=${session.application_kind}`);
+    } catch (err) {
+      toast({ title: err instanceof Error ? err.message : "اتصال دوباره ناموفق بود", variant: "error" });
+      void load();
+    }
+  };
+
+  const endSession = async (session: ActiveSession) => {
+    try {
+      await del(`/portal/sessions/${session.id}`);
+      toast({ title: "نشست پایان یافت", variant: "success" });
+      void load();
+    } catch (err) {
+      toast({ title: err instanceof Error ? err.message : "پایان نشست ناموفق بود", variant: "error" });
+    }
+  };
+
+  const filtered = apps.filter((app) => {
+    const matchesSearch = !search || app.name.toLowerCase().includes(search.toLowerCase()) || app.description.toLowerCase().includes(search.toLowerCase());
+    const matchesCategory = category === "all" || app.category === category;
+    return matchesSearch && matchesCategory;
+  });
+  const favorites = filtered.filter((app) => app.favorite);
+
+  const greeting = locale === "fa" ? "سلام" : "Hello";
+
+  return (
+    <div className="np-enter">
+      <section className="relative mb-6 overflow-hidden rounded-surface border-line border-border bg-card/60 p-5 sm:p-6">
+        <div className="absolute inset-0 opacity-50 [background-image:var(--backdrop)]" aria-hidden="true" />
+        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="terminal-label mb-1">{new Date().toISOString().slice(0, 10)} / SESSION GATEWAY</p>
+            <h1 className="text-2xl font-semibold">
+              {greeting}، {user?.displayName}
+            </h1>
+            <p className="mt-1 max-w-2xl text-sm leading-7 text-muted-foreground">
+              برنامه‌های تخصیص‌یافته‌ی شما آماده‌ی اجرا هستند. هر اجرا در سمت سرور بررسی و در گزارش رویدادها ثبت می‌شود.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="success" className="gap-1">
+              <Wifi className="size-3" /> {sessions.length ? `${digits(sessions.length)} نشست فعال` : "بدون نشست فعال"}
+            </Badge>
+            {installPrompt && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={async () => {
+                  await installPrompt.prompt();
+                  const choice = await installPrompt.userChoice;
+                  if (choice.outcome === "accepted") setInstallPrompt(null);
+                }}
+              >
+                <Download className="size-4" /> {t("portal.installation")}
+              </Button>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative max-w-md flex-1">
+          <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            aria-label={t("portal.search")}
+            placeholder={t("portal.search")}
+            className="ps-9"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </div>
+        <div className="scrollbar-thin flex gap-1 overflow-x-auto pb-1">
+          <Button variant={category === "all" ? "default" : "ghost"} size="sm" onClick={() => setCategory("all")}>
+            <LayoutGrid className="size-4" /> {t("common.all")}
+          </Button>
+          {categories.map((item) => (
+            <Button key={item} variant={category === item ? "default" : "ghost"} size="sm" onClick={() => setCategory(item)}>
+              {item}
+            </Button>
+          ))}
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {[0, 1, 2, 3, 4, 5].map((item) => (
+            <Card key={item} className="p-4">
+              <Skeleton className="h-11 w-11 rounded-control" />
+              <Skeleton className="mt-3 h-4 w-2/3" />
+              <Skeleton className="mt-2 h-3 w-full" />
+            </Card>
+          ))}
+        </div>
+      ) : error ? (
+        <EmptyPanel
+          title="بارگذاری پرتال ناموفق بود"
+          description={error}
+          action={
+            <Button variant="outline" size="sm" onClick={() => void load()}>
+              <RefreshCw /> {t("common.retry")}
+            </Button>
+          }
+        />
+      ) : (
+        <>
+          {sessions.length > 0 && (
+            <section className="mb-7">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="text-base font-semibold">{t("portal.activeSessions")}</h2>
+                <Badge variant="secondary">{digits(sessions.length)}</Badge>
+              </div>
+              <div className="grid gap-2 lg:grid-cols-2">
+                {sessions.map((session) => (
+                  <Card key={session.id} className="flex flex-wrap items-center gap-3 p-3">
+                    <span className="grid size-9 place-items-center rounded-control bg-success/10 text-success">
+                      <MonitorPlay className="size-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{session.application_name}</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {session.host_name} · {formatJalali(new Date(session.created_at))} · <StatusBadge status={session.status} />
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Button variant="outline" size="sm" onClick={() => void reconnect(session)}>
+                        <RefreshCw className="size-4" /> {t("portal.reconnect")}
+                      </Button>
+                      <Button variant="ghost" size="sm" onClick={() => void endSession(session)} aria-label={t("portal.endSession")}>
+                        <Power className="size-4 text-destructive" />
+                      </Button>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {favorites.length > 0 && !search && category === "all" && (
+            <section className="mb-7">
+              <h2 className="mb-3 flex items-center gap-2 text-base font-semibold">
+                <Pin className="size-4 text-warning" /> موردعلاقه‌ها
+              </h2>
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {favorites.map((application) => (
+                  <ApplicationTile key={application.id} application={application} launching={launching === application.id} onLaunch={() => void launch(application)} onFavorite={() => void toggleFavorite(application)} />
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section>
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-base font-semibold">{t("portal.apps")}</h2>
+              <span className="text-xs text-muted-foreground">{digits(filtered.length)} برنامه</span>
+            </div>
+            {filtered.length === 0 ? (
+              <EmptyPanel title={t("portal.noApps")} description="مدیر سامانه می‌تواند برنامه‌ها را از مرکز مدیریت به شما تخصیص دهد." />
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {filtered.map((application) => (
+                  <ApplicationTile key={application.id} application={application} launching={launching === application.id} onLaunch={() => void launch(application)} onFavorite={() => void toggleFavorite(application)} />
+                ))}
+              </div>
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
+function ApplicationTile({
+  application,
+  launching,
+  onLaunch,
+  onFavorite,
+}: {
+  application: PortalApplication;
+  launching: boolean;
+  onLaunch: () => void;
+  onFavorite: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <Card className="app-tile flex flex-col p-4">
+      <div className="flex items-start gap-3">
+        <AppGlyph name={application.name} kind={application.kind} category={application.category} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <h3 className="truncate text-sm font-semibold">{application.name}</h3>
+            {application.kind === "desktop" && <Badge variant="warning">دسکتاپ</Badge>}
+          </div>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">{application.category}</p>
+        </div>
+        <Button variant="ghost" size="icon" onClick={onFavorite} aria-label={application.favorite ? t("portal.unfavorite") : t("portal.favorite")} className="shrink-0">
+          <Star className={application.favorite ? "fill-warning text-warning" : "text-muted-foreground"} />
+        </Button>
+      </div>
+      <p className="mt-3 line-clamp-2 min-h-10 text-xs leading-6 text-muted-foreground">{application.description || "بدون توضیح"}</p>
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {application.policy.clipboard !== "disabled" && <Badge variant="outline">کلیپ‌بورد</Badge>}
+        {application.policy.fileTransfer !== "disabled" && <Badge variant="outline">انتقال فایل</Badge>}
+        {application.policy.printing && <Badge variant="outline">چاپ</Badge>}
+        {application.policy.captureMode === "window" && <Badge variant="outline">پنجره‌ی برنامه</Badge>}
+      </div>
+      <Button className="mt-4 w-full" onClick={onLaunch} disabled={launching}>
+        {launching ? <Loader2 className="animate-spin" /> : application.kind === "desktop" ? <Laptop /> : <ArrowUpLeft />}
+        {application.kind === "desktop" ? t("portal.connectDesktop") : t("portal.launch")}
+      </Button>
+    </Card>
+  );
+}

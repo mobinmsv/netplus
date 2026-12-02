@@ -1,0 +1,124 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { totpCode } from "../../apps/api/src/lib/totp.js";
+import { createTestServer, createUserViaAdmin, type TestServer } from "../helpers/server.js";
+import { TestClient } from "../helpers/http.js";
+
+const PASSWORD = "Auth!Pass2026";
+
+describe("authentication and session security", () => {
+  let server: TestServer;
+  let admin: TestClient;
+  let userRoleId: string;
+
+  beforeAll(async () => {
+    server = await createTestServer();
+    admin = new TestClient(server.baseUrl);
+    const login = await admin.login(server.adminEmail, server.adminPassword);
+    expect(login.status, JSON.stringify(login.data)).toBe(200);
+    const roles = await admin.get<{ roles: { id: string; key: string }[] }>("/api/v1/admin/roles");
+    userRoleId = roles.data.roles.find((role) => role.key === "user")!.id;
+  });
+
+  afterAll(async () => {
+    await server?.close();
+  });
+
+  it("issues an HttpOnly, SameSite=Lax session cookie and never returns password material", async () => {
+    const client = new TestClient(server.baseUrl);
+    const result = await client.login("admin@netplus.test", server.adminPassword);
+    expect(result.status).toBe(200);
+    const setCookies = result.headers.getSetCookie();
+    const sessionCookie = setCookies.find((cookie) => cookie.startsWith("np_session="));
+    expect(sessionCookie).toContain("HttpOnly");
+    expect(sessionCookie?.toLowerCase()).toContain("samesite=lax");
+    expect(JSON.stringify(result.data)).not.toContain("password_hash");
+    expect(JSON.stringify(result.data)).not.toContain("totp_secret");
+  });
+
+  it("locks an account after five failed passwords and audits every failure", async () => {
+    const lockEmail = "lock@test.local";
+    await createUserViaAdmin(admin, { email: lockEmail, displayName: "Lock Test", roleId: userRoleId, password: PASSWORD });
+    const attacker = new TestClient(server.baseUrl);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const result = await attacker.login(lockEmail, "Wrong!Password2026");
+      expect(result.status).toBe(401);
+    }
+    const locked = await attacker.login(lockEmail, PASSWORD);
+    expect(locked.status).toBe(401);
+    expect((locked.data as { error?: { code?: string } }).error?.code).toBe("ACCOUNT_LOCKED");
+    const audit = await admin.get<{ meta: { total: number } }>("/api/v1/admin/audit?q=auth.login_failed&pageSize=50");
+    expect(audit.data.meta.total).toBeGreaterThanOrEqual(5);
+  });
+
+  it("does not allow SQL injection through the login identifier", async () => {
+    const attacker = new TestClient(server.baseUrl);
+    const result = await attacker.login("' OR 1=1 --", PASSWORD);
+    expect(result.status).toBe(401);
+  });
+
+  it("enrolls TOTP, requires it at login, and rejects code replay", async () => {
+    const email = "mfa@test.local";
+    await createUserViaAdmin(admin, { email, displayName: "MFA Test", roleId: userRoleId, password: PASSWORD });
+    const client = new TestClient(server.baseUrl);
+    const login = await client.login(email, PASSWORD);
+    expect(login.status).toBe(200);
+    const setup = await client.post<{ secret: string; otpauthUri: string }>("/api/v1/auth/mfa/setup", {});
+    expect(setup.status).toBe(200);
+    expect(setup.data.otpauthUri).toContain("otpauth://totp/");
+    const step = Math.floor(Date.now() / 30_000);
+    const enable = await client.post<{ recoveryCodes: string[] }>("/api/v1/auth/mfa/enable", { code: totpCode(setup.data.secret, step) });
+    expect(enable.status, JSON.stringify(enable.data)).toBe(200);
+    expect(enable.data.recoveryCodes.length).toBe(10);
+    const stored = await server.db.query<{ totp_secret: string }>("SELECT totp_secret FROM users WHERE email=$1", [email]);
+    expect(stored.rows[0]!.totp_secret).not.toContain(setup.data.secret);
+
+    await client.post("/api/v1/auth/logout", {});
+    const noCode = await client.login(email, PASSWORD);
+    expect(noCode.status).toBe(401);
+    expect((noCode.data as { error?: { code?: string } }).error?.code).toBe("MFA_REQUIRED");
+
+    const withCode = await client.login(email, PASSWORD, { totp: totpCode(setup.data.secret, step + 1) });
+    expect(withCode.status, JSON.stringify(withCode.data)).toBe(200);
+
+    const replayClient = new TestClient(server.baseUrl);
+    const replay = await replayClient.login(email, PASSWORD, { totp: totpCode(setup.data.secret, step + 1) });
+    expect(replay.status).toBe(401);
+    expect((replay.data as { error?: { code?: string } }).error?.code).toBe("MFA_REQUIRED");
+  });
+
+  it("revokes the cookie session immediately when an administrator suspends the user", async () => {
+    const email = "suspend@test.local";
+    const userId = await createUserViaAdmin(admin, { email, displayName: "Suspend Test", roleId: userRoleId, password: PASSWORD });
+    const client = new TestClient(server.baseUrl);
+    expect((await client.login(email, PASSWORD)).status).toBe(200);
+    expect((await client.get("/api/v1/auth/me")).status).toBe(200);
+    const suspend = await admin.patch(`/api/v1/admin/users/${userId}`, { status: "suspended" });
+    expect(suspend.status).toBe(200);
+    expect((await client.get("/api/v1/auth/me")).status).toBe(401);
+    expect((await client.login(email, PASSWORD)).status).toBe(401);
+  });
+
+  it("rejects admin reads for a normal user", async () => {
+    const email = "plain@test.local";
+    await createUserViaAdmin(admin, { email, displayName: "Plain User", roleId: userRoleId, password: PASSWORD });
+    const client = new TestClient(server.baseUrl);
+    expect((await client.login(email, PASSWORD)).status).toBe(200);
+    const result = await client.get("/api/v1/admin/users");
+    expect(result.status).toBe(403);
+  });
+
+  it("requires CSRF for every cookie-authenticated mutation", async () => {
+    const result = await admin.post("/api/v1/admin/hosts/enrollment-tokens", { expiresMinutes: 15 }, false);
+    expect(result.status).toBe(403);
+    expect((result.data as { error?: { code?: string } }).error?.code).toBe("CSRF_INVALID");
+  });
+
+  it("rejects a revoked session immediately", async () => {
+    const client = new TestClient(server.baseUrl);
+    expect((await client.login(server.adminEmail, server.adminPassword)).status).toBe(200);
+    expect((await client.get("/api/v1/auth/me")).status).toBe(200);
+    const logout = await client.post("/api/v1/auth/logout", {});
+    expect(logout.status).toBe(200);
+    expect((await client.get("/api/v1/auth/me")).status).toBe(401);
+  });
+});

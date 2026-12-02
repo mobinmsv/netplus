@@ -1,0 +1,326 @@
+{
+  "fetchedAt": "2026-12-02T08:26:07.908Z",
+  "source": "https://vibefarsi.ir/mcp",
+  "record": [
+    {
+      "name": "utils",
+      "files": [
+        {
+          "registryPath": "lib/utils.ts",
+          "localPath": "packages\\ui\\src\\lib\\utils.ts",
+          "bytes": 2246
+        }
+      ]
+    },
+    {
+      "name": "jalali",
+      "files": [
+        {
+          "registryPath": "lib/jalali.ts",
+          "localPath": "packages\\ui\\src\\lib\\jalali.ts",
+          "bytes": 4111
+        }
+      ]
+    },
+    {
+      "name": "persian",
+      "files": [
+        {
+          "registryPath": "lib/persian.ts",
+          "localPath": "packages\\ui\\src\\lib\\persian.ts",
+          "bytes": 13397
+        }
+      ]
+    },
+    {
+      "name": "button",
+      "files": [
+        {
+          "registryPath": "components/ui/button.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\button.tsx",
+          "bytes": 2011
+        }
+      ]
+    },
+    {
+      "name": "input",
+      "files": [
+        {
+          "registryPath": "components/ui/input.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\input.tsx",
+          "bytes": 3158
+        }
+      ]
+    },
+    {
+      "name": "field",
+      "files": [
+        {
+          "registryPath": "components/ui/form.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\form.tsx",
+          "bytes": 5918
+        },
+        {
+          "registryPath": "lib/persian.ts",
+          "localPath": "packages\\ui\\src\\lib\\persian.ts",
+          "bytes": 13397
+        }
+      ]
+    },
+    {
+      "name": "dialog",
+      "files": [
+        {
+          "registryPath": "components/ui/dialog.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\dialog.tsx",
+          "bytes": 3131
+        }
+      ]
+    },
+    {
+      "name": "alert-dialog",
+      "files": [
+        {
+          "registryPath": "components/ui/alert-dialog.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\alert-dialog.tsx",
+          "bytes": 1401
+        },
+        {
+          "registryPath": "components/ui/dialog.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\dialog.tsx",
+          "bytes": 3131
+        },
+        {
+          "registryPath": "components/ui/button.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\button.tsx",
+          "bytes": 2011
+        }
+      ]
+    },
+    {
+      "name": "badge",
+      "files": [
+        {
+          "registryPath": "components/ui/badge.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\badge.tsx",
+          "bytes": 784
+        }
+      ]
+    },
+    {
+      "name": "avatar",
+      "files": [
+        {
+          "registryPath": "components/ui/avatar.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\avatar.tsx",
+          "bytes": 1656
+        }
+      ]
+    },
+    {
+      "name": "progress",
+      "files": [
+        {
+          "registryPath": "components/ui/progress.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\progress.tsx",
+          "bytes": 1177
+        }
+      ]
+    },
+    {
+      "name": "table",
+      "files": [
+        {
+          "registryPath": "components/ui/table.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\table.tsx",
+          "bytes": 1741
+        }
+      ]
+    },
+    {
+      "name": "data-table",
+      "files": [
+        {
+          "registryPath": "components/ui/data-table.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\data-table.tsx",
+          "bytes": 5862
+        },
+        {
+          "registryPath": "components/ui/table.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\table.tsx",
+          "bytes": 1741
+        },
+        {
+          "registryPath": "components/ui/pagination.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\pagination.tsx",
+          "bytes": 2286
+        },
+        {
+          "registryPath": "components/ui/skeleton.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\skeleton.tsx",
+          "bytes": 1091
+        },
+        {
+          "registryPath": "components/ui/empty-state.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\empty-state.tsx",
+          "bytes": 1006
+        },
+        {
+          "registryPath": "components/ui/input.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\input.tsx",
+          "bytes": 3158
+        }
+      ]
+    },
+    {
+      "name": "sidebar",
+      "files": [
+        {
+          "registryPath": "components/ui/sidebar.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\sidebar.tsx",
+          "bytes": 2705
+        }
+      ]
+    },
+    {
+      "name": "stat",
+      "files": [
+        {
+          "registryPath": "components/ui/stat.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\stat.tsx",
+          "bytes": 1629
+        }
+      ]
+    },
+    {
+      "name": "select",
+      "files": [
+        {
+          "registryPath": "components/ui/select.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\select.tsx",
+          "bytes": 1503
+        }
+      ]
+    },
+    {
+      "name": "switch",
+      "files": [
+        {
+          "registryPath": "components/ui/switch.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\switch.tsx",
+          "bytes": 1652
+        }
+      ]
+    },
+    {
+      "name": "tabs",
+      "files": [
+        {
+          "registryPath": "components/ui/tabs.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\tabs.tsx",
+          "bytes": 4908
+        }
+      ]
+    },
+    {
+      "name": "tooltip",
+      "files": [
+        {
+          "registryPath": "components/ui/tooltip.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\tooltip.tsx",
+          "bytes": 1258
+        }
+      ]
+    },
+    {
+      "name": "skeleton",
+      "files": [
+        {
+          "registryPath": "components/ui/skeleton.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\skeleton.tsx",
+          "bytes": 1091
+        }
+      ]
+    },
+    {
+      "name": "dropdown-menu",
+      "files": [
+        {
+          "registryPath": "components/ui/dropdown-menu.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\dropdown-menu.tsx",
+          "bytes": 4333
+        }
+      ]
+    },
+    {
+      "name": "toast",
+      "files": [
+        {
+          "registryPath": "components/ui/toast.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\toast.tsx",
+          "bytes": 4419
+        }
+      ]
+    },
+    {
+      "name": "checkbox",
+      "files": [
+        {
+          "registryPath": "components/ui/checkbox.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\checkbox.tsx",
+          "bytes": 3197
+        }
+      ]
+    },
+    {
+      "name": "label",
+      "files": [
+        {
+          "registryPath": "components/ui/hotspot-figure.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\hotspot-figure.tsx",
+          "bytes": 6869
+        }
+      ]
+    },
+    {
+      "name": "card",
+      "files": [
+        {
+          "registryPath": "components/ui/card.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\card.tsx",
+          "bytes": 1446
+        }
+      ]
+    },
+    {
+      "name": "separator",
+      "files": [
+        {
+          "registryPath": "components/ui/separator.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\separator.tsx",
+          "bytes": 1230
+        }
+      ]
+    },
+    {
+      "name": "sheet",
+      "files": [
+        {
+          "registryPath": "components/ui/sheet.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\sheet.tsx",
+          "bytes": 4204
+        }
+      ]
+    },
+    {
+      "name": "textarea",
+      "files": [
+        {
+          "registryPath": "components/ui/textarea.tsx",
+          "localPath": "packages\\ui\\src\\components\\ui\\textarea.tsx",
+          "bytes": 1943
+        }
+      ]
+    }
+  ]
+}

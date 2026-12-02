@@ -1,0 +1,114 @@
+# AGENTS.md — NetPlus (نت پلاس)
+
+This file is the operating manual for any agent or engineer continuing this repository. Read it before changing code.
+
+## Mission
+
+Build an independently implemented, enterprise-grade browser remote-access and application-delivery platform comparable to the inventoried capabilities of TSplus Remote Access v19.50 and TSplus Advanced Security 7.5, with strict server-side application authorization, real Windows execution/capture, and honest reporting of everything that is not finished.
+
+**Working name:** RemoteAccess Enterprise · **Product:** NetPlus / نت پلاس · **Version:** 0.1.0 (pre-release)
+
+## Read order for a new session
+
+1. `AGENTS.md` (this file)
+2. `.project-state/CURRENT_PHASE.md`
+3. `.project-state/NEXT_ACTION.md`
+4. `.project-state/TASK_QUEUE.json`
+5. `.project-state/BLOCKERS.md`
+6. Relevant `specs/` and `docs/`
+7. `git status` and `git log --oneline -10`
+
+Resume from the first executable task, not from the beginning of the project.
+
+## Current verified status (2026-12-02)
+
+Working end-to-end on this Windows 11 host with a real Windows agent:
+
+- PostgreSQL-backed control plane, migrations, seed.
+- Password login, scrypt, lockout/rate limiting, TOTP MFA + recovery codes, encrypted MFA secrets.
+- HttpOnly session cookies, CSRF double-submit, immediate session revocation.
+- RBAC permissions, users/groups/roles, deny-by-default application access, explicit deny precedence, effective-access preview.
+- Application publishing, assignments, schedules, per-assignment policy tightening, instance limits, audit.
+- Ed25519 host enrollment, signed agent WebSocket handshake, key pinning, signed short-lived launch tickets.
+- Session broker, least-loaded host selection, revocation of active sessions, timeout sweeper.
+- Browser portal (Persian-first RTL, English LTR, Lapis/light themes, VibeFarsi components, PWA shell).
+- Admin center: overview, users, groups, apps, hosts, sessions, audit, security, reports, settings, monitoring.
+- Windows host agent: process launch in a Job Object, app-only window capture, desktop capture path, JPEG frames over authenticated WebSocket, mouse/keyboard input, text clipboard bridge, inventory scan, reconnect.
+- Real browser-to-Windows session verified: live Character Map window, 13–17 FPS on this CPU, mouse and keyboard delivered. Evidence in `docs/WINDOWS_ACCEPTANCE_EVIDENCE.md`.
+- Automated tests: 43 passing (unit + real-Postgres API integration) at the last run; real host acceptance is manual/scripted evidence, not CI.
+
+**Do not infer from a UI screen that a feature is real.** RDP, WebRTC, OS-level isolation, file transfer, printing, audio/microphone redirection, WebAuthn, LDAP/AD/SAML/OIDC, Electron clients, installers and signed updates are not complete. See `docs/KNOWN_LIMITATIONS.md`.
+
+## Repository map
+
+```
+apps/api                 Fastify control plane (modular monolith), PostgreSQL, WS gateway
+apps/web                 React/Vite portal + admin center, PWA, RTL/LTR
+apps/host-agent          Node/TS Windows agent: capture, input, launch, inventory
+packages/shared          Types, Zod schemas, permissions, access policy, WS protocol
+packages/ui              Vendored VibeFarsi components + design tokens (real registry sources)
+apps/host-agent/migrations? no — migrations live in apps/api/migrations
+tests/unit               Pure policy/crypto/broker/frame tests
+tests/integration        Real Postgres + HTTP + WebSocket protocol tests
+tests/windows            Opt-in real-Windows tests (when added)
+specs/                   Spec Kit feature specs
+docs/                    Architecture, security, operations, traceability, status
+research/                TSplus evidence, reference metadata, analysis reports
+.project-state/          Persistent execution state
+```
+
+## Commands
+
+```powershell
+pnpm install
+# PostgreSQL must exist. Create databases once:
+createdb -U postgres netplus
+createdb -U postgres netplus_test
+copy .env.example .env   # then change SESSION_SECRET and set a bootstrap password
+pnpm db:setup
+pnpm dev                 # API :8080 + Vite :5173
+pnpm test                # unit + integration (uses netplus_test, destructive reset)
+pnpm typecheck
+pnpm build
+```
+
+Host agent (development):
+
+```powershell
+pnpm --filter @netplus/host-agent start -- --server http://127.0.0.1:8080 --token <one-time-token> --name HOST-01 --config .data/agent.json
+```
+
+Create the token in Admin → Hosts. The agent stores its Ed25519 private key locally; the server stores only the public key. Never expose plain HTTP to a non-local network without `--allow-http` and a private, authorized network.
+
+Integration tests intentionally **drop the public schema** in `netplus_test`. They refuse to run unless the database name ends in `_test`.
+
+## Security invariants (non-negotiable)
+
+1. Deny by default. No assignment = no launch. Explicit deny beats any allow.
+2. Every application launch is authorized server-side using the requesting user, target app/host, schedule and policy. Hiding UI is never enforcement.
+3. Launch tickets are Ed25519-signed, short-lived, bound to host/session/app/user, and replay-checked by the agent.
+4. The host agent never accepts an arbitrary executable path from the browser or an unauthenticated request.
+5. Application-only capture only captures windows belonging to the launched process. It is a privacy/presentation control, **not** an OS isolation boundary.
+6. Cookie sessions are HttpOnly + SameSite=Lax; state changes require CSRF header/cookie; bearer/agent authentication is separate.
+7. Secrets (passwords, TOTP, host private keys) must never be logged, returned in API responses, committed, or stored in plaintext. MFA secrets are AES-256-GCM encrypted at rest.
+8. Every sensitive mutation and every denied launch is audited.
+9. Do not add fake production data, mock session paths, fake statistics, or placeholder routes. Tests may use clearly isolated fakes (e.g. `tests/helpers/fake-agent.ts`).
+10. Do not patch Windows licensing/session limits or bypass OS security. Multi-user Windows requires RDS or VM isolation with correct licensing.
+
+## Design system
+
+VibeFarsi is the mandatory UI system. Components under `packages/ui/src` were fetched from the official MCP (`https://vibefarsi.ir/mcp`) and are owned by this project; provenance is in `docs/UI_COMPONENT_INVENTORY.md`. Theme tokens live in `packages/ui/src/styles/theme.css`. Use logical CSS (`ms`, `me`, `ps`, `pe`), Persian-first copy, Persian digits for display, and never mirror remote desktop pixels.
+
+If VibeFarsi MCP is reachable, fetch components with the official tools (`get_design_rules`, `get_theme`, `search_registry`, `get_component`, `scaffold_page`) before inventing UI. Do not add shadcn as the primary system.
+
+## Spec Kit
+
+Spec Kit 1.4.7 was initialized with the real OpenCode integration (`specify init . --here --integration opencode`), producing `.specify/`, `.opencode/commands/speckit.*`. The constitution and specs under `specs/` are the requirement source of truth. Do not merely fabricate look-alike artifacts; run the actual workflow scripts when generating new features.
+
+## Definition of done
+
+A feature is done only with: real implementation, server-side enforcement where relevant, acceptance criteria, evidence (test log/report/screenshot/real host), documentation, known-limitation disclosure, and updated traceability (`docs/FEATURE_MATRIX.json`, `docs/FEATURE_MATRIX.md`, `docs/REQUIREMENTS_TRACEABILITY.csv`). If blocked, keep it visible as `BLOCKED`/`IN_PROGRESS`, never `COMPLETE`.
+
+## Persistent state
+
+Update `.project-state/` after every meaningful task. Record the exact next executable action and any new blocker. Do not rewrite completed modules without cause.

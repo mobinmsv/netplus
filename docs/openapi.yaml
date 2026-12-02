@@ -1,0 +1,422 @@
+openapi: 3.1.0
+info:
+  title: NetPlus Control Plane API (core contract)
+  version: 0.1.0
+  description: >
+    Core API contract for NetPlus. Status: pre-release. Session frames use a
+    WebSocket binary protocol documented separately in docs/API_DOCUMENTATION.md.
+    Not all admin/report routes are repeated here; the implementation remains the
+    source of truth. CSRF is required for cookie-authenticated mutations.
+servers:
+  - url: /api/v1
+security:
+  - cookieAuth: []
+    csrfHeader: []
+paths:
+  /health:
+    get:
+      security: []
+      summary: Liveness/readiness
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+  /metrics:
+    get:
+      security: []
+      summary: Prometheus text metrics
+      responses:
+        "200":
+          description: Prometheus exposition
+          content:
+            text/plain:
+              schema: { type: string }
+  /public/branding:
+    get:
+      security: []
+      summary: Public branding/maintenance
+      responses:
+        "200":
+          description: Branding
+  /hosts/enroll:
+    post:
+      security: []
+      summary: Enroll a Windows host with one-time token and Ed25519 public key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, name, hostname, publicKeyPem, capabilities]
+              properties:
+                token: { type: string }
+                name: { type: string }
+                hostname: { type: string }
+                os: { type: string }
+                version: { type: string }
+                publicKeyPem: { type: string }
+                capabilities: { type: object, additionalProperties: true }
+      responses:
+        "201":
+          description: Enrolled
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /auth/login:
+    post:
+      security: []
+      summary: Password + optional TOTP/recovery login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identifier, password]
+              properties:
+                identifier: { type: string }
+                password: { type: string, format: password }
+                totp: { type: string, pattern: "^[0-9]{6}$" }
+                recoveryCode: { type: string }
+      responses:
+        "200":
+          description: Logged in; sets HttpOnly session + CSRF cookies
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /auth/me:
+    get:
+      summary: Current user and permissions
+      responses:
+        "200":
+          description: Current user
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /auth/logout:
+    post:
+      summary: Revoke current auth session
+      responses:
+        "200": { description: OK }
+  /auth/change-password:
+    post:
+      summary: Change password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword: { type: string, format: password }
+                newPassword: { type: string, minLength: 12 }
+      responses:
+        "200": { description: Changed }
+        "400": { $ref: "#/components/responses/BadRequest" }
+  /portal/applications:
+    get:
+      summary: List effectively allowed applications
+      responses:
+        "200":
+          description: Applications
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  applications:
+                    type: array
+                    items: { $ref: "#/components/schemas/Application" }
+  /portal/applications/{id}/launch:
+    post:
+      summary: Authorize and launch an application
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "201":
+          description: Session created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sessionId: { type: string, format: uuid }
+                  wsToken: { type: string }
+                  wsTokenExpiresAt: { type: string, format: date-time }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /portal/sessions:
+    get:
+      summary: Own active sessions
+      responses:
+        "200": { description: Sessions }
+  /portal/sessions/{id}/reconnect:
+    post:
+      summary: Issue a fresh short-lived WS token
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200": { description: Reconnect token }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /admin/applications:
+    get:
+      summary: List applications
+      responses:
+        "200": { description: Applications }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      summary: Publish an application
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApplicationInput" }
+      responses:
+        "201": { description: Created }
+  /admin/applications/{id}:
+    get:
+      summary: Get application
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: Application }
+    patch:
+      summary: Update application
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: Updated }
+    delete:
+      summary: Soft-delete application
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: Deleted }
+  /admin/applications/{id}/assignments:
+    get:
+      summary: List assignments
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: Assignments }
+    post:
+      summary: Create/update assignment
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssignmentInput" }
+      responses:
+        "201": { description: Saved }
+  /admin/applications/{id}/effective:
+    get:
+      summary: Preview effective access for a user
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - name: userId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Decision + effective policy
+  /admin/users:
+    get:
+      summary: List users
+      responses:
+        "200": { description: Users }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      summary: Create user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, username, displayName, roleId]
+              properties:
+                email: { type: string, format: email }
+                username: { type: string }
+                displayName: { type: string }
+                password: { type: string, minLength: 12 }
+                roleId: { type: string, format: uuid }
+                groupIds: { type: array, items: { type: string, format: uuid } }
+                status: { enum: [active, suspended] }
+                mustChangePassword: { type: boolean }
+      responses:
+        "201": { description: Created; may include one-time temporaryPassword }
+  /admin/sessions:
+    get:
+      summary: List sessions
+      responses:
+        "200": { description: Sessions }
+  /admin/sessions/{id}/terminate:
+    post:
+      summary: Terminate a session
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: Terminated }
+  /admin/hosts:
+    get:
+      summary: List hosts
+      responses:
+        "200": { description: Hosts }
+  /admin/hosts/enrollment-tokens:
+    post:
+      summary: Create one-time host enrollment token
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expiresMinutes: { type: integer, minimum: 5, maximum: 1440 }
+      responses:
+        "201": { description: Token shown once }
+  /admin/audit:
+    get:
+      summary: Audit events
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, maximum: 200 } }
+        - { name: category, in: query, schema: { type: string } }
+        - { name: severity, in: query, schema: { enum: [info, warning, critical] } }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        "200": { description: Events }
+  /admin/overview:
+    get:
+      summary: Dashboard counts and recent activity
+      responses:
+        "200": { description: Overview }
+  /admin/settings:
+    get:
+      summary: Organization settings
+      responses:
+        "200": { description: Settings }
+    patch:
+      summary: Update branding/maintenance
+      responses:
+        "200": { description: Updated }
+  /admin/capabilities:
+    get:
+      summary: Explicit capability status (true/false)
+      responses:
+        "200": { description: Capabilities }
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: np_session
+    csrfHeader:
+      type: apiKey
+      in: header
+      name: x-csrf-token
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    BadRequest:
+      description: Invalid input
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: Authentication required or credentials invalid
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: Authorization denied
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: Conflict/limit
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: Too many requests
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unavailable:
+      description: Host/maintenance unavailable
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Health:
+      type: object
+      properties:
+        status: { type: string }
+        version: { type: string }
+        database: { type: string }
+        agentsOnline: { type: integer }
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
+            requestId: { type: string }
+            details: {}
+    Application:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        category: { type: string }
+        kind: { enum: [application, desktop] }
+        policy: { type: object, additionalProperties: true }
+        favorite: { type: boolean }
+    ApplicationInput:
+      type: object
+      required: [name, kind, executablePath, category]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        kind: { enum: [application, desktop] }
+        executablePath: { type: string }
+        arguments: { type: string }
+        workingDirectory: { type: string }
+        environment: { type: object, additionalProperties: { type: string } }
+        category: { type: string }
+        hostId: { type: [string, "null"], format: uuid }
+        enabled: { type: boolean }
+        policy: { type: object, additionalProperties: true }
+        schedule: { type: [object, "null"], additionalProperties: true }
+    AssignmentInput:
+      type: object
+      required: [applicationId, principalType, principalId]
+      properties:
+        applicationId: { type: string, format: uuid }
+        principalType: { enum: [user, group] }
+        principalId: { type: string, format: uuid }
+        effect: { enum: [allow, deny] }
+        policyOverrides: { type: object, additionalProperties: true }

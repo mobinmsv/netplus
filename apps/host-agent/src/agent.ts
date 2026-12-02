@@ -1,0 +1,490 @@
+import WebSocket from "ws";
+import { hostname } from "node:os";
+import type { AgentLaunchApp, AgentToServer, InputEvent, QualitySettings, ServerToAgent } from "@netplus/shared";
+import { encodeAgentFrame } from "@netplus/shared";
+import type { AgentConfig } from "./config.js";
+import { signHandshake } from "./config.js";
+import { verifyCompactToken } from "./token.js";
+import { capture, primaryMonitor, refreshWindow, waitForWindow, type CaptureTarget } from "./capture.js";
+import { launchProcess, type LaunchedProcess } from "./process.js";
+import { focusWindow, keyDown, keyUp, mouseButton, setCursor, typeUnicode, wheel, writeClipboardText, readClipboardText } from "./win32.js";
+import { scanInstalledApplications } from "./inventory.js";
+
+interface RunningSession {
+  id: string;
+  app: AgentLaunchApp;
+  target: CaptureTarget;
+  process: LaunchedProcess | null;
+  quality: QualitySettings;
+  startedAt: number;
+  lastInputAt: number;
+  stopped: boolean;
+  captureTimer: NodeJS.Timeout | null;
+  watchdog: NodeJS.Timeout | null;
+  seq: number;
+  frames: number;
+  bytes: number;
+  encodeMs: number;
+  metricsTimer: NodeJS.Timeout | null;
+  metricsAt: number;
+  windowTitle: string;
+}
+
+const DEFAULT_QUALITY: QualitySettings = { maxFps: 20, quality: 70, scale: 1, preferredFormat: "jpeg" };
+const MAX_BUFFERED = 2 * 1024 * 1024;
+
+export class HostAgent {
+  private ws: WebSocket | null = null;
+  private readonly sessions = new Map<string, RunningSession>();
+  private readonly usedJti = new Set<string>();
+  private readonly outbox: AgentToServer[] = [];
+  private reconnectDelay = 1500;
+  private reconnectTimer: NodeJS.Timeout | null = null;
+  private stopped = false;
+
+  constructor(private readonly config: AgentConfig) {}
+
+  start(): void {
+    this.connect();
+  }
+
+  async stop(): Promise<void> {
+    this.stopped = true;
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    for (const id of [...this.sessions.keys()]) {
+      await this.stopSession(id, "agent_shutdown", true);
+    }
+    try {
+      this.ws?.close(1001, "agent_shutdown");
+    } catch {
+      /* ignore */
+    }
+  }
+
+  private get wsBase(): string {
+    const url = new URL(this.config.server);
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    return url.toString().replace(/\/$/, "");
+  }
+
+  private connect(): void {
+    if (this.stopped) return;
+    const { ts, nonce, sig } = signHandshake(this.config.privateKeyPem, this.config.hostId);
+    const url = `${this.wsBase}/ws/agent?hostId=${encodeURIComponent(this.config.hostId)}&ts=${ts}&nonce=${nonce}&sig=${encodeURIComponent(sig)}`;
+    const ws = new WebSocket(url, { handshakeTimeout: 15_000, perMessageDeflate: false, maxPayload: 4 * 1024 * 1024 });
+    this.ws = ws;
+
+    ws.on("open", () => {
+      this.reconnectDelay = 1500;
+      console.log("[agent] connected to control plane");
+      this.send({
+        type: "hello",
+        hostId: this.config.hostId,
+        version: "0.1.0",
+        capabilities: ["window-capture", "desktop-capture", "input", "clipboard-text", "inventory"],
+      });
+      // Processes may have survived a control-plane outage. Tell the server
+      // about every session that is still running instead of pretending it
+      // disappeared.
+      for (const session of this.sessions.values()) {
+        if (!session.stopped) {
+          this.send({ type: "session.status", sessionId: session.id, status: "running", pid: session.process?.pid, windowTitle: session.windowTitle });
+        }
+      }
+      this.flushOutbox();
+    });
+
+    ws.on("message", (data, isBinary) => {
+      if (isBinary) return;
+      this.handleMessage(data.toString("utf8"));
+    });
+
+    ws.on("error", (error) => {
+      console.warn("[agent] websocket error:", error.message);
+    });
+
+    ws.on("close", (code, reason) => {
+      this.ws = null;
+      if (this.stopped) return;
+      console.warn(`[agent] disconnected (${code} ${reason.toString()}); retrying in ${this.reconnectDelay}ms`);
+      this.reconnectTimer = setTimeout(() => {
+        this.reconnectDelay = Math.min(30_000, Math.round(this.reconnectDelay * 1.6));
+        this.connect();
+      }, this.reconnectDelay);
+    });
+  }
+
+  private flushOutbox(): void {
+    if (!this.ws) return;
+    while (this.outbox.length > 0) {
+      const message = this.outbox.shift()!;
+      this.send(message);
+    }
+  }
+
+  private send(message: AgentToServer): void {
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify(message));
+    } else if (message.type === "session.status" && this.outbox.length < 200) {
+      // Status transitions are durable facts; frames and metrics are not queued.
+      this.outbox.push(message);
+    }
+  }
+
+  private sendFrame(session: RunningSession, header: Record<string, unknown>, jpeg: Buffer): void {
+    if (this.ws?.readyState !== WebSocket.OPEN) return;
+    if (this.ws.bufferedAmount > MAX_BUFFERED) return;
+    const data = encodeAgentFrame(
+      {
+        type: "frame",
+        sessionId: session.id,
+        seq: session.seq++,
+        width: Number(header.width),
+        height: Number(header.height),
+        format: "jpeg",
+        capturedAt: Date.now(),
+        sourceRect: header.sourceRect as { x: number; y: number; width: number; height: number },
+      },
+      jpeg,
+    );
+    this.ws.send(Buffer.from(data), { binary: true });
+  }
+
+  private handleMessage(raw: string): void {
+    let message: ServerToAgent;
+    try {
+      message = JSON.parse(raw) as ServerToAgent;
+    } catch {
+      return;
+    }
+    switch (message.type) {
+      case "hello": {
+        if (message.controlPublicKey.trim() !== this.config.controlPublicKeyPem.trim()) {
+          console.error("[agent] control-plane public key changed; refusing to trust the new key. Re-enroll this host explicitly.");
+          this.ws?.close(4003, "host_key_pinning_mismatch");
+          return;
+        }
+        console.log(`[agent] host ${this.config.hostId} authenticated; server time ${message.serverTime}`);
+        break;
+      }
+      case "ping":
+        this.send({ type: "pong", ts: message.ts });
+        break;
+      case "launch":
+        void this.launchSession(message);
+        break;
+      case "terminate":
+        void this.stopSession(message.sessionId, message.reason, true);
+        break;
+      case "inventory.request":
+        void this.handleInventory(message.requestId);
+        break;
+      case "session.input":
+        this.handleInput(message.sessionId, message.event);
+        break;
+      case "session.quality": {
+        const session = this.sessions.get(message.sessionId);
+        if (session) {
+          session.quality = {
+            maxFps: Math.max(1, Math.min(60, message.quality.maxFps)),
+            quality: Math.max(30, Math.min(95, message.quality.quality)),
+            scale: Math.max(0.25, Math.min(1, message.quality.scale)),
+            preferredFormat: "jpeg",
+          };
+        }
+        break;
+      }
+      case "session.clipboard": {
+        const session = this.sessions.get(message.sessionId);
+        if (!session) return;
+        const allowed = session.app.policy.clipboard === "write" || session.app.policy.clipboard === "readwrite";
+        if (!allowed) return;
+        void writeClipboardText(message.text).catch((error) => {
+          console.warn("[agent] clipboard write failed:", (error as Error).message);
+        });
+        break;
+      }
+      case "session.clipboard.request": {
+        void (async () => {
+          try {
+            const text = await this.readClipboardFor(message.sessionId);
+            if (text !== null) this.send({ type: "session.clipboard", sessionId: message.sessionId, text: text.slice(0, 256 * 1024) });
+          } catch (error) {
+            console.warn("[agent] clipboard read failed:", (error as Error).message);
+          }
+        })();
+        break;
+      }
+      case "session.file":
+        this.send({ type: "session.file.result", transferId: message.transferId, ok: false, error: "File transfer is not implemented in this agent build" });
+        break;
+      default:
+        break;
+    }
+  }
+
+  private async handleInventory(requestId: string): Promise<void> {
+    try {
+      const apps = await scanInstalledApplications();
+      this.send({ type: "inventory.result", requestId, apps, scannedAt: new Date().toISOString() });
+      console.log(`[agent] inventory scan found ${apps.length} launch-capable applications`);
+    } catch (error) {
+      console.warn("[agent] inventory scan failed:", (error as Error).message);
+      this.send({ type: "inventory.result", requestId, apps: [], scannedAt: new Date().toISOString() });
+    }
+  }
+
+  private failSession(sessionId: string, reason: string): void {
+    this.send({ type: "session.status", sessionId, status: "failed", reason });
+  }
+
+  private async launchSession(message: Extract<ServerToAgent, { type: "launch" }>): Promise<void> {
+    const { sessionId, app, ticket, limits } = message;
+    if (this.sessions.has(sessionId)) {
+      this.failSession(sessionId, "duplicate_session");
+      return;
+    }
+    const verified = verifyCompactToken(ticket, this.config.controlPublicKeyPem);
+    if (!verified.valid) {
+      this.failSession(sessionId, `invalid_ticket:${verified.error ?? "unknown"}`);
+      return;
+    }
+    const claims = verified.payload;
+    if (
+      claims.typ !== "launch" ||
+      claims.sid !== sessionId ||
+      claims.app !== app.id ||
+      claims.host !== this.config.hostId ||
+      typeof claims.jti !== "string"
+    ) {
+      this.failSession(sessionId, "ticket_claim_mismatch");
+      return;
+    }
+    if (this.usedJti.has(claims.jti)) {
+      this.failSession(sessionId, "ticket_replay");
+      return;
+    }
+    this.usedJti.add(claims.jti);
+    if (this.usedJti.size > 5000) this.usedJti.clear();
+
+    this.send({ type: "session.status", sessionId, status: "launching" });
+    try {
+      let target: CaptureTarget;
+      let process: LaunchedProcess | null = null;
+      if (app.kind === "desktop") {
+        target = { kind: "desktop", monitor: primaryMonitor() };
+      } else {
+        process = launchProcess({
+          executablePath: app.executablePath,
+          arguments: app.arguments,
+          workingDirectory: app.workingDirectory,
+          environment: app.environment,
+        });
+        const window = await waitForWindow(process.pid, 20_000, () => this.stopped);
+        if (!window) {
+          await process.terminate();
+          this.failSession(sessionId, "no_visible_window");
+          return;
+        }
+        target = { kind: "window", window, hwnd: window.id(), pid: process.pid };
+        focusWindow(window.id());
+      }
+      const session: RunningSession = {
+        id: sessionId,
+        app,
+        target,
+        process,
+        quality: { ...DEFAULT_QUALITY },
+        startedAt: Date.now(),
+        lastInputAt: Date.now(),
+        stopped: false,
+        captureTimer: null,
+        watchdog: null,
+        seq: 0,
+        frames: 0,
+        bytes: 0,
+        encodeMs: 0,
+        metricsTimer: null,
+        metricsAt: Date.now(),
+        windowTitle: target.kind === "window" ? target.window.title() : "Desktop",
+      };
+      this.sessions.set(sessionId, session);
+      process?.child.once("exit", (code) => {
+        if (session.stopped) return;
+        session.stopped = true;
+        this.send({ type: "session.status", sessionId, status: "ended", reason: `process_exit_${code ?? "unknown"}` });
+        this.cleanupSession(session);
+      });
+      this.send({
+        type: "session.status",
+        sessionId,
+        status: "running",
+        pid: process?.pid,
+        windowTitle: session.windowTitle,
+      });
+      console.log(`[agent] session ${sessionId} running (${app.kind}, ${session.windowTitle})`);
+      this.startWatchdog(session, limits);
+      this.startCapture(session);
+    } catch (error) {
+      this.failSession(sessionId, (error as Error).message.slice(0, 300));
+      console.warn(`[agent] launch failed for ${sessionId}:`, (error as Error).message);
+    }
+  }
+
+  private startWatchdog(session: RunningSession, limits: { maxSessionSeconds: number; idleSeconds: number }): void {
+    session.watchdog = setInterval(() => {
+      if (session.stopped) return;
+      const now = Date.now();
+      if (limits.maxSessionSeconds > 0 && now - session.startedAt > limits.maxSessionSeconds * 1000) {
+        void this.stopSession(session.id, "session_timeout", true);
+      } else if (limits.idleSeconds > 0 && now - session.lastInputAt > limits.idleSeconds * 1000) {
+        void this.stopSession(session.id, "idle_timeout", true);
+      }
+    }, 5000);
+    session.watchdog.unref();
+  }
+
+  private startCapture(session: RunningSession): void {
+    const loop = async () => {
+      if (session.stopped || this.sessions.get(session.id) !== session) return;
+      const started = performance.now();
+      try {
+        if (session.target.kind === "window") {
+          session.target = refreshWindow(session.target);
+          if (session.target.kind === "window" && session.target.window.title()) session.windowTitle = session.target.window.title();
+        }
+        if (this.ws?.readyState !== WebSocket.OPEN || (this.ws?.bufferedAmount ?? 0) > MAX_BUFFERED) {
+          schedule();
+          return;
+        }
+        const result = await capture(session.target, session.quality.quality, session.quality.scale);
+        if (result) {
+          const encodeMs = performance.now() - started;
+          session.encodeMs = session.encodeMs === 0 ? encodeMs : session.encodeMs * 0.85 + encodeMs * 0.15;
+          session.frames++;
+          session.bytes += result.jpeg.length;
+          this.sendFrame(
+            session,
+            { width: result.width, height: result.height, sourceRect: result.sourceRect },
+            result.jpeg,
+          );
+        }
+      } catch (error) {
+        // A closed/minimized window is expected; the next iteration re-discovers it.
+        if (!/closed|invalid/i.test((error as Error).message)) {
+          console.warn(`[agent] capture ${session.id} failed:`, (error as Error).message);
+        }
+      }
+      schedule();
+
+      function schedule() {
+        if (session.stopped) return;
+        const fps = Math.max(1, session.quality.maxFps);
+        const elapsed = performance.now() - started;
+        const delay = Math.max(0, 1000 / fps - elapsed);
+        session.captureTimer = setTimeout(loop, delay);
+      }
+    };
+    void loop();
+    session.metricsTimer = setInterval(() => {
+      if (session.stopped) return;
+      const fps = session.frames / Math.max(1, (Date.now() - session.metricsAt) / 1000);
+      const width = session.target.kind === "window" ? session.target.window.width() : session.target.monitor.width();
+      const height = session.target.kind === "window" ? session.target.window.height() : session.target.monitor.height();
+      this.send({
+        type: "session.metrics",
+        sessionId: session.id,
+        fps: Math.round(fps * 10) / 10,
+        encodeMs: Math.round(session.encodeMs),
+        width,
+        height,
+        bytesPerSecond: session.bytes,
+      });
+      session.frames = 0;
+      session.bytes = 0;
+      session.metricsAt = Date.now();
+    }, 5000);
+    session.metricsTimer.unref();
+  }
+
+  private handleInput(sessionId: string, event: InputEvent): void {
+    const session = this.sessions.get(sessionId);
+    if (!session || session.stopped) return;
+    session.lastInputAt = Date.now();
+    const targetRect =
+      session.target.kind === "window"
+        ? { x: session.target.window.x(), y: session.target.window.y(), width: session.target.window.width(), height: session.target.window.height(), hwnd: session.target.hwnd }
+        : { x: session.target.monitor.x(), y: session.target.monitor.y(), width: session.target.monitor.width(), height: session.target.monitor.height(), hwnd: 0 };
+    const point = () => {
+      if (event.x === undefined || event.y === undefined) return null;
+      return {
+        x: targetRect.x + Math.max(0, Math.min(1, event.x)) * targetRect.width,
+        y: targetRect.y + Math.max(0, Math.min(1, event.y)) * targetRect.height,
+      };
+    };
+    if (event.kind === "mouse") {
+      if (event.action === "down" || event.action === "click") {
+        if (targetRect.hwnd) focusWindow(targetRect.hwnd);
+      }
+      const p = point();
+      if (p) setCursor(p.x, p.y);
+      if (event.action === "down" || event.action === "up") mouseButton(event.button ?? 0, event.action);
+      if (event.action === "click") {
+        mouseButton(event.button ?? 0, "down");
+        mouseButton(event.button ?? 0, "up");
+      }
+    } else if (event.kind === "wheel") {
+      if (targetRect.hwnd) focusWindow(targetRect.hwnd);
+      const p = point();
+      if (p) setCursor(p.x, p.y);
+      wheel(event.deltaX ?? 0, event.deltaY ?? 0);
+    } else if (event.kind === "key") {
+      if (targetRect.hwnd) focusWindow(targetRect.hwnd);
+      const text = event.text;
+      const modifiers = event.modifiers ?? {};
+      if (event.action === "down" && text && !modifiers.ctrl && !modifiers.alt && !modifiers.meta) {
+        typeUnicode(text);
+        return;
+      }
+      if (event.code === "Unidentified") return;
+      if (event.action === "down") keyDown(event.code ?? "");
+      else if (event.action === "up") keyUp(event.code ?? "");
+    }
+  }
+
+  private async stopSession(sessionId: string, reason: string, killProcess: boolean): Promise<void> {
+    const session = this.sessions.get(sessionId);
+    if (!session || session.stopped) return;
+    session.stopped = true;
+    this.cleanupSession(session);
+    try {
+      this.send({ type: "session.status", sessionId, status: "ended", reason });
+    } catch {
+      /* best effort */
+    }
+    if (killProcess && session.process) await session.process.terminate();
+    console.log(`[agent] session ${sessionId} ended: ${reason}`);
+  }
+
+  private cleanupSession(session: RunningSession): void {
+    if (session.captureTimer) clearTimeout(session.captureTimer);
+    if (session.watchdog) clearInterval(session.watchdog);
+    if (session.metricsTimer) clearInterval(session.metricsTimer);
+    session.captureTimer = null;
+    session.watchdog = null;
+    session.metricsTimer = null;
+    this.sessions.delete(session.id);
+  }
+
+  /** Optional clipboard read used by a future browser-initiated request. */
+  async readClipboardFor(sessionId: string): Promise<string | null> {
+    const session = this.sessions.get(sessionId);
+    if (!session) return null;
+    if (!(session.app.policy.clipboard === "read" || session.app.policy.clipboard === "readwrite")) return null;
+    return readClipboardText();
+  }
+
+  get hostnameLabel(): string {
+    return hostname();
+  }
+}

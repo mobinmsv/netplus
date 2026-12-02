@@ -1,0 +1,383 @@
+import type { FastifyInstance } from "fastify";
+import { SettingsUpdateSchema } from "@netplus/shared";
+import type { Db } from "../db/index.js";
+import type { RuntimeConfig } from "../config.js";
+import type { AgentHub } from "../services/agent-hub.js";
+import { assertCsrf, clientIp, requireAuth, requirePermission, requirePasswordCurrent } from "../auth/context.js";
+import { badRequest, parseBody } from "../lib/errors.js";
+import { recordAudit } from "../lib/audit.js";
+
+interface OrgRow {
+  id: string;
+  name: string;
+  slug: string;
+  logo_url: string;
+  primary_color: string;
+  theme: string;
+  default_locale: string;
+  announcement: string;
+  maintenance_mode: boolean;
+}
+
+function safeBrandImage(value: string): string {
+  if (!value) return "";
+  if (/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(value)) return value;
+  if (/^https:\/\/[^\s"'<>]+$/i.test(value)) return value;
+  return "";
+}
+
+function csvEscape(value: unknown): string {
+  const s = String(value ?? "");
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+export async function registerSystemRoutes(
+  app: FastifyInstance,
+  deps: { db: Db; config: RuntimeConfig; hub: AgentHub; startedAt: number },
+): Promise<void> {
+  const { db, config, hub, startedAt } = deps;
+
+  app.get("/health", async (_req, reply) => {
+    try {
+      await db.query("SELECT 1");
+      return reply.send({
+        status: "ok",
+        version: "0.1.0",
+        uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
+        database: "ok",
+        agentsOnline: hub.onlineHostIds().length,
+      });
+    } catch {
+      return reply.code(503).send({ status: "degraded", database: "unavailable" });
+    }
+  });
+
+  app.get("/metrics", async (_req, reply) => {
+    // Metrics contain only aggregate counts, no user identifiers.
+    const [users, hosts, sessions, audit, onlineHosts] = await Promise.all([
+      db.query<{ count: string }>("SELECT count(*)::text AS count FROM users WHERE status='active'"),
+      db.query<{ total: string; online: string }>(
+        "SELECT count(*)::text AS total, count(*) FILTER (WHERE status='online')::text AS online FROM hosts",
+      ),
+      db.query<{ status: string; count: string }>("SELECT status, count(*)::text AS count FROM sessions GROUP BY status"),
+      db.query<{ count: string }>("SELECT count(*)::text AS count FROM audit_events WHERE category='security' AND created_at > now() - interval '24 hours'"),
+      Promise.resolve(hub.onlineHostIds().length),
+    ]);
+    const sessionCount = (status: string) => Number(sessions.rows.find((r) => r.status === status)?.count ?? 0);
+    const lines = [
+      "# HELP netplus_up Process is serving requests.",
+      "# TYPE netplus_up gauge",
+      "netplus_up 1",
+      "# HELP netplus_users_active Active portal users.",
+      "# TYPE netplus_users_active gauge",
+      `netplus_users_active ${Number(users.rows[0]?.count ?? 0)}`,
+      "# HELP netplus_hosts_total Registered hosts.",
+      "# TYPE netplus_hosts_total gauge",
+      `netplus_hosts_total ${Number(hosts.rows[0]?.total ?? 0)}`,
+      "# HELP netplus_hosts_online Hosts with a live agent WebSocket.",
+      "# TYPE netplus_hosts_online gauge",
+      `netplus_hosts_online ${onlineHosts}`,
+      "# HELP netplus_sessions Session counts by state.",
+      "# TYPE netplus_sessions gauge",
+      `netplus_sessions{status="running"} ${sessionCount("running")}`,
+      `netplus_sessions{status="disconnected"} ${sessionCount("disconnected")}`,
+      `netplus_sessions{status="launching"} ${sessionCount("launching")}`,
+      "# HELP netplus_security_events_24h Security audit events in the last 24 hours.",
+      "# TYPE netplus_security_events_24h gauge",
+      `netplus_security_events_24h ${Number(audit.rows[0]?.count ?? 0)}`,
+      "# HELP netplus_process_uptime_seconds Process uptime.",
+      "# TYPE netplus_process_uptime_seconds counter",
+      `netplus_process_uptime_seconds ${Math.floor((Date.now() - startedAt) / 1000)}`,
+      "",
+    ];
+    reply.header("content-type", "text/plain; version=0.0.4; charset=utf-8");
+    return reply.send(lines.join("\n"));
+  });
+
+  app.get("/api/v1/admin/overview", async (req, reply) => {
+    const auth = requirePermission(req, "users.read");
+    const orgId = auth.user.orgId;
+    const [users, apps, groups, hosts, sessions, failed, critical, recentAudit, recentSessions, topApps] = await Promise.all([
+      db.query<{ count: string }>("SELECT count(*)::text AS count FROM users WHERE org_id=$1 AND status='active'", [orgId]),
+      db.query<{ count: string }>("SELECT count(*)::text AS count FROM applications WHERE org_id=$1 AND deleted_at IS NULL AND enabled", [orgId]),
+      db.query<{ count: string }>("SELECT count(*)::text AS count FROM groups WHERE org_id=$1", [orgId]),
+      db.query<{ total: string; maintenance: string }>(
+        "SELECT count(*)::text AS total, count(*) FILTER (WHERE maintenance)::text AS maintenance FROM hosts WHERE org_id=$1",
+        [orgId],
+      ),
+      db.query<{ status: string; count: string }>(
+        "SELECT status, count(*)::text AS count FROM sessions WHERE org_id=$1 AND status IN ('requested','launching','running','disconnected') GROUP BY status",
+        [orgId],
+      ),
+      db.query<{ count: string }>(
+        "SELECT count(*)::text AS count FROM audit_events WHERE org_id=$1 AND action='auth.login_failed' AND created_at > now() - interval '24 hours'",
+        [orgId],
+      ),
+      db.query<{ count: string }>(
+        "SELECT count(*)::text AS count FROM audit_events WHERE org_id=$1 AND severity='critical' AND created_at > now() - interval '24 hours'",
+        [orgId],
+      ),
+      db.query(
+        `SELECT id, category, severity, actor_label, action, object_type, object_id, created_at
+           FROM audit_events WHERE org_id=$1 ORDER BY created_at DESC LIMIT 10`,
+        [orgId],
+      ),
+      db.query(
+        `SELECT s.id, s.status, s.created_at, u.display_name AS user_name, a.name AS application_name, h.name AS host_name
+           FROM sessions s JOIN users u ON u.id=s.user_id JOIN applications a ON a.id=s.application_id JOIN hosts h ON h.id=s.host_id
+          WHERE s.org_id=$1 ORDER BY s.created_at DESC LIMIT 8`,
+        [orgId],
+      ),
+      db.query(
+        `SELECT a.name, count(*)::int AS launches
+           FROM sessions s JOIN applications a ON a.id=s.application_id
+          WHERE s.org_id=$1 AND s.created_at > now() - interval '7 days'
+          GROUP BY a.name ORDER BY launches DESC LIMIT 5`,
+        [orgId],
+      ),
+    ]);
+    const hostRows = await db.query<{ id: string; name: string; status: string; maintenance: boolean }>(
+      "SELECT id, name, status, maintenance FROM hosts WHERE org_id=$1 ORDER BY name",
+      [orgId],
+    );
+    const sessionCount = (status: string) => Number(sessions.rows.find((r) => r.status === status)?.count ?? 0);
+    return reply.send({
+      counts: {
+        users: Number(users.rows[0]?.count ?? 0),
+        applications: Number(apps.rows[0]?.count ?? 0),
+        groups: Number(groups.rows[0]?.count ?? 0),
+        hosts: Number(hosts.rows[0]?.total ?? 0),
+        hostsOnline: hub.onlineHostIds().length,
+        hostsMaintenance: Number(hosts.rows[0]?.maintenance ?? 0),
+        activeSessions: sessionCount("running") + sessionCount("disconnected") + sessionCount("launching") + sessionCount("requested"),
+        failedLogins24h: Number(failed.rows[0]?.count ?? 0),
+        criticalEvents24h: Number(critical.rows[0]?.count ?? 0),
+      },
+      sessionsByStatus: sessions.rows,
+      recentAudit: recentAudit.rows,
+      recentSessions: recentSessions.rows,
+      topApplications: topApps.rows,
+      hosts: hostRows.rows.map((h) => ({ ...h, online: hub.isOnline(h.id) })),
+      serverTime: new Date().toISOString(),
+      version: "0.1.0",
+    });
+  });
+
+  app.get("/api/v1/admin/settings", async (req, reply) => {
+    const auth = requirePermission(req, "settings.read");
+    const org = (await db.query<OrgRow>("SELECT * FROM organizations WHERE id=$1", [auth.user.orgId])).rows[0];
+    if (!org) throw badRequest("سازمان یافت نشد");
+    return reply.send({
+      settings: {
+        organizationName: org.name,
+        logoUrl: org.logo_url,
+        primaryColor: org.primary_color,
+        theme: org.theme,
+        defaultLocale: org.default_locale,
+        announcement: org.announcement,
+        maintenanceMode: org.maintenance_mode,
+      },
+    });
+  });
+
+  app.patch("/api/v1/admin/settings", async (req, reply) => {
+    const auth = requirePermission(req, "settings.write");
+    assertCsrf(req);
+    const body = parseBody(SettingsUpdateSchema, req.body);
+    if (body.logoUrl !== undefined && body.logoUrl !== "" && safeBrandImage(body.logoUrl) === "") {
+      throw badRequest("نشانی لوگو معتبر نیست");
+    }
+    await db.query(
+      `UPDATE organizations SET
+        name=coalesce($2,name), logo_url=coalesce($3,logo_url), primary_color=coalesce($4,primary_color),
+        theme=coalesce($5,theme), default_locale=coalesce($6,default_locale), announcement=coalesce($7,announcement),
+        maintenance_mode=coalesce($8,maintenance_mode)
+       WHERE id=$1`,
+      [
+        auth.user.orgId,
+        body.organizationName ?? null,
+        body.logoUrl !== undefined ? safeBrandImage(body.logoUrl) : null,
+        body.primaryColor ?? null,
+        body.theme ?? null,
+        body.defaultLocale ?? null,
+        body.announcement ?? null,
+        body.maintenanceMode ?? null,
+      ],
+    );
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "admin",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "settings.updated",
+      ip: clientIp(req),
+      detail: { fields: Object.keys(body) },
+    });
+    return reply.send({ ok: true });
+  });
+
+  app.get("/api/v1/admin/reports/usage", async (req, reply) => {
+    const auth = requirePermission(req, "reports.read");
+    const days = Math.min(90, Math.max(1, Number((req.query as { days?: string }).days ?? 7)));
+    const [byApp, byUser, byDay, totals] = await Promise.all([
+      db.query(
+        `SELECT a.name, count(*)::int AS sessions, coalesce(sum(extract(epoch from (coalesce(s.ended_at, now())-s.created_at))),0)::int AS duration_seconds
+           FROM sessions s JOIN applications a ON a.id=s.application_id
+          WHERE s.org_id=$1 AND s.created_at > now() - ($2 || ' days')::interval
+          GROUP BY a.name ORDER BY sessions DESC LIMIT 20`,
+        [auth.user.orgId, days],
+      ),
+      db.query(
+        `SELECT u.display_name, u.email, count(*)::int AS sessions
+           FROM sessions s JOIN users u ON u.id=s.user_id
+          WHERE s.org_id=$1 AND s.created_at > now() - ($2 || ' days')::interval
+          GROUP BY u.display_name, u.email ORDER BY sessions DESC LIMIT 20`,
+        [auth.user.orgId, days],
+      ),
+      db.query(
+        `SELECT to_char(date_trunc('day', created_at), 'YYYY-MM-DD') AS day, count(*)::int AS sessions
+           FROM sessions WHERE org_id=$1 AND created_at > now() - ($2 || ' days')::interval
+          GROUP BY 1 ORDER BY 1`,
+        [auth.user.orgId, days],
+      ),
+      db.query(
+        `SELECT count(*)::int AS total_sessions,
+                count(*) FILTER (WHERE status IN ('running','disconnected'))::int AS active_sessions,
+                coalesce(avg(extract(epoch from (coalesce(ended_at, now())-created_at))),0)::int AS avg_duration_seconds
+           FROM sessions WHERE org_id=$1 AND created_at > now() - ($2 || ' days')::interval`,
+        [auth.user.orgId, days],
+      ),
+    ]);
+    return reply.send({
+      days,
+      totals: totals.rows[0],
+      byApplication: byApp.rows,
+      byUser: byUser.rows,
+      byDay: byDay.rows,
+    });
+  });
+
+  app.get("/api/v1/admin/reports/sessions.csv", async (req, reply) => {
+    const auth = requirePermission(req, "reports.read");
+    const days = Math.min(90, Math.max(1, Number((req.query as { days?: string }).days ?? 30)));
+    const rows = await db.query(
+      `SELECT s.created_at, s.ended_at, s.status, u.email, a.name AS application, h.name AS host, s.end_reason
+         FROM sessions s JOIN users u ON u.id=s.user_id JOIN applications a ON a.id=s.application_id JOIN hosts h ON h.id=s.host_id
+        WHERE s.org_id=$1 AND s.created_at > now() - ($2 || ' days')::interval ORDER BY s.created_at DESC LIMIT 50000`,
+      [auth.user.orgId, days],
+    );
+    const lines = ["created_at,ended_at,status,user,application,host,end_reason"];
+    for (const row of rows.rows as Record<string, unknown>[]) {
+      lines.push([row.created_at, row.ended_at, row.status, row.email, row.application, row.host, row.end_reason].map(csvEscape).join(","));
+    }
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "audit",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "report.sessions_exported",
+      ip: clientIp(req),
+      detail: { days, rows: rows.rows.length },
+    });
+    reply.header("content-type", "text/csv; charset=utf-8");
+    reply.header("content-disposition", `attachment; filename="netplus-sessions-${new Date().toISOString().slice(0, 10)}.csv"`);
+    return reply.send("\ufeff" + lines.join("\r\n"));
+  });
+
+  app.get("/api/v1/admin/backup/export", async (req, reply) => {
+    const auth = requirePermission(req, "backups.read");
+    const orgId = auth.user.orgId;
+    const [org, roles, groups, users, apps, assignments, hosts] = await Promise.all([
+      db.query("SELECT id, name, slug, primary_color, theme, default_locale, announcement, maintenance_mode FROM organizations WHERE id=$1", [orgId]),
+      db.query("SELECT id, key, name, description, permissions, is_system FROM roles WHERE org_id=$1", [orgId]),
+      db.query("SELECT id, name, description FROM groups WHERE org_id=$1", [orgId]),
+      db.query(
+        `SELECT u.id, u.email, u.username, u.display_name, u.status, u.must_change_password,
+                (SELECT array_agg(role_id) FROM user_roles WHERE user_id=u.id) AS role_ids
+           FROM users u WHERE u.org_id=$1`,
+        [orgId],
+      ),
+      db.query(
+        `SELECT id, name, description, kind, executable_path, arguments, working_directory, environment, icon, category,
+                host_id, enabled, instance_limit, session_timeout_seconds, idle_timeout_seconds, reuse_sessions, policy, schedule
+           FROM applications WHERE org_id=$1 AND deleted_at IS NULL`,
+        [orgId],
+      ),
+      db.query("SELECT id, application_id, principal_type, principal_id, effect, policy_overrides, enabled FROM application_assignments WHERE org_id=$1", [orgId]),
+      db.query("SELECT id, name, hostname, os, version, maintenance, weight, public_key_pem FROM hosts WHERE org_id=$1", [orgId]),
+    ]);
+    const bundle = {
+      format: "netplus.config.v1",
+      exportedAt: new Date().toISOString(),
+      organization: org.rows[0],
+      roles: roles.rows,
+      groups: groups.rows,
+      users: users.rows,
+      applications: apps.rows,
+      assignments: assignments.rows,
+      hosts: hosts.rows,
+      notes: "Secrets (password hashes, MFA secrets, enrollment tokens) are deliberately excluded.",
+    };
+    await recordAudit(db, {
+      orgId,
+      category: "audit",
+      severity: "warning",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "backup.configuration_exported",
+      ip: clientIp(req),
+    });
+    reply.header("content-disposition", `attachment; filename="netplus-config-${new Date().toISOString().slice(0, 10)}.json"`);
+    return reply.send(bundle);
+  });
+
+  app.get("/api/v1/admin/alerts", async (req, reply) => {
+    const auth = requireAuth(req);
+    const rows = await db.query(
+      "SELECT id, severity, title, detail, acknowledged_at, created_at FROM alerts WHERE org_id=$1 ORDER BY created_at DESC LIMIT 100",
+      [auth.user.orgId],
+    );
+    return reply.send({ alerts: rows.rows });
+  });
+
+  // Runtime capabilities are explicit so the UI never presents a feature as
+  // working when its native/enterprise dependency is not installed.
+  app.get("/api/v1/admin/capabilities", async (req, reply) => {
+    requirePasswordCurrent(req);
+    return reply.send({
+      capabilities: {
+        websocketFrameTransport: true,
+        webrtcTransport: false,
+        rdpCompatibilityTransport: false,
+        remotePrinting: false,
+        sessionRecording: false,
+        sessionShadowing: false,
+        nativeApplicationIsolation: false,
+        multiHostBroker: true,
+        loadBalancing: true,
+        passkeys: false,
+        saml: false,
+        oidc: false,
+        ldap: false,
+        activeDirectory: false,
+        virtualPrinter: false,
+        multiMonitor: false,
+        microphoneRedirection: false,
+        audioRedirection: false,
+      },
+      notes: {
+        websocketFrameTransport: "JPEG/WebP window frames over authenticated WebSocket (secure fallback transport).",
+        nativeApplicationIsolation: "Requires the Windows service/session-worker isolation phase; not claimed by the portal.",
+        rdpCompatibilityTransport: "Requires a vetted FreeRDP/Guacamole adapter and a licensed Windows host.",
+        remotePrinting: "Requires a signed virtual printer driver or an explicit PDF workflow.",
+      },
+      generatedAt: new Date().toISOString(),
+    });
+  });
+
+  // Keep references so the route registration signature stays explicit.
+  void config;
+}

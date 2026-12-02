@@ -1,0 +1,237 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { z } from "zod";
+import {
+  ChangePasswordSchema,
+  LoginSchema,
+  MfaEnableSchema,
+} from "@netplus/shared";
+import type { Db } from "../db/index.js";
+import type { RuntimeConfig } from "../config.js";
+import { assertCsrf, clientIp, requireAuth, userAgent, SESSION_COOKIE, CSRF_COOKIE } from "../auth/context.js";
+import { login, revokeAllUserSessions, verifyUserPassword, setUserPassword, enrollRecoveryCodes, ensureStrongPassword } from "../auth/service.js";
+import { decryptSecret, encryptSecret } from "../lib/crypto.js";
+import { badRequest, parseBody, unauthorized } from "../lib/errors.js";
+import { verifyTotp, generateTotpSecret, otpauthUri } from "../lib/totp.js";
+import { recordAudit } from "../lib/audit.js";
+
+type LoginInput = z.infer<typeof LoginSchema>;
+
+function setSessionCookies(reply: FastifyReply, config: RuntimeConfig, token: string, csrf: string, expiresAt: Date): void {
+  const maxAge = Math.max(1, Math.floor((expiresAt.getTime() - Date.now()) / 1000));
+  reply.setCookie(SESSION_COOKIE, token, {
+    path: "/",
+    httpOnly: true,
+    sameSite: "lax",
+    secure: config.secureCookies,
+    maxAge,
+  });
+  reply.setCookie(CSRF_COOKIE, csrf, {
+    path: "/",
+    httpOnly: false,
+    sameSite: "lax",
+    secure: config.secureCookies,
+    maxAge,
+  });
+}
+
+function clearSessionCookies(reply: FastifyReply): void {
+  reply.clearCookie(SESSION_COOKIE, { path: "/" });
+  reply.clearCookie(CSRF_COOKIE, { path: "/" });
+}
+
+export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; config: RuntimeConfig }): Promise<void> {
+  const { db, config } = deps;
+
+  app.get("/api/v1/public/branding", async (_req, reply) => {
+    const org = (
+      await db.query<{
+        name: string;
+        logo_url: string;
+        primary_color: string;
+        theme: string;
+        default_locale: string;
+        announcement: string;
+        maintenance_mode: boolean;
+      }>("SELECT name, logo_url, primary_color, theme, default_locale, announcement, maintenance_mode FROM organizations ORDER BY created_at LIMIT 1")
+    ).rows[0];
+    return reply.send({
+      branding: {
+        organizationName: org?.name ?? "NetPlus",
+        logoUrl: org?.logo_url ?? "",
+        primaryColor: org?.primary_color ?? "#7fb9ff",
+        theme: org?.theme ?? "lapis",
+        defaultLocale: org?.default_locale ?? "fa",
+        announcement: org?.announcement ?? "",
+        maintenanceMode: org?.maintenance_mode ?? false,
+      },
+    });
+  });
+
+  app.post("/api/v1/auth/login", {
+    config: { rateLimit: { max: config.LOGIN_RATE_LIMIT_PER_MINUTE, timeWindow: "1 minute" } },
+  }, async (req, reply) => {
+    const input = parseBody(LoginSchema, req.body) as LoginInput;
+    const result = await login(
+      db,
+      config,
+      input,
+      { ip: clientIp(req), userAgent: userAgent(req) },
+      (value) => decryptSecret(value, config.SESSION_SECRET),
+    );
+    setSessionCookies(reply, config, result.sessionToken, result.csrfToken, result.expiresAt);
+    return reply.send({
+      user: result.user,
+      csrfToken: result.csrfToken,
+      expiresAt: result.expiresAt.toISOString(),
+    });
+  });
+
+  app.post("/api/v1/auth/logout", async (req, reply) => {
+    const auth = requireAuth(req);
+    assertCsrf(req);
+    await db.query("UPDATE auth_sessions SET revoked_at=now() WHERE id=$1", [auth.sessionId]);
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "security",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "auth.logout",
+      ip: clientIp(req),
+      userAgent: userAgent(req),
+    });
+    clearSessionCookies(reply);
+    return reply.send({ ok: true });
+  });
+
+  app.get("/api/v1/auth/me", async (req, reply) => {
+    const auth = requireAuth(req);
+    return reply.send({
+      user: auth.user,
+      csrfToken: req.cookies[CSRF_COOKIE] ?? "",
+    });
+  });
+
+  app.post("/api/v1/auth/change-password", async (req, reply) => {
+    const auth = requireAuth(req);
+    assertCsrf(req);
+    const body = parseBody(ChangePasswordSchema, req.body);
+    if (!(await verifyUserPassword(db, auth.user.id, body.currentPassword))) {
+      throw unauthorized("رمز عبور فعلی نادرست است", "INVALID_CURRENT_PASSWORD");
+    }
+    ensureStrongPassword(body.newPassword);
+    if (body.newPassword === body.currentPassword) throw badRequest("رمز عبور جدید نباید با رمز فعلی یکسان باشد");
+    await setUserPassword(db, auth.user.id, body.newPassword, false);
+    const revoked = await revokeAllUserSessions(db, auth.user.id, auth.sessionId);
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "security",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "auth.password_changed",
+      ip: clientIp(req),
+      detail: { otherSessionsRevoked: revoked },
+    });
+    return reply.send({ ok: true, otherSessionsRevoked: revoked });
+  });
+
+  app.get("/api/v1/auth/mfa/status", async (req, reply) => {
+    const auth = requireAuth(req);
+    const remaining = await db.query<{ count: string }>(
+      "SELECT count(*)::text AS count FROM mfa_recovery_codes WHERE user_id=$1 AND used_at IS NULL",
+      [auth.user.id],
+    );
+    return reply.send({ enabled: auth.user.totpEnabled, recoveryCodesRemaining: Number(remaining.rows[0]?.count ?? 0) });
+  });
+
+  app.post("/api/v1/auth/mfa/setup", async (req, reply) => {
+    const auth = requireAuth(req);
+    assertCsrf(req);
+    if (auth.user.totpEnabled) throw badRequest("ورود دومرحله‌ای از قبل فعال است");
+    const secret = generateTotpSecret();
+    await db.query("UPDATE users SET totp_secret=$2, totp_enabled=false, totp_last_step=NULL WHERE id=$1", [
+      auth.user.id,
+      encryptSecret(secret, config.SESSION_SECRET),
+    ]);
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "security",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "auth.mfa_setup_started",
+      ip: clientIp(req),
+    });
+    return reply.send({ secret, otpauthUri: otpauthUri(secret, auth.user.email) });
+  });
+
+  app.post("/api/v1/auth/mfa/enable", async (req, reply) => {
+    const auth = requireAuth(req);
+    assertCsrf(req);
+    const body = parseBody(MfaEnableSchema, req.body);
+    const row = (await db.query<{ totp_secret: string | null }>("SELECT totp_secret FROM users WHERE id=$1", [auth.user.id])).rows[0];
+    if (!row?.totp_secret) throw badRequest("ابتدا مرحله‌ی راه‌اندازی را انجام دهید");
+    const secret = decryptSecret(row.totp_secret, config.SESSION_SECRET);
+    const result = verifyTotp(secret, body.code, null);
+    if (!result.valid || !result.step) throw badRequest("کد ۶ رقمی معتبر نیست");
+    const recoveryCodes = await enrollRecoveryCodes(db, auth.user.id);
+    await db.query("UPDATE users SET totp_enabled=true, totp_last_step=$2 WHERE id=$1", [auth.user.id, result.step]);
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "security",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "auth.mfa_enabled",
+      ip: clientIp(req),
+    });
+    return reply.send({ ok: true, recoveryCodes });
+  });
+
+  app.post("/api/v1/auth/mfa/disable", async (req, reply) => {
+    const auth = requireAuth(req);
+    assertCsrf(req);
+    const body = parseBody(MfaEnableSchema, req.body);
+    const row = (
+      await db.query<{ totp_secret: string | null; totp_last_step: string | null }>(
+        "SELECT totp_secret, totp_last_step::text FROM users WHERE id=$1",
+        [auth.user.id],
+      )
+    ).rows[0];
+    if (!row?.totp_secret) throw badRequest("ورود دومرحله‌ای فعال نیست");
+    const result = verifyTotp(decryptSecret(row.totp_secret, config.SESSION_SECRET), body.code, row.totp_last_step ? Number(row.totp_last_step) : null);
+    if (!result.valid) throw badRequest("کد ۶ رقمی معتبر نیست");
+    await db.query("UPDATE users SET totp_enabled=false, totp_secret=NULL, totp_last_step=NULL WHERE id=$1", [auth.user.id]);
+    await db.query("DELETE FROM mfa_recovery_codes WHERE user_id=$1", [auth.user.id]);
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "security",
+      severity: "warning",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "auth.mfa_disabled",
+      ip: clientIp(req),
+    });
+    return reply.send({ ok: true });
+  });
+
+  app.post("/api/v1/auth/mfa/recovery-codes", async (req, reply) => {
+    const auth = requireAuth(req);
+    assertCsrf(req);
+    if (!auth.user.totpEnabled) throw badRequest("ابتدا ورود دومرحله‌ای را فعال کنید");
+    const codes = await enrollRecoveryCodes(db, auth.user.id);
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "security",
+      severity: "warning",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "auth.recovery_codes_regenerated",
+      ip: clientIp(req),
+    });
+    return reply.send({ recoveryCodes: codes });
+  });
+}

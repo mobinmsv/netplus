@@ -1,0 +1,532 @@
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { GroupCreateSchema, PaginationSchema, PERMISSIONS, RoleCreateSchema, UserCreateSchema, UserUpdateSchema } from "@netplus/shared";
+import type { Db } from "../db/index.js";
+import type { RuntimeConfig } from "../config.js";
+import type { AgentHub } from "../services/agent-hub.js";
+import { assertCsrf, clientIp, requireAuth, requirePermission, userAgent } from "../auth/context.js";
+import { hashPassword, generateTemporaryPassword } from "../lib/crypto.js";
+import { badRequest, conflict, notFound, parseBody } from "../lib/errors.js";
+import { recordAudit } from "../lib/audit.js";
+import { revokeAllUserSessions } from "../auth/service.js";
+import { terminateSessionsForUser } from "../services/sessions.js";
+
+interface UserListRow {
+  id: string;
+  email: string;
+  username: string;
+  display_name: string;
+  status: string;
+  must_change_password: boolean;
+  totp_enabled: boolean;
+  created_at: Date;
+  last_login_at: Date | null;
+  role_ids: string[];
+  role_keys: string[];
+  group_ids: string[];
+  group_names: string[];
+  active_sessions: number;
+}
+
+const GroupMembersSchema = z.object({ userIds: z.array(z.string().uuid()).max(1000) }).strict();
+const RoleUpdateSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120).optional(),
+    description: z.string().trim().max(500).optional(),
+    permissions: z.array(z.string()).max(100).optional(),
+  })
+  .strict();
+const UnlockSchema = z.object({}).strict();
+
+export async function registerAdminIdentityRoutes(
+  app: FastifyInstance,
+  deps: { db: Db; config: RuntimeConfig; hub: AgentHub },
+): Promise<void> {
+  const { db, hub } = deps;
+
+  // ---------------- Users ----------------
+  app.get("/api/v1/admin/users", async (req, reply) => {
+    const auth = requirePermission(req, "users.read");
+    const query = PaginationSchema.parse(req.query ?? {});
+    const search = query.q ? `%${query.q}%` : null;
+    const offset = (query.page - 1) * query.pageSize;
+    const rows = await db.query<UserListRow>(
+      `SELECT u.id, u.email, u.username, u.display_name, u.status, u.must_change_password, u.totp_enabled,
+              u.created_at, u.last_login_at,
+              coalesce((SELECT array_agg(r.id::text) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id), '{}') AS role_ids,
+              coalesce((SELECT array_agg(r.key ORDER BY r.key) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id), '{}') AS role_keys,
+              coalesce((SELECT array_agg(g.id::text) FROM group_members gm JOIN groups g ON g.id=gm.group_id WHERE gm.user_id=u.id), '{}') AS group_ids,
+              coalesce((SELECT array_agg(g.name ORDER BY g.name) FROM group_members gm JOIN groups g ON g.id=gm.group_id WHERE gm.user_id=u.id), '{}') AS group_names,
+              (SELECT count(*)::int FROM sessions s WHERE s.user_id=u.id AND s.status IN ('requested','launching','running','disconnected')) AS active_sessions
+         FROM users u
+        WHERE u.org_id=$1 AND ($2::text IS NULL OR u.email ILIKE $2 OR u.username ILIKE $2 OR u.display_name ILIKE $2)
+        ORDER BY u.created_at DESC
+        LIMIT $3 OFFSET $4`,
+      [auth.user.orgId, search, query.pageSize, offset],
+    );
+    const total = await db.query<{ count: string }>(
+      `SELECT count(*)::text AS count FROM users u WHERE u.org_id=$1 AND ($2::text IS NULL OR u.email ILIKE $2 OR u.username ILIKE $2 OR u.display_name ILIKE $2)`,
+      [auth.user.orgId, search],
+    );
+    return reply.send({
+      users: rows.rows.map((r) => ({
+        id: r.id,
+        email: r.email,
+        username: r.username,
+        displayName: r.display_name,
+        status: r.status,
+        mustChangePassword: r.must_change_password,
+        totpEnabled: r.totp_enabled,
+        createdAt: r.created_at,
+        lastLoginAt: r.last_login_at,
+        roleIds: r.role_ids,
+        roleKeys: r.role_keys,
+        groupIds: r.group_ids,
+        groupNames: r.group_names,
+        activeSessions: r.active_sessions,
+      })),
+      meta: { page: query.page, pageSize: query.pageSize, total: Number(total.rows[0]?.count ?? 0) },
+    });
+  });
+
+  app.get("/api/v1/admin/users/:id", async (req, reply) => {
+    const auth = requirePermission(req, "users.read");
+    const params = req.params as { id: string };
+    const row = await db.query<UserListRow>(
+      `SELECT u.id, u.email, u.username, u.display_name, u.status, u.must_change_password, u.totp_enabled,
+              u.created_at, u.last_login_at,
+              coalesce((SELECT array_agg(r.id::text) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id), '{}') AS role_ids,
+              coalesce((SELECT array_agg(r.key ORDER BY r.key) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id), '{}') AS role_keys,
+              coalesce((SELECT array_agg(g.id::text) FROM group_members gm JOIN groups g ON g.id=gm.group_id WHERE gm.user_id=u.id), '{}') AS group_ids,
+              coalesce((SELECT array_agg(g.name ORDER BY g.name) FROM group_members gm JOIN groups g ON g.id=gm.group_id WHERE gm.user_id=u.id), '{}') AS group_names,
+              (SELECT count(*)::int FROM sessions s WHERE s.user_id=u.id AND s.status IN ('requested','launching','running','disconnected')) AS active_sessions
+         FROM users u WHERE u.id=$1 AND u.org_id=$2`,
+      [params.id, auth.user.orgId],
+    );
+    const u = row.rows[0];
+    if (!u) throw notFound("کاربر یافت نشد");
+    return reply.send({ user: u });
+  });
+
+  app.post("/api/v1/admin/users", async (req, reply) => {
+    const auth = requirePermission(req, "users.write");
+    assertCsrf(req);
+    const body = parseBody(UserCreateSchema, req.body);
+    const role = await db.query<{ id: string }>("SELECT id FROM roles WHERE id=$1 AND org_id=$2", [body.roleId, auth.user.orgId]);
+    if (!role.rows[0]) throw badRequest("نقش انتخاب‌شده معتبر نیست");
+    for (const groupId of body.groupIds) {
+      const exists = await db.query("SELECT 1 FROM groups WHERE id=$1 AND org_id=$2", [groupId, auth.user.orgId]);
+      if (!exists.rows[0]) throw badRequest("گروه انتخاب‌شده معتبر نیست");
+    }
+    const generated = !body.password;
+    const password = body.password ?? generateTemporaryPassword();
+    const passwordHash = await hashPassword(password);
+    const client = await db.connect();
+    let userId: string;
+    try {
+      await client.query("BEGIN");
+      const inserted = await client.query<{ id: string }>(
+        `INSERT INTO users (org_id, email, username, display_name, password_hash, status, must_change_password)
+         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+        [auth.user.orgId, body.email.toLowerCase(), body.username, body.displayName, passwordHash, body.status, generated ? true : body.mustChangePassword],
+      );
+      userId = inserted.rows[0]!.id;
+      await client.query("INSERT INTO user_roles (user_id, role_id) VALUES ($1,$2)", [userId, body.roleId]);
+      for (const groupId of body.groupIds) {
+        await client.query("INSERT INTO group_members (group_id, user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [groupId, userId]);
+      }
+      await client.query("INSERT INTO user_preferences (user_id) VALUES ($1) ON CONFLICT DO NOTHING", [userId]);
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "admin",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "user.created",
+      objectType: "user",
+      objectId: userId,
+      ip: clientIp(req),
+      userAgent: userAgent(req),
+      detail: { email: body.email, roleId: body.roleId, generatedPassword: generated },
+    });
+    return reply.code(201).send({ id: userId, temporaryPassword: generated ? password : undefined });
+  });
+
+  app.patch("/api/v1/admin/users/:id", async (req, reply) => {
+    const auth = requirePermission(req, "users.write");
+    assertCsrf(req);
+    const params = req.params as { id: string };
+    const body = parseBody(UserUpdateSchema, req.body);
+    const target = await db.query<{ status: string; org_id: string }>("SELECT status, org_id FROM users WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
+    if (!target.rows[0]) throw notFound("کاربر یافت نشد");
+    if (body.roleId) {
+      const role = await db.query("SELECT 1 FROM roles WHERE id=$1 AND org_id=$2", [body.roleId, auth.user.orgId]);
+      if (!role.rows[0]) throw badRequest("نقش انتخاب‌شده معتبر نیست");
+    }
+    if (body.groupIds) {
+      for (const groupId of body.groupIds) {
+        const exists = await db.query("SELECT 1 FROM groups WHERE id=$1 AND org_id=$2", [groupId, auth.user.orgId]);
+        if (!exists.rows[0]) throw badRequest("گروه انتخاب‌شده معتبر نیست");
+      }
+    }
+    const client = await db.connect();
+    try {
+      await client.query("BEGIN");
+      if (body.displayName !== undefined) await client.query("UPDATE users SET display_name=$2, updated_at=now() WHERE id=$1", [params.id, body.displayName]);
+      if (body.email !== undefined) await client.query("UPDATE users SET email=$2, updated_at=now() WHERE id=$1", [params.id, body.email.toLowerCase()]);
+      if (body.status !== undefined) await client.query("UPDATE users SET status=$2, updated_at=now() WHERE id=$1", [params.id, body.status]);
+      if (body.roleId) {
+        await client.query("DELETE FROM user_roles WHERE user_id=$1", [params.id]);
+        await client.query("INSERT INTO user_roles (user_id, role_id) VALUES ($1,$2)", [params.id, body.roleId]);
+      }
+      if (body.groupIds) {
+        await client.query("DELETE FROM group_members WHERE user_id=$1", [params.id]);
+        for (const groupId of body.groupIds) {
+          await client.query("INSERT INTO group_members (group_id, user_id) VALUES ($1,$2)", [groupId, params.id]);
+        }
+      }
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+    if (body.status === "suspended") {
+      await revokeAllUserSessions(db, params.id);
+      await terminateSessionsForUser(db, hub, auth.user.orgId, params.id, null, "user_suspended");
+    }
+    if (body.groupIds || body.roleId) {
+      await terminateSessionsForUser(db, hub, auth.user.orgId, params.id, null, "membership_changed");
+    }
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "admin",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "user.updated",
+      objectType: "user",
+      objectId: params.id,
+      ip: clientIp(req),
+      detail: { fields: Object.keys(body) },
+    });
+    return reply.send({ ok: true });
+  });
+
+  app.post("/api/v1/admin/users/:id/reset-password", async (req, reply) => {
+    const auth = requirePermission(req, "users.write");
+    assertCsrf(req);
+    const params = req.params as { id: string };
+    const target = await db.query<{ email: string }>("SELECT email FROM users WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
+    if (!target.rows[0]) throw notFound("کاربر یافت نشد");
+    const temporaryPassword = generateTemporaryPassword();
+    await db.query("UPDATE users SET password_hash=$2, must_change_password=true, failed_login_count=0, locked_until=NULL, updated_at=now() WHERE id=$1", [
+      params.id,
+      await hashPassword(temporaryPassword),
+    ]);
+    const revoked = await revokeAllUserSessions(db, params.id);
+    await terminateSessionsForUser(db, hub, auth.user.orgId, params.id, null, "password_reset");
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "security",
+      severity: "warning",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "user.password_reset",
+      objectType: "user",
+      objectId: params.id,
+      ip: clientIp(req),
+      detail: { sessionsRevoked: revoked },
+    });
+    return reply.send({ temporaryPassword });
+  });
+
+  app.post("/api/v1/admin/users/:id/unlock", async (req, reply) => {
+    const auth = requirePermission(req, "users.write");
+    assertCsrf(req);
+    parseBody(UnlockSchema, req.body ?? {});
+    const params = req.params as { id: string };
+    const result = await db.query("UPDATE users SET failed_login_count=0, locked_until=NULL WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
+    if (!result.rowCount) throw notFound("کاربر یافت نشد");
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "security",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "user.unlocked",
+      objectType: "user",
+      objectId: params.id,
+      ip: clientIp(req),
+    });
+    return reply.send({ ok: true });
+  });
+
+  app.delete("/api/v1/admin/users/:id", async (req, reply) => {
+    const auth = requirePermission(req, "users.write");
+    assertCsrf(req);
+    const params = req.params as { id: string };
+    if (params.id === auth.user.id) throw badRequest("نمی‌توانید حساب خودتان را غیرفعال کنید");
+    const result = await db.query("UPDATE users SET status='suspended', updated_at=now() WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
+    if (!result.rowCount) throw notFound("کاربر یافت نشد");
+    await revokeAllUserSessions(db, params.id);
+    await terminateSessionsForUser(db, hub, auth.user.orgId, params.id, null, "user_suspended");
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "admin",
+      severity: "warning",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "user.suspended",
+      objectType: "user",
+      objectId: params.id,
+      ip: clientIp(req),
+    });
+    return reply.send({ ok: true });
+  });
+
+  // ---------------- Groups ----------------
+  app.get("/api/v1/admin/groups", async (req, reply) => {
+    const auth = requirePermission(req, "users.read");
+    const rows = await db.query(
+      `SELECT g.id, g.name, g.description, g.created_at,
+              (SELECT count(*)::int FROM group_members gm WHERE gm.group_id=g.id) AS member_count,
+              (SELECT count(*)::int FROM application_assignments aa WHERE aa.principal_type='group' AND aa.principal_id=g.id) AS application_count
+         FROM groups g WHERE g.org_id=$1 ORDER BY g.name`,
+      [auth.user.orgId],
+    );
+    return reply.send({ groups: rows.rows });
+  });
+
+  app.get("/api/v1/admin/groups/:id", async (req, reply) => {
+    const auth = requirePermission(req, "users.read");
+    const params = req.params as { id: string };
+    const group = await db.query("SELECT id, name, description, created_at FROM groups WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
+    if (!group.rows[0]) throw notFound("گروه یافت نشد");
+    const members = await db.query(
+      `SELECT u.id, u.email, u.display_name FROM group_members gm JOIN users u ON u.id=gm.user_id WHERE gm.group_id=$1 ORDER BY u.display_name`,
+      [params.id],
+    );
+    return reply.send({ group: group.rows[0], members: members.rows });
+  });
+
+  app.post("/api/v1/admin/groups", async (req, reply) => {
+    const auth = requirePermission(req, "groups.write");
+    assertCsrf(req);
+    const body = parseBody(GroupCreateSchema, req.body);
+    const group = await db.query<{ id: string }>(
+      "INSERT INTO groups (org_id, name, description) VALUES ($1,$2,$3) RETURNING id",
+      [auth.user.orgId, body.name, body.description],
+    );
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "admin",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "group.created",
+      objectType: "group",
+      objectId: group.rows[0]!.id,
+      ip: clientIp(req),
+      detail: { name: body.name },
+    });
+    return reply.code(201).send({ id: group.rows[0]!.id });
+  });
+
+  app.patch("/api/v1/admin/groups/:id", async (req, reply) => {
+    const auth = requirePermission(req, "groups.write");
+    assertCsrf(req);
+    const params = req.params as { id: string };
+    const body = parseBody(GroupCreateSchema.partial(), req.body);
+    const result = await db.query(
+      "UPDATE groups SET name=coalesce($3,name), description=coalesce($4,description) WHERE id=$1 AND org_id=$2",
+      [params.id, auth.user.orgId, body.name ?? null, body.description ?? null],
+    );
+    if (!result.rowCount) throw notFound("گروه یافت نشد");
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "admin",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "group.updated",
+      objectType: "group",
+      objectId: params.id,
+      ip: clientIp(req),
+    });
+    return reply.send({ ok: true });
+  });
+
+  app.put("/api/v1/admin/groups/:id/members", async (req, reply) => {
+    const auth = requirePermission(req, "groups.write");
+    assertCsrf(req);
+    const params = req.params as { id: string };
+    const body = parseBody(GroupMembersSchema, req.body);
+    const group = await db.query("SELECT 1 FROM groups WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
+    if (!group.rows[0]) throw notFound("گروه یافت نشد");
+    const current = await db.query<{ user_id: string }>("SELECT user_id FROM group_members WHERE group_id=$1", [params.id]);
+    const currentSet = new Set(current.rows.map((r) => r.user_id));
+    const nextSet = new Set(body.userIds);
+    for (const userId of nextSet) {
+      const user = await db.query("SELECT 1 FROM users WHERE id=$1 AND org_id=$2", [userId, auth.user.orgId]);
+      if (!user.rows[0]) throw badRequest("یکی از کاربران انتخاب‌شده معتبر نیست");
+    }
+    const removed = [...currentSet].filter((id) => !nextSet.has(id));
+    await db.query("DELETE FROM group_members WHERE group_id=$1", [params.id]);
+    for (const userId of nextSet) {
+      await db.query("INSERT INTO group_members (group_id, user_id) VALUES ($1,$2)", [params.id, userId]);
+    }
+    // Removed members may have lost access through this group. Terminating
+    // their sessions is the safe default; the assignment replacement would
+    // otherwise leave an already-running app accessible.
+    for (const userId of removed) {
+      await terminateSessionsForUser(db, hub, auth.user.orgId, userId, null, "membership_changed");
+    }
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "admin",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "group.members_updated",
+      objectType: "group",
+      objectId: params.id,
+      ip: clientIp(req),
+      detail: { added: body.userIds.filter((id) => !currentSet.has(id)), removed },
+    });
+    return reply.send({ ok: true });
+  });
+
+  app.delete("/api/v1/admin/groups/:id", async (req, reply) => {
+    const auth = requirePermission(req, "groups.write");
+    assertCsrf(req);
+    const params = req.params as { id: string };
+    const members = await db.query<{ user_id: string }>("SELECT user_id FROM group_members WHERE group_id=$1", [params.id]);
+    const result = await db.query("DELETE FROM groups WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
+    if (!result.rowCount) throw notFound("گروه یافت نشد");
+    await db.query("DELETE FROM application_assignments WHERE principal_type='group' AND principal_id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
+    for (const member of members.rows) {
+      await terminateSessionsForUser(db, hub, auth.user.orgId, member.user_id, null, "group_deleted");
+    }
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "admin",
+      severity: "warning",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "group.deleted",
+      objectType: "group",
+      objectId: params.id,
+      ip: clientIp(req),
+    });
+    return reply.send({ ok: true });
+  });
+
+  // ---------------- Roles ----------------
+  app.get("/api/v1/admin/permissions", async (req, reply) => {
+    requireAuth(req);
+    return reply.send({ permissions: PERMISSIONS });
+  });
+
+  app.get("/api/v1/admin/roles", async (req, reply) => {
+    const auth = requirePermission(req, "users.read");
+    const rows = await db.query(
+      `SELECT r.id, r.key, r.name, r.description, r.permissions, r.is_system,
+              (SELECT count(*)::int FROM user_roles ur WHERE ur.role_id=r.id) AS user_count
+         FROM roles r WHERE r.org_id=$1 ORDER BY r.is_system DESC, r.name`,
+      [auth.user.orgId],
+    );
+    return reply.send({ roles: rows.rows });
+  });
+
+  app.post("/api/v1/admin/roles", async (req, reply) => {
+    const auth = requirePermission(req, "roles.write");
+    assertCsrf(req);
+    const body = parseBody(RoleCreateSchema, req.body);
+    const invalid = body.permissions.filter((p) => !(PERMISSIONS as readonly string[]).includes(p));
+    if (invalid.length) throw badRequest("مجوز ناشناخته", invalid);
+    const role = await db.query<{ id: string }>(
+      "INSERT INTO roles (org_id, key, name, description, permissions, is_system) VALUES ($1,$2,$3,$4,$5,false) RETURNING id",
+      [auth.user.orgId, body.key, body.name, body.description, body.permissions],
+    );
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "admin",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "role.created",
+      objectType: "role",
+      objectId: role.rows[0]!.id,
+      ip: clientIp(req),
+      detail: { key: body.key, permissions: body.permissions },
+    });
+    return reply.code(201).send({ id: role.rows[0]!.id });
+  });
+
+  app.patch("/api/v1/admin/roles/:id", async (req, reply) => {
+    const auth = requirePermission(req, "roles.write");
+    assertCsrf(req);
+    const params = req.params as { id: string };
+    const body = parseBody(RoleUpdateSchema, req.body);
+    if (body.permissions) {
+      const invalid = body.permissions.filter((p) => !(PERMISSIONS as readonly string[]).includes(p));
+      if (invalid.length) throw badRequest("مجوز ناشناخته", invalid);
+    }
+    const existing = await db.query<{ is_system: boolean }>("SELECT is_system FROM roles WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
+    if (!existing.rows[0]) throw notFound("نقش یافت نشد");
+    if (existing.rows[0].is_system) throw conflict("نقش‌های سیستمی قابل ویرایش نیستند", "SYSTEM_ROLE");
+    await db.query(
+      "UPDATE roles SET name=coalesce($3,name), description=coalesce($4,description), permissions=coalesce($5,permissions) WHERE id=$1 AND org_id=$2",
+      [params.id, auth.user.orgId, body.name ?? null, body.description ?? null, body.permissions ?? null],
+    );
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "admin",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "role.updated",
+      objectType: "role",
+      objectId: params.id,
+      ip: clientIp(req),
+    });
+    return reply.send({ ok: true });
+  });
+
+  app.delete("/api/v1/admin/roles/:id", async (req, reply) => {
+    const auth = requirePermission(req, "roles.write");
+    assertCsrf(req);
+    const params = req.params as { id: string };
+    const existing = await db.query<{ is_system: boolean }>("SELECT is_system FROM roles WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
+    if (!existing.rows[0]) throw notFound("نقش یافت نشد");
+    if (existing.rows[0].is_system) throw conflict("نقش‌های سیستمی قابل حذف نیستند", "SYSTEM_ROLE");
+    const assigned = await db.query<{ count: string }>("SELECT count(*)::text AS count FROM user_roles WHERE role_id=$1", [params.id]);
+    if (Number(assigned.rows[0]?.count ?? 0) > 0) throw conflict("این نقش به کاربرانی اختصاص دارد", "ROLE_IN_USE");
+    await db.query("DELETE FROM roles WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "admin",
+      severity: "warning",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "role.deleted",
+      objectType: "role",
+      objectId: params.id,
+      ip: clientIp(req),
+    });
+    return reply.send({ ok: true });
+  });
+}

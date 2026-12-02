@@ -1,0 +1,134 @@
+/** WebSocket protocol shared by the control plane, browser client and host agent. */
+
+export interface AgentLaunchApp {
+  id: string;
+  name: string;
+  kind: "application" | "desktop";
+  executablePath: string;
+  arguments: string;
+  workingDirectory: string;
+  environment: Record<string, string>;
+  captureMode: "window" | "desktop";
+  policy: {
+    clipboard: "disabled" | "read" | "write" | "readwrite";
+    fileTransfer: "disabled" | "upload" | "download" | "both";
+    printing: boolean;
+    audio: boolean;
+    microphone: boolean;
+    allowedChildProcesses: string[];
+    allowedDirectories: string[];
+    allowedExtensions: string[];
+    fileSizeLimitMb: number;
+    network: "allow" | "deny";
+    sessionRecording: boolean;
+  };
+}
+
+export type ServerToAgent =
+  | { type: "hello"; hostId: string; serverTime: string; controlPublicKey: string }
+  | { type: "ping"; ts: number }
+  | {
+      type: "launch";
+      sessionId: string;
+      ticket: string;
+      app: AgentLaunchApp;
+      limits: { maxSessionSeconds: number; idleSeconds: number };
+    }
+  | { type: "terminate"; sessionId: string; reason: string }
+  | { type: "inventory.request"; requestId: string }
+  | { type: "session.input"; sessionId: string; event: InputEvent }
+  | { type: "session.quality"; sessionId: string; quality: QualitySettings }
+  | { type: "session.file"; sessionId: string; transferId: string; direction: "upload" | "download"; path: string }
+  | { type: "session.clipboard"; sessionId: string; text: string }
+  | { type: "session.clipboard.request"; sessionId: string }
+  | { type: "pong"; ts: number };
+
+export type AgentToServer =
+  | { type: "hello"; hostId: string; version: string; capabilities: string[] }
+  | { type: "pong"; ts: number }
+  | { type: "inventory.result"; requestId: string; apps: { name: string; executablePath: string; version: string; publisher: string }[]; scannedAt: string }
+  | { type: "session.status"; sessionId: string; status: "launching" | "running" | "disconnected" | "ended" | "failed"; reason?: string; pid?: number; windowTitle?: string }
+  | { type: "session.metrics"; sessionId: string; fps: number; encodeMs: number; width: number; height: number; bytesPerSecond: number }
+  | { type: "session.clipboard"; sessionId: string; text: string }
+  | { type: "session.file.result"; transferId: string; ok: boolean; path?: string; error?: string }
+  | { type: "log"; level: "info" | "warn" | "error"; message: string };
+
+export interface InputEvent {
+  kind: "mouse" | "key" | "wheel" | "touch";
+  action?: "down" | "up" | "move" | "click" | "scroll";
+  /** Normalized 0..1 coordinates inside the captured surface. */
+  x?: number;
+  y?: number;
+  button?: number;
+  code?: string;
+  key?: string;
+  text?: string;
+  modifiers?: { ctrl?: boolean; alt?: boolean; shift?: boolean; meta?: boolean };
+  deltaX?: number;
+  deltaY?: number;
+}
+
+export interface QualitySettings {
+  maxFps: number;
+  quality: number;
+  scale: number;
+  preferredFormat: "jpeg" | "webp";
+}
+
+export type ClientToServer =
+  | { type: "input"; event: InputEvent }
+  | { type: "quality"; quality: QualitySettings }
+  | { type: "clipboard.set"; text: string }
+  | { type: "clipboard.read" }
+  | { type: "resize"; width: number; height: number }
+  | { type: "ping"; ts: number };
+
+export type ServerToClient =
+  | { type: "ready"; sessionId: string; width: number; height: number; transport: "websocket-frames" }
+  | { type: "status"; status: string; reason?: string }
+  | { type: "metrics"; fps: number; latencyMs: number; bandwidthBps: number; width: number; height: number }
+  | { type: "clipboard"; text: string }
+  | { type: "error"; code: string; message: string }
+  | { type: "pong"; ts: number };
+
+/** Binary frame layout: uint32 big-endian JSON header length, JSON header, encoded image. */
+export interface FrameHeader {
+  type: "frame";
+  seq: number;
+  width: number;
+  height: number;
+  format: "jpeg" | "webp";
+  capturedAt: number;
+  /** Screen-space rectangle of the captured window for input mapping diagnostics. */
+  sourceRect?: { x: number; y: number; width: number; height: number };
+}
+
+export const FRAME_HEADER_BYTES = 4;
+
+/** Agent → gateway frame header. The gateway forwards the image to the browser. */
+export interface AgentFrameHeader extends FrameHeader {
+  sessionId: string;
+}
+
+export function encodeAgentFrame(header: AgentFrameHeader, image: Uint8Array): Uint8Array {
+  const headerBytes = new TextEncoder().encode(JSON.stringify(header));
+  const out = new Uint8Array(FRAME_HEADER_BYTES + headerBytes.length + image.length);
+  new DataView(out.buffer).setUint32(0, headerBytes.length, false);
+  out.set(headerBytes, FRAME_HEADER_BYTES);
+  out.set(image, FRAME_HEADER_BYTES + headerBytes.length);
+  return out;
+}
+
+export function decodeAgentFrame(buffer: Uint8Array): { header: AgentFrameHeader; image: Uint8Array } | null {
+  if (buffer.byteLength < FRAME_HEADER_BYTES + 2) return null;
+  const headerLength = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength).getUint32(0, false);
+  if (headerLength <= 1 || headerLength > 16 * 1024) return null;
+  if (buffer.byteLength < FRAME_HEADER_BYTES + headerLength) return null;
+  try {
+    const header = JSON.parse(new TextDecoder().decode(buffer.subarray(FRAME_HEADER_BYTES, FRAME_HEADER_BYTES + headerLength))) as AgentFrameHeader;
+    if (!header.sessionId || header.type !== "frame") return null;
+    return { header, image: buffer.subarray(FRAME_HEADER_BYTES + headerLength) };
+  } catch {
+    return null;
+  }
+}

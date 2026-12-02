@@ -1,0 +1,167 @@
+{
+  "updatedAt": "2026-12-02T13:30:00+03:30",
+  "tasks": [
+    {
+      "id": "T-001",
+      "featureId": "PLATFORM-001",
+      "spec": "specs/001-core-platform/spec.md",
+      "priority": "P0",
+      "status": "COMPLETED",
+      "title": "Monorepo, API, database, migrations, seed, CI-ready scripts",
+      "evidence": ["pnpm typecheck", "pnpm test", "docs/TEST_REPORT.md"]
+    },
+    {
+      "id": "T-002",
+      "featureId": "AUTH-002",
+      "spec": "specs/002-identity-authentication/spec.md",
+      "priority": "P0",
+      "status": "COMPLETED",
+      "title": "Local identity, password, TOTP, CSRF, lockout, revocation",
+      "evidence": ["tests/integration/auth-security.test.ts", "tests/unit/crypto.test.ts"]
+    },
+    {
+      "id": "T-003",
+      "featureId": "APP-001",
+      "spec": "specs/004-application-publishing/spec.md",
+      "priority": "P0",
+      "status": "COMPLETED",
+      "title": "Application catalog, assignments, effective access, policy, schedule",
+      "evidence": ["tests/unit/access.test.ts", "tests/integration/acceptance.test.ts"]
+    },
+    {
+      "id": "T-004",
+      "featureId": "HOST-001",
+      "spec": "specs/006-windows-host-agent/spec.md",
+      "priority": "P0",
+      "status": "COMPLETED",
+      "title": "Windows agent enrollment, signed handshake, launch, capture, input, inventory",
+      "evidence": ["docs/WINDOWS_ACCEPTANCE_EVIDENCE.md", "docs/evidence/windows-session-character-map.jpg"]
+    },
+    {
+      "id": "T-005",
+      "featureId": "SES-001",
+      "spec": "specs/007-session-broker/spec.md",
+      "priority": "P0",
+      "status": "COMPLETED",
+      "title": "Session broker, signed launch tickets, revocation, load-aware routing, reconnect",
+      "evidence": ["tests/integration/acceptance.test.ts", "tests/unit/broker.test.ts"]
+    },
+    {
+      "id": "T-006",
+      "featureId": "UI-001",
+      "spec": "specs/010-web-client/spec.md",
+      "priority": "P1",
+      "status": "COMPLETED",
+      "title": "Persian-first VibeFarsi portal/admin shell and real session canvas",
+      "evidence": ["apps/web build", "docs/WINDOWS_ACCEPTANCE_EVIDENCE.md"]
+    },
+    {
+      "id": "T-007",
+      "featureId": "HOST-010",
+      "spec": "specs/006-windows-host-agent/spec.md",
+      "priority": "P0",
+      "status": "BLOCKED",
+      "title": "Signed MSI/service/session-worker installer",
+      "blocker": "No signing certificate and no isolated Windows VM/service test host. Must not install a service on the production workstation without authorization."
+    },
+    {
+      "id": "T-008",
+      "featureId": "ISO-006",
+      "spec": "specs/005-application-isolation/spec.md",
+      "priority": "P0",
+      "status": "BLOCKED",
+      "title": "OS-level application isolation (restricted token, AppLocker/WDAC, restricted session, filesystem ACLs)",
+      "blocker": "Requires dedicated Windows host/VM, local admin authorization, RDS/VM licensing, and security regression testing."
+    },
+    {
+      "id": "T-009",
+      "featureId": "TR-005",
+      "spec": "specs/009-webrtc-transport/spec.md",
+      "priority": "P1",
+      "status": "BLOCKED",
+      "title": "Native WebRTC media transport (VP8/H.264, congestion control)",
+      "blocker": "No vetted native WebRTC encoder/relay dependency selected and no Windows VM to benchmark against RDP. WebSocket frames remain the verified transport."
+    },
+    {
+      "id": "T-010",
+      "featureId": "TR-006",
+      "spec": "specs/008-rdp-transport/spec.md",
+      "priority": "P1",
+      "status": "BLOCKED",
+      "title": "RDP compatibility adapter (FreeRDP/Guacamole-class)",
+      "blocker": "No isolated Windows host/VM with RDS/trial installed; no browser gateway dependency vetted and licensed for this deployment."
+    },
+    {
+      "id": "T-011",
+      "featureId": "PRINT-001",
+      "spec": "specs/014-printing/spec.md",
+      "priority": "P1",
+      "status": "BLOCKED",
+      "title": "Remote printing / virtual printer",
+      "blocker": "Requires signed printer driver or a validated PDF pipeline and a real application print test. No mocked print claims."
+    },
+    {
+      "id": "T-012",
+      "featureId": "FILE-001",
+      "spec": "specs/013-file-redirection/spec.md",
+      "priority": "P1",
+      "status": "BLOCKED",
+      "title": "Policy-controlled file upload/download and transfer integrity",
+      "blocker": "Protocol/API and file service are not implemented; filesystem authorization must be built and tested before exposing transfer UI."
+    },
+    {
+      "id": "T-013",
+      "featureId": "ELEC-001",
+      "spec": "specs/011-electron-client/spec.md",
+      "priority": "P1",
+      "status": "IN_PROGRESS",
+      "title": "Secure Electron client + admin shell",
+      "blocker": "No Electron package exists yet; source and packaging must be implemented and tested."
+    },
+    {
+      "id": "T-014",
+      "featureId": "AUTH-009",
+      "spec": "specs/002-identity-authentication/spec.md",
+      "priority": "P1",
+      "status": "BLOCKED",
+      "title": "LDAP/Active Directory/Entra ID/SAML/OIDC federation",
+      "blocker": "No directory or IdP test environment available. Do not add untested federation code."
+    },
+    {
+      "id": "T-015",
+      "featureId": "PERF-001",
+      "spec": "specs/022-performance-optimization/spec.md",
+      "priority": "P1",
+      "status": "IN_PROGRESS",
+      "title": "Measured WebSocket transport baseline and performance report",
+      "blocker": "Local WebSocket frame measurements exist; RDP/TSplus comparative baseline blocked by no isolated VM/trial install."
+    },
+    {
+      "id": "T-016",
+      "featureId": "REF-002",
+      "spec": "specs/025-reference-parity-validation/spec.md",
+      "priority": "P0",
+      "status": "BLOCKED",
+      "title": "Authorized runtime behavioral analysis of TSplus trial in isolated Windows VM",
+      "blocker": "Only signed bootstrappers were downloaded and verified. No isolated VM exists (Hyper-V present, no VM/ISO, 8 GB RAM). Installing/running the proprietary product on the production workstation is not authorized."
+    },
+    {
+      "id": "T-017",
+      "featureId": "OPS-005",
+      "spec": "specs/019-backup-recovery/spec.md",
+      "priority": "P1",
+      "status": "IN_PROGRESS",
+      "title": "Database/config backup, restore and verification scripts",
+      "blocker": "Configuration export exists; pg_dump/restore scripts and restore test still to add."
+    },
+    {
+      "id": "T-018",
+      "featureId": "UI-012",
+      "spec": "specs/010-web-client/spec.md",
+      "priority": "P2",
+      "status": "IN_PROGRESS",
+      "title": "Accessibility/mobile audit and Playwright smoke tests",
+      "blocker": "Manual desktop review done; mobile/touch and formal a11y checks remain."
+    }
+  ]
+}

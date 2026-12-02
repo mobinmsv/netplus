@@ -1,0 +1,61 @@
+{
+  "gate1ReferenceDiscovery": {
+    "status": "PARTIAL",
+    "evidence": "Official docs/changelog + signed installer metadata; runtime trial analysis BLOCKED (no isolated VM).",
+    "blocker": "B-01"
+  },
+  "gate2Specifications": {
+    "status": "PARTIAL",
+    "evidence": "Core specs exist; all 25 groups are not yet individually completed."
+  },
+  "gate3ImplementationTasks": {
+    "status": "PARTIAL",
+    "evidence": "Task queue covers core + blocked features; remaining tasks must be appended."
+  },
+  "gate4CoreBuilds": {
+    "status": "PASS",
+    "evidence": ["pnpm typecheck", "pnpm --filter @netplus/web build", "agent typecheck"]
+  },
+  "gate5RealBrowserRemoteAccess": {
+    "status": "PASS",
+    "evidence": ["real Character Map frames in Chrome", "real mouse and keyboard input"]
+  },
+  "gate6ApplicationAuthorizationIsolation": {
+    "status": "PARTIAL",
+    "evidence": ["A/B/C authorization and signed tickets pass", "OS-level isolation is BLOCKED"],
+    "blocker": "B-05"
+  },
+  "gate7WindowsHostAgent": {
+    "status": "PARTIAL",
+    "evidence": ["real agent launch/capture/input verified", "service/session worker/installer missing"]
+  },
+  "gate8SecurityAcceptance": {
+    "status": "PARTIAL",
+    "evidence": ["CSRF/TOTP/lockout/revocation/IDOR tests pass", "penetration test/SBOM/IP-geo/federation missing"]
+  },
+  "gate9VibeFarsiUI": {
+    "status": "PARTIAL",
+    "evidence": ["real MCP components + provenance", "accessibility/mobile audit pending"]
+  },
+  "gate10Performance": {
+    "status": "PARTIAL",
+    "evidence": ["local WebSocket FPS/bandwidth observed", "RDP/TSplus comparative benchmark BLOCKED"]
+  },
+  "gate11EnterpriseInfrastructure": {
+    "status": "PARTIAL",
+    "evidence": ["host registry/load routing", "gateway redundancy/farm sync not implemented"]
+  },
+  "gate12InstallersRecovery": {
+    "status": "BLOCKED",
+    "evidence": ["configuration export exists", "signed installers/backup-restore test missing"]
+  },
+  "gate13ReferenceParity": {
+    "status": "BLOCKED",
+    "evidence": ["inventory docs exist", "runtime parity audit cannot be completed without isolated trial"],
+    "blocker": "B-01"
+  },
+  "gate14Documentation": {
+    "status": "IN_PROGRESS",
+    "evidence": ["architecture/security docs being written; final reports incomplete"]
+  }
+}

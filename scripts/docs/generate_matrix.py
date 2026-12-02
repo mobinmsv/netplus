@@ -1,0 +1,300 @@
+#!/usr/bin/env python3
+"""Generate the single-source feature matrix and traceability exports.
+
+Only evidence-backed statuses are used. BLOCKED stays visible. The TSplus
+reference version is the document/changelog baseline; runtime behavior was not
+verified because no isolated VM was available.
+"""
+import csv
+import json
+from pathlib import Path
+
+REF = "TSplus Remote Access"
+REF_EDITION = "Trial/Enterprise (documented)"
+REF_VERSION = "19.50.0.0 (docs v19)"
+SEC = "TSplus Advanced Security"
+SEC_VERSION = "7.5.0.0"
+
+R = []
+
+
+def add(**kw):
+    row = {
+        "id": "",
+        "referenceProduct": REF,
+        "referenceEdition": REF_EDITION,
+        "referenceVersion": REF_VERSION,
+        "evidence": "",
+        "feature": "",
+        "priority": "P1",
+        "spec": "",
+        "module": "",
+        "status": "DISCOVERED",
+        "unitTest": "",
+        "integrationTest": "",
+        "e2eTest": "",
+        "securityTest": "",
+        "acceptance": "",
+        "limitations": "",
+        "blocker": "",
+        "parity": "",
+    }
+    row.update(kw)
+    R.append(row)
+
+
+# Reference discovery
+add(id="REF-001", referenceProduct=REF, feature="Official trial installer acquisition and metadata (Remote Access)", evidence="research/evidence/reference-products.json; SHA-256 recorded; Authenticode Valid", priority="P0", spec="025-reference-parity-validation", module="research/reference-products/", status="VERIFIED", acceptance="Bootstrapper downloaded, signature verified, hash recorded", limitations="Installer not executed; no runtime feature observation", blocker="B-01", parity="Discovery only")
+add(id="REF-002", referenceProduct=SEC, referenceVersion=SEC_VERSION, feature="Official trial installer acquisition and metadata (Advanced Security)", evidence="research/evidence/reference-products.json; SHA-256 33E7...4897; Authenticode Valid", priority="P0", spec="025-reference-parity-validation", module="research/reference-products/", status="VERIFIED", acceptance="Bootstrapper downloaded and verified", limitations="Not installed/analyzed at runtime", blocker="B-01", parity="Discovery only")
+add(id="REF-003", referenceProduct=REF, feature="Official documentation and changelog inventory", evidence="research/evidence/tsplus-changelog.html; docs.tsplus.net navigation; v19.50 release 2026-09-22", priority="P0", spec="025-reference-parity-validation", module="research/reports/", status="VERIFIED", acceptance="Feature inventory grounded in official documentation", limitations="Documentation may omit hidden/enterprise-only behavior", parity="Inventory coverage")
+add(id="REF-004", referenceProduct=REF, feature="Authorized runtime behavioral analysis in isolated Windows VM", evidence="No VM available (Hyper-V present, no images, 8 GB RAM)", priority="P0", spec="025-reference-parity-validation", module="research/behavioral-analysis/", status="BLOCKED", acceptance="", limitations="Cannot claim runtime parity", blocker="B-01", parity="Blocked")
+
+# Identity/auth
+add(id="AUTH-001", referenceProduct="Product requirement", feature="Local portal user accounts and password login", evidence="tests/integration/auth-security.test.ts", spec="002-identity-authentication", module="apps/api/src/auth/service.ts; routes/admin-identity.ts", status="TESTED", unitTest="tests/unit/crypto.test.ts", integrationTest="tests/integration/auth-security.test.ts", securityTest="auth-security.test.ts", acceptance="Login, wrong password, hashing, no secret leakage pass", limitations="No Windows local account linkage yet", parity="Implemented core equivalent")
+add(id="AUTH-002", referenceProduct="TSplus Remote Access", feature="Users/groups and role administration", evidence="docs.tsplus.net/tsplus/quickstart-guide (Users and Groups); tests", spec="003-users-groups-rbac", module="admin-identity.ts; UsersPage.tsx; GroupsPage.tsx", status="TESTED", integrationTest="tests/integration/acceptance.test.ts", acceptance="Create/suspend/reset/group membership work; suspension revokes sessions", limitations="No AD sync; role editor UI partial", parity="Core equivalent")
+add(id="AUTH-003", referenceProduct="TSplus Remote Access", feature="Password policies, account lockout", evidence="docs.tsplus.net/tsplus/web-lockout; tests", spec="002-identity-authentication", module="auth/service.ts; lib/crypto.ts", status="TESTED", integrationTest="tests/integration/auth-security.test.ts", securityTest="5-failure lockout test", acceptance="5 failures lock account; audit events recorded", limitations="Policy values not per-organization configurable yet", parity="Equivalent core behavior")
+add(id="AUTH-004", referenceProduct="TSplus Two-Factor Authentication", feature="TOTP two-factor authentication", evidence="docs.tsplus.net/tsplus/twofactorauthentication; implementation + tests", spec="002-identity-authentication", module="lib/totp.ts; routes/auth.ts; ProfilePage.tsx", status="TESTED", unitTest="tests/unit/crypto.test.ts (RFC vector)", integrationTest="tests/integration/auth-security.test.ts", securityTest="MFA replay test", acceptance="Enrollment, login enforcement, replay rejection pass", limitations="No email/SMS OTP; TOTP only", parity="Partial equivalent")
+add(id="AUTH-005", feature="Recovery codes for MFA", priority="P1", spec="002-identity-authentication", module="auth/service.ts; routes/auth.ts", status="IMPLEMENTED", unitTest="tests/unit/crypto.test.ts (generation)", acceptance="Codes generated once, hashed, one-time use code path implemented", limitations="Recovery login not covered by an automated test yet", parity="Implemented")
+add(id="AUTH-006", feature="CSRF protection for cookie sessions", spec="002-identity-authentication", module="auth/context.ts", status="TESTED", integrationTest="acceptance + auth-security", securityTest="CSRF_INVALID test", acceptance="Missing CSRF header rejected", limitations="", parity="Implemented")
+add(id="AUTH-007", feature="Immediate session revocation", spec="002-identity-authentication", module="auth/service.ts; admin-identity.ts", status="TESTED", integrationTest="auth-security.test.ts", acceptance="Suspended user's cookie becomes invalid; password reset revokes", limitations="", parity="Implemented")
+add(id="AUTH-008", referenceProduct="TSplus Remote Access", feature="Windows local account integration", evidence="docs.tsplus.net/tsplus (TSplus creates local users)", spec="002-identity-authentication", module="", status="DISCOVERED", limitations="Portal identities are separate from Windows execution identities", blocker="", parity="Not implemented")
+add(id="AUTH-009", referenceProduct="TSplus Remote Access", feature="Active Directory / LDAP / Entra ID / SAML / OIDC SSO", evidence="docs.tsplus.net/tsplus/enable-windows-integrated-auth; web-portal-with-sso", spec="002-identity-authentication", module="", status="BLOCKED", limitations="No IdP/domain test environment; not implemented", blocker="B-08", parity="Blocked")
+add(id="AUTH-010", referenceProduct=SEC, feature="WebAuthn / passkeys", spec="015-advanced-security", module="", status="DISCOVERED", limitations="Not implemented", blocker="B-09", parity="Missing")
+add(id="AUTH-011", feature="Helpdesk/security/auditor roles", spec="003-users-groups-rbac", module="packages/shared/src/permissions.ts; seed", status="IMPLEMENTED", integrationTest="role-based accesses in tests", acceptance="Seeded roles and permission checks exist", limitations="Custom role management UI limited", parity="Implemented")
+add(id="AUTH-012", feature="Per-organization tenant isolation", spec="003-users-groups-rbac", module="schema org_id + scoped queries", status="IMPLEMENTED", acceptance="All control-plane queries are org-scoped", limitations="No multi-tenant onboarding UI; single seeded org", parity="Partial")
+
+# Application publishing
+add(id="PUB-001", referenceProduct=REF, feature="Application publishing via AdminTool (Apps)", evidence="docs.tsplus.net/tsplus/application-publishing", spec="004-application-publishing", module="routes/admin-applications.ts; ApplicationEditorPage.tsx", status="TESTED", integrationTest="acceptance.test.ts", acceptance="Create/edit/disable/delete applications with real DB persists", limitations="No signed app package format; path based", parity="Core equivalent")
+add(id="PUB-002", referenceProduct=REF, feature="Publish applications to individual users", evidence="docs.tsplus.net/tsplus/assigning-applications-to-users-or-groups", spec="004-application-publishing", module="application_assignments", status="TESTED", unitTest="tests/unit/access.test.ts", integrationTest="acceptance.test.ts", securityTest="A cannot launch B", acceptance="USER_A sees only App_A", limitations="", parity="Equivalent core behavior")
+add(id="PUB-003", referenceProduct=REF, feature="Publish applications to groups", spec="004-application-publishing", module="application_assignments", status="TESTED", unitTest="tests/unit/access.test.ts", acceptance="Group membership grants access; removal revokes", limitations="Group assignment E2E not in browser test yet", parity="Equivalent core behavior")
+add(id="PUB-004", feature="Explicit deny precedence", spec="004-application-publishing", module="packages/shared/src/access.ts", status="TESTED", unitTest="tests/unit/access.test.ts", securityTest="deny-over-allow test", acceptance="Group deny beats user allow", limitations="", parity="Implemented")
+add(id="PUB-005", feature="Effective access preview", spec="004-application-publishing", module="admin-applications.ts; editor UI", status="IMPLEMENTED", acceptance="API returns allow/reason/policy; UI displays", limitations="No E2E screenshot assertion", parity="Implemented")
+add(id="PUB-006", feature="Application categories, search, favorites", spec="010-web-client", module="PortalPage.tsx; user_preferences", status="IMPLEMENTED", acceptance="Portal search/category/favorites persist", limitations="Favorites E2E not automated", parity="Implemented")
+add(id="PUB-007", feature="Application icon/display metadata", spec="004-application-publishing", module="admin-applications.ts", status="IMPLEMENTED", acceptance="Safe data/https icon URL support", limitations="No automatic EXE icon extraction yet", parity="Partial")
+add(id="PUB-008", feature="Command-line arguments/environment/working directory", spec="004-application-publishing", module="ApplicationEditorPage.tsx; host-agent/process.ts", status="IMPLEMENTED", acceptance="Fixed admin values only; no user-supplied path/args", limitations="No signature/hash pinning of executable yet", parity="Equivalent core behavior")
+add(id="PUB-009", feature="Schedules and availability windows", spec="004-application-publishing", module="access.ts", status="TESTED", unitTest="tests/unit/access.test.ts", acceptance="Timezone and overnight windows evaluated", limitations="UI schedule editor not E2E tested", parity="Implemented")
+add(id="PUB-010", feature="Per-user/application policy overrides (clipboard/file/print)", spec="004-application-publishing", module="access.ts; gateway.ts", status="TESTED", unitTest="tests/unit/access.test.ts", acceptance="Overrides tighten only; clipboard enforced server-side", limitations="File/print/audio policies are not enforced because those features are blocked", parity="Partial")
+add(id="PUB-011", feature="Application inventory discovery", spec="004-application-publishing", module="inventory.ts; hosts.ts", status="TESTED", integrationTest="acceptance.test.ts inventory scan", acceptance="Agent returns registry apps; admin scans", limitations="DisplayIcon only; no UWP/Store complete discovery", parity="Partial")
+add(id="PUB-012", feature="Instance limits, session/idle timeout, revoke active sessions", spec="007-session-broker", module="sessions.ts", status="TESTED", integrationTest="acceptance.test.ts revocation", acceptance="Assignment removal terminates live session; idle timeout observed on real host", limitations="Timeout sweeper coarse 30s", parity="Implemented")
+add(id="PUB-013", referenceProduct=REF, feature="RemoteApp-style seamless application window", evidence="docs.tsplus.net/tsplus/remoteapp-seamless-connection-clients", spec="010-web-client", module="host-agent capture + browser canvas", status="VERIFIED", acceptance="Real Character Map window captured and displayed app-only", limitations="Single window surface; separate child-process popups may not be captured", parity="Approximation, not native RemoteApp")
+add(id="PUB-014", feature="Full desktop publishing as separate authorized application", spec="004-application-publishing", module="applications.kind=desktop; host-agent capture", status="IMPLEMENTED", integrationTest="desktop denied to USER_A", acceptance="Desktop access requires explicit assignment", limitations="Real desktop capture path not visually verified yet", parity="Implemented core")
+
+# Isolation/enforcement
+add(id="ENF-001", feature="Server-side launch authorization (defense in depth)", spec="005-application-isolation", module="services/authorization.ts; sessions.ts", status="TESTED", unitTest="access.test.ts", integrationTest="acceptance.test.ts", securityTest="direct API bypass", acceptance="Direct API and modified client cannot bypass assignment", limitations="", parity="Implemented")
+add(id="ENF-002", feature="Signed short-lived one-time launch authorization", spec="005-application-isolation", module="lib/crypto.ts; host-agent/token.ts", status="TESTED", unitTest="crypto.test.ts", integrationTest="fake agent verifies claims", securityTest="tamper/expiry tests", acceptance="Ticket bound to user/session/app/host and expiry; JTI replay rejected", limitations="Agent stores JTI set in memory only", parity="Implemented")
+add(id="ENF-003", feature="Host agent verifies ticket and pinned control key", spec="006-windows-host-agent", module="host-agent/agent.ts", status="VERIFIED", acceptance="Real host launched only after valid signed ticket", limitations="No formal key rotation flow", parity="Implemented")
+add(id="ENF-004", feature="OS-level restricted session/desktop/shell isolation", spec="005-application-isolation", module="", status="BLOCKED", acceptance="", limitations="Critical gap; app-only capture is not isolation", blocker="B-05", parity="Missing")
+add(id="ENF-005", feature="AppLocker/WDAC child-process and executable control", spec="005-application-isolation", module="", status="BLOCKED", limitations="Policy fields exist but are not OS-enforced", blocker="B-05", parity="Missing")
+add(id="ENF-006", feature="NTFS ACL / filesystem restrictions and Open/Save dialog safety", spec="005-application-isolation", module="", status="BLOCKED", limitations="Not implemented", blocker="B-05", parity="Missing")
+add(id="ENF-007", feature="Job Object process-tree lifecycle cleanup", spec="006-windows-host-agent", module="host-agent/process.ts", status="IMPLEMENTED", acceptance="Job Object kill-on-close plus taskkill fallback", limitations="Job object is not a security boundary; real forced-exit test pending", parity="Implemented")
+add(id="ENF-008", feature="Application-only capture does not show unrelated windows", spec="006-windows-host-agent", module="host-agent/capture.ts", status="VERIFIED", acceptance="Real capture filtered to launched PID window", limitations="A child process with its own window is not included; complex apps may be incompatible", parity="Privacy control only")
+add(id="ENF-009", feature="Multi-user independent Windows sessions with RDS licensing", spec="005-application-isolation", module="", status="BLOCKED", limitations="No RDS/VM lab; no licensing bypass", blocker="B-06", parity="Missing")
+add(id="ENF-010", feature="VM isolation for high-risk apps", spec="005-application-isolation", module="", status="DISCOVERED", limitations="Design not implemented", parity="Missing")
+
+# Host agent
+add(id="HOST-001", referenceProduct=REF, feature="Host enrollment with one-time token and Ed25519 key", spec="006-windows-host-agent", module="routes/hosts.ts; config.ts", status="VERIFIED", integrationTest="FakeAgent enrollment; real enrollment", acceptance="Real host enrolled; private key stays local", limitations="Token shown once; no automatic rotation UI", parity="Implemented")
+add(id="HOST-002", feature="Agent authenticated WebSocket and reconnect", spec="006-windows-host-agent", module="ws/gateway.ts; agent.ts", status="VERIFIED", acceptance="Signed handshake; reconnect observed during API restarts", limitations="Single control-plane instance", parity="Implemented")
+add(id="HOST-003", feature="Approved process launch", spec="006-windows-host-agent", module="process.ts", status="VERIFIED", acceptance="Real App_A/App_B launched", limitations="Single-instance app process reuse can fail window discovery", parity="Implemented core")
+add(id="HOST-004", feature="App-only JPEG frame capture", spec="006-windows-host-agent", module="capture.ts", status="VERIFIED", acceptance="Live Character Map frames at 13–17 FPS on test host", limitations="CPU-heavy software JPEG; no WebRTC/hardware encoder", parity="Implemented fallback transport")
+add(id="HOST-005", feature="Desktop capture", spec="006-windows-host-agent", module="capture.ts", status="IMPLEMENTED", acceptance="Primary-monitor path exists; requires desktop app assignment", limitations="Not visually verified in this session", parity="Implemented path")
+add(id="HOST-006", feature="Mouse/keyboard/touch input delivery", spec="006-windows-host-agent", module="win32.ts; SessionPage.tsx", status="VERIFIED", acceptance="Mouse toggled Advanced view; keyboard inserted a character into a real app", limitations="No IME/composition perfect handling; mobile touch not device-tested", parity="Implemented core")
+add(id="HOST-007", feature="Text clipboard redirection policy", spec="006-windows-host-agent", module="win32.ts; gateway.ts; SessionPage.tsx", status="IMPLEMENTED", acceptance="Read/write paths implemented and policy-checked", limitations="PowerShell clipboard bridge; no image/file clipboard; E2E test pending", parity="Partial")
+add(id="HOST-008", feature="Installed-application inventory", spec="006-windows-host-agent", module="inventory.ts", status="TESTED", integrationTest="fake inventory scan", acceptance="Registry scan returns verified executable paths", limitations="Real scan not run in automated test; UWP apps incomplete", parity="Partial")
+add(id="HOST-009", feature="Windows service + per-user session worker", spec="006-windows-host-agent", module="", status="BLOCKED", limitations="Agent runs as a Node process", blocker="B-07", parity="Missing")
+add(id="HOST-010", feature="Signed host installer/repair/uninstall", spec="021-installers", module="", status="BLOCKED", limitations="No installer/signing", blocker="B-07", parity="Missing")
+add(id="HOST-011", feature="Agent heartbeat/last-seen health", spec="006-windows-host-agent", module="gateway.ts", status="IMPLEMENTED", acceptance="Ping/pong and last_seen updates", limitations="No alert thresholds yet", parity="Implemented")
+
+# Sessions/broker
+add(id="SES-001", referenceProduct=REF, feature="Session creation and hosting", evidence="docs.tsplus.net/tsplus (Sessions/Farm)", spec="007-session-broker", module="services/sessions.ts", status="TESTED", integrationTest="acceptance.test.ts", acceptance="Launch creates session, fake/real agent transitions to running", limitations="Single control-plane instance", parity="Core equivalent")
+add(id="SES-002", feature="Least-load host selection and weights", spec="007-session-broker", module="services/broker.ts", status="TESTED", unitTest="tests/unit/broker.test.ts", acceptance="Sessions/weight ratio, maintenance, pinned host", limitations="Only one real host tested", parity="Implemented")
+add(id="SES-003", feature="Session owner binding and cross-user denial", spec="007-session-broker", module="ws/gateway.ts", status="TESTED", integrationTest="acceptance cross-delete; WS token claims", securityTest="cross-user test", acceptance="USER_B cannot delete USER_A session", limitations="", parity="Implemented")
+add(id="SES-004", feature="Reconnect after browser/host interruption", spec="007-session-broker", module="SessionPage.tsx; sessions.ts", status="IMPLEMENTED", acceptance="Reconnect endpoint rotates WS token and reattaches", limitations="Agent process must survive; no live migration", parity="Implemented core")
+add(id="SES-005", feature="Administrator session termination", spec="007-session-broker", module="admin-sessions.ts", status="TESTED", integrationTest="acceptance.test.ts", acceptance="Admin termination sends terminate to agent and ends DB session", limitations="Shadowing not available", parity="Implemented")
+add(id="SES-006", feature="Session messaging", spec="007-session-broker", module="admin-sessions.ts; SessionPage", status="IMPLEMENTED", acceptance="Message delivered to connected browser, audited", limitations="Not E2E tested", parity="Implemented")
+add(id="SES-007", referenceProduct=REF, feature="Session shadowing with consent/notification", evidence="docs.tsplus.net/tsplus (Sessions)", spec="015-advanced-security", module="", status="BLOCKED", limitations="Not implemented; no hidden monitoring", blocker="B-11", parity="Missing")
+add(id="SES-008", referenceProduct=REF, feature="Session recording", spec="015-advanced-security", module="", status="BLOCKED", limitations="Not implemented", blocker="B-11", parity="Missing")
+add(id="SES-009", feature="Idle/max duration sweeper", spec="007-session-broker", module="services/sessions.ts", status="VERIFIED", acceptance="Real session ended on idle timeout", limitations="30s sweep granularity", parity="Implemented")
+add(id="SES-010", feature="Sticky sessions / new-session failover", spec="017-server-farm", module="sessions host_id", status="IN_PROGRESS", limitations="No gateway failover or live migration; reconnect only", parity="Partial")
+
+# Transport
+add(id="TR-001", feature="Authenticated WebSocket JPEG/WebP frame transport", spec="009-webrtc-transport", module="gateway.ts; SessionPage.tsx; capture.ts", status="VERIFIED", acceptance="Real frames rendered in Chrome", limitations="Not RDP/WebRTC; proxy adds Node hop", parity="Secure fallback transport")
+add(id="TR-002", feature="Adaptive quality/FPS/scale and backpressure", spec="009-webrtc-transport", module="agent.ts; SessionPage.tsx", status="IMPLEMENTED", acceptance="Quality presets sent to agent; frame queue and bufferedAmount limits", limitations="No formal congestion-control algorithm", parity="Basic adaptation")
+add(id="TR-003", referenceProduct=REF, feature="HTML5 RDP-compatible browser client", evidence="docs.tsplus.net/tsplus (HTML5 client)", spec="008-rdp-transport", module="", status="BLOCKED", limitations="Our browser client uses the native frame transport, not RDP", blocker="B-02", parity="Different transport; RDP compatibility missing")
+add(id="TR-004", referenceProduct=REF, feature="Browser session resolution/DPI scaling", evidence="docs.tsplus.net/tsplus/html5-client-mobile-devices-resolution", spec="010-web-client", module="SessionPage.tsx", status="IMPLEMENTED", acceptance="Canvas object-fit containment and normalized input mapping", limitations="No explicit server-side DPI negotiation yet", parity="Partial")
+add(id="TR-005", feature="Native WebRTC media/input transport", spec="009-webrtc-transport", module="", status="BLOCKED", limitations="Not implemented", blocker="B-03", parity="Missing")
+add(id="TR-006", feature="Audio output redirection", spec="013-file-redirection", module="", status="BLOCKED", limitations="Not implemented", blocker="B-13", parity="Missing")
+add(id="TR-007", feature="Microphone redirection", spec="013-file-redirection", module="", status="BLOCKED", limitations="Not implemented", blocker="B-13", parity="Missing")
+add(id="TR-008", feature="Multi-monitor support", spec="010-web-client", module="", status="BLOCKED", limitations="Primary monitor only", blocker="B-13", parity="Missing")
+add(id="TR-009", feature="Touch gestures and mobile virtual keyboard", spec="010-web-client", module="SessionPage.tsx", status="IMPLEMENTED", acceptance="Pointer events and text input panel implemented", limitations="Not tested on physical mobile; no pinch-zoom", parity="Partial")
+add(id="TR-010", feature="Connection quality/latency/FPS indicators", spec="010-web-client", module="SessionPage.tsx; agent.ts", status="VERIFIED", acceptance="FPS, bandwidth and ping latency visible in real session", limitations="Latency is network RTT, not true input-to-photon", parity="Implemented")
+
+# Browser/UI
+add(id="UI-001", referenceProduct=REF, feature="Persian-first RTL portal", evidence="docs.tsplus.net changelog: completed Persian AdminTool translation; VibeFarsi MCP", spec="010-web-client", module="apps/web; packages/ui", status="VERIFIED", acceptance="Login/portal/admin screens visually verified in Chrome RTL", limitations="Some English page copy partial", parity="Design/product equivalent")
+add(id="UI-002", feature="English LTR interface option", spec="010-web-client", module="lib/i18n.tsx", status="IMPLEMENTED", acceptance="Locale switch adjusts lang/dir and navigation strings", limitations="Admin detail copy not fully translated", parity="Partial")
+add(id="UI-003", feature="Light/dark themes", spec="010-web-client", module="theme.tsx; theme.css", status="IMPLEMENTED", acceptance="Lapis and light token sets; persisted", limitations="Contrast audit pending", parity="Implemented")
+add(id="UI-004", feature="Responsive mobile layout", spec="010-web-client", module="layouts; pages", status="IMPLEMENTED", acceptance="Responsive grids/drawers implemented", limitations="No physical mobile test", parity="Partial")
+add(id="UI-005", feature="PWA install/offline shell", spec="010-web-client", module="manifest.webmanifest; sw.js", status="IMPLEMENTED", acceptance="Manifest and service worker shipped", limitations="Install prompt not tested; offline only shell", parity="Implemented core")
+add(id="UI-006", feature="Application portal catalog/search/categories/favorites", spec="010-web-client", module="PortalPage.tsx", status="VERIFIED", acceptance="USER_A sees only App_A; search/category rendering verified", limitations="Favorites E2E pending", parity="Implemented")
+add(id="UI-007", feature="Active sessions/reconnect controls", spec="010-web-client", module="PortalPage; MySessionsPage", status="VERIFIED", acceptance="Real session displayed, reconnect opened live canvas", limitations="Reconnect after host restart not verified", parity="Implemented")
+add(id="UI-008", feature="Admin center modules (users/groups/apps/hosts/sessions/audit/security/reports/settings/monitoring)", spec="012-admin-center", module="apps/web/src/pages/admin", status="IMPLEMENTED", acceptance="All pages call real APIs; build succeeds; manual screenshots", limitations="Not all mutations E2E automated; role editor limited", parity="Broad partial equivalent")
+add(id="UI-009", referenceProduct=REF, feature="Web portal customization/branding", evidence="docs.tsplus.net/tsplus/webportal-customization", spec="012-admin-center", module="settings", status="IMPLEMENTED", acceptance="Organization name/logo/color/theme/announcement persisted", limitations="Custom domain and full page templates not implemented", parity="Partial")
+add(id="UI-010", referenceProduct=REF, feature="Maintenance mode / announcements", spec="012-admin-center", module="settings; portal", status="IMPLEMENTED", acceptance="Maintenance blocks non-super-admin launches; announcement shown", limitations="Not E2E tested", parity="Partial")
+add(id="UI-011", feature="Accessibility (keyboard/focus/labels/validation)", spec="024-production-hardening", module="UI components", status="IN_PROGRESS", limitations="Focus tokens and labels exist; formal WCAG audit not done", parity="Incomplete")
+add(id="UI-012", referenceProduct=REF, feature="TSplus Web App / PWA native-like client", evidence="docs.tsplus.net/tsplus/web-app", spec="010-web-client", module="PWA shell", status="IMPLEMENTED", acceptance="PWA manifest/service worker", limitations="Not packaged as store app", parity="Partial")
+
+# Security
+add(id="SEC-001", referenceProduct=SEC, feature="Brute-force protection / progressive lockout", evidence="TSplus Advanced Security docs; local implementation", spec="015-advanced-security", module="auth/service.ts", status="TESTED", integrationTest="auth-security.test.ts", securityTest="lockout + rate limit", acceptance="5 failures lock; route rate limit configurable", limitations="No global distributed rate limiter/Redis", parity="Core equivalent")
+add(id="SEC-002", referenceProduct=SEC, feature="IP blocking/allowlist/denylist", spec="015-advanced-security", module="", status="BLOCKED", limitations="Not implemented", blocker="B-09", parity="Missing")
+add(id="SEC-003", referenceProduct=SEC, feature="Geographic access policies", spec="015-advanced-security", module="", status="BLOCKED", limitations="Not implemented; no GeoIP dependency", blocker="B-09", parity="Missing")
+add(id="SEC-004", referenceProduct=SEC, feature="Working-hours restrictions", spec="015-advanced-security", module="access.ts schedule", status="IMPLEMENTED", acceptance="Per-app schedule enforced", limitations="No user/group-wide security schedule", parity="Partial")
+add(id="SEC-005", referenceProduct=SEC, feature="Trusted device policies", spec="015-advanced-security", module="", status="BLOCKED", limitations="Not implemented", blocker="B-09", parity="Missing")
+add(id="SEC-006", referenceProduct=SEC, feature="Ransomware risk mitigation / EDR", spec="015-advanced-security", module="", status="BLOCKED", limitations="No false guarantee; not implemented", blocker="B-09", parity="Missing")
+add(id="SEC-007", referenceProduct=SEC, feature="Windows Firewall integration", spec="015-advanced-security", module="", status="BLOCKED", limitations="Not modifying production firewall", blocker="B-09", parity="Missing")
+add(id="SEC-008", feature="TLS/HTTPS/WSS deployment", spec="016-gateway", module="reverse proxy responsibility", status="IMPLEMENTED", acceptance="Documented; cookie Secure in production", limitations="No built-in certificate manager/TLS server", blocker="B-10", parity="Deployment responsibility")
+add(id="SEC-009", feature="CSP, Helmet, secure cookie flags, CSRF", spec="024-production-hardening", module="app.ts; auth", status="TESTED", securityTest="CSRF/cookie tests", acceptance="Helmet CSP; HttpOnly/SameSite verified; CSRF enforced", limitations="Full CSP review pending", parity="Implemented core")
+add(id="SEC-010", feature="Structured audit/security events", spec="018-monitoring", module="lib/audit.ts; audit page", status="TESTED", integrationTest="acceptance + auth", acceptance="Denied launches, logins, mutations audited", limitations="No SIEM/webhook export yet", parity="Implemented core")
+add(id="SEC-011", feature="SQL injection / IDOR / auth bypass tests", spec="024-production-hardening", module="API", status="TESTED", securityTest="auth-security + acceptance", acceptance="SQLi login rejected; cross-user session denied; CSRF enforced", limitations="No full penetration test", parity="Core security tests")
+add(id="SEC-012", feature="Signed update verification", spec="020-update-system", module="", status="BLOCKED", limitations="Not implemented", blocker="B-07", parity="Missing")
+add(id="SEC-013", feature="SBOM and dependency security scan", spec="024-production-hardening", module="", status="BLOCKED", limitations="SBOM not yet generated", blocker="", parity="Pending")
+add(id="SEC-014", referenceProduct="TSplus Two-Factor Authentication", feature="2FA web portal parity", evidence="docs.tsplus.net/tsplus/twofactorauthentication", spec="002-identity-authentication", module="TOTP", status="TESTED", integrationTest="MFA test", acceptance="TOTP enrollment/login/replay covered", limitations="No SMS/email provider; no AD password change integration", parity="Partial equivalent")
+
+# Operations/monitoring
+add(id="OPS-001", feature="Health endpoint and agent count", spec="018-monitoring", module="routes/system.ts", status="IMPLEMENTED", acceptance="Live DB + hub health", limitations="", parity="Implemented")
+add(id="OPS-002", feature="Prometheus metrics", spec="018-monitoring", module="routes/system.ts", status="IMPLEMENTED", acceptance="Live counts emitted", limitations="No OpenTelemetry", parity="Partial")
+add(id="OPS-003", feature="Usage reports and CSV export", spec="018-monitoring", module="routes/system.ts; ReportsPage", status="IMPLEMENTED", acceptance="Queries real sessions; CSV with BOM", limitations="No PDF export", parity="Partial")
+add(id="OPS-004", feature="Configuration export (secrets excluded)", spec="019-backup-recovery", module="routes/system.ts", status="IMPLEMENTED", acceptance="JSON export without hashes/MFA/enrollment tokens", limitations="No import yet", parity="Partial")
+add(id="OPS-005", feature="Database backup/restore automation", spec="019-backup-recovery", module="", status="BLOCKED", limitations="Scripts/restore test pending", blocker="B-07", parity="Missing")
+add(id="OPS-006", feature="Server farm/gateway management", spec="016-gateway;017-server-farm", module="hosts/broker", status="IN_PROGRESS", acceptance="Host registry/routing works; no gateway redundancy", limitations="No central farm sync/live migration", blocker="B-02", parity="Partial")
+add(id="OPS-007", feature="Alerts and notifications", spec="018-monitoring", module="alerts table", status="DISCOVERED", limitations="No SMTP/webhook implementation", parity="Missing")
+add(id="OPS-008", feature="Session audit CSV export", spec="018-monitoring", module="sessions CSV", status="IMPLEMENTED", acceptance="CSV export of session history", limitations="No scheduled daily export", parity="Partial")
+
+# Performance/compat
+add(id="PERF-001", feature="Measured WebSocket transport FPS/bandwidth/latency", spec="022-performance-optimization", module="agent/SessionPage", status="VERIFIED", acceptance="13–17 FPS observed on 2-core host for a small window; 2.0 MB/s", limitations="No RDP/WebRTC comparison; no controlled network matrix", parity="Local measurement only")
+add(id="PERF-002", referenceProduct="Product requirement", feature="P95 input-to-display latency benchmark", spec="022-performance-optimization", module="", status="BLOCKED", limitations="No instrumented RDP/TSplus baseline/VM", blocker="B-01", parity="Missing")
+add(id="PERF-003", feature="WebRTC/native codec benchmarks", spec="022-performance-optimization", module="", status="BLOCKED", limitations="No WebRTC implementation", blocker="B-03", parity="Missing")
+add(id="COMP-001", feature="Windows 10/11 host process launch/capture/input", spec="023-compatibility", module="host-agent", status="VERIFIED", acceptance="Windows 11 Pro build 22000 test host", limitations="Windows Server/other builds not tested", parity="One verified platform")
+add(id="COMP-002", feature="Chrome browser session", spec="023-compatibility", module="web", status="VERIFIED", acceptance="Chrome real session/frames/input", limitations="Edge/Firefox/Safari not tested", parity="One verified browser")
+add(id="COMP-003", feature="Win32 applications (.NET/WPF/Office/Electron apps)", spec="023-compatibility", module="host-agent", status="IN_PROGRESS", acceptance="Classic Win32 Character Map verified", limitations="Office/.NET/WPF/Electron/single-instance matrix incomplete", parity="Partial")
+add(id="COMP-004", referenceProduct=REF, feature="Windows Server/RDS compatibility", spec="023-compatibility", module="", status="BLOCKED", limitations="No Server/RDS test environment", blocker="B-01", parity="Missing")
+
+# Blocked TSplus features / advanced security
+add(id="REF-005", referenceProduct=REF, feature="Universal/virtual printer", evidence="docs.tsplus.net/tsplus/universal-printer", spec="014-printing", module="", status="BLOCKED", blocker="B-04", parity="Missing")
+add(id="REF-006", referenceProduct=REF, feature="File transfer", evidence="docs.tsplus.net/tsplus/file-transfer", spec="013-file-redirection", module="", status="BLOCKED", blocker="B-12", parity="Missing")
+add(id="REF-007", referenceProduct=REF, feature="Secured folder sharing / client-side file open", spec="013-file-redirection", module="", status="BLOCKED", blocker="B-12", parity="Missing")
+add(id="REF-008", referenceProduct=REF, feature="Webcam bridge / audio redirection", spec="013-file-redirection", module="", status="BLOCKED", blocker="B-13", parity="Missing")
+add(id="REF-009", referenceProduct=REF, feature="Farm/gateway/load balancing/logon ticket", evidence="docs.tsplus.net/tsplus/farm-overview", spec="016-gateway;017-server-farm", module="hosts/broker", status="IN_PROGRESS", limitations="Host registry/least-load selection; no gateway redundancy/farm sync", blocker="B-02", parity="Partial")
+add(id="REF-010", referenceProduct=REF, feature="HTML5 clipboard/file transfer/audio", spec="008-rdp-transport;013-file-redirection", module="WebSocket frames", status="IN_PROGRESS", limitations="Clipboard text only; no audio/file transfer", blocker="B-12", parity="Partial")
+add(id="REF-011", referenceProduct=REF, feature="AD SSO / SAML portal / Web Credentials", spec="002-identity-authentication", module="", status="BLOCKED", blocker="B-08", parity="Missing")
+add(id="REF-012", referenceProduct=REF, feature="Session audit CSV journal", spec="018-monitoring", module="sessions CSV", status="IMPLEMENTED", limitations="On-demand CSV, not daily scheduled journal", parity="Partial")
+add(id="REF-013", referenceProduct=REF, feature="Phone-to-session / mobile app / web app", spec="010-web-client", module="PWA", status="IN_PROGRESS", limitations="PWA only; no native mobile app/QR flow", parity="Partial")
+add(id="REF-014", referenceProduct=SEC, feature="Advanced Security IP/geo/trusted device/hours/ransomware/firewall parity", evidence="Advanced Security 7.5 product docs", spec="015-advanced-security", module="", status="BLOCKED", blocker="B-09", parity="Missing")
+add(id="REF-015", referenceProduct="TSplus Remote Access", feature="Remote support and server monitoring products", spec="025-reference-parity-validation", module="", status="NOT_APPLICABLE", limitations="Separate products by design; only integration research remains", parity="Out of scope")
+add(id="REF-016", feature="Multi-user concurrent Windows sessions / RDS licensing parity", spec="005-application-isolation", module="", status="BLOCKED", blocker="B-06", parity="Missing")
+add(id="REF-017", feature="Electron client/admin equivalents", spec="011-electron-client", module="", status="BLOCKED", blocker="B-07", parity="Missing")
+add(id="REF-018", feature="Installers / signed updates / rollback", spec="020-update-system;021-installers", module="", status="BLOCKED", blocker="B-07", parity="Missing")
+add(id="REF-019", feature="Full parity audit against reference product", spec="025-reference-parity-validation", module="docs/FEATURE_MATRIX", status="BLOCKED", limitations="Inventory coverage only; runtime analysis blocked", blocker="B-01", parity="Blocked")
+
+# Calculate summary
+statuses = {}
+for row in R:
+    statuses[row["status"]] = statuses.get(row["status"], 0) + 1
+verified = statuses.get("VERIFIED", 0)
+implemented = statuses.get("IMPLEMENTED", 0)
+tested = statuses.get("TESTED", 0)
+blocked = statuses.get("BLOCKED", 0)
+total = len(R)
+coverage = 100.0 * (verified + tested) / total
+
+Path("docs").mkdir(exist_ok=True)
+Path("docs/FEATURE_MATRIX.json").write_text(
+    json.dumps(
+        {
+            "generatedAt": "2026-12-02T13:30:00+03:30",
+            "referenceProduct": REF,
+            "referenceVersion": REF_VERSION,
+            "securityReference": f"{SEC} {SEC_VERSION}",
+            "note": "Reference runtime behavior was not verified (no isolated VM). VERIFIED/TESTED refer to our implementation evidence. Inventory coverage is not runtime parity.",
+            "summary": {"total": total, "byStatus": statuses, "verified": verified, "tested": tested, "implemented": implemented, "blocked": blocked, "verifiedOrTestedPercent": round(coverage, 1)},
+            "features": R,
+        },
+        ensure_ascii=False,
+        indent=2,
+    ),
+    encoding="utf-8",
+)
+
+header = "| ID | Feature | Reference | Priority | Status | Spec | Evidence / limitation |"
+md = [
+    "# NetPlus Feature Matrix",
+    "",
+    "Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Access v19.50 and Advanced Security 7.5 (documentation/installer metadata baseline).",
+    "",
+    "> **Important:** runtime TSplus analysis is blocked by the absence of an isolated VM. `VERIFIED`/`TESTED` below describe **our** evidence. `verifiedOrTestedPercent` is not a claim of runtime parity with TSplus.",
+    "",
+    "## Summary",
+    "",
+    *[f"- {key}: **{value}**" for key, value in sorted(statuses.items())],
+    f"- Total tracked features: **{total}**",
+    f"- Verified or tested: **{verified + tested}** ({coverage:.1f}% of tracked scope)",
+    "",
+    "## Matrix",
+    "",
+    header,
+    "|---|---|---|---|---|---|---|",
+]
+for row in R:
+    evidence = row["evidence"] or row["acceptance"] or "—"
+    limitation = row["limitations"]
+    cell = evidence + (f"<br>⚠ {limitation}" if limitation else "")
+    md.append(f"| {row['id']} | {row['feature']} | {row['referenceProduct']} | {row['priority']} | **{row['status']}** | {row['spec']} | {cell} |")
+Path("docs/FEATURE_MATRIX.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+
+with open("docs/REQUIREMENTS_TRACEABILITY.csv", "w", encoding="utf-8-sig", newline="") as fh:
+    writer = csv.writer(fh)
+    writer.writerow(
+        [
+            "Feature ID",
+            "Reference product",
+            "Reference edition",
+            "Reference version",
+            "Evidence",
+            "Feature description",
+            "Priority",
+            "Specification ID",
+            "Implementation module",
+            "Implementation status",
+            "Unit test ID",
+            "Integration test ID",
+            "E2E test ID",
+            "Security test ID",
+            "Acceptance result",
+            "Known limitations",
+            "Blockers",
+            "Final parity status",
+        ]
+    )
+    for row in R:
+        writer.writerow(
+            [
+                row["id"],
+                row["referenceProduct"],
+                row["referenceEdition"],
+                row["referenceVersion"],
+                row["evidence"],
+                row["feature"],
+                row["priority"],
+                row["spec"],
+                row["module"],
+                row["status"],
+                row["unitTest"],
+                row["integrationTest"],
+                row["e2eTest"],
+                row["securityTest"],
+                row["acceptance"],
+                row["limitations"],
+                row["blocker"],
+                row["parity"],
+            ]
+        )
+
+print(f"generated {total} rows, statuses={statuses}, verified/tested={coverage:.1f}%")

@@ -1,0 +1,60 @@
+{
+  "capturedAt": "2026-12-02T11:55:00+03:30",
+  "source": "https://tsplus.net/download/",
+  "downloadPolicy": "Official TSplus download endpoints only; proprietary binaries excluded from Git.",
+  "products": [
+    {
+      "name": "TSplus Remote Access",
+      "installer": "Setup-TSplus.exe",
+      "downloadUrl": "https://dl-files.com/Setup-TSplus.exe",
+      "sizeBytes": 5228344,
+      "fileVersion": "19.50.0.0",
+      "productName": "Setup",
+      "authenticodeStatus": "Valid",
+      "signer": "CN=TSplus SAS, O=TSplus SAS, STREET=9 PLACE JACQUES MARETTE, L=Paris, S=Ile-de-France, C=FR, SERIALNUMBER=534 931 142, OID.2.5.4.15=Private Organization",
+      "sha256": "B731212FE1151CFFB54489D780DF338874AADCCD98AC5642EAF1A65F4ED47BC7",
+      "notes": "Small bootstrapper; references documented latest v19.50 release 2026-09-22. Not installed.",
+      "trialLimitationsFromOfficialFaq": "15 days, maximum 5 users, fully featured"
+    },
+    {
+      "name": "TSplus Advanced Security",
+      "installer": "Setup-TSplus-Security.exe",
+      "downloadUrl": "https://dl-files.com/Setup-TSplus-Security.exe",
+      "sizeBytes": 3463960,
+      "fileVersion": "7.5.0.0",
+      "productName": "Setup",
+      "authenticodeStatus": "Valid",
+      "signer": "CN=TSplus SAS, O=TSplus SAS, STREET=9 PLACE JACQUES MARETTE, L=Paris, S=Ile-de-France, C=FR, SERIALNUMBER=534 931 142, OID.2.5.4.15=Private Organization",
+      "sha256": "33E781EB5F1A4EE34E71E888A83EF9D04BD2D4471AE70368F566049E6E524897",
+      "notes": "Trial bootstrapper; not installed.",
+      "trialLimitationsFromOfficialFaq": "15 days, separate trial from Remote Access"
+    },
+    {
+      "name": "TSplus Two-Factor Authentication",
+      "installer": "Setup-TSplus-2FA.exe",
+      "downloadUrl": "https://dl-files.com/Setup-TSplus-2FA.exe",
+      "sizeBytes": 976,
+      "fileVersion": "",
+      "authenticodeStatus": "UnknownError",
+      "sha256": "59EF226E7FF4D91059C32A281F74CF5350C46D68B07E64EB5DEF33BE221CEBBD",
+      "notes": "URL did not return the 2FA installer; 976-byte non-PE response. Do not execute. Official 2FA product page must be re-checked before any future analysis.",
+      "status": "DOWNLOAD_FAILED"
+    }
+  ],
+  "documentation": {
+    "remoteAccess": "https://docs.tsplus.net/tsplus/ (latest v19, LTS 18/17/16/15/14 links)",
+    "changelog": "https://dl-files.com/TSplus-changelog.html",
+    "latestDocumentedRelease": "v19.50 (2026/09/22), changelog updated through 2026/11/19",
+    "securityProductPage": "https://tsplus.net/advanced-security/"
+  },
+  "runtimeAnalysis": {
+    "status": "BLOCKED",
+    "reason": "No isolated Windows VM/ISO. Hyper-V present but no VM exists, 8 GB RAM. Running proprietary trial installers on the production workstation is not authorized.",
+    "requiredEnvironment": "Authorized Hyper-V/VMware Windows Server 2022/2025 snapshot with 5-user trial, isolated virtual network, synthetic users/groups/data."
+  },
+  "checks": {
+    "sha256": "PowerShell Get-FileHash",
+    "signature": "PowerShell Get-AuthenticodeSignature",
+    "version": "PowerShell FileVersionInfo"
+  }
+}

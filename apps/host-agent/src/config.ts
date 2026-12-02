@@ -1,0 +1,177 @@
+import { createPrivateKey, generateKeyPairSync, randomBytes, sign } from "node:crypto";
+import { existsSync } from "node:fs";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { hostname, platform, release } from "node:os";
+
+export interface AgentConfig {
+  server: string;
+  hostId: string;
+  hostname: string;
+  name: string;
+  privateKeyPem: string;
+  publicKeyPem: string;
+  controlPublicKeyPem: string;
+  enrolledAt: string;
+}
+
+export interface CliOptions {
+  server?: string;
+  token?: string;
+  name?: string;
+  configPath: string;
+  forceEnroll: boolean;
+  allowHttp: boolean;
+  help: boolean;
+}
+
+export function parseCli(argv: string[]): CliOptions {
+  const options: CliOptions = {
+    configPath: process.env.NETPLUS_AGENT_CONFIG || resolve(process.cwd(), ".data/agent.json"),
+    forceEnroll: false,
+    allowHttp: false,
+    help: false,
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!;
+    const next = () => {
+      const value = argv[++i];
+      if (!value) throw new Error(`Missing value for ${arg}`);
+      return value;
+    };
+    switch (arg) {
+      case "--":
+        break;
+      case "--server":
+        options.server = next();
+        break;
+      case "--token":
+        options.token = next();
+        break;
+      case "--name":
+        options.name = next();
+        break;
+      case "--config":
+        options.configPath = resolve(next());
+        break;
+      case "--force-enroll":
+        options.forceEnroll = true;
+        break;
+      case "--allow-http":
+        options.allowHttp = true;
+        break;
+      case "--help":
+      case "-h":
+        options.help = true;
+        break;
+      default:
+        if (arg.startsWith("--")) throw new Error(`Unknown option: ${arg}`);
+    }
+  }
+  return options;
+}
+
+export const HELP = `NetPlus Host Agent
+
+Usage:
+  netplus-host-agent --server https://control.example.com --token <one-time-token> --name "HOST-01"
+  netplus-host-agent --config C:\\ProgramData\\NetPlus\\agent.json
+
+Options:
+  --server <url>        Control-plane base URL (http only for localhost or with --allow-http)
+  --token <token>       One-time enrollment token created by an administrator
+  --name <name>         Display name for this host (default: OS hostname)
+  --config <path>       Agent config path (default: .data/agent.json or NETPLUS_AGENT_CONFIG)
+  --force-enroll        Enroll again even if a config already exists
+  --allow-http          Permit non-local plain HTTP (development only; never for the public internet)
+  --help                Show this help
+
+The agent stores an Ed25519 private key locally; the server only receives the public key.
+The agent never accepts executable paths from a browser. It launches only applications
+included in a signed, short-lived launch ticket from the control plane.
+`;
+
+export function normalizeServer(input: string): string {
+  const url = new URL(input);
+  if (!["http:", "https:"].includes(url.protocol)) throw new Error("Server must use http or https");
+  url.pathname = url.pathname.replace(/\/+$/, "");
+  return url.toString().replace(/\/$/, "");
+}
+
+export function validateServerTransport(server: string, allowHttp: boolean): void {
+  const url = new URL(server);
+  const local = ["localhost", "127.0.0.1", "::1"].includes(url.hostname);
+  if (url.protocol === "http:" && !local && !allowHttp) {
+    throw new Error("Refusing plain HTTP to a non-local server without --allow-http");
+  }
+}
+
+export async function loadConfig(path: string): Promise<AgentConfig | null> {
+  if (!existsSync(path)) return null;
+  const raw = await readFile(path, "utf8");
+  const parsed = JSON.parse(raw) as AgentConfig;
+  for (const field of ["server", "hostId", "privateKeyPem", "publicKeyPem", "controlPublicKeyPem"] as const) {
+    if (!parsed[field] || typeof parsed[field] !== "string") throw new Error(`Agent config is missing ${field}`);
+  }
+  return parsed;
+}
+
+export async function saveConfig(path: string, config: AgentConfig): Promise<void> {
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, JSON.stringify(config, null, 2), { encoding: "utf8", mode: 0o600 });
+  await chmod(path, 0o600).catch(() => undefined);
+}
+
+export async function enroll(options: CliOptions): Promise<AgentConfig> {
+  if (!options.server || !options.token) throw new Error("--server and --token are required for enrollment");
+  const server = normalizeServer(options.server);
+  validateServerTransport(server, options.allowHttp);
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const privateKeyPem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+  const publicKeyPem = publicKey.export({ type: "spki", format: "pem" }).toString();
+  const name = options.name?.trim() || hostname();
+  const response = await fetch(`${server}/api/v1/hosts/enroll`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      token: options.token,
+      name,
+      hostname: hostname(),
+      os: `${platform()} ${release()}`,
+      version: "0.1.0",
+      publicKeyPem,
+      capabilities: {
+        capture: ["window", "desktop"],
+        codecs: ["jpeg", "webp"],
+        maxFps: 60,
+        input: true,
+        clipboard: true,
+        fileTransfer: false,
+      },
+    }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  const body = (await response.json().catch(() => ({}))) as { hostId?: string; controlPublicKey?: string; error?: { message?: string } };
+  if (!response.ok || !body.hostId || !body.controlPublicKey) {
+    throw new Error(`Enrollment failed (${response.status}): ${body.error?.message ?? "invalid response"}`);
+  }
+  const config: AgentConfig = {
+    server,
+    hostId: body.hostId,
+    hostname: hostname(),
+    name,
+    privateKeyPem,
+    publicKeyPem,
+    controlPublicKeyPem: body.controlPublicKey,
+    enrolledAt: new Date().toISOString(),
+  };
+  await saveConfig(options.configPath, config);
+  return config;
+}
+
+export function signHandshake(privateKeyPem: string, hostId: string): { ts: string; nonce: string; sig: string } {
+  const ts = String(Date.now());
+  const nonce = randomBytes(18).toString("base64url");
+  const sig = sign(null, Buffer.from(`${hostId}.${ts}.${nonce}`), createPrivateKey(privateKeyPem)).toString("base64url");
+  return { ts, nonce, sig };
+}

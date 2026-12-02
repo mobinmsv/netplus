@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@netplus/shared": ["packages/shared/src/index.ts"],
+      "@ui/*": ["packages/ui/src/*"]
+    }
+  },
+  "include": ["tests/**/*.ts", "scripts/**/*.ts", "packages/**/*.ts", "apps/**/*.ts", "apps/**/*.tsx"],
+  "exclude": ["node_modules", "**/dist/**", "apps/web/**", "apps/electron-*/**"]
+}

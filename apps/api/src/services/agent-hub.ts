@@ -1,0 +1,180 @@
+import { randomUUID } from "node:crypto";
+import WebSocket from "ws";
+import type { ServerToAgent, AgentToServer } from "@netplus/shared";
+
+interface AgentConnection {
+  hostId: string;
+  orgId: string;
+  socket: WebSocket;
+  connectedAt: number;
+}
+
+interface InventoryWaiter {
+  resolve: (message: Extract<AgentToServer, { type: "inventory.result" }>) => void;
+  reject: (error: Error) => void;
+  timer: NodeJS.Timeout;
+}
+
+/**
+ * In-memory live connection registry. The database is the durable source of
+ * truth; this hub only routes messages for currently connected agents and
+ * browser session sockets. A multi-instance control plane needs a broker
+ * (Redis/NATS) and sticky gateway routing; that is documented as a scale-out
+ * boundary rather than silently assumed.
+ */
+export class AgentHub {
+  private readonly agents = new Map<string, AgentConnection>();
+  private readonly sessionClients = new Map<string, Set<WebSocket>>();
+  private readonly inventoryWaiters = new Map<string, InventoryWaiter>();
+  private readonly nonceCache = new Map<string, number>();
+
+  register(hostId: string, orgId: string, socket: WebSocket): void {
+    const existing = this.agents.get(hostId);
+    if (existing && existing.socket !== socket) {
+      try {
+        existing.socket.close(4001, "replaced by a newer agent connection");
+      } catch {
+        /* ignore */
+      }
+    }
+    this.agents.set(hostId, { hostId, orgId, socket, connectedAt: Date.now() });
+  }
+
+  unregister(hostId: string, socket?: WebSocket): void {
+    const existing = this.agents.get(hostId);
+    if (!existing) return;
+    if (socket && existing.socket !== socket) return;
+    this.agents.delete(hostId);
+    for (const [sessionId, clients] of this.sessionClients) {
+      for (const client of clients) {
+        if (client.readyState === WebSocket.OPEN) {
+          client.send(JSON.stringify({ type: "status", status: "disconnected", reason: "host_disconnected" }));
+        }
+      }
+      if (clients.size === 0) this.sessionClients.delete(sessionId);
+    }
+  }
+
+  isOnline(hostId: string): boolean {
+    return this.agents.get(hostId)?.socket.readyState === WebSocket.OPEN;
+  }
+
+  onlineHostIds(): string[] {
+    return [...this.agents.keys()];
+  }
+
+  sendToAgent(hostId: string, message: ServerToAgent): boolean {
+    const connection = this.agents.get(hostId);
+    if (!connection || connection.socket.readyState !== WebSocket.OPEN) return false;
+    connection.socket.send(JSON.stringify(message));
+    return true;
+  }
+
+  attachSessionClient(sessionId: string, socket: WebSocket): void {
+    let set = this.sessionClients.get(sessionId);
+    if (!set) {
+      set = new Set();
+      this.sessionClients.set(sessionId, set);
+    }
+    set.add(socket);
+  }
+
+  detachSessionClient(sessionId: string, socket: WebSocket): void {
+    const set = this.sessionClients.get(sessionId);
+    if (!set) return;
+    set.delete(socket);
+    if (set.size === 0) this.sessionClients.delete(sessionId);
+  }
+
+  sendToSessionClients(sessionId: string, message: unknown): void {
+    const data = typeof message === "string" ? message : JSON.stringify(message);
+    for (const client of this.sessionClients.get(sessionId) ?? []) {
+      if (client.readyState === WebSocket.OPEN) client.send(data);
+    }
+  }
+
+  sendBinaryToSessionClients(sessionId: string, data: Uint8Array): void {
+    for (const client of this.sessionClients.get(sessionId) ?? []) {
+      if (client.readyState === WebSocket.OPEN) client.send(data, { binary: true });
+    }
+  }
+
+  closeSessionClients(sessionId: string, code = 4000, reason = "session_ended"): void {
+    const set = this.sessionClients.get(sessionId);
+    if (!set) return;
+    for (const client of set) {
+      try {
+        client.close(code, reason);
+      } catch {
+        /* ignore */
+      }
+    }
+    this.sessionClients.delete(sessionId);
+  }
+
+  sessionClientCount(sessionId: string): number {
+    return this.sessionClients.get(sessionId)?.size ?? 0;
+  }
+
+  requestInventory(hostId: string, timeoutMs = 15_000): Promise<Extract<AgentToServer, { type: "inventory.result" }>> {
+    if (!this.isOnline(hostId)) return Promise.reject(new Error("Host is offline"));
+    const requestId = randomUUID();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.inventoryWaiters.delete(requestId);
+        reject(new Error("Inventory scan timed out"));
+      }, timeoutMs);
+      this.inventoryWaiters.set(requestId, { resolve, reject, timer });
+      const sent = this.sendToAgent(hostId, { type: "inventory.request", requestId });
+      if (!sent) {
+        clearTimeout(timer);
+        this.inventoryWaiters.delete(requestId);
+        reject(new Error("Host is offline"));
+      }
+    });
+  }
+
+  resolveInventory(hostId: string, message: Extract<AgentToServer, { type: "inventory.result" }>): void {
+    const waiter = this.inventoryWaiters.get(message.requestId);
+    if (!waiter) return;
+    clearTimeout(waiter.timer);
+    this.inventoryWaiters.delete(message.requestId);
+    waiter.resolve(message);
+  }
+
+  /** Signed agent handshakes carry a nonce; reject re-use within the clock window. */
+  useNonce(hostId: string, nonce: string): boolean {
+    const key = `${hostId}:${nonce}`;
+    const now = Date.now();
+    for (const [k, exp] of this.nonceCache) if (exp < now) this.nonceCache.delete(k);
+    if (this.nonceCache.has(key)) return false;
+    this.nonceCache.set(key, now + 180_000);
+    return true;
+  }
+
+  shutdown(): void {
+    for (const { socket } of this.agents.values()) {
+      try {
+        socket.close(1001, "server shutting down");
+      } catch {
+        /* ignore */
+      }
+    }
+    this.agents.clear();
+    for (const clients of this.sessionClients.values()) {
+      for (const client of clients) {
+        try {
+          client.close(1001, "server shutting down");
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+    this.sessionClients.clear();
+    for (const waiter of this.inventoryWaiters.values()) {
+      clearTimeout(waiter.timer);
+      waiter.reject(new Error("Server shutting down"));
+    }
+    this.inventoryWaiters.clear();
+  }
+}

@@ -1,0 +1,12 @@
+export * from "./permissions.js";
+export * from "./access.js";
+export * from "./schemas.js";
+export * from "./protocol.js";
+
+export const PRODUCT = {
+  name: "NetPlus",
+  nameFa: "نت پلاس",
+  productName: "RemoteAccess Enterprise",
+  version: "0.1.0",
+  apiPrefix: "/api/v1",
+} as const;

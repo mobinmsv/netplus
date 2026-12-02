@@ -1,0 +1,127 @@
+import type { FastifyInstance } from "fastify";
+import { PaginationSchema } from "@netplus/shared";
+import type { Db } from "../db/index.js";
+import type { RuntimeConfig } from "../config.js";
+import type { AgentHub } from "../services/agent-hub.js";
+import { assertCsrf, clientIp, requirePermission } from "../auth/context.js";
+import { notFound, parseBody } from "../lib/errors.js";
+import { recordAudit, recordSessionEvent } from "../lib/audit.js";
+import { getSession, terminateSession } from "../services/sessions.js";
+import { z } from "zod";
+
+const TerminateSchema = z.object({ reason: z.string().trim().min(1).max(200).default("admin_requested") }).strict();
+const MessageSchema = z.object({ text: z.string().trim().min(1).max(2000) }).strict();
+
+export async function registerAdminSessionRoutes(
+  app: FastifyInstance,
+  deps: { db: Db; config: RuntimeConfig; hub: AgentHub },
+): Promise<void> {
+  const { db, hub } = deps;
+
+  app.get("/api/v1/admin/sessions", async (req, reply) => {
+    const auth = requirePermission(req, "sessions.read");
+    const query = PaginationSchema.parse(req.query ?? {});
+    const status = (req.query as { status?: string }).status;
+    const allowedStatuses = ["requested", "launching", "running", "disconnected", "ended", "failed"];
+    if (status && !allowedStatuses.includes(status)) {
+      return reply.send({ sessions: [], meta: { page: 1, pageSize: query.pageSize, total: 0 } });
+    }
+    const search = query.q ? `%${query.q}%` : null;
+    const rows = await db.query(
+      `SELECT s.id, s.status, s.created_at, s.connected_at, s.ended_at, s.last_heartbeat_at, s.end_reason, s.pid,
+              s.client_ip, s.metadata,
+              u.display_name AS user_name, u.email AS user_email,
+              a.name AS application_name, a.kind AS application_kind,
+              h.name AS host_name
+         FROM sessions s
+         JOIN users u ON u.id=s.user_id
+         JOIN applications a ON a.id=s.application_id
+         JOIN hosts h ON h.id=s.host_id
+        WHERE s.org_id=$1
+          AND ($2::text IS NULL OR s.status=$2)
+          AND ($3::text IS NULL OR u.display_name ILIKE $3 OR u.email ILIKE $3 OR a.name ILIKE $3 OR h.name ILIKE $3)
+        ORDER BY s.created_at DESC LIMIT $4 OFFSET $5`,
+      [auth.user.orgId, status ?? null, search, query.pageSize, (query.page - 1) * query.pageSize],
+    );
+    const total = await db.query<{ count: string }>(
+      `SELECT count(*)::text AS count FROM sessions s JOIN users u ON u.id=s.user_id JOIN applications a ON a.id=s.application_id JOIN hosts h ON h.id=s.host_id
+        WHERE s.org_id=$1 AND ($2::text IS NULL OR s.status=$2)
+          AND ($3::text IS NULL OR u.display_name ILIKE $3 OR u.email ILIKE $3 OR a.name ILIKE $3 OR h.name ILIKE $3)`,
+      [auth.user.orgId, status ?? null, search],
+    );
+    return reply.send({ sessions: rows.rows, meta: { page: query.page, pageSize: query.pageSize, total: Number(total.rows[0]?.count ?? 0) } });
+  });
+
+  app.get("/api/v1/admin/sessions/:id", async (req, reply) => {
+    const auth = requirePermission(req, "sessions.read");
+    const params = req.params as { id: string };
+    const row = await db.query(
+      `SELECT s.*, u.display_name AS user_name, u.email AS user_email, a.name AS application_name, h.name AS host_name
+         FROM sessions s JOIN users u ON u.id=s.user_id JOIN applications a ON a.id=s.application_id JOIN hosts h ON h.id=s.host_id
+        WHERE s.id=$1 AND s.org_id=$2`,
+      [params.id, auth.user.orgId],
+    );
+    if (!row.rows[0]) throw notFound("نشست یافت نشد");
+    return reply.send({ session: row.rows[0] });
+  });
+
+  app.get("/api/v1/admin/sessions/:id/events", async (req, reply) => {
+    const auth = requirePermission(req, "sessions.read");
+    const params = req.params as { id: string };
+    const session = await getSession(db, params.id);
+    if (!session || session.org_id !== auth.user.orgId) throw notFound("نشست یافت نشد");
+    const events = await db.query("SELECT id, type, detail, created_at FROM session_events WHERE session_id=$1 ORDER BY created_at ASC", [params.id]);
+    return reply.send({ events: events.rows });
+  });
+
+  app.post("/api/v1/admin/sessions/:id/terminate", async (req, reply) => {
+    const auth = requirePermission(req, "sessions.manage");
+    assertCsrf(req);
+    const body = parseBody(TerminateSchema, req.body ?? {});
+    const params = req.params as { id: string };
+    const session = await getSession(db, params.id);
+    if (!session || session.org_id !== auth.user.orgId) throw notFound("نشست یافت نشد");
+    const result = await terminateSession(db, hub, params.id, body.reason, {
+      type: "admin",
+      id: auth.user.id,
+      label: auth.user.email,
+    });
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "session",
+      severity: "warning",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "session.admin_terminated",
+      objectType: "session",
+      objectId: params.id,
+      ip: clientIp(req),
+      detail: { reason: body.reason },
+    });
+    return reply.send({ ok: true, alreadyEnded: result.alreadyEnded });
+  });
+
+  app.post("/api/v1/admin/sessions/:id/message", async (req, reply) => {
+    const auth = requirePermission(req, "sessions.manage");
+    assertCsrf(req);
+    const body = parseBody(MessageSchema, req.body);
+    const params = req.params as { id: string };
+    const session = await getSession(db, params.id);
+    if (!session || session.org_id !== auth.user.orgId) throw notFound("نشست یافت نشد");
+    hub.sendToSessionClients(params.id, { type: "notice", message: body.text });
+    await recordSessionEvent(db, params.id, "message", { text: body.text, actor: auth.user.email });
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "session",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "session.message_sent",
+      objectType: "session",
+      objectId: params.id,
+      ip: clientIp(req),
+    });
+    return reply.send({ ok: true, deliveredTo: hub.sessionClientCount(params.id) });
+  });
+}

@@ -1,0 +1,43 @@
+{
+  "name": "netplus",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "NetPlus (نت پلاس) — enterprise browser remote desktop and application delivery",
+  "packageManager": "pnpm@8.6.11",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @netplus/api --filter @netplus/web dev",
+    "dev:api": "pnpm --filter @netplus/api dev",
+    "dev:web": "pnpm --filter @netplus/web dev",
+    "dev:agent": "pnpm --filter @netplus/host-agent dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "test:security": "vitest run tests/security",
+    "test:watch": "vitest",
+    "e2e": "playwright test",
+    "db:migrate": "pnpm --filter @netplus/api db:migrate",
+    "db:seed": "pnpm --filter @netplus/api db:seed",
+    "db:setup": "pnpm --filter @netplus/api db:setup",
+    "format": "prettier --write .",
+    "lint": "pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@types/ws": "^8.18.1",
+    "ws": "^8.18.3",
+    "pg": "^8.16.3",
+    "@types/pg": "^8.15.6",
+    "prettier": "^3.7.4",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

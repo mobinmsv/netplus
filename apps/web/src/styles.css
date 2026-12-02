@@ -1,0 +1,101 @@
+@import "tailwindcss";
+@import "../../../packages/ui/src/styles/theme.css";
+
+@source "../../../packages/ui/src";
+@source "../src";
+
+/* App-level composition helpers, all built from design tokens. */
+.page-shell {
+  min-height: 100vh;
+  display: flex;
+  background: var(--background);
+}
+
+.dashboard-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+}
+@media (min-width: 768px) {
+  .dashboard-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1200px) {
+  .dashboard-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.app-tile {
+  position: relative;
+  overflow: hidden;
+  transition: border-color var(--motion) var(--motion-ease), transform var(--motion) var(--motion-ease);
+}
+.app-tile:hover {
+  border-color: color-mix(in oklab, var(--primary) 60%, var(--border));
+  transform: translateY(-1px);
+}
+.app-tile::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--brand) 45%, transparent), transparent);
+  opacity: 0;
+  transition: opacity var(--motion) var(--motion-ease);
+}
+.app-tile:hover::after {
+  opacity: 1;
+}
+
+.terminal-label {
+  font-family: ui-monospace, "Cascadia Code", monospace;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--muted-foreground);
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.remote-canvas-wrap {
+  position: relative;
+  min-height: 0;
+  background:
+    radial-gradient(circle at 50% 40%, color-mix(in oklab, var(--primary) 8%, transparent), transparent 55%),
+    oklch(0.08 0.02 268);
+}
+.remote-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  direction: ltr;
+  cursor: default;
+  touch-action: none;
+}
+
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.mono {
+  font-family: ui-monospace, "Cascadia Code", "SFMono-Regular", monospace;
+  direction: ltr;
+  unicode-bidi: embed;
+}
+
+.np-table-wrap {
+  overflow-x: auto;
+}
+
+/* Fade in once, no layout shift. */
+@keyframes np-fade-up {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.np-enter {
+  animation: np-fade-up 220ms var(--motion-ease) both;
+}

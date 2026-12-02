@@ -1,0 +1,368 @@
+import { verify as verifySignature } from "node:crypto";
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { WebSocket } from "ws";
+import {
+  HostInventorySchema,
+  decodeAgentFrame,
+  type AgentToServer,
+  type ClientToServer,
+  type ServerToAgent,
+  type ServerToClient,
+} from "@netplus/shared";
+import type { Db } from "../db/index.js";
+import type { RuntimeConfig } from "../config.js";
+import type { AgentHub } from "../services/agent-hub.js";
+import { getSession, terminateSession } from "../services/sessions.js";
+import { approveTicketUse } from "../services/session-policy.js";
+import { loadSessionPolicy } from "../services/session-policy.js";
+import { recordAudit, recordSessionEvent } from "../lib/audit.js";
+import { verifyCompactToken } from "../lib/crypto.js";
+
+interface AgentQuery {
+  hostId?: string;
+  ts?: string;
+  nonce?: string;
+  sig?: string;
+}
+
+interface HostRow {
+  id: string;
+  org_id: string;
+  public_key_pem: string;
+  capabilities: Record<string, unknown>;
+  inventory: unknown;
+  maintenance: boolean;
+}
+
+function sendJson(socket: WebSocket, message: ServerToClient | ServerToAgent | AgentToServer | Record<string, unknown>): void {
+  if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
+}
+
+function verifyAgentSignature(host: HostRow, query: AgentQuery): string | null {
+  if (!query.hostId || !query.ts || !query.nonce || !query.sig) return "missing_credentials";
+  const ts = Number(query.ts);
+  if (!Number.isFinite(ts) || Math.abs(Date.now() - ts) > 180_000) return "stale_timestamp";
+  try {
+    const message = Buffer.from(`${query.hostId}.${query.ts}.${query.nonce}`);
+    const ok = verifySignature(null, message, host.public_key_pem, Buffer.from(query.sig, "base64url"));
+    return ok ? null : "bad_signature";
+  } catch {
+    return "bad_signature";
+  }
+}
+
+export async function registerGateway(
+  app: FastifyInstance,
+  deps: { db: Db; config: RuntimeConfig; hub: AgentHub },
+): Promise<void> {
+  const { db, config, hub } = deps;
+  const sessionPolicyCache = new Map<string, { hostId: string; status: string; checkedAt: number }>();
+
+  app.get("/ws/agent", { websocket: true }, (socket, req: FastifyRequest) => {
+    void (async () => {
+      const query = req.query as AgentQuery;
+      if (!query.hostId) {
+        socket.close(4003, "missing_host");
+        return;
+      }
+      const host = (await db.query<HostRow>("SELECT id, org_id, public_key_pem, capabilities, inventory, maintenance FROM hosts WHERE id=$1", [query.hostId])).rows[0];
+      if (!host) {
+        socket.close(4004, "unknown_host");
+        return;
+      }
+      const problem = verifyAgentSignature(host, query);
+      if (problem) {
+        await recordAudit(db, {
+          orgId: host.org_id,
+          category: "security",
+          severity: "warning",
+          actorType: "agent",
+          actorId: host.id,
+          actorLabel: query.hostId,
+          action: "host.ws_auth_failed",
+          ip: req.ip,
+          detail: { reason: problem },
+        });
+        socket.close(4003, "unauthorized");
+        return;
+      }
+      if (!hub.useNonce(host.id, query.nonce!)) {
+        socket.close(4008, "nonce_replay");
+        return;
+      }
+      hub.register(host.id, host.org_id, socket);
+      await db.query("UPDATE hosts SET status=CASE WHEN maintenance THEN 'maintenance' ELSE 'online' END, last_seen_at=now(), connected_at=now() WHERE id=$1", [host.id]);
+      sendJson(socket, {
+        type: "hello",
+        hostId: host.id,
+        serverTime: new Date().toISOString(),
+        controlPublicKey: config.controlKeys.publicKeyPem,
+      });
+      await recordAudit(db, {
+        orgId: host.org_id,
+        category: "audit",
+        actorType: "agent",
+        actorId: host.id,
+        actorLabel: query.hostId,
+        action: "host.connected",
+        ip: req.ip,
+      });
+
+      socket.on("message", (data: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => {
+        void (async () => {
+          try {
+            if (isBinary) {
+              const bytes = Array.isArray(data) ? Buffer.concat(data) : Buffer.isBuffer(data) ? data : Buffer.from(data);
+              const frame = decodeAgentFrame(bytes);
+              if (!frame) return;
+              let cached = sessionPolicyCache.get(frame.header.sessionId);
+              if (!cached || Date.now() - cached.checkedAt > 30_000) {
+                const session = await getSession(db, frame.header.sessionId);
+                if (!session) return;
+                cached = { hostId: session.host_id, status: session.status, checkedAt: Date.now() };
+                sessionPolicyCache.set(frame.header.sessionId, cached);
+              }
+              if (cached.hostId !== host.id || !["launching", "running", "disconnected"].includes(cached.status)) return;
+              hub.sendBinaryToSessionClients(frame.header.sessionId, bytes);
+              // Heartbeat at most every five seconds per session.
+              if (Date.now() - cached.checkedAt > 5_000) {
+                cached.checkedAt = Date.now();
+                void db.query("UPDATE sessions SET last_heartbeat_at=now() WHERE id=$1", [frame.header.sessionId]).catch(() => undefined);
+              }
+              return;
+            }
+            const raw = Buffer.isBuffer(data) ? data.toString("utf8") : String(data);
+            if (raw.length > 2 * 1024 * 1024) {
+              socket.close(1009, "message too large");
+              return;
+            }
+            const message = JSON.parse(raw) as AgentToServer;
+            if (!message || typeof message.type !== "string") return;
+            await db.query("UPDATE hosts SET last_seen_at=now() WHERE id=$1", [host.id]);
+            switch (message.type) {
+              case "hello": {
+                await db.query("UPDATE hosts SET version=$2, capabilities=$3, status=CASE WHEN maintenance THEN 'maintenance' ELSE 'online' END WHERE id=$1", [
+                  host.id,
+                  message.version,
+                  JSON.stringify({ ...host.capabilities, reported: message.capabilities }),
+                ]);
+                break;
+              }
+              case "inventory.result": {
+                const parsed = HostInventorySchema.safeParse({ apps: message.apps, scannedAt: message.scannedAt });
+                if (parsed.success) {
+                  await db.query("UPDATE hosts SET inventory=$2 WHERE id=$1", [host.id, JSON.stringify(parsed.data)]);
+                  hub.resolveInventory(host.id, message);
+                }
+                break;
+              }
+              case "session.status": {
+                if (!message.sessionId) return;
+                const session = await getSession(db, message.sessionId);
+                if (!session || session.host_id !== host.id) return;
+                const status = message.status;
+                if (status === "running") {
+                  await db.query(
+                    `UPDATE sessions SET status='running', pid=$2, connected_at=coalesce(connected_at, now()), last_heartbeat_at=now(),
+                       metadata = metadata || $3::jsonb WHERE id=$1 AND status IN ('requested','launching','running','disconnected')`,
+                    [session.id, message.pid ?? null, JSON.stringify({ windowTitle: message.windowTitle ?? "" })],
+                  );
+                  await approveTicketUse(db, session.id);
+                  await recordSessionEvent(db, session.id, "agent_running", { pid: message.pid ?? null });
+                  hub.sendToSessionClients(session.id, { type: "status", status: "running" });
+                } else if (status === "failed" || status === "ended") {
+                  await db.query(
+                    "UPDATE sessions SET status='failed', ended_at=now(), end_reason=$2 WHERE id=$1 AND status NOT IN ('ended','failed')",
+                    [session.id, message.reason ?? "agent_failure"],
+                  );
+                  await recordSessionEvent(db, session.id, status, { reason: message.reason ?? null });
+                  hub.sendToSessionClients(session.id, { type: "status", status: "ended", reason: message.reason ?? "failed" });
+                  hub.closeSessionClients(session.id, 4000, message.reason ?? "failed");
+                  await recordAudit(db, {
+                    orgId: host.org_id,
+                    category: "session",
+                    severity: "warning",
+                    actorType: "agent",
+                    actorId: host.id,
+                    action: "session.agent_failed",
+                    objectType: "session",
+                    objectId: session.id,
+                    detail: { reason: message.reason ?? null },
+                  });
+                } else if (status === "disconnected") {
+                  await db.query("UPDATE sessions SET status='disconnected', last_heartbeat_at=now() WHERE id=$1 AND status='running'", [session.id]);
+                  hub.sendToSessionClients(session.id, { type: "status", status: "disconnected", reason: message.reason });
+                }
+                break;
+              }
+              case "session.metrics": {
+                const session = await getSession(db, message.sessionId);
+                if (!session || session.host_id !== host.id) return;
+                await db.query("UPDATE sessions SET last_heartbeat_at=now(), metadata = metadata || $2::jsonb WHERE id=$1", [
+                  session.id,
+                  JSON.stringify({ fps: message.fps, encodeMs: message.encodeMs, width: message.width, height: message.height, bytesPerSecond: message.bytesPerSecond }),
+                ]);
+                hub.sendToSessionClients(session.id, {
+                  type: "metrics",
+                  fps: message.fps,
+                  latencyMs: 0,
+                  bandwidthBps: message.bytesPerSecond,
+                  width: message.width,
+                  height: message.height,
+                });
+                break;
+              }
+              case "session.clipboard": {
+                const policy = await loadSessionPolicy(db, message.sessionId);
+                if (policy && policy.clipboard !== "disabled" && policy.clipboard !== "write") {
+                  hub.sendToSessionClients(message.sessionId, { type: "clipboard", text: message.text });
+                }
+                break;
+              }
+              case "log": {
+                if (message.level === "error") console.warn(`[agent ${host.id}]`, message.message);
+                else console.info(`[agent ${host.id}]`, message.message);
+                break;
+              }
+              case "pong":
+                await db.query("UPDATE hosts SET last_seen_at=now() WHERE id=$1", [host.id]);
+                break;
+            }
+          } catch (error) {
+            console.warn("[ws/agent] message ignored:", (error as Error).message);
+          }
+        })();
+      });
+
+      socket.on("close", () => {
+        void (async () => {
+          hub.unregister(host.id, socket);
+          if (hub.isOnline(host.id)) return;
+          await db.query("UPDATE hosts SET status='offline' WHERE id=$1", [host.id]);
+          const active = await db.query<{ id: string }>(
+            "SELECT id FROM sessions WHERE host_id=$1 AND status IN ('launching','running')",
+            [host.id],
+          );
+          for (const row of active.rows) {
+            await db.query("UPDATE sessions SET status='disconnected', last_heartbeat_at=now() WHERE id=$1 AND status IN ('launching','running')", [row.id]);
+            hub.sendToSessionClients(row.id, { type: "status", status: "disconnected", reason: "host_disconnected" });
+            await recordSessionEvent(db, row.id, "host_disconnected");
+          }
+          await recordAudit(db, {
+            orgId: host.org_id,
+            category: "audit",
+            actorType: "agent",
+            actorId: host.id,
+            action: "host.disconnected",
+          });
+        })();
+      });
+    })();
+  });
+
+  const pingTimer = setInterval(() => {
+    for (const hostId of hub.onlineHostIds()) {
+      hub.sendToAgent(hostId, { type: "ping", ts: Date.now() });
+    }
+  }, 25_000);
+  pingTimer.unref();
+  app.addHook("onClose", async () => clearInterval(pingTimer));
+
+  app.get("/ws/session/:sessionId", { websocket: true }, (socket, req: FastifyRequest) => {
+    void (async () => {
+      const params = req.params as { sessionId: string };
+      const origin = req.headers.origin;
+      if (origin) {
+        const allowed = new Set([config.PUBLIC_ORIGIN]);
+        if (!config.isProduction) {
+          allowed.add("http://localhost:5173");
+          allowed.add("http://127.0.0.1:5173");
+        }
+        if (!allowed.has(origin)) {
+          socket.close(4003, "origin_not_allowed");
+          return;
+        }
+      }
+      const protocols = String(req.headers["sec-websocket-protocol"] ?? "")
+        .split(",")
+        .map((value) => value.trim())
+        .filter(Boolean);
+      const token = protocols.find((value) => value.startsWith("npv1."))?.slice("npv1.".length);
+      if (!token) {
+        socket.close(4003, "missing_token");
+        return;
+      }
+      const verified = verifyCompactToken(token, config.controlKeys.publicKeyPem);
+      if (!verified.valid || verified.payload.typ !== "session" || verified.payload.sid !== params.sessionId) {
+        socket.close(4003, "invalid_token");
+        return;
+      }
+      const userId = String(verified.payload.sub ?? "");
+      const session = await getSession(db, params.sessionId);
+      if (!session || session.user_id !== userId) {
+        socket.close(4004, "not_found");
+        return;
+      }
+      if (!["launching", "running", "disconnected"].includes(session.status)) {
+        socket.close(4008, "session_not_active");
+        return;
+      }
+      if (!hub.isOnline(session.host_id)) {
+        sendJson(socket, { type: "error", code: "HOST_OFFLINE", message: "میزبان این نشست آفلاین است" } satisfies ServerToClient);
+        socket.close(4009, "host_offline");
+        return;
+      }
+      const policy = await loadSessionPolicy(db, session.id);
+      hub.attachSessionClient(session.id, socket);
+      const metadata = session.metadata as { width?: number; height?: number };
+      sendJson(socket, {
+        type: "ready",
+        sessionId: session.id,
+        width: metadata.width ?? 1280,
+        height: metadata.height ?? 720,
+        transport: "websocket-frames",
+      } satisfies ServerToClient);
+      sendJson(socket, { type: "status", status: session.status } satisfies ServerToClient);
+      let inputBudget = 0;
+      const budgetTimer = setInterval(() => {
+        inputBudget = 0;
+      }, 1000);
+      budgetTimer.unref();
+      socket.on("message", (data: Buffer) => {
+        void (async () => {
+          try {
+            if (data.byteLength > 64 * 1024) return;
+            const message = JSON.parse(data.toString("utf8")) as ClientToServer;
+            if (message.type === "input") {
+              inputBudget++;
+              if (inputBudget > 500) return;
+              hub.sendToAgent(session.host_id, { type: "session.input", sessionId: session.id, event: message.event });
+            } else if (message.type === "quality") {
+              hub.sendToAgent(session.host_id, { type: "session.quality", sessionId: session.id, quality: message.quality });
+            } else if (message.type === "clipboard.set") {
+              if (!policy || (policy.clipboard !== "readwrite" && policy.clipboard !== "write")) {
+                sendJson(socket, { type: "error", code: "CLIPBOARD_DENIED", message: "دسترسی کلیپ‌بورد برای این برنامه مجاز نیست" } satisfies ServerToClient);
+                return;
+              }
+              hub.sendToAgent(session.host_id, { type: "session.clipboard", sessionId: session.id, text: message.text.slice(0, 256 * 1024) });
+            } else if (message.type === "clipboard.read") {
+              if (!policy || (policy.clipboard !== "readwrite" && policy.clipboard !== "read")) {
+                sendJson(socket, { type: "error", code: "CLIPBOARD_DENIED", message: "خواندن کلیپ‌بورد برای این برنامه مجاز نیست" } satisfies ServerToClient);
+                return;
+              }
+              hub.sendToAgent(session.host_id, { type: "session.clipboard.request", sessionId: session.id });
+            } else if (message.type === "ping") {
+              sendJson(socket, { type: "pong", ts: message.ts } satisfies ServerToClient);
+            }
+          } catch {
+            /* ignore malformed client messages */
+          }
+        })();
+      });
+      socket.on("close", () => {
+        clearInterval(budgetTimer);
+        hub.detachSessionClient(session.id, socket);
+      });
+    })();
+  });
+}

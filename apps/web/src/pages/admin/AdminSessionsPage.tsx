@@ -1,0 +1,264 @@
+import * as React from "react";
+import { Activity, Loader2, MessageSquare, Power, RefreshCw, Search } from "lucide-react";
+import { Badge, Button, Dialog, Field, Input, Select, Textarea, useToast } from "@netplus/ui";
+import { get, post } from "../../lib/api";
+import { useApi } from "../../lib/useApi";
+import { useAuth } from "../../lib/auth";
+import { useI18n } from "../../lib/i18n";
+import { formatDate, formatDuration } from "../../lib/format";
+import type { SessionRow } from "../../lib/types";
+import { EmptyPanel, ErrorPanel, LoadingPanel, PageHeader, StatusBadge } from "../../components/common";
+
+interface SessionsResponse {
+  sessions: SessionRow[];
+  meta: { page: number; pageSize: number; total: number };
+}
+
+export function AdminSessionsPage() {
+  const { t, locale, digits } = useI18n();
+  const { can } = useAuth();
+  const { toast } = useToast();
+  const [status, setStatus] = React.useState("");
+  const [search, setSearch] = React.useState("");
+  const [query, setQuery] = React.useState("");
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => setQuery(search), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+  const path = `/admin/sessions?pageSize=50${status ? `&status=${status}` : ""}${query ? `&q=${encodeURIComponent(query)}` : ""}`;
+  const { data, loading, error, reload } = useApi<SessionsResponse>(path);
+  const [terminateTarget, setTerminateTarget] = React.useState<SessionRow | null>(null);
+  const [reason, setReason] = React.useState("admin_requested");
+  const [busy, setBusy] = React.useState(false);
+  const [messageTarget, setMessageTarget] = React.useState<SessionRow | null>(null);
+  const [message, setMessage] = React.useState("");
+  const [events, setEvents] = React.useState<{ id: string; type: string; detail: Record<string, unknown>; created_at: string }[] | null>(null);
+  const [eventsBusy, setEventsBusy] = React.useState(false);
+
+  React.useEffect(() => {
+    const timer = window.setInterval(reload, 15000);
+    return () => window.clearInterval(timer);
+  }, [reload]);
+
+  const terminate = async () => {
+    if (!terminateTarget) return;
+    setBusy(true);
+    try {
+      await post(`/admin/sessions/${terminateTarget.id}/terminate`, { reason });
+      toast({ title: "نشست پایان یافت", variant: "success" });
+      setTerminateTarget(null);
+      reload();
+    } catch (err) {
+      toast({ title: err instanceof Error ? err.message : "پایان نشست ناموفق بود", variant: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sendMessage = async () => {
+    if (!messageTarget || !message.trim()) return;
+    setBusy(true);
+    try {
+      const result = await post<{ deliveredTo: number }>(`/admin/sessions/${messageTarget.id}/message`, { text: message });
+      toast({ title: result.deliveredTo > 0 ? "پیام به کاربر متصل ارسال شد" : "کاربر در این لحظه متصل نیست", variant: result.deliveredTo > 0 ? "success" : "default" });
+      setMessageTarget(null);
+      setMessage("");
+    } catch (err) {
+      toast({ title: err instanceof Error ? err.message : "ارسال پیام ناموفق بود", variant: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openEvents = async (session: SessionRow) => {
+    setEventsBusy(true);
+    setEvents([]);
+    try {
+      const result = await get<{ events: typeof events }>(`/admin/sessions/${session.id}/events`);
+      setEvents(result.events);
+      setMessageTarget(null);
+    } catch (err) {
+      toast({ title: err instanceof Error ? err.message : "دریافت رویدادها ناموفق بود", variant: "error" });
+    } finally {
+      setEventsBusy(false);
+    }
+  };
+
+  return (
+    <div className="np-enter">
+      <PageHeader
+        title={t("admin.sessions")}
+        description="نشست‌های جاری، مهلت‌ها و امکان ابطال. پایان دادن به نشست، فرآیند برنامه را در میزبان نیز خاتمه می‌دهد."
+        actions={
+          <Button variant="outline" size="sm" onClick={reload}>
+            <RefreshCw /> به‌روزرسانی
+          </Button>
+        }
+      />
+      <div className="mb-3 flex flex-wrap gap-2">
+        <div className="relative max-w-sm flex-1">
+          <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input placeholder="کاربر، برنامه یا میزبان…" className="ps-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+        <Select
+          aria-label="وضعیت نشست"
+          value={status}
+          onChange={(e) => setStatus(e.target.value)}
+          options={[
+            { value: "", label: "همه‌ی وضعیت‌ها" },
+            { value: "running", label: "در حال اجرا" },
+            { value: "launching", label: "در حال راه‌اندازی" },
+            { value: "disconnected", label: "قطع‌شده" },
+            { value: "ended", label: "پایان‌یافته" },
+            { value: "failed", label: "ناموفق" },
+          ]}
+          className="w-44"
+        />
+        <Badge variant="secondary">{digits(data?.meta.total ?? 0)} نشست</Badge>
+      </div>
+      {loading ? (
+        <LoadingPanel />
+      ) : error ? (
+        <ErrorPanel error={error} onRetry={reload} />
+      ) : !data?.sessions.length ? (
+        <EmptyPanel title="نشستی یافت نشد" description="با اجرای یک برنامه توسط کاربر، نشست اینجا ظاهر می‌شود." />
+      ) : (
+        <div className="overflow-hidden rounded-surface border-line border-border">
+          <div className="np-table-wrap">
+            <table className="w-full text-xs">
+              <thead className="bg-card/70">
+                <tr className="border-b border-border text-muted-foreground">
+                  <th className="px-3 py-2.5 text-start font-medium">کاربر</th>
+                  <th className="px-3 py-2.5 text-start font-medium">برنامه</th>
+                  <th className="px-3 py-2.5 text-start font-medium">میزبان</th>
+                  <th className="px-3 py-2.5 text-start font-medium">وضعیت</th>
+                  <th className="px-3 py-2.5 text-start font-medium">مدت</th>
+                  <th className="px-3 py-2.5 text-start font-medium">IP</th>
+                  <th className="px-3 py-2.5 text-start font-medium">اقدام</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.sessions.map((session) => (
+                  <tr key={session.id} className="border-b border-border/60 last:border-0 hover:bg-accent/30">
+                    <td className="px-3 py-2.5">
+                      <p className="font-medium">{session.user_name}</p>
+                      <p className="mono text-[10px] text-muted-foreground" dir="ltr">{session.user_email}</p>
+                    </td>
+                    <td className="px-3 py-2.5">
+                      <div className="flex items-center gap-1.5">
+                        <span>{session.application_name}</span>
+                        <Badge variant="outline">{session.application_kind === "desktop" ? "دسکتاپ" : "برنامه"}</Badge>
+                      </div>
+                    </td>
+                    <td className="px-3 py-2.5 text-muted-foreground">{session.host_name}</td>
+                    <td className="px-3 py-2.5"><StatusBadge status={session.status} /></td>
+                    <td className="px-3 py-2.5 text-muted-foreground">
+                      {formatDuration((Date.now() - new Date(session.created_at).getTime()) / 1000, locale)}
+                      <span className="block text-[10px]">{formatDate(session.created_at, locale)}</span>
+                    </td>
+                    <td className="mono px-3 py-2.5 text-[10px] text-muted-foreground" dir="ltr">{session.client_ip || "—"}</td>
+                    <td className="px-3 py-2.5">
+                      <div className="flex flex-wrap gap-1">
+                        {can("sessions.manage") && ["running", "launching", "disconnected"].includes(session.status) && (
+                          <>
+                            <Button variant="ghost" size="sm" onClick={() => setTerminateTarget(session)} aria-label="پایان نشست">
+                              <Power className="size-4 text-destructive" />
+                            </Button>
+                            <Button variant="ghost" size="sm" onClick={() => setMessageTarget(session)} aria-label="ارسال پیام">
+                              <MessageSquare className="size-4" />
+                            </Button>
+                          </>
+                        )}
+                        <Button variant="ghost" size="sm" onClick={() => void openEvents(session)} aria-label="رویدادها">
+                          <Activity className="size-4" />
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+      <p className="mt-3 text-[10px] text-muted-foreground">
+        سایه‌افکنی نشست (shadowing) و ضبط تصویر در این نسخه فعال نیستند و در فهرست قابلیت‌ها به‌صورت صریح غیرفعال اعلام شده‌اند.
+      </p>
+
+      <Dialog
+        open={Boolean(terminateTarget)}
+        onOpenChange={(open) => !open && setTerminateTarget(null)}
+        title="پایان دادن به نشست"
+        description={`نشست ${terminateTarget?.user_name} روی ${terminateTarget?.host_name}`}
+        role="alertdialog"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setTerminateTarget(null)}>انصراف</Button>
+            <Button variant="destructive" onClick={() => void terminate()} disabled={busy}>
+              {busy ? <Loader2 className="animate-spin" /> : <Power />} پایان نشست
+            </Button>
+          </>
+        }
+      >
+        <Field label="دلیل" htmlFor="terminate-reason">
+          <Select
+            id="terminate-reason"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            options={[
+              { value: "admin_requested", label: "درخواست مدیر" },
+              { value: "policy_violation", label: "نقض سیاست" },
+              { value: "security_incident", label: "حادثه‌ی امنیتی" },
+              { value: "maintenance", label: "تعمیرات" },
+            ]}
+          />
+        </Field>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(messageTarget)}
+        onOpenChange={(open) => !open && setMessageTarget(null)}
+        title="ارسال پیام به کاربر"
+        description="پیام فقط به مرورگر متصل نمایش داده می‌شود و در رویدادهای نشست ثبت می‌شود."
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setMessageTarget(null)}>انصراف</Button>
+            <Button onClick={() => void sendMessage()} disabled={busy || !message.trim()}>
+              {busy ? <Loader2 className="animate-spin" /> : null} ارسال
+            </Button>
+          </>
+        }
+      >
+        <Field label="متن پیام" htmlFor="session-message">
+          <Textarea id="session-message" rows={4} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={2000} />
+        </Field>
+      </Dialog>
+
+      <Dialog
+        open={events !== null}
+        onOpenChange={(open) => !open && setEvents(null)}
+        title="رویدادهای نشست"
+        className="max-w-2xl"
+        footer={<Button variant="ghost" onClick={() => setEvents(null)}>بستن</Button>}
+      >
+        {eventsBusy ? (
+          <LoadingPanel />
+        ) : !events?.length ? (
+          <EmptyPanel title="رویدادی ثبت نشده است" />
+        ) : (
+          <div className="scrollbar-thin max-h-96 space-y-2 overflow-y-auto">
+            {events.map((event) => (
+              <div key={event.id} className="rounded-control border-line border-border p-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="mono">{event.type}</span>
+                  <span className="text-[10px] text-muted-foreground">{formatDate(event.created_at, locale)}</span>
+                </div>
+                {Object.keys(event.detail ?? {}).length > 0 && <pre dir="ltr" className="mono mt-1 max-h-24 overflow-auto whitespace-pre-wrap text-[10px] text-muted-foreground">{JSON.stringify(event.detail, null, 2)}</pre>}
+              </div>
+            ))}
+          </div>
+        )}
+      </Dialog>
+    </div>
+  );
+}

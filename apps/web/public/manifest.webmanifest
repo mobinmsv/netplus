@@ -1,0 +1,21 @@
+{
+  "name": "نت پلاس | RemoteAccess Enterprise",
+  "short_name": "نت پلاس",
+  "description": "دسترسی امن سازمانی به دسکتاپ و برنامه‌های ویندوز از مرورگر",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#11121f",
+  "theme_color": "#11121f",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,188 @@
+import * as React from "react";
+import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { ShieldAlert } from "lucide-react";
+import { Button } from "@netplus/ui";
+import { RequireAuth, RequirePermission, useAuth } from "./lib/auth";
+import { AdminLayout, PortalLayout } from "./components/layouts";
+import { LoginPage } from "./pages/LoginPage";
+import { PortalPage } from "./pages/PortalPage";
+import { MySessionsPage } from "./pages/MySessionsPage";
+import { SessionPage } from "./pages/SessionPage";
+import { ProfilePage } from "./pages/ProfilePage";
+import { OverviewPage } from "./pages/admin/OverviewPage";
+import { UsersPage } from "./pages/admin/UsersPage";
+import { GroupsPage } from "./pages/admin/GroupsPage";
+import { ApplicationsPage } from "./pages/admin/ApplicationsPage";
+import { ApplicationEditorPage } from "./pages/admin/ApplicationEditorPage";
+import { HostsPage } from "./pages/admin/HostsPage";
+import { AdminSessionsPage } from "./pages/admin/AdminSessionsPage";
+import { AuditPage } from "./pages/admin/AuditPage";
+import { SecurityPage } from "./pages/admin/SecurityPage";
+import { ReportsPage } from "./pages/admin/ReportsPage";
+import { SettingsPage } from "./pages/admin/SettingsPage";
+import { MonitoringPage } from "./pages/admin/MonitoringPage";
+
+function RequireAdmin({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+  if (loading) return null;
+  if (!user) return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  if (user.permissions.length === 0) return <Navigate to="/" replace />;
+  return <>{children}</>;
+}
+
+function NotFoundPage() {
+  return (
+    <div className="grid min-h-screen place-items-center p-6" dir="rtl">
+      <div className="max-w-md text-center">
+        <p className="terminal-label mb-2">HTTP 404 / NOT FOUND</p>
+        <h1 className="text-2xl font-semibold">این صفحه وجود ندارد</h1>
+        <p className="mt-2 text-sm leading-7 text-muted-foreground">نشانی واردشده معتبر نیست یا صفحه جابه‌جا شده است.</p>
+        <Button asChild={false} className="mt-5" onClick={() => window.location.assign("/")}>
+          بازگشت به پرتال
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route
+        element={
+          <RequireAuth>
+            <PortalLayout />
+          </RequireAuth>
+        }
+      >
+        <Route index element={<PortalPage />} />
+        <Route path="sessions" element={<MySessionsPage />} />
+        <Route path="profile" element={<ProfilePage />} />
+      </Route>
+      <Route
+        path="/session/:id"
+        element={
+          <RequireAuth>
+            <SessionPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/admin"
+        element={
+          <RequireAdmin>
+            <AdminLayout />
+          </RequireAdmin>
+        }
+      >
+        <Route
+          index
+          element={
+            <RequirePermission permission="users.read">
+              <OverviewPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="users"
+          element={
+            <RequirePermission permission="users.read">
+              <UsersPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="groups"
+          element={
+            <RequirePermission permission="users.read">
+              <GroupsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="applications"
+          element={
+            <RequirePermission permission="applications.read">
+              <ApplicationsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="applications/new"
+          element={
+            <RequirePermission permission="applications.write">
+              <ApplicationEditorPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="applications/:id"
+          element={
+            <RequirePermission permission="applications.read">
+              <ApplicationEditorPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="hosts"
+          element={
+            <RequirePermission permission="hosts.read">
+              <HostsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="sessions"
+          element={
+            <RequirePermission permission="sessions.read">
+              <AdminSessionsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="audit"
+          element={
+            <RequirePermission permission="audit.read">
+              <AuditPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="security"
+          element={
+            <RequirePermission permission="security.read">
+              <SecurityPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="reports"
+          element={
+            <RequirePermission permission="reports.read">
+              <ReportsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="settings"
+          element={
+            <RequirePermission permission="settings.read">
+              <SettingsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="monitoring"
+          element={
+            <RequirePermission permission="users.read">
+              <MonitoringPage />
+            </RequirePermission>
+          }
+        />
+      </Route>
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
+  );
+}

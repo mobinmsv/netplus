@@ -1,0 +1,152 @@
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import pg from "pg";
+import type { FastifyInstance } from "fastify";
+import { buildApp } from "../../apps/api/src/app.js";
+import { createDb, type Db } from "../../apps/api/src/db/index.js";
+import { seedDatabase } from "../../apps/api/src/db/seed.js";
+import { hashPassword } from "../../apps/api/src/lib/crypto.js";
+
+const TEST_DB = process.env.TEST_DATABASE_URL ?? "postgres://postgres@localhost:5432/netplus_test";
+
+export interface TestServer {
+  app: FastifyInstance;
+  db: Db;
+  baseUrl: string;
+  orgId: string;
+  adminEmail: string;
+  adminPassword: string;
+  close: () => Promise<void>;
+}
+
+export async function createTestServer(): Promise<TestServer> {
+  if (!/_test(?:\?|$)/.test(TEST_DB)) {
+    throw new Error(`Refusing to run destructive tests against ${TEST_DB}; database name must end in _test`);
+  }
+  const reset = new pg.Client({ connectionString: TEST_DB });
+  await reset.connect();
+  await reset.query("DROP SCHEMA IF EXISTS public CASCADE");
+  await reset.query("CREATE SCHEMA public");
+  await reset.end();
+
+  const keyDir = await mkdtemp(join(tmpdir(), "netplus-test-keys-"));
+  const env = {
+    NODE_ENV: "test",
+    PORT: "8080",
+    HOST: "127.0.0.1",
+    PUBLIC_ORIGIN: "http://127.0.0.1:5173",
+    DATABASE_URL: TEST_DB,
+    SESSION_TTL_HOURS: "12",
+    SESSION_SECRET: `test-session-secret-${randomUUID()}`,
+    LOGIN_RATE_LIMIT_PER_MINUTE: "1000",
+    CONTROL_KEY_DIR: keyDir,
+    TRUST_PROXY: "false",
+    SEED_ADMIN_EMAIL: "admin@netplus.test",
+    SEED_ADMIN_PASSWORD: "TestAdmin!2026",
+    LOG_LEVEL: "silent",
+  };
+  const db = createDb(TEST_DB);
+  const { app, config } = await buildApp({ db, env, runMigrations: true, withStatic: false, logger: false });
+  await app.listen({ port: 0, host: "127.0.0.1" });
+  const address = app.server.address();
+  if (!address || typeof address === "string") throw new Error("Test server did not expose a TCP address");
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const seeded = await seedDatabase(db, {
+    adminEmail: "admin@netplus.test",
+    adminPassword: "TestAdmin!2026",
+    orgName: "Test Organization",
+  });
+  // Test-only convenience: the bootstrap password is known and strong, and we
+  // do not want the forced-change gate to mask authorization tests.
+  await db.query("UPDATE users SET must_change_password=false WHERE email=$1", ["admin@netplus.test"]);
+  return {
+    app,
+    db,
+    baseUrl,
+    orgId: seeded.orgId,
+    adminEmail: "admin@netplus.test",
+    adminPassword: "TestAdmin!2026",
+    close: async () => {
+      await app.close();
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      await db.end();
+      await rm(keyDir, { recursive: true, force: true }).catch(() => undefined);
+    },
+  };
+}
+
+export async function createUserViaAdmin(
+  admin: import("./http.js").TestClient,
+  input: {
+    email: string;
+    displayName: string;
+    roleId: string;
+    password?: string;
+    groupIds?: string[];
+    mustChangePassword?: boolean;
+  },
+): Promise<string> {
+  const result = await admin.post<{ id: string }>("/api/v1/admin/users", {
+    email: input.email,
+    username: input.email.split("@")[0],
+    displayName: input.displayName,
+    password: input.password,
+    roleId: input.roleId,
+    groupIds: input.groupIds ?? [],
+    status: "active",
+    mustChangePassword: input.mustChangePassword ?? false,
+  });
+  admin.expectOk(result);
+  return result.data.id;
+}
+
+export async function createApplication(
+  admin: import("./http.js").TestClient,
+  input: { name: string; executablePath: string; kind?: "application" | "desktop"; policy?: Record<string, unknown> },
+): Promise<string> {
+  const result = await admin.post<{ id: string }>("/api/v1/admin/applications", {
+    name: input.name,
+    description: `${input.name} test application`,
+    kind: input.kind ?? "application",
+    executablePath: input.kind === "desktop" ? "" : input.executablePath,
+    arguments: "",
+    workingDirectory: "",
+    environment: {},
+    icon: "",
+    category: "Test",
+    hostId: null,
+    enabled: true,
+    instanceLimit: 2,
+    sessionTimeoutSeconds: 3600,
+    idleTimeoutSeconds: 1800,
+    reuseSessions: false,
+    policy: input.policy ?? {},
+    schedule: null,
+  });
+  admin.expectOk(result);
+  return result.data.id;
+}
+
+export async function assign(
+  admin: import("./http.js").TestClient,
+  applicationId: string,
+  principalType: "user" | "group",
+  principalId: string,
+  effect: "allow" | "deny" = "allow",
+): Promise<string> {
+  const result = await admin.post<{ id: string }>(`/api/v1/admin/applications/${applicationId}/assignments`, {
+    applicationId,
+    principalType,
+    principalId,
+    effect,
+    policyOverrides: {},
+  });
+  admin.expectOk(result);
+  return result.data.id;
+}
+
+export async function setPasswordDirect(db: Db, userId: string, password: string): Promise<void> {
+  await db.query("UPDATE users SET password_hash=$2, must_change_password=false WHERE id=$1", [userId, await hashPassword(password)]);
+}

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="نت پلاس">
+  <rect width="512" height="512" rx="96" fill="#11121f"/>
+  <rect x="88" y="126" width="336" height="228" rx="16" fill="none" stroke="#7fb9ff" stroke-width="14"/>
+  <path d="M176 302V178h20l60 82v-82h22v124h-20l-60-82v82z" fill="#7fb9ff"/>
+  <path d="M306 178h22v124h-22z" fill="#57e08a"/>
+  <path d="M208 420h96" stroke="#57e08a" stroke-width="16" stroke-linecap="round"/>
+  <path d="M256 354v66" stroke="#57e08a" stroke-width="16" stroke-linecap="round"/>
+</svg>

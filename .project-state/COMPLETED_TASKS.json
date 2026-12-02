@@ -1,0 +1,55 @@
+{
+  "completed": [
+    {
+      "taskId": "T-001",
+      "completedAt": "2026-12-02",
+      "evidence": ["pnpm install", "pnpm typecheck", "pnpm --filter @netplus/web build", "apps/api migrations applied"]
+    },
+    {
+      "taskId": "T-002",
+      "completedAt": "2026-12-02",
+      "evidence": ["43 automated tests passed (27 unit, 16 integration)", "tests/integration/auth-security.test.ts"]
+    },
+    {
+      "taskId": "T-003",
+      "completedAt": "2026-12-02",
+      "evidence": ["tests/unit/access.test.ts (13)", "tests/integration/acceptance.test.ts (8)", "real SQL-backed API"]
+    },
+    {
+      "taskId": "T-004",
+      "completedAt": "2026-12-02",
+      "evidence": [
+        "real agent enrolled as DEMO-HOST",
+        "real App_A launched and Character Map captured",
+        "browser WS rendered frames",
+        "mouse input toggled Advanced view",
+        "keyboard inserted a character into Characters to copy",
+        "second real user launched App_B and received frames"
+      ]
+    },
+    {
+      "taskId": "T-005",
+      "completedAt": "2026-12-02",
+      "evidence": ["tests/integration/acceptance.test.ts", "tests/unit/broker.test.ts", "live session revocation observed"]
+    },
+    {
+      "taskId": "T-006",
+      "completedAt": "2026-12-02",
+      "evidence": ["pnpm --filter @netplus/web build", "manual browse screenshots of login/portal/admin/session"]
+    }
+  ],
+  "notCompleted": [
+    "T-007 signed installer",
+    "T-008 OS isolation",
+    "T-009 WebRTC",
+    "T-010 RDP",
+    "T-011 printing",
+    "T-012 file transfer",
+    "T-013 Electron",
+    "T-014 federation",
+    "T-015 full performance comparison",
+    "T-016 TSplus runtime analysis",
+    "T-017 backup restore test",
+    "T-018 accessibility/mobile audit"
+  ]
+}

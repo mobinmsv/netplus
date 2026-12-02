@@ -1,0 +1,33 @@
+{
+  "measuredAt": "2026-12-02T10:09:53.560Z",
+  "environment": {
+    "host": "Windows 11 Pro build 22000",
+    "cpu": "Intel i5-3360M 4 logical",
+    "transport": "WSS loopback (127.0.0.1)",
+    "agent": "real Windows Node agent",
+    "browser": "Node WebSocket client (same frame protocol)"
+  },
+  "sessionId": "a6d54c98-fd58-4156-bd1c-ab171c00e7f7",
+  "durationSeconds": 11.21,
+  "frames": 172,
+  "fps": 15.35,
+  "bytes": 7501198,
+  "bandwidthBytesPerSecond": 669446,
+  "frameBytesMedian": 43633,
+  "frameIntervalMs": {
+    "p50": 66.1,
+    "p95": 85,
+    "p99": 148.5
+  },
+  "wsPingRttMs": {
+    "samples": 9,
+    "p50": 1.1,
+    "p95": 2.3
+  },
+  "caveats": [
+    "Loopback only; no WAN/latency/loss shaping.",
+    "Client is a Node WebSocket; browser canvas decode time is not included.",
+    "No RDP or TSplus comparison; no input-to-photon measurement.",
+    "Default agent quality (20 fps/JPEG 70/scale 1) because this client did not send a quality preset."
+  ]
+}
