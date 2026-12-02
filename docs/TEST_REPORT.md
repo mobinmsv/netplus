@@ -31,12 +31,13 @@ Duration    ~5.6 min
 | `tests/integration/ws-validation.test.ts` | 1 | malformed session WS input/quality messages are rejected instead of crashing the agent |
 | `tests/integration/webauthn.test.ts` | 9 | real ES256 attestation/assertion, challenge replay, counter regression, CSRF, ownership, disabled account |
 | `tests/unit/webauthn-config.test.ts` | 5 | RP/origin validation, challenge TTL, HTTPS fail-closed |
-| `tests/integration/oidc.test.ts` | 9 | real loopback mock IdP: discovery, PKCE, state/nonce, issuer/audience/expiry/signature, provisioning/linking, unlink safety |
+| `tests/integration/oidc.test.ts` | 10 | real loopback mock IdP: discovery, PKCE, state/nonce, issuer/audience/expiry/signature, provisioning/linking, unlink safety |
 | `tests/unit/oidc-config.test.ts` | 7 | OIDC configuration fail-closed, URL/HTTPS, clients/scopes |
 | `tests/integration/file-transfer.test.ts` | 6 | upload/download, policy denial, traversal/extension/size, token replay, cross-user denial |
 | `tests/unit/agent-file-transfer.test.ts` | 5 | host path confinement, overwrite consent, symlink/sibling escape, pinned origin, missing URL fail-closed |
 | `tests/unit/file-transfer-token.test.ts` | 3 | HMAC round-trip, tamper, secret binding, expiry, malformed claims |
 | `tests/unit/file-transfer-validation.test.ts` | 3 | filename/path/extension rules |
+| `tests/unit/file-transfer-policy.test.ts` | 1 | launch/current policy intersection and direction denial |
 | `tests/integration/recording.test.ts` | 1 | opt-in recording, admin list/image, disabled policy records nothing |
 | `tests/unit/isolation-policy.test.ts` | 29 | health/decision/fail-closed/foreground/path/token rules |
 | `tests/unit/isolation-policy-generation.test.ts` | 13 | approved executable, AppLocker/WDAC review documents, path/hash checks |
