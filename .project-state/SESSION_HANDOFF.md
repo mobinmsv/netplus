@@ -34,6 +34,15 @@ Date: 2026-12-02 (Asia/Tehran)
 7. No SBOM/license scan yet.
 8. Root `package.json` is now ESM (`"type": "module"`); root scripts are `.mjs`/`.ts` and tests are ESM.
 
+## Current final state (2026-12-02)
+
+- 44 Vitest tests + 1 Chrome Playwright portal E2E pass.
+- Real Windows host evidence exists for app-only capture, mouse, keyboard, second user/app, revocation and idle timeout.
+- Feature matrix: 37.0% verified/tested tracked scope; 35 BLOCKED. Not TSplus parity.
+- Graphify code-only graph: 1,307 nodes / 3,542 edges / 73 communities (`docs/CODE_GRAPH.md`).
+- VibeFarsi MCP is configured in OpenCode; components/provenance are vendored.
+- Remaining blockers: OS isolation, RDP/WebRTC, printing/file transfer, Electron/installers, federation, TSplus runtime/perf lab.
+
 ## Exact resume commands
 
 ```powershell

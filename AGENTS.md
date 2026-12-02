@@ -109,6 +109,19 @@ Spec Kit 1.4.7 was initialized with the real OpenCode integration (`specify init
 
 A feature is done only with: real implementation, server-side enforcement where relevant, acceptance criteria, evidence (test log/report/screenshot/real host), documentation, known-limitation disclosure, and updated traceability (`docs/FEATURE_MATRIX.json`, `docs/FEATURE_MATRIX.md`, `docs/REQUIREMENTS_TRACEABILITY.csv`). If blocked, keep it visible as `BLOCKED`/`IN_PROGRESS`, never `COMPLETE`.
 
+## Code navigation (Graphify)
+
+A local Graphify code graph is available. It is AST-only (no docs sent to an LLM) and is gitignored because it is machine-specific:
+
+```powershell
+graphify extract . --code-only --out .
+graphify cluster-only . --no-viz --no-label
+graphify query "Where is session authorization enforced?" --budget 2200
+graphify god-nodes --top 12
+```
+
+Current snapshot: 1,307 nodes / 3,542 edges / 73 communities. See `docs/CODE_GRAPH.md`. The graph is a navigation aid, not security evidence.
+
 ## Persistent state
 
 Update `.project-state/` after every meaningful task. Record the exact next executable action and any new blocker. Do not rewrite completed modules without cause.
