@@ -27,7 +27,10 @@ function safeBrandImage(value: string): string {
 }
 
 function csvEscape(value: unknown): string {
-  const s = String(value ?? "");
+  let s = String(value ?? "");
+  // Neutralise spreadsheet formula injection before quoting. A cell starting
+  // with =, +, -, @, tab or CR can execute when opened in Excel/LibreOffice.
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -52,7 +55,18 @@ export async function registerSystemRoutes(
     }
   });
 
-  app.get("/metrics", async (_req, reply) => {
+  app.get("/metrics", async (req, reply) => {
+    // Aggregate metrics are still operational intelligence. Require a bearer
+    // token when configured; otherwise only allow loopback scrapers.
+    const loopback = ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip);
+    if (config.METRICS_TOKEN) {
+      if (req.headers.authorization !== `Bearer ${config.METRICS_TOKEN}`) {
+        reply.header("www-authenticate", "Bearer");
+        return reply.code(401).send({ error: { code: "UNAUTHORIZED", message: "metrics token required" } });
+      }
+    } else if (!loopback) {
+      return reply.code(403).send({ error: { code: "FORBIDDEN", message: "metrics are restricted to loopback unless METRICS_TOKEN is set" } });
+    }
     // Metrics contain only aggregate counts, no user identifiers.
     const [users, hosts, sessions, audit, onlineHosts] = await Promise.all([
       db.query<{ count: string }>("SELECT count(*)::text AS count FROM users WHERE status='active'"),

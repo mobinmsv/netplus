@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { encryptSecret, decryptSecret, hashPassword, verifyPassword, signCompactToken, verifyCompactToken, generateAgentKeyPair } from "../../apps/api/src/lib/crypto.js";
+import { encryptSecret, decryptSecret, hashPassword, verifyPassword, passwordHashNeedsRehash, signCompactToken, verifyCompactToken, generateAgentKeyPair } from "../../apps/api/src/lib/crypto.js";
 import { generateTotpSecret, totpCode, verifyTotp, normalizeRecoveryCode, generateRecoveryCodes } from "../../apps/api/src/lib/totp.js";
 
 describe("password hashing", () => {
@@ -9,6 +9,14 @@ describe("password hashing", () => {
     expect(await verifyPassword("Correct!Horse2026", hash)).toBe(true);
     expect(await verifyPassword("wrong", hash)).toBe(false);
     expect(hash).not.toContain("Correct!Horse2026");
+  });
+
+  it("marks legacy N=16384 hashes for upgrade and current hashes as current", async () => {
+    const legacy = await hashPassword("Legacy!Horse2026");
+    const legacyParts = legacy.split("$");
+    const downgraded = [legacyParts[0], "16384", ...legacyParts.slice(2)].join("$");
+    expect(passwordHashNeedsRehash(downgraded)).toBe(true);
+    expect(passwordHashNeedsRehash(await hashPassword("Current!Horse2026"))).toBe(false);
   });
 
   it("produces unique salts", async () => {
@@ -68,6 +76,6 @@ describe("TOTP (RFC 6238 SHA-1)", () => {
     expect(normalizeRecoveryCode(" ab-cd ef ")).toBe("ABCDEF");
     const codes = generateRecoveryCodes(10);
     expect(new Set(codes).size).toBe(10);
-    expect(codes.every((code) => /^[A-F0-9]{5}-[A-F0-9]{5}-[A-F0-9]{2}$/.test(code))).toBe(true);
+    expect(codes.every((code) => /^[A-F0-9]{5}-[A-F0-9]{5}-[A-F0-9]{5}-[A-F0-9]{5}$/.test(code))).toBe(true);
   });
 });

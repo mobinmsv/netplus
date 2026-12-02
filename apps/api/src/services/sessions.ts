@@ -4,8 +4,9 @@ import type { RuntimeConfig } from "../config.js";
 import type { AgentLaunchApp } from "@netplus/shared";
 import { signCompactToken, sha256Hex } from "../lib/crypto.js";
 import { recordAudit, recordSessionEvent } from "../lib/audit.js";
-import { conflict, notFound, serviceUnavailable } from "../lib/errors.js";
-import { requireApplicationLaunchAccess, applicationPolicy, type ApplicationRow } from "./authorization.js";
+import { conflict, forbidden, notFound, serviceUnavailable } from "../lib/errors.js";
+import { evaluateAccessForUser, requireApplicationLaunchAccess, type ApplicationRow } from "./authorization.js";
+import { withTransaction } from "../db/index.js";
 import { selectHost, type HostCandidate } from "./broker.js";
 import type { AgentHub } from "./agent-hub.js";
 
@@ -31,7 +32,7 @@ export interface SessionRow {
 const SESSION_COLUMNS = `id, org_id, user_id, application_id, host_id, status, jti, pid, client_ip, user_agent,
   created_at, connected_at, last_heartbeat_at, ended_at, end_reason, metadata`;
 
-export function issueSessionToken(config: RuntimeConfig, sessionId: string, userId: string, ttlSeconds = 900): {
+export function issueSessionToken(config: RuntimeConfig, sessionId: string, userId: string, authSessionId: string, ttlSeconds = 900): {
   token: string;
   expiresAt: Date;
 } {
@@ -42,6 +43,7 @@ export function issueSessionToken(config: RuntimeConfig, sessionId: string, user
       typ: "session",
       sid: sessionId,
       sub: userId,
+      asid: authSessionId,
       iat: Math.floor(Date.now() / 1000),
       exp: Math.floor(expiresAt.getTime() / 1000),
     },
@@ -93,6 +95,7 @@ export async function launchApplication(
     applicationId: string;
     ip: string;
     userAgent: string;
+    authSessionId: string;
   },
 ): Promise<LaunchResult> {
   const { application, policy } = await requireApplicationLaunchAccess(
@@ -106,32 +109,37 @@ export async function launchApplication(
   if (application.kind === "application" && !application.executable_path) {
     throw conflict("این برنامه مسیر اجرایی ندارد", "APPLICATION_NOT_CONFIGURED");
   }
-  const active = await db.query<{ count: string }>(
-    `SELECT count(*)::text AS count FROM sessions
-      WHERE user_id = $1 AND application_id = $2
-        AND status IN ('requested','launching','running','disconnected')`,
-    [args.userId, application.id],
-  );
-  if (Number(active.rows[0]?.count ?? 0) >= application.instance_limit) {
-    throw conflict("حداکثر تعداد نشست هم‌زمان این برنامه برای شما باز است", "INSTANCE_LIMIT");
-  }
   const host = await chooseHostForApplication(db, args.orgId, application, hub);
   if (!host) throw serviceUnavailable("هیچ میزبان آنلاینی برای اجرای این برنامه وجود ندارد", "NO_HOST_AVAILABLE");
 
   const jti = randomUUID();
-  const session = (
-    await db.query<SessionRow>(
-      `INSERT INTO sessions (org_id, user_id, application_id, host_id, status, jti, client_ip, user_agent)
-       VALUES ($1,$2,$3,$4,'launching',$5,$6,$7) RETURNING ${SESSION_COLUMNS}`,
-      [args.orgId, args.userId, application.id, host.id, jti, args.ip, args.userAgent],
-    )
-  ).rows[0]!;
+  // Serialize the instance-limit check and session insert per user+application.
+  // Without this advisory transaction lock two concurrent requests can both see
+  // count < limit and create one session too many.
+  const session = await withTransaction(db, async (client) => {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`${args.userId}:${application.id}`]);
+    const active = await client.query<{ count: string }>(
+      `SELECT count(*)::text AS count FROM sessions
+        WHERE user_id = $1 AND application_id = $2
+          AND status IN ('requested','launching','running','disconnected')`,
+      [args.userId, application.id],
+    );
+    if (Number(active.rows[0]?.count ?? 0) >= application.instance_limit) {
+      throw conflict("حداکثر تعداد نشست هم‌زمان این برنامه برای شما باز است", "INSTANCE_LIMIT");
+    }
+    const inserted = await client.query<SessionRow>(
+      `INSERT INTO sessions (org_id, user_id, application_id, host_id, status, jti, client_ip, user_agent, metadata)
+       VALUES ($1,$2,$3,$4,'launching',$5,$6,$7, jsonb_build_object('policy',$8::jsonb)) RETURNING ${SESSION_COLUMNS}`,
+      [args.orgId, args.userId, application.id, host.id, jti, args.ip, args.userAgent, JSON.stringify(policy)],
+    );
+    await client.query(
+      `INSERT INTO launch_tickets (jti, session_id, user_id, application_id, host_id, expires_at)
+       VALUES ($1,$2,$3,$4,$5,$6)`,
+      [jti, inserted.rows[0]!.id, args.userId, application.id, host.id, new Date(Date.now() + 60_000)],
+    );
+    return inserted.rows[0]!;
+  });
   const ticketExpiresAt = new Date(Date.now() + 60_000);
-  await db.query(
-    `INSERT INTO launch_tickets (jti, session_id, user_id, application_id, host_id, expires_at)
-     VALUES ($1,$2,$3,$4,$5,$6)`,
-    [jti, session.id, args.userId, application.id, host.id, ticketExpiresAt],
-  );
   const ticket = signCompactToken(
     {
       v: 1,
@@ -198,7 +206,7 @@ export async function launchApplication(
     userAgent: args.userAgent,
     detail: { applicationId: application.id, hostId: host.id, policy },
   });
-  const sessionToken = issueSessionToken(config, session.id, args.userId);
+  const sessionToken = issueSessionToken(config, session.id, args.userId, args.authSessionId);
   return {
     session,
     ticket,
@@ -228,6 +236,7 @@ export async function reconnectSession(
   hub: AgentHub,
   userId: string,
   sessionId: string,
+  authSessionId: string,
 ): Promise<{ session: SessionRow; token: string; expiresAt: Date }> {
   const session = await getSessionForUser(db, userId, sessionId);
   if (!session) throw notFound("نشست یافت نشد");
@@ -235,7 +244,15 @@ export async function reconnectSession(
     throw conflict("این نشست دیگر قابل اتصال نیست", "SESSION_NOT_ACTIVE");
   }
   if (!hub.isOnline(session.host_id)) throw serviceUnavailable("میزبان این نشست آفلاین است", "HOST_OFFLINE");
-  const token = issueSessionToken(config, session.id, userId);
+  // Re-evaluate assignment/schedule/enabled state on every reconnect. A launch
+  // decision is not permanent: a schedule can close or an assignment can be
+  // removed while the remote app is still running.
+  const access = await evaluateAccessForUser(db, session.org_id, userId, session.application_id);
+  if (!access.decision.allowed) {
+    await terminateSession(db, hub, session.id, "access_revoked", { type: "system" });
+    throw forbidden("دسترسی شما به این برنامه دیگر معتبر نیست", "APPLICATION_ACCESS_REVOKED");
+  }
+  const token = issueSessionToken(config, session.id, userId, authSessionId);
   return { session, token: token.token, expiresAt: token.expiresAt };
 }
 
@@ -342,6 +359,26 @@ export function startSessionSweeper(db: Db, hub: AgentHub): NodeJS.Timeout {
       for (const row of stale.rows) {
         const reason = row.status === "launching" ? "launch_timeout" : row.status === "disconnected" ? "disconnected_timeout" : "session_timeout";
         await terminateSession(db, hub, row.id, reason, { type: "system" });
+      }
+      // Schedules are a security control, not just a launch-time hint. Evaluate
+      // only scheduled applications to keep this sweep cheap, and terminate a
+      // session once the current time falls outside its allowed window.
+      const scheduled = await db.query<{ id: string; org_id: string; user_id: string; application_id: string }>(
+        `SELECT s.id, s.org_id, s.user_id, s.application_id
+           FROM sessions s JOIN applications a ON a.id=s.application_id
+          WHERE s.status IN ('launching','running','disconnected')
+            AND a.schedule IS NOT NULL
+          LIMIT 500`,
+      );
+      for (const row of scheduled.rows) {
+        try {
+          const access = await evaluateAccessForUser(db, row.org_id, row.user_id, row.application_id);
+          if (!access.decision.allowed) {
+            await terminateSession(db, hub, row.id, "access_revoked", { type: "system" });
+          }
+        } catch {
+          /* application/user removed; the stale-session sweep handles it */
+        }
       }
       const orphaned = await db.query<{ id: string; host_id: string }>(
         `SELECT id, host_id FROM sessions WHERE status='running'`,

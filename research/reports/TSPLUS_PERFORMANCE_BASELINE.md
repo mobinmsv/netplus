@@ -7,6 +7,7 @@
 - TSplus trial was downloaded only as signed bootstrappers and not installed.
 - No isolated Windows VM/RDS host exists. Installing/running the proprietary trial on the user's production workstation was not authorized.
 - Meaningful comparison requires equivalent hardware, OS build, resolution, network shaping, workload and security settings.
+- REA toolchain check (2026-12-02): skill v42 and CLI 6.7.0 are present, but no native analysis provider is configured and the OpenCode MCP connection fails (`Request timed out`). No TSplus runtime measurement was made. See `research/REA_SETUP_REPORT.md`.
 
 ## What was measured locally instead (NetPlus WebSocket fallback)
 

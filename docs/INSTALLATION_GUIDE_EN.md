@@ -103,4 +103,4 @@ Stop the API/agent, drop the development database if desired, and remove `.data/
 
 ## Not included
 
-RDP/WebRTC transport, virtual printing, file transfer, OS-level app isolation, Windows service installer, Electron clients, AD/SSO, signed updates. See `KNOWN_LIMITATIONS.md`.
+RDP/WebRTC transport, virtual printing, file transfer, OS-level app isolation, Windows service installer, full Electron-client parity, AD/SSO, signed updates. A sandboxed Electron shell with unsigned NSIS/portable builds exists; see `KNOWN_LIMITATIONS.md`.

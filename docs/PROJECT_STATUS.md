@@ -8,15 +8,19 @@ Reference baseline: TSplus Remote Access v19.50 + Advanced Security 7.5 (documen
 
 ## One-paragraph summary
 
-A real control plane, portal, admin center and Windows host agent now exist and are wired end-to-end. A user can log in through a browser, see only assigned applications, launch a real Windows application on a registered host, see live JPEG frames, and control it with mouse and keyboard. Authorization is server-side and deny-by-default; launches use signed short-lived tickets; sessions are auditable and revocable. The Windows implementation runs in the current interactive session and does **not** yet provide OS-level application isolation, RDP/WebRTC transports, printing, file transfer, Electron clients or installers. Those are explicitly blocked and listed below.
+A real control plane, portal, admin center, Windows host agent and sandboxed Electron shell now exist and are wired end-to-end. A user can log in through a browser, see only assigned applications, launch a real Windows application on a registered host, see live JPEG frames, and control it with mouse and keyboard. Authorization is server-side and deny-by-default; launches use signed short-lived tickets and the tightened effective assignment policy; sessions are auditable and revocable. The Windows implementation runs in the current interactive session and does **not** yet provide OS-level application isolation, RDP/WebRTC transports, printing, file transfer, signed installers, a Windows service/session worker or full Electron-client parity. Unsigned NSIS/portable Electron EXEs rebuilt after the upgrade, the final 17:10 release bundle that includes those EXEs, and a CycloneDX SBOM exist as partial deliverables. Those gaps are explicitly blocked and listed below.
 
 ## Verified working (with evidence)
 
 | Area | Evidence |
 |---|---|
-| Password/TOTP/lockout/CSRF/session revocation | 44 automated tests; `tests/integration/auth-security.test.ts` |
-| Deny-by-default app access, explicit deny, schedule, policy tightening | `tests/unit/access.test.ts` (13 tests) |
+| Password/TOTP/lockout/CSRF/session revocation | 69 automated tests; `tests/integration/auth-security.test.ts` (MFA lockout included); scrypt N=32768/keylen 64; recovery codes 80-bit |
+| Build/secret hardening | API/agent production source maps disabled; `.env` ACL restricted to Administrators + current user; agent private key DPAPI-protected (no PEM) |
+| Deny-by-default app access, explicit deny, schedule, policy tightening | `tests/unit/access.test.ts` (13 tests); effective assignment policy verified at launch |
 | USER_A/B/C API scenario + live revocation + cross-user denial | `tests/integration/acceptance.test.ts` (8 tests) |
+| Session security hardening | auth-session-bound WS tokens rejected after logout (`acceptance.test.ts`); host-bound clipboard (`host-binding.test.ts`); serialized instance limits (`instance-limit.test.ts`); RBAC escalation, application PATCH, schedule, WS validation and MFA-lockout regressions |
+| Sandboxed Electron shell + unsigned Windows packaging | `apps/electron-client` (contextIsolation, sandbox, no nodeIntegration); source E2E passed; `NetPlus-Client-Setup-x64.exe` / `NetPlus-Client-Portable-x64.exe` rebuilt after the upgrade, Authenticode `NotSigned`; the final 17:10 release bundle includes the rebuilt EXEs. |
+| Supply-chain inventory | `docs/SBOM.json` (CycloneDX 1.5, 119 production components, lockfile SHA-256 `e4003cc2…`); `pnpm audit --prod` reported 0 advisories across 183 production deps at point-in-time. No maintained CVE programme/pentest. |
 | Signed host enrollment and agent handshake | real enrollment; test fake agent verifies ticket |
 | Real app-only capture | live Character Map frames in Chrome (`docs/evidence/`) |
 | Real mouse + keyboard delivery | advanced-view toggle and typed character into the real app |
@@ -26,10 +30,11 @@ A real control plane, portal, admin center and Windows host agent now exist and 
 
 ## Test summary
 
-- Automated: **44 passing** (27 unit + 17 integration) at last run.
-- Real Windows host: manual/scripted evidence, not CI; see `docs/WINDOWS_ACCEPTANCE_EVIDENCE.md`.
+- Automated: **69 passing** (40 unit + 29 integration, 14 files) after the dependency upgrade; verified full run 2026-12-02 20:28–20:33.
+- Browser E2E: portal **1 passed at 19:36**; accessibility/mobile **5 passed, 1 skipped at 19:40** with 0 serious/critical axe violations; Electron source shell **1 passed at 20:06** after the dependency upgrade. The packaged `win-unpacked` Electron app passed the smoke with the current unsigned EXEs; the final 17:10 bundle includes them.
+- Real Windows host: manual/scripted evidence, not CI. Mode B smoke after the DPAPI migration passed (474×381 frame, 43,431 B, post-input hash changed, root PID reaped); see `docs/WINDOWS_ACCEPTANCE_EVIDENCE.md` and `docs/WINDOWS_REAL_AGENT_TEST.md`.
 - Reference runtime parity: **not measured**; no isolated VM/trial execution.
-- Feature matrix: 127 tracked features — 20 VERIFIED, 27 TESTED, 33 IMPLEMENTED, 7 IN_PROGRESS, 35 BLOCKED, 4 DISCOVERED, 1 NOT_APPLICABLE. Verified/tested = 37.0% of tracked scope. This is **not** a TSplus parity percentage.
+- Feature matrix: 127 tracked features — 20 VERIFIED, 27 TESTED, 33 IMPLEMENTED, 9 IN_PROGRESS, 33 BLOCKED, 4 DISCOVERED, 1 NOT_APPLICABLE. Verified/tested = 37.0% of tracked scope. This is **not** a TSplus parity percentage.
 
 ## What is not complete
 
@@ -37,24 +42,24 @@ A real control plane, portal, admin center and Windows host agent now exist and 
 - RDP compatibility transport; native WebRTC transport; audio/microphone/multi-monitor.
 - Remote printing and virtual printer.
 - File transfer, drive/device redirection, malware scanning.
-- Electron client/admin, native installers, Windows service/session worker, signed updates.
+- Full Electron-client parity (admin/native multi-window/printing), code signing/auto-update, host-agent MSI and Windows service/session worker. The sandboxed shell and unsigned installers are partial only.
 - LDAP/AD/Entra/OIDC/SAML/WebAuthn.
 - IP/geo/trusted-device policies, EDR/firewall integrations, session shadowing/recording.
 - Full farm/gateway redundancy and live-session migration.
-- Playwright/mobile/accessibility/performance matrices, SBOM/pen-test.
+- Maintained dependency CVE programme and independent penetration test, screen-reader/physical-device accessibility testing, and the skipped supplemental admin-route axe sweep. `pnpm audit --prod` reports 0 advisories at this point-in-time, but the SBOM/license inventory and one-off audit are not a maintained vulnerability programme or a pentest.
 - TSplus runtime behavioral analysis and performance baseline (no isolated VM).
 
 ## Quality gates
 
-See `.project-state/QUALITY_GATES.json`. Current: core build PASS; browser remote access PASS; authorization PARTIAL (OS isolation blocked); host agent PARTIAL; security PARTIAL; installers BLOCKED; parity BLOCKED.
+See `.project-state/QUALITY_GATES.json`. Current: core build PASS; browser remote access PASS; authorization PARTIAL (OS isolation blocked); host agent PARTIAL (Mode B smoke pass; service/installer missing); security PARTIAL (point-in-time audit clean, no maintained CVE programme/pentest); UI PARTIAL (axe E2E pass, screen-reader/device pending); installers PARTIAL (current EXEs unsigned; final 17:10 bundle includes them; signed host MSI/service missing); parity BLOCKED.
 
 ## Next executable actions
 
-1. Real-host acceptance evidence consolidation + opt-in Windows smoke test.
-2. Job Object/process cleanup and clipboard E2E hardening.
-3. Backup/restore scripts and test.
-4. Electron secure shell and packaging.
-5. All 25 specs/matrix maintenance, accessibility/mobile/Playwright, SBOM.
+1. Final 17:10 release bundle built and checksum-verified; keep release docs in sync and clear the remaining signing/installer blockers.
+2. Real-host acceptance evidence consolidation; Mode B is verified, so run the remaining Mode A/live-admin and USER_A/B/C checks.
+3. Maintained dependency CVE scanning in CI; independent penetration test.
+4. Electron code signing/auto-update and host-agent MSI/service (blocked by certificate/lab).
+5. Live-session/admin-route, screen-reader and supplemental accessibility coverage; matrix/spec maintenance.
 6. Only in an isolated authorized VM: TSplus trial runtime analysis, RDP/WebRTC/printing/isolation work.
 
 See `.project-state/NEXT_ACTION.md` and `.project-state/BLOCKERS.md`.

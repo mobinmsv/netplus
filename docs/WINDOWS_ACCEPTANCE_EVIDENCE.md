@@ -49,6 +49,7 @@ This is **manual/scripted evidence on a real Windows host**, not a CI test. Auto
 | 18 | Audit of denied launches | PASS: `session.launch_denied` rows recorded | admin audit API |
 | 19 | Text clipboard bridge | IMPLEMENTED; E2E acceptance pending after latest agent restart | — |
 | 20 | OS isolation acceptance (files/child processes/desktop escape) | **NOT PASSED / BLOCKED** | See B-05. App-only capture is not isolation. |
+| 21 | Opt-in real-agent smoke after DPAPI key migration | PASS: real frame 474×381/43,431 B, click + Tab changed the frame, root PID 16912 reaped | `docs/WINDOWS_REAL_AGENT_TEST.md` |
 
 ## Important limitations observed
 
@@ -61,6 +62,12 @@ This is **manual/scripted evidence on a real Windows host**, not a CI test. Auto
 ## Automated counterpart
 
 `tests/integration/acceptance.test.ts` repeats the A/B/C authorization, signed-ticket, frame-forwarding and revocation contracts with a clearly labelled `FakeAgent` against the real API/PostgreSQL. That is a protocol test, not a substitute for the real-host capture evidence above.
+
+## Opt-in automated real-agent smoke test (2026-12-02)
+
+`tests/windows/real-agent-smoke.test.ts` makes the real-host path reproducible without pretending it is CI. It is gated by `NETPLUS_REAL_AGENT_TEST=1`, enrolls or reuses a real agent, launches a harmless app through the real API, asserts a real JPEG frame over the authenticated session WebSocket, sends one mouse click and one key event, terminates the session, and verifies through WMI that the launched process tree is gone. A local Mode A run against a disposable API/PostgreSQL instance plus the real source agent passed (410x200 frame, harness child + grandchild reaped, input sentinel written), and a Mode B run against the existing `DEMO-HOST` and App_A Character Map passed (474x381 frame, PID 3824 reaped). Exact commands, env vars, pass output and residual limitations are in `docs/WINDOWS_REAL_AGENT_TEST.md`.
+
+This does **not** change check 20: OS-level isolation remains **NOT PASSED / BLOCKED**. App-only capture and Job Object process-tree cleanup are privacy/presentation and resource cleanup controls, not a Windows security boundary.
 
 ## Reproduction outline
 

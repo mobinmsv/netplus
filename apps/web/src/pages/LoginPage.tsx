@@ -4,6 +4,7 @@ import { ArrowLeft, KeyRound, Loader2, LockKeyhole, ShieldCheck, Terminal, UserR
 import { Badge, Button, Field, Input } from "@netplus/ui";
 import { ApiError, get } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { readableForeground } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 import type { Branding } from "../lib/types";
 
@@ -63,7 +64,10 @@ export function LoginPage() {
   };
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]" style={branding ? ({ "--primary": branding.primaryColor } as React.CSSProperties) : undefined}>
+    <div
+      className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]"
+      style={branding ? ({ "--primary": branding.primaryColor, "--primary-foreground": readableForeground(branding.primaryColor) } as React.CSSProperties) : undefined}
+    >
       <section className="relative hidden overflow-hidden border-e border-border bg-card/40 p-10 lg:flex lg:flex-col lg:justify-between">
         <div className="absolute inset-0 opacity-70 [background-image:var(--backdrop)]" aria-hidden="true" />
         <div className="relative">
@@ -78,11 +82,11 @@ export function LoginPage() {
           </div>
           <div className="mt-20 max-w-lg">
             <Badge variant="brand" className="mb-4">دسترسی کنترل‌شده، نه دسترسی باز</Badge>
-            <h1 className="text-3xl font-semibold leading-[1.35]">
+            <p className="text-3xl font-semibold leading-[1.35]">
               ویندوز سازمان شما،
               <br />
               پشت یک مرز امن و قابل‌ممیزی.
-            </h1>
+            </p>
             <p className="mt-4 max-w-md text-sm leading-8 text-muted-foreground">
               برنامه‌ها بر اساس هویت، گروه و سیاست منتشر می‌شوند. هر اجرا با مجوز کوتاه‌عمر و امضاشده انجام می‌شود و هر نشست قابل ردیابی است.
             </p>
@@ -109,7 +113,12 @@ export function LoginPage() {
               </span>
               <span className="font-semibold">نت پلاس</span>
             </div>
-            <Button variant="ghost" size="sm" onClick={() => setLocale(locale === "fa" ? "en" : "fa")}>
+            <Button
+              variant="ghost"
+              size="sm"
+              lang={locale === "fa" ? "en" : "fa"}
+              onClick={() => setLocale(locale === "fa" ? "en" : "fa")}
+            >
               {locale === "fa" ? "English" : "فارسی"}
             </Button>
           </div>
@@ -125,11 +134,11 @@ export function LoginPage() {
 
           <div className="mb-6">
             <p className="terminal-label mb-2">{branding?.organizationName ?? "NETPLUS"}</p>
-            <h2 className="text-2xl font-semibold">{t("login.title")}</h2>
+            <h1 className="text-2xl font-semibold">{t("login.title")}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{t("login.subtitle")}</p>
           </div>
 
-          <form onSubmit={submit} className="space-y-4" noValidate>
+          <form onSubmit={submit} className="space-y-4" noValidate aria-busy={busy}>
             <Field label={t("login.identifier")} htmlFor="identifier">
               <div className="relative">
                 <UserRound className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -175,6 +184,7 @@ export function LoginPage() {
                   autoComplete="one-time-code"
                   pattern="[0-9]{6}"
                   maxLength={6}
+                  aria-describedby="mfa-code-hint"
                   className="text-center tracking-[0.4em]"
                   value={totp}
                   onChange={(e) => setTotp(e.target.value.replace(/\D/g, ""))}

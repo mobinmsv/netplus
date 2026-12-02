@@ -40,8 +40,9 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 - The current agent runs in one interactive session. It can launch multiple application windows, but it does not create multiple isolated Windows users.
 
 ### B-07 — Electron clients and installers
-- No Electron app or signed Windows host-agent MSI exists yet. Source scaffolding is a remaining task.
-- Host agent currently runs from Node/TSX in development. A Windows service/session-worker packaging and signed installer are not produced.
+- A sandboxed Electron source shell exists (`apps/electron-client`) with a passing source E2E and unsigned NSIS/portable EXEs rebuilt after the dependency upgrade. The final 17:10 release bundle includes the current 20:10 EXEs, but the packages are Authenticode `NotSigned`; no install/uninstall/upgrade test or auto-update path exists.
+- No signed Windows host-agent MSI exists. Host agent currently runs from Node/TSX in development; Windows service/session-worker packaging and a signed installer are not produced.
+- Full Electron admin/native multi-window/printing parity and code signing require a signing certificate and more implementation; do not treat the shell as client parity.
 
 ### B-08 — Identity federation
 - LDAP, AD, Entra ID, OIDC, SAML, WebAuthn/passkeys are not implemented. No IdP/domain test environment is available.
@@ -68,8 +69,8 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 - Harden agent validation (process tree, forced cleanup, clipboard read/write real tests).
 - Accessibility/mobile/PWA testing; Playwright smoke.
 - Backup/restore scripts and restore verification.
-- Feature matrix generator, specs for all 25 groups, source audit/SBOM.
-- Electron shell and secure packaging.
+- Feature matrix generator and specs for all 25 groups; SBOM (119 production components) and license inventory exist, `pnpm audit --prod` is clean point-in-time (0/183), but a maintained CVE programme and independent pentest are still missing.
+- Electron signing/auto-update and host-agent MSI/service (unsigned shell and packaging exist).
 - Local performance measurement of the WebSocket transport (without falsely comparing to RDP).
 - Password-reset/invite flows, email delivery, API keys, more admin UI role management.
 

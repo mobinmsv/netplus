@@ -7,6 +7,8 @@ interface SwitchProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>
   checked?: boolean;
   defaultChecked?: boolean;
   onCheckedChange?: (checked: boolean) => void;
+  /** Accessible name when the switch is not wrapped by a real <label>. */
+  label?: string;
 }
 
 export function Switch({
@@ -14,6 +16,7 @@ export function Switch({
   checked,
   defaultChecked = false,
   onCheckedChange,
+  label,
   ...props
 }: SwitchProps) {
   const [internal, setInternal] = React.useState(defaultChecked);
@@ -25,12 +28,13 @@ export function Switch({
       type="button"
       role="switch"
       aria-checked={on}
+      aria-label={label}
       onClick={() => {
         if (!isControlled) setInternal(!on);
         onCheckedChange?.(!on);
       }}
       className={cn(
-        "relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-[calc(var(--shape-control)*999)] border border-transparent transition-colors duration-(--motion) ease-motion",
+        "relative inline-flex h-7 w-11 shrink-0 cursor-pointer items-center rounded-[calc(var(--shape-control)*999)] border border-transparent transition-colors duration-(--motion) ease-motion",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         on ? "bg-primary" : "bg-input",
         className,

@@ -22,7 +22,7 @@ async function main(): Promise<void> {
     console.log("[agent] config already exists; ignoring --token (use --force-enroll to re-enroll)");
   }
   validateServerTransport(config.server, options.allowHttp);
-  const agent = new HostAgent(config);
+  const agent = new HostAgent(config, { jtiStorePath: `${options.configPath}.jti.json` });
   console.log(`[agent] starting for host ${config.hostId} (${config.name}) against ${config.server}`);
   agent.start();
   let shuttingDown = false;

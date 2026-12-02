@@ -23,6 +23,8 @@ export default defineConfig({
   },
   build: {
     outDir: "dist",
-    sourcemap: true,
+    // Never publish production source maps: they expose internal module
+    // structure and are served by the API static handler.
+    sourcemap: false,
   },
 });

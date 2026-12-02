@@ -52,11 +52,11 @@ describe("USER_A / USER_B / USER_C application access scenario (real API + real 
     userBId = await createUserViaAdmin(admin, { email: "user.b@test.local", displayName: "کاربر بتا", roleId: userRole.id, password: USER_PASSWORD });
     userCId = await createUserViaAdmin(admin, { email: "user.c@test.local", displayName: "کاربر گاما", roleId: userRole.id, password: USER_PASSWORD });
 
-    appA = await createApplication(admin, { name: "App_A", executablePath: "C:\\Windows\\System32\\charmap.exe" });
+    appA = await createApplication(admin, { name: "App_A", executablePath: "C:\\Windows\\System32\\charmap.exe", policy: { clipboard: "readwrite" } });
     appB = await createApplication(admin, { name: "App_B", executablePath: "C:\\Windows\\System32\\notepad.exe" });
     appC = await createApplication(admin, { name: "App_C", executablePath: "C:\\Windows\\System32\\charmap.exe" });
     desktopApp = await createApplication(admin, { name: "Full Desktop", executablePath: "", kind: "desktop" });
-    assignmentA = await assign(admin, appA, "user", userAId);
+    assignmentA = await assign(admin, appA, "user", userAId, "allow", { clipboard: "disabled" });
     await assign(admin, appB, "user", userBId);
     await assign(admin, appC, "user", userBId);
 
@@ -95,6 +95,8 @@ describe("USER_A / USER_B / USER_C application access scenario (real API + real 
     expect(received.sessionId).toBe(sessionA);
     expect(received.app.id).toBe(appA);
     expect(received.claims).toMatchObject({ typ: "launch", sid: sessionA, app: appA, host: agent.hostId, sub: userAId });
+    // Assignment overrides must be applied at runtime, not just in the admin preview.
+    expect(received.app.policy.clipboard).toBe("disabled");
     await waitUntil(async () => {
       const sessions = await userA.get<{ sessions: { id: string; status: string }[] }>("/api/v1/portal/sessions");
       return sessions.data.sessions.find((session) => session.id === sessionA && session.status === "running");
@@ -125,7 +127,38 @@ describe("USER_A / USER_B / USER_C application access scenario (real API + real 
     const frame = decodeAgentFrame(new Uint8Array(binary!));
     expect(frame?.header.sessionId).toBe(sessionA);
     expect(frame?.header.width).toBe(2);
-    ws.close();
+
+    // The gateway must use the effective assignment policy, not the wider
+    // base application policy, for clipboard decisions.
+    ws.send(JSON.stringify({ type: "clipboard.set", text: "must-be-blocked" }));
+    await waitUntil(async () => messages.some((message) => message.type === "error" && message.code === "CLIPBOARD_DENIED"));
+
+    // Logout must close an already-open stream, not only reject new upgrades.
+    const openClose = new Promise<number>((resolve) => {
+      ws.on("close", (code) => resolve(code));
+    });
+    expect((await userA.post("/api/v1/auth/logout", {})).status).toBe(200);
+    expect(await openClose).toBe(4003);
+
+    // The WS token is bound to the auth session. Logout must make the old
+    // token unusable even though the remote session remains alive.
+    const rejected = new WebSocket(`${server.baseUrl.replace(/^http/, "ws")}/ws/session/${sessionA}`, [`npv1.${wsTokenA}`]);
+    const closeCode = await new Promise<number>((resolve) => {
+      const timer = setTimeout(() => resolve(-1), 5000);
+      rejected.on("close", (code) => {
+        clearTimeout(timer);
+        resolve(code);
+      });
+      rejected.on("error", () => undefined);
+    });
+    try {
+      // The socket may complete the HTTP upgrade before the gateway checks the
+      // auth session, so only the close code proves the rejection.
+      expect(closeCode).toBe(4003);
+    } finally {
+      // Restore the shared client for the remaining tests even if the assertion fails.
+      expect((await userA.login("user.a@test.local", USER_PASSWORD)).status).toBe(200);
+    }
   });
 
   it("USER_A cannot launch App_B, an arbitrary executable, or a full desktop through direct API requests", async () => {

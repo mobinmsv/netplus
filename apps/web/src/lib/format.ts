@@ -39,3 +39,23 @@ export function formatNumber(value: number | string, locale: "fa" | "en"): strin
   if (!Number.isFinite(n)) return String(value);
   return locale === "fa" ? n.toLocaleString("fa-IR") : n.toLocaleString("en-GB");
 }
+
+/**
+ * Branding colours are operator-supplied. Pick the readable foreground for a
+ * primary button instead of assuming the theme's light/dark foreground fits.
+ * Dark ink is the same near-background ink used by the Lapis theme.
+ */
+export function readableForeground(hex: string): "#ffffff" | "#0b1020" {
+  const match = /^#([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!match) return "#ffffff";
+  const value = Number.parseInt(match[1]!, 16);
+  const channels = [(value >> 16) & 255, (value >> 8) & 255, value & 255].map((channel) => {
+    const normalized = channel / 255;
+    return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!;
+  const whiteContrast = 1.05 / (luminance + 0.05);
+  const darkLuminance = 0.006;
+  const darkContrast = (luminance + 0.05) / (darkLuminance + 0.05);
+  return whiteContrast >= darkContrast ? "#ffffff" : "#0b1020";
+}

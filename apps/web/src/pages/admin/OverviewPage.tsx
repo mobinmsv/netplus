@@ -55,15 +55,16 @@ export function OverviewPage() {
               {data.recentSessions.length === 0 ? (
                 <EmptyPanel title="هنوز نشستی ایجاد نشده است" description="پس از اجرای یک برنامه توسط کاربر، نشست‌ها اینجا نمایش داده می‌شوند." />
               ) : (
-                <div className="np-table-wrap">
+                <div className="np-table-wrap" role="region" aria-label="نشست‌های اخیر" tabIndex={0}>
                   <table className="w-full text-xs">
+                    <caption className="sr-only">نشست‌های اخیر</caption>
                     <thead>
                       <tr className="border-b border-border text-start text-muted-foreground">
-                        <th className="py-2 text-start font-medium">کاربر</th>
-                        <th className="py-2 text-start font-medium">برنامه</th>
-                        <th className="py-2 text-start font-medium">میزبان</th>
-                        <th className="py-2 text-start font-medium">وضعیت</th>
-                        <th className="py-2 text-start font-medium">زمان</th>
+                        <th scope="col" className="py-2 text-start font-medium">کاربر</th>
+                        <th scope="col" className="py-2 text-start font-medium">برنامه</th>
+                        <th scope="col" className="py-2 text-start font-medium">میزبان</th>
+                        <th scope="col" className="py-2 text-start font-medium">وضعیت</th>
+                        <th scope="col" className="py-2 text-start font-medium">زمان</th>
                       </tr>
                     </thead>
                     <tbody>

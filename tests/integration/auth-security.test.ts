@@ -86,6 +86,63 @@ describe("authentication and session security", () => {
     expect((replay.data as { error?: { code?: string } }).error?.code).toBe("MFA_REQUIRED");
   });
 
+  it("allows only one of two concurrent logins with the same TOTP step", async () => {
+    const email = "mfa-race@test.local";
+    await createUserViaAdmin(admin, { email, displayName: "MFA Race", roleId: userRoleId, password: PASSWORD });
+    const setupClient = new TestClient(server.baseUrl);
+    expect((await setupClient.login(email, PASSWORD)).status).toBe(200);
+    const setup = await setupClient.post<{ secret: string }>("/api/v1/auth/mfa/setup", {});
+    const step = Math.floor(Date.now() / 30_000);
+    expect((await setupClient.post("/api/v1/auth/mfa/enable", { code: totpCode(setup.data.secret, step) })).status).toBe(200);
+    await setupClient.post("/api/v1/auth/logout", {});
+
+    const code = totpCode(setup.data.secret, step + 1);
+    const first = new TestClient(server.baseUrl);
+    const second = new TestClient(server.baseUrl);
+    const results = await Promise.all([
+      first.login(email, PASSWORD, { totp: code }),
+      second.login(email, PASSWORD, { totp: code }),
+    ]);
+    expect(results.map((result) => result.status).sort()).toEqual([200, 401]);
+    const rejected = results.find((result) => result.status === 401)!;
+    expect((rejected.data as { error?: { code?: string } }).error?.code).toBe("MFA_REQUIRED");
+  });
+
+  it("counts wrong second-factor codes toward lockout and audits them", async () => {
+    const email = "mfa-lock@test.local";
+    await createUserViaAdmin(admin, { email, displayName: "MFA Lock Test", roleId: userRoleId, password: PASSWORD });
+    const client = new TestClient(server.baseUrl);
+    expect((await client.login(email, PASSWORD)).status).toBe(200);
+    const setup = await client.post<{ secret: string }>("/api/v1/auth/mfa/setup", {});
+    const step = Math.floor(Date.now() / 30_000);
+    const enable = await client.post("/api/v1/auth/mfa/enable", { code: totpCode(setup.data.secret, step) });
+    expect(enable.status, JSON.stringify(enable.data)).toBe(200);
+    await client.post("/api/v1/auth/logout", {});
+
+    const valid = totpCode(setup.data.secret, step + 1);
+    const wrong = valid === "000000" ? "000001" : "000000";
+    const attacker = new TestClient(server.baseUrl);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const result = await attacker.login(email, PASSWORD, { totp: wrong });
+      expect(result.status).toBe(401);
+      expect((result.data as { error?: { code?: string } }).error?.code).toBe("MFA_REQUIRED");
+    }
+
+    const locked = await attacker.login(email, PASSWORD, { totp: totpCode(setup.data.secret, step + 2) });
+    expect(locked.status).toBe(401);
+    expect((locked.data as { error?: { code?: string } }).error?.code).toBe("ACCOUNT_LOCKED");
+
+    const stored = await server.db.query<{ failed_login_count: number; locked_until: Date | null }>(
+      "SELECT failed_login_count, locked_until FROM users WHERE email=$1",
+      [email],
+    );
+    expect(stored.rows[0]!.failed_login_count).toBe(5);
+    expect(stored.rows[0]!.locked_until).not.toBeNull();
+
+    const audit = await admin.get<{ meta: { total: number } }>("/api/v1/admin/audit?q=auth.mfa_failed&pageSize=50");
+    expect(audit.data.meta.total).toBeGreaterThanOrEqual(5);
+  });
+
   it("revokes the cookie session immediately when an administrator suspends the user", async () => {
     const email = "suspend@test.local";
     const userId = await createUserViaAdmin(admin, { email, displayName: "Suspend Test", roleId: userRoleId, password: PASSWORD });

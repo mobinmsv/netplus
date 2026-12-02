@@ -6,6 +6,8 @@ import {
   decodeAgentFrame,
   type AgentToServer,
   type ClientToServer,
+  type InputEvent,
+  type QualitySettings,
   type ServerToAgent,
   type ServerToClient,
 } from "@netplus/shared";
@@ -17,6 +19,7 @@ import { approveTicketUse } from "../services/session-policy.js";
 import { loadSessionPolicy } from "../services/session-policy.js";
 import { recordAudit, recordSessionEvent } from "../lib/audit.js";
 import { verifyCompactToken } from "../lib/crypto.js";
+import { registerSessionSocket } from "./session-sockets.js";
 
 interface AgentQuery {
   hostId?: string;
@@ -36,6 +39,42 @@ interface HostRow {
 
 function sendJson(socket: WebSocket, message: ServerToClient | ServerToAgent | AgentToServer | Record<string, unknown>): void {
   if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function inRange(value: unknown, min: number, max: number): boolean {
+  return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
+}
+
+function isValidInputEvent(value: unknown): value is InputEvent {
+  if (!isRecord(value)) return false;
+  const kind = value.kind;
+  if (kind !== "mouse" && kind !== "key" && kind !== "wheel" && kind !== "touch") return false;
+  if (kind !== "key" && (!inRange(value.x, 0, 1) || !inRange(value.y, 0, 1))) return false;
+  if (value.button !== undefined && !(Number.isInteger(value.button) && (value.button as number) >= 0 && (value.button as number) <= 4)) return false;
+  if (value.deltaX !== undefined && !inRange(value.deltaX, -100_000, 100_000)) return false;
+  if (value.deltaY !== undefined && !inRange(value.deltaY, -100_000, 100_000)) return false;
+  if (value.code !== undefined && (typeof value.code !== "string" || value.code.length > 64)) return false;
+  if (value.key !== undefined && (typeof value.key !== "string" || value.key.length > 64)) return false;
+  if (value.text !== undefined && (typeof value.text !== "string" || value.text.length > 4096)) return false;
+  if (value.modifiers !== undefined) {
+    if (!isRecord(value.modifiers)) return false;
+    for (const key of ["ctrl", "alt", "shift", "meta"] as const) {
+      if (value.modifiers[key] !== undefined && typeof value.modifiers[key] !== "boolean") return false;
+    }
+  }
+  return true;
+}
+
+function isValidQuality(value: unknown): value is QualitySettings {
+  if (!isRecord(value)) return false;
+  if (!Number.isInteger(value.maxFps) || (value.maxFps as number) < 1 || (value.maxFps as number) > 120) return false;
+  if (!Number.isInteger(value.quality) || (value.quality as number) < 1 || (value.quality as number) > 100) return false;
+  if (!inRange(value.scale, 0.1, 1)) return false;
+  return value.preferredFormat === "jpeg" || value.preferredFormat === "webp";
 }
 
 function verifyAgentSignature(host: HostRow, query: AgentQuery): string | null {
@@ -213,6 +252,8 @@ export async function registerGateway(
                 break;
               }
               case "session.clipboard": {
+                const session = await getSession(db, message.sessionId);
+                if (!session || session.host_id !== host.id) return;
                 const policy = await loadSessionPolicy(db, message.sessionId);
                 if (policy && policy.clipboard !== "disabled" && policy.clipboard !== "write") {
                   hub.sendToSessionClients(message.sessionId, { type: "clipboard", text: message.text });
@@ -236,25 +277,32 @@ export async function registerGateway(
 
       socket.on("close", () => {
         void (async () => {
-          hub.unregister(host.id, socket);
-          if (hub.isOnline(host.id)) return;
-          await db.query("UPDATE hosts SET status='offline' WHERE id=$1", [host.id]);
-          const active = await db.query<{ id: string }>(
-            "SELECT id FROM sessions WHERE host_id=$1 AND status IN ('launching','running')",
-            [host.id],
-          );
-          for (const row of active.rows) {
-            await db.query("UPDATE sessions SET status='disconnected', last_heartbeat_at=now() WHERE id=$1 AND status IN ('launching','running')", [row.id]);
-            hub.sendToSessionClients(row.id, { type: "status", status: "disconnected", reason: "host_disconnected" });
-            await recordSessionEvent(db, row.id, "host_disconnected");
+          try {
+            hub.unregister(host.id, socket);
+            if (hub.isOnline(host.id)) return;
+            await db.query("UPDATE hosts SET status='offline' WHERE id=$1", [host.id]);
+            const active = await db.query<{ id: string }>(
+              "SELECT id FROM sessions WHERE host_id=$1 AND status IN ('launching','running')",
+              [host.id],
+            );
+            for (const row of active.rows) {
+              await db.query("UPDATE sessions SET status='disconnected', last_heartbeat_at=now() WHERE id=$1 AND status IN ('launching','running')", [row.id]);
+              hub.sendToSessionClients(row.id, { type: "status", status: "disconnected", reason: "host_disconnected" });
+              await recordSessionEvent(db, row.id, "host_disconnected");
+            }
+            await recordAudit(db, {
+              orgId: host.org_id,
+              category: "audit",
+              actorType: "agent",
+              actorId: host.id,
+              action: "host.disconnected",
+            });
+          } catch (error) {
+            // The app may already be shutting down (pool ended) or the host row
+            // may have been removed; a disconnect notification must never become
+            // an unhandled rejection.
+            console.warn("[ws/agent] disconnect cleanup skipped:", (error as Error).message);
           }
-          await recordAudit(db, {
-            orgId: host.org_id,
-            category: "audit",
-            actorType: "agent",
-            actorId: host.id,
-            action: "host.disconnected",
-          });
         })();
       });
     })();
@@ -299,6 +347,19 @@ export async function registerGateway(
         return;
       }
       const userId = String(verified.payload.sub ?? "");
+      const authSessionId = String(verified.payload.asid ?? "");
+      if (!authSessionId) {
+        socket.close(4003, "missing_auth_session");
+        return;
+      }
+      const authSession = await db.query(
+        "SELECT 1 FROM auth_sessions WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL AND expires_at > now()",
+        [authSessionId, userId],
+      );
+      if (!authSession.rows[0]) {
+        socket.close(4003, "auth_session_revoked");
+        return;
+      }
       const session = await getSession(db, params.sessionId);
       if (!session || session.user_id !== userId) {
         socket.close(4004, "not_found");
@@ -314,7 +375,8 @@ export async function registerGateway(
         return;
       }
       const policy = await loadSessionPolicy(db, session.id);
-      hub.attachSessionClient(session.id, socket);
+      registerSessionSocket(authSessionId, userId, socket);
+      hub.attachSessionClient(session.id, session.host_id, socket);
       const metadata = session.metadata as { width?: number; height?: number };
       sendJson(socket, {
         type: "ready",
@@ -325,34 +387,65 @@ export async function registerGateway(
       } satisfies ServerToClient);
       sendJson(socket, { type: "status", status: session.status } satisfies ServerToClient);
       let inputBudget = 0;
+      let qualityBudget = 0;
+      let clipboardBudget = 0;
       const budgetTimer = setInterval(() => {
         inputBudget = 0;
+        qualityBudget = 0;
+        clipboardBudget = 0;
       }, 1000);
       budgetTimer.unref();
+      // Re-check the HTTP auth session while the socket is open. Logout and
+      // password change already close sockets eagerly; this also handles natural
+      // session expiry without waiting for the next reconnect.
+      const authTimer = setInterval(() => {
+        void db
+          .query(
+            "SELECT 1 FROM auth_sessions WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL AND expires_at > now()",
+            [authSessionId, userId],
+          )
+          .then((result) => {
+            if (!result.rows[0]) socket.close(4003, "auth_session_revoked");
+          })
+          .catch(() => undefined);
+      }, 30_000);
+      authTimer.unref();
       socket.on("message", (data: Buffer) => {
         void (async () => {
           try {
             if (data.byteLength > 64 * 1024) return;
-            const message = JSON.parse(data.toString("utf8")) as ClientToServer;
+            const raw = JSON.parse(data.toString("utf8")) as unknown;
+            if (!isRecord(raw)) return;
+            const message = raw as ClientToServer;
             if (message.type === "input") {
+              if (!isValidInputEvent(message.event)) return;
               inputBudget++;
               if (inputBudget > 500) return;
               hub.sendToAgent(session.host_id, { type: "session.input", sessionId: session.id, event: message.event });
             } else if (message.type === "quality") {
+              if (!isValidQuality(message.quality)) return;
+              qualityBudget++;
+              if (qualityBudget > 30) return;
               hub.sendToAgent(session.host_id, { type: "session.quality", sessionId: session.id, quality: message.quality });
             } else if (message.type === "clipboard.set") {
+              if (typeof message.text !== "string") return;
+              clipboardBudget++;
+              if (clipboardBudget > 10) return;
               if (!policy || (policy.clipboard !== "readwrite" && policy.clipboard !== "write")) {
                 sendJson(socket, { type: "error", code: "CLIPBOARD_DENIED", message: "دسترسی کلیپ‌بورد برای این برنامه مجاز نیست" } satisfies ServerToClient);
                 return;
               }
               hub.sendToAgent(session.host_id, { type: "session.clipboard", sessionId: session.id, text: message.text.slice(0, 256 * 1024) });
             } else if (message.type === "clipboard.read") {
+              clipboardBudget++;
+              if (clipboardBudget > 10) return;
               if (!policy || (policy.clipboard !== "readwrite" && policy.clipboard !== "read")) {
                 sendJson(socket, { type: "error", code: "CLIPBOARD_DENIED", message: "خواندن کلیپ‌بورد برای این برنامه مجاز نیست" } satisfies ServerToClient);
                 return;
               }
               hub.sendToAgent(session.host_id, { type: "session.clipboard.request", sessionId: session.id });
             } else if (message.type === "ping") {
+              if (!Number.isFinite(message.ts)) return;
               sendJson(socket, { type: "pong", ts: message.ts } satisfies ServerToClient);
             }
           } catch {
@@ -362,6 +455,7 @@ export async function registerGateway(
       });
       socket.on("close", () => {
         clearInterval(budgetTimer);
+        clearInterval(authTimer);
         hub.detachSessionClient(session.id, socket);
       });
     })();

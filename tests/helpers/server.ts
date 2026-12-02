@@ -25,11 +25,21 @@ export async function createTestServer(): Promise<TestServer> {
   if (!/_test(?:\?|$)/.test(TEST_DB)) {
     throw new Error(`Refusing to run destructive tests against ${TEST_DB}; database name must end in _test`);
   }
-  const reset = new pg.Client({ connectionString: TEST_DB });
-  await reset.connect();
-  await reset.query("DROP SCHEMA IF EXISTS public CASCADE");
-  await reset.query("CREATE SCHEMA public");
-  await reset.end();
+  // Serialize destructive test-suite setup across processes. Without this,
+  // two agents or two vitest invocations can drop the schema while the other
+  // run is mid-test, producing non-deterministic 401/500 failures.
+  const locker = new pg.Client({ connectionString: TEST_DB });
+  await locker.connect();
+  await locker.query("SET lock_timeout = '300s'");
+  await locker.query("SELECT pg_advisory_lock(hashtext('netplus_test_suite'))");
+  try {
+    await locker.query("DROP SCHEMA IF EXISTS public CASCADE");
+    await locker.query("CREATE SCHEMA public");
+  } catch (error) {
+    await locker.query("SELECT pg_advisory_unlock(hashtext('netplus_test_suite'))").catch(() => undefined);
+    await locker.end().catch(() => undefined);
+    throw error;
+  }
 
   const keyDir = await mkdtemp(join(tmpdir(), "netplus-test-keys-"));
   const env = {
@@ -73,6 +83,8 @@ export async function createTestServer(): Promise<TestServer> {
       await new Promise((resolve) => setTimeout(resolve, 250));
       await db.end();
       await rm(keyDir, { recursive: true, force: true }).catch(() => undefined);
+      await locker.query("SELECT pg_advisory_unlock(hashtext('netplus_test_suite'))").catch(() => undefined);
+      await locker.end().catch(() => undefined);
     },
   };
 }
@@ -104,7 +116,14 @@ export async function createUserViaAdmin(
 
 export async function createApplication(
   admin: import("./http.js").TestClient,
-  input: { name: string; executablePath: string; kind?: "application" | "desktop"; policy?: Record<string, unknown> },
+  input: {
+    name: string;
+    executablePath: string;
+    kind?: "application" | "desktop";
+    policy?: Record<string, unknown>;
+    instanceLimit?: number;
+    hostId?: string | null;
+  },
 ): Promise<string> {
   const result = await admin.post<{ id: string }>("/api/v1/admin/applications", {
     name: input.name,
@@ -116,9 +135,9 @@ export async function createApplication(
     environment: {},
     icon: "",
     category: "Test",
-    hostId: null,
+    hostId: input.hostId ?? null,
     enabled: true,
-    instanceLimit: 2,
+    instanceLimit: input.instanceLimit ?? 2,
     sessionTimeoutSeconds: 3600,
     idleTimeoutSeconds: 1800,
     reuseSessions: false,
@@ -135,13 +154,14 @@ export async function assign(
   principalType: "user" | "group",
   principalId: string,
   effect: "allow" | "deny" = "allow",
+  policyOverrides: Record<string, unknown> = {},
 ): Promise<string> {
   const result = await admin.post<{ id: string }>(`/api/v1/admin/applications/${applicationId}/assignments`, {
     applicationId,
     principalType,
     principalId,
     effect,
-    policyOverrides: {},
+    policyOverrides,
   });
   admin.expectOk(result);
   return result.data.id;

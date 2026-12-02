@@ -13,6 +13,7 @@ import { decryptSecret, encryptSecret } from "../lib/crypto.js";
 import { badRequest, parseBody, unauthorized } from "../lib/errors.js";
 import { verifyTotp, generateTotpSecret, otpauthUri } from "../lib/totp.js";
 import { recordAudit } from "../lib/audit.js";
+import { closeSessionSocketsForAuthSession, closeSessionSocketsForUser } from "../ws/session-sockets.js";
 
 type LoginInput = z.infer<typeof LoginSchema>;
 
@@ -90,6 +91,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; c
     const auth = requireAuth(req);
     assertCsrf(req);
     await db.query("UPDATE auth_sessions SET revoked_at=now() WHERE id=$1", [auth.sessionId]);
+    closeSessionSocketsForAuthSession(auth.sessionId);
     await recordAudit(db, {
       orgId: auth.user.orgId,
       category: "security",
@@ -123,6 +125,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; c
     if (body.newPassword === body.currentPassword) throw badRequest("رمز عبور جدید نباید با رمز فعلی یکسان باشد");
     await setUserPassword(db, auth.user.id, body.newPassword, false);
     const revoked = await revokeAllUserSessions(db, auth.user.id, auth.sessionId);
+    closeSessionSocketsForUser(auth.user.id, auth.sessionId);
     await recordAudit(db, {
       orgId: auth.user.orgId,
       category: "security",

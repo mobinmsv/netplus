@@ -1342,11 +1342,11 @@
       "name": "SBOM and dependency security scan",
       "description": "SBOM and dependency security scan",
       "sourceEvidence": "",
-      "verificationStatus": "RUNTIME_BLOCKED",
-      "implementationStatus": "BLOCKED",
+      "verificationStatus": "DOCUMENTED_AND_INDEPENDENTLY_IMPLEMENTED",
+      "implementationStatus": "IN_PROGRESS",
       "spec": "024-production-hardening",
       "blocker": "",
-      "notes": "SBOM not yet generated"
+      "notes": "Dependency CVE scanning and verification not completed"
     },
     {
       "featureId": "SEC-014",
@@ -1747,12 +1747,12 @@
       "version": "19.50.0.0 (docs v19)",
       "name": "Electron client/admin equivalents",
       "description": "Electron client/admin equivalents",
-      "sourceEvidence": "",
-      "verificationStatus": "RUNTIME_BLOCKED",
-      "implementationStatus": "BLOCKED",
+      "sourceEvidence": "secure Electron shell + sandbox/preload E2E; packaging pending",
+      "verificationStatus": "DOCUMENTED_AND_INDEPENDENTLY_IMPLEMENTED",
+      "implementationStatus": "IN_PROGRESS",
       "spec": "011-electron-client",
       "blocker": "B-07",
-      "notes": ""
+      "notes": "Native multi-window/printing/updates/signing/packaging still incomplete"
     },
     {
       "featureId": "REF-018",

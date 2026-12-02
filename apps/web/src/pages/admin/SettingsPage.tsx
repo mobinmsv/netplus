@@ -87,7 +87,7 @@ export function SettingsPage() {
                   <Field label="رنگ اصلی" htmlFor="settings-color">
                     <div className="flex gap-2">
                       <Input id="settings-color" type="color" className="w-14 p-1" value={form.primaryColor} onChange={(e) => setForm({ ...form, primaryColor: e.target.value })} />
-                      <Input dir="ltr" value={form.primaryColor} onChange={(e) => setForm({ ...form, primaryColor: e.target.value })} pattern="^#[0-9a-fA-F]{6}$" />
+                      <Input dir="ltr" aria-label="کد رنگ اصلی (HEX)" value={form.primaryColor} onChange={(e) => setForm({ ...form, primaryColor: e.target.value })} pattern="^#[0-9a-fA-F]{6}$" />
                     </div>
                   </Field>
                   <Field label="زبان پیش‌فرض" htmlFor="settings-locale">
@@ -121,7 +121,7 @@ export function SettingsPage() {
                     <p className="text-sm font-medium">حالت تعمیرات</p>
                     <p className="text-[11px] leading-5 text-muted-foreground">اعلان سراسری نمایش داده می‌شود؛ اجرای برنامه‌ها باید در نسخه‌ی بعدی به این پرچم متصل شود.</p>
                   </div>
-                  <Switch checked={form.maintenanceMode} onCheckedChange={(checked) => setForm({ ...form, maintenanceMode: checked })} />
+                  <Switch checked={form.maintenanceMode} onCheckedChange={(checked) => setForm({ ...form, maintenanceMode: checked })} label="حالت تعمیرات" />
                 </div>
               </fieldset>
             </form>

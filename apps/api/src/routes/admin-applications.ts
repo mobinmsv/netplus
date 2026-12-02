@@ -128,6 +128,11 @@ export async function registerApplicationRoutes(
       const host = await db.query("SELECT 1 FROM hosts WHERE id=$1 AND org_id=$2", [body.hostId, auth.user.orgId]);
       if (!host.rows[0]) throw badRequest("میزبان انتخاب‌شده معتبر نیست");
     }
+    const nextKind = body.kind ?? existing.kind;
+    const nextExecutablePath = body.executablePath ?? existing.executable_path;
+    if (nextKind === "application" && !/^[a-zA-Z]:[\\/]|^\\\\/.test(nextExecutablePath)) {
+      throw badRequest("مسیر اجرایی باید یک مسیر مطلق ویندوز باشد");
+    }
     const sets: string[] = [];
     const values: unknown[] = [params.id, auth.user.orgId];
     const push = (column: string, value: unknown) => {

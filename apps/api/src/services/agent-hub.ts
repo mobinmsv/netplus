@@ -13,6 +13,7 @@ interface InventoryWaiter {
   resolve: (message: Extract<AgentToServer, { type: "inventory.result" }>) => void;
   reject: (error: Error) => void;
   timer: NodeJS.Timeout;
+  hostId: string;
 }
 
 /**
@@ -25,6 +26,7 @@ interface InventoryWaiter {
 export class AgentHub {
   private readonly agents = new Map<string, AgentConnection>();
   private readonly sessionClients = new Map<string, Set<WebSocket>>();
+  private readonly sessionHosts = new Map<string, string>();
   private readonly inventoryWaiters = new Map<string, InventoryWaiter>();
   private readonly nonceCache = new Map<string, number>();
 
@@ -45,13 +47,19 @@ export class AgentHub {
     if (!existing) return;
     if (socket && existing.socket !== socket) return;
     this.agents.delete(hostId);
+    // Only notify sessions that actually run on the disconnected host. A
+    // global notification falsely marks unrelated sessions as disconnected.
     for (const [sessionId, clients] of this.sessionClients) {
+      if (this.sessionHosts.get(sessionId) !== hostId) continue;
       for (const client of clients) {
         if (client.readyState === WebSocket.OPEN) {
           client.send(JSON.stringify({ type: "status", status: "disconnected", reason: "host_disconnected" }));
         }
       }
-      if (clients.size === 0) this.sessionClients.delete(sessionId);
+      if (clients.size === 0) {
+        this.sessionClients.delete(sessionId);
+        this.sessionHosts.delete(sessionId);
+      }
     }
   }
 
@@ -70,7 +78,8 @@ export class AgentHub {
     return true;
   }
 
-  attachSessionClient(sessionId: string, socket: WebSocket): void {
+  attachSessionClient(sessionId: string, hostId: string, socket: WebSocket): void {
+    this.sessionHosts.set(sessionId, hostId);
     let set = this.sessionClients.get(sessionId);
     if (!set) {
       set = new Set();
@@ -83,7 +92,10 @@ export class AgentHub {
     const set = this.sessionClients.get(sessionId);
     if (!set) return;
     set.delete(socket);
-    if (set.size === 0) this.sessionClients.delete(sessionId);
+    if (set.size === 0) {
+      this.sessionClients.delete(sessionId);
+      this.sessionHosts.delete(sessionId);
+    }
   }
 
   sendToSessionClients(sessionId: string, message: unknown): void {
@@ -110,6 +122,7 @@ export class AgentHub {
       }
     }
     this.sessionClients.delete(sessionId);
+    this.sessionHosts.delete(sessionId);
   }
 
   sessionClientCount(sessionId: string): number {
@@ -124,7 +137,7 @@ export class AgentHub {
         this.inventoryWaiters.delete(requestId);
         reject(new Error("Inventory scan timed out"));
       }, timeoutMs);
-      this.inventoryWaiters.set(requestId, { resolve, reject, timer });
+      this.inventoryWaiters.set(requestId, { resolve, reject, timer, hostId });
       const sent = this.sendToAgent(hostId, { type: "inventory.request", requestId });
       if (!sent) {
         clearTimeout(timer);
@@ -136,7 +149,7 @@ export class AgentHub {
 
   resolveInventory(hostId: string, message: Extract<AgentToServer, { type: "inventory.result" }>): void {
     const waiter = this.inventoryWaiters.get(message.requestId);
-    if (!waiter) return;
+    if (!waiter || waiter.hostId !== hostId) return;
     clearTimeout(waiter.timer);
     this.inventoryWaiters.delete(message.requestId);
     waiter.resolve(message);

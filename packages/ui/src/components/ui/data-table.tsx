@@ -79,7 +79,7 @@ export function DataTable<T extends Record<string, unknown>>({ rows, columns, ro
         <div className="flex flex-wrap items-center gap-2">
           {searchKeys && (
             <div className="w-full max-w-xs">
-              <Input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder={searchPlaceholder} startAddon={<Search className="size-4" />} className="h-9" />
+              <Input value={q} aria-label={searchPlaceholder} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder={searchPlaceholder} startAddon={<Search className="size-4" aria-hidden="true" />} className="h-9" />
             </div>
           )}
           {toolbar}

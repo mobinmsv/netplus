@@ -22,7 +22,10 @@ export function verifyCompactToken(token: string, publicKeyPem: string, now = Da
     if (!ok) return { valid: false, payload: {}, error: "bad_signature" };
     const payload = JSON.parse(Buffer.from(body!, "base64url").toString("utf8")) as Record<string, unknown>;
     const exp = Number(payload.exp ?? 0);
-    if (Number.isFinite(exp) && exp > 0 && now >= exp * 1000) return { valid: false, payload, error: "expired" };
+    if (!Number.isFinite(exp) || exp <= 0) return { valid: false, payload, error: "missing_expiry" };
+    if (now >= exp * 1000) return { valid: false, payload, error: "expired" };
+    const nbf = Number(payload.nbf ?? 0);
+    if (Number.isFinite(nbf) && nbf > 0 && now < nbf * 1000 - 30_000) return { valid: false, payload, error: "not_yet_valid" };
     return { valid: true, payload };
   } catch {
     return { valid: false, payload: {}, error: "malformed" };

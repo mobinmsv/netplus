@@ -1,7 +1,7 @@
 # UI accessibility report
 
 Date: 2026-12-02  
-Status: **INCOMPLETE** — implementation reviewed manually, no formal WCAG audit or screen-reader test was completed.
+Status: **INCOMPLETE** — Playwright + axe-core/mobile WCAG 2.2 A/AA suite passed **5 tests, 1 skipped** at 19:40 with **0 serious/critical violations** on login, admin overview and portal (dark/light, desktop + mobile), dialog focus trap and canvas keyboard capture. One mobile color-contrast "incomplete" on `.font-display` was manually checked. Screen-reader/physical-device testing and the supplemental admin-route sweep remain.
 
 ## Implemented
 
@@ -18,19 +18,19 @@ Status: **INCOMPLETE** — implementation reviewed manually, no formal WCAG audi
 
 ## Not verified / gaps
 
-- No axe/Lighthouse/WCAG 2.2 AA audit.
+- Axe suite passed 5/1 with 0 serious/critical violations; the supplemental admin-route sweep is skipped. No Lighthouse or screen-reader audit.
 - No screen-reader (NVDA/JAWS/VoiceOver) pass.
-- Contrast of muted text on both Lapis and light themes not measured; `text-muted-foreground` may be low-contrast in some themes.
+- Axe reported one mobile color-contrast "incomplete" on `.font-display`, manually checked. Muted-text contrast across both themes is not formally measured; `text-muted-foreground` may be low-contrast in some themes.
 - Mobile touch target size (44px) and 360–390px layouts not device-tested.
 - Session canvas mouse/keyboard-only interactions are not fully accessible to keyboard-only users; there is no screen-reader equivalent of remote content (inherent to remote desktop; document it).
-- Focus trapping in the custom mobile Sheet and nested dialogs not formally tested.
+- Dialog focus trapping is covered by the axe E2E; the custom mobile Sheet and nested dialogs are not formally tested.
 - Error summary/focus management on long forms (application editor) not automated.
 - No automated accessibility tests in CI.
 - RTL/LTR mixed-string isolation needs review in dynamic data tables.
 
 ## Priority actions
 
-1. Add Playwright + axe-core smoke tests for login, portal, users, applications, session shell.
+1. Extend the axe suite to every admin route and the live session shell; resolve the skipped supplemental sweep.
 2. Manual keyboard-only pass of every admin flow; ensure focus order and Escape behavior.
 3. Measure contrast for both themes and fix muted text where needed.
 4. Device-test 360/390/768/1024/1440 widths; verify touch targets and virtual keyboard.

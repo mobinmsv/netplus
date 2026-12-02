@@ -1,0 +1,363 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-02T17:05:28+03:30",
+  "generatedBy": "rea-research-agent",
+  "scope": "Read-only verification of REA skill, CLI, MCP registration/connection, providers and reference-artifact identity. No configuration writes, engine installs, installer execution, licensing bypass, or proprietary-internals inspection.",
+  "overallStatus": "REA skill and CLI present; MCP registration aligned; MCP client connection failed in the NetPlus OpenCode workspace; MCP server works standalone; no native analysis provider; TSplus runtime analysis BLOCKED.",
+  "host": {
+    "platform": "win32 x64",
+    "os": "Microsoft Windows 11 Pro 10.0.22000 (21H2), 64-bit",
+    "ramGB": 7.9,
+    "node": "22.20.0",
+    "npm": "10.9.9",
+    "opencode": "2.2.5"
+  },
+  "skill": {
+    "id": "reverse-engineer-anything",
+    "present": true,
+    "loadedInSession": true,
+    "path": "C:\\Users\\mobinrgb\\.agents\\skills\\reverse-engineer-anything",
+    "installedVersion": "42",
+    "expectedVersion": "42",
+    "installedToolCount": 207,
+    "state": "aligned",
+    "remediation": null
+  },
+  "cli": {
+    "present": true,
+    "version": "6.7.0",
+    "invocation": "npx -y rea-agents@6.7.0",
+    "onPath": false,
+    "globalInstall": false,
+    "installations": {
+      "paths": [
+        "C:\\Users\\mobinrgb\\AppData\\Local\\npm-cache\\_npx\\a1722018f28f9df2\\node_modules\\.bin\\rea",
+        "C:\\Users\\mobinrgb\\AppData\\Local\\npm-cache\\_npx\\a1722018f28f9df2\\node_modules\\.bin\\rea.cmd"
+      ],
+      "state": "multiple"
+    },
+    "catalog": {
+      "cliCommands": 153,
+      "mcpTools": 207,
+      "mcpPrompts": 6,
+      "sdk": {
+        "server": "2.3.1",
+        "clientTest": "2.3.1",
+        "core": "2.3.1"
+      }
+    },
+    "testedCommands": [
+      {
+        "command": "npx -y rea-agents@6.7.0 --version",
+        "exitCode": 0,
+        "result": "6.7.0"
+      },
+      {
+        "command": "npx -y rea-agents@6.7.0 --help",
+        "exitCode": 0,
+        "result": "Command surface printed; the first invocation in this session exceeded a 180-second shell timeout and later completed in the background with exit 0."
+      },
+      {
+        "command": "npx -y rea-agents@6.7.0 doctor --client opencode --json",
+        "exitCode": 0,
+        "result": "healthy=true; environment_healthy=false; opencode registration aligned; native providers unavailable."
+      },
+      {
+        "command": "npx -y rea-agents@6.7.0 capabilities --json",
+        "exitCode": 0,
+        "result": "Provider capability report (44,401 bytes)."
+      }
+    ]
+  },
+  "doctor": {
+    "command": "npx -y rea-agents@6.7.0 doctor --client opencode --json",
+    "exitCode": 0,
+    "healthy": true,
+    "environmentHealthy": false,
+    "scope": {
+      "mode": "explicit",
+      "clients": [
+        "opencode"
+      ],
+      "providers": [],
+      "skill": false,
+      "target": null
+    },
+    "scopeChecks": [
+      {
+        "name": "node",
+        "ok": true,
+        "classification": "healthy",
+        "detail": "22.20.0"
+      },
+      {
+        "name": "registration:opencode",
+        "ok": true,
+        "classification": "healthy",
+        "detail": "C:\\Users\\mobinrgb\\.config\\opencode\\opencode.jsonc"
+      }
+    ],
+    "liveServerState": "unknown",
+    "skillState": "aligned",
+    "opencodeRegistrationState": "aligned",
+    "note": "healthy applies to the explicit client scope; environmentHealthy=false reflects wider failed checks."
+  },
+  "mcp": {
+    "registered": true,
+    "client": "opencode",
+    "configPath": "C:\\Users\\mobinrgb\\.config\\opencode\\opencode.jsonc",
+    "registrationCommand": [
+      "cmd.exe",
+      "/d",
+      "/c",
+      "npx",
+      "-y",
+      "rea-agents@6.7.0",
+      "mcp"
+    ],
+    "enabled": true,
+    "registrationState": "aligned",
+    "connected": false,
+    "usableInActiveSession": false,
+    "clientConnection": {
+      "status": "failed",
+      "error": "Request timed out",
+      "evidence": "opencode mcp list",
+      "observedOutput": [
+        "animorio connected",
+        "browse connected",
+        "rea failed: Request timed out",
+        "vibefarsi connected"
+      ],
+      "exitCode": 0,
+      "exitCodeMeaning": "The CLI exits 0 while reporting the server status; the status line is authoritative.",
+      "toolsExposedInActiveSession": 0,
+      "toolSearchResult": "search({query:'rea'}) returned zero items"
+    },
+    "standaloneServer": {
+      "status": "operational",
+      "serverInfo": {
+        "name": "rea",
+        "version": "6.7.0"
+      },
+      "protocolVersion": "2024-11-05",
+      "toolCount": 207,
+      "sampleToolsPresent": [
+        "open_binary",
+        "inspect_pe_resources",
+        "analyze_javascript_application"
+      ],
+      "initializeMs": 46439,
+      "toolsListMs": 49773
+    },
+    "observedLog": {
+      "netplusConnectFailure": "2026-12-02T08:16:43.287Z level=WARN message=\"mcp connect failed\" server=rea status.status=failed status.error=\"Request timed out\" directory=\"D:\\\\Desktop\\\\Codes\\\\Projects\\\\netplus\"",
+      "otherWorkspaceSuccess": "2026-12-02T11:46:25.727Z level=INFO message=\"mcp connected\" server=rea tools=207 directory=\"D:\\\\Desktop\\\\Projects\\\\hutter1\""
+    },
+    "diagnosis": {
+      "observation": "Standalone MCP initialization measured at ~46 seconds; OpenCode log connection spans were ~36-40 seconds.",
+      "inference": "The npx cold-start latency is consistent with the client 'Request timed out' failure. This is an inference from timing, not a vendor statement.",
+      "remediationApplied": false,
+      "possibleRemediation": [
+        "Pin/preinstall a rea executable on PATH to reduce MCP startup latency.",
+        "Increase the client MCP startup timeout if supported.",
+        "Restart OpenCode, verify opencode mcp list shows rea connected, and verify REA tools appear in the session.",
+        "Re-run doctor --client opencode --json after any authorized change."
+      ]
+    }
+  },
+  "providers": {
+    "doctorNativeProviders": [
+      {
+        "id": "hopper",
+        "configured": false,
+        "available": false,
+        "reason": "HOPPER_LAUNCHER_PATH is unset; doctor classifies Hopper as missing_analysis_engine."
+      },
+      {
+        "id": "ghidra",
+        "configured": false,
+        "available": false,
+        "reason": "GHIDRA_INSTALL_DIR is not set."
+      },
+      {
+        "id": "ida",
+        "configured": false,
+        "available": false,
+        "reason": "IDA MCP registration is not configured; REA_IDA_MCP_CONFIG is unset."
+      },
+      {
+        "id": "jadx",
+        "configured": false,
+        "available": false,
+        "reason": "REA_JADX_MCP_JAR is unset; caller-supplied jadx-headless-mcp 0.7.1 JAR required."
+      },
+      {
+        "id": "kuna",
+        "configured": false,
+        "available": false,
+        "reason": "REA_KUNA_COMMAND is unset; caller-supplied Kuna executable required."
+      }
+    ],
+    "capabilitiesReport": [
+      {
+        "id": "native-macos",
+        "name": "macOS native inspection utilities",
+        "operations": 9,
+        "availableOperations": 0,
+        "status": "unsupported_host"
+      },
+      {
+        "id": "rea-artifact-graph",
+        "name": "REA safe artifact graph provider",
+        "version": "1",
+        "operations": 6,
+        "availableOperations": 5,
+        "note": "Apple asset catalogs require macOS assetutil."
+      },
+      {
+        "id": "rea-dotnet-static",
+        "name": "REA managed static analysis provider",
+        "version": "1",
+        "operations": 3,
+        "availableOperations": 3
+      },
+      {
+        "id": "sqlite",
+        "name": "REA SQLite database inspector",
+        "operations": 1,
+        "availableOperations": 0,
+        "status": "unsupported_version",
+        "note": "Requires Node.js 24.x >=24.15 or 26+ with DatabaseSync.limits; host is Node 22.20.0."
+      }
+    ],
+    "nativeAnalysisAvailable": false,
+    "environmentVariables": {
+      "GHIDRA_INSTALL_DIR": null,
+      "HOPPER_LAUNCHER_PATH": null,
+      "REA_IDA_MCP_CONFIG": null,
+      "REA_JADX_MCP_JAR": null,
+      "REA_KUNA_COMMAND": null,
+      "REA_TSHARK_COMMAND": null,
+      "REA_WABT_BIN_DIRECTORY": null,
+      "REA_SIGROK_COMMAND": null
+    },
+    "executablesNotFound": [
+      "ghidra",
+      "ghidraRun",
+      "analyzeHeadless",
+      "hopper",
+      "rizin",
+      "cutter",
+      "jadx",
+      "apktool",
+      "tshark",
+      "capinfos",
+      "sigrok-cli",
+      "wabt",
+      "wasm2wat",
+      "binwalk",
+      "unblob"
+    ],
+    "executablesFound": {
+      "java": "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath\\java"
+    }
+  },
+  "runtimeAnalysis": {
+    "target": "TSplus Remote Access 19.50 / Advanced Security 7.5",
+    "runtimeBehavioralAnalysis": "BLOCKED",
+    "staticDecompilation": "NOT PERFORMED",
+    "reasons": [
+      "No isolated Windows VM exists; Get-VM returned no rows, host has 7.9 GB RAM and Windows 11 Pro 10.0.22000.",
+      "The TSplus bootstrappers were not executed on this production workstation; no TSplus installation traces were found in the checked locations.",
+      "No native analysis provider (Hopper, Ghidra, IDA, JADX, Kuna) is available.",
+      "The REA MCP connection is not usable in the active NetPlus OpenCode session (Request timed out).",
+      "Proprietary internals were not inspected and no proprietary code/assets were copied."
+    ],
+    "performed": false,
+    "evidenceIds": [],
+    "claimsAllowed": [
+      "Bootstrapper size, file version, SHA-256 and Authenticode signer/status were verified with operating-system tools.",
+      "The 2FA download is a 976-byte non-installer response and is not valid."
+    ],
+    "claimsNotAllowed": [
+      "TSplus runtime behavior, UI workflow behavior, security-control behavior or performance",
+      "TSplus internal implementation details or decompiled logic",
+      "Parity percentages beyond documentation-based inventory coverage"
+    ]
+  },
+  "referenceArtifacts": [
+    {
+      "name": "TSplus Remote Access",
+      "installer": "Setup-TSplus.exe",
+      "sizeBytes": 5228344,
+      "fileVersion": "19.50.0.0",
+      "productName": "Setup",
+      "sha256": "B731212FE1151CFFB54489D780DF338874AADCCD98AC5642EAF1A65F4ED47BC7",
+      "authenticodeStatus": "Valid",
+      "signer": "CN=TSplus SAS, O=TSplus SAS, STREET=9 PLACE JACQUES MARETTE, L=Paris, S=Ile-de-France, C=FR, SERIALNUMBER=534 931 142, OID.2.5.4.15=Private Organization",
+      "matchesRecordedEvidence": true,
+      "executed": false
+    },
+    {
+      "name": "TSplus Advanced Security",
+      "installer": "Setup-TSplus-Security.exe",
+      "sizeBytes": 3463960,
+      "fileVersion": "7.5.0.0",
+      "productName": "Setup",
+      "sha256": "33E781EB5F1A4EE34E71E888A83EF9D04BD2D4471AE70368F566049E6E524897",
+      "authenticodeStatus": "Valid",
+      "signer": "CN=TSplus SAS, O=TSplus SAS, STREET=9 PLACE JACQUES MARETTE, L=Paris, S=Ile-de-France, C=FR, SERIALNUMBER=534 931 142, OID.2.5.4.15=Private Organization",
+      "matchesRecordedEvidence": true,
+      "executed": false
+    },
+    {
+      "name": "TSplus Two-Factor Authentication",
+      "installer": "Setup-TSplus-2FA.exe",
+      "sizeBytes": 976,
+      "fileVersion": "",
+      "sha256": "59EF226E7FF4D91059C32A281F74CF5350C46D68B07E64EB5DEF33BE221CEBBD",
+      "authenticodeStatus": "UnknownError",
+      "status": "DOWNLOAD_FAILED",
+      "note": "Recorded evidence describes a 976-byte non-PE response; Authenticode status UnknownError; must not be executed.",
+      "matchesRecordedEvidence": true,
+      "executed": false
+    }
+  ],
+  "installationTrace": {
+    "installDirectories": {
+      "C:\\Program Files\\TSplus": false,
+      "C:\\Program Files (x86)\\TSplus": false,
+      "C:\\ProgramData\\TSplus": false,
+      "C:\\TSplus": false
+    },
+    "uninstallRegistryEntries": [],
+    "tsplusProcesses": [],
+    "tsplusServices": [],
+    "note": "A broad service-name query matched built-in Windows RAS services (RasAuto, RasMan, RemoteAccess), not TSplus.",
+    "vmCheck": {
+      "command": "Get-VM",
+      "exitCode": 0,
+      "rows": 0
+    }
+  },
+  "safety": {
+    "configurationModified": false,
+    "reaSetupRun": false,
+    "enginesInstalled": false,
+    "globalNpmInstall": false,
+    "tsplusInstallerExecuted": false,
+    "licensingOrActivationBypassed": false,
+    "protectedInternalsInspected": false,
+    "proprietaryCodeOrAssetsCopied": false,
+    "runtimeCapturePerformed": false
+  },
+  "limitations": [
+    "doctor 'healthy=true' applies to the explicitly selected client registration scope; environment_healthy=false reflects wider failed checks, including missing analysis engines and unconfigured registrations for other clients.",
+    "doctor cannot prove that the active client session is connected; opencode mcp list and the session tool catalog were used for that check.",
+    "opencode mcp list may report cached status; the absence of REA tools in the session corroborates the failed state.",
+    "The npx startup timing diagnosis is an inference from observed timings, not a vendor guarantee.",
+    "capabilities --json does not list unconfigured native providers; doctor is authoritative for their absence.",
+    "No REA analysis was run against the TSplus bootstrappers, so their internal implementation type and behavior remain unverified."
+  ]
+}

@@ -6,10 +6,10 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 
 ## Summary
 
-- BLOCKED: **35**
+- BLOCKED: **33**
 - DISCOVERED: **4**
 - IMPLEMENTED: **33**
-- IN_PROGRESS: **7**
+- IN_PROGRESS: **9**
 - NOT_APPLICABLE: **1**
 - TESTED: **27**
 - VERIFIED: **20**
@@ -34,7 +34,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 | AUTH-008 | Windows local account integration | TSplus Remote Access | P1 | **DISCOVERED** | 002-identity-authentication | docs.tsplus.net/tsplus (TSplus creates local users)<br>⚠ Portal identities are separate from Windows execution identities |
 | AUTH-009 | Active Directory / LDAP / Entra ID / SAML / OIDC SSO | TSplus Remote Access | P1 | **BLOCKED** | 002-identity-authentication | docs.tsplus.net/tsplus/enable-windows-integrated-auth; web-portal-with-sso<br>⚠ No IdP/domain test environment; not implemented |
 | AUTH-010 | WebAuthn / passkeys | TSplus Advanced Security | P1 | **DISCOVERED** | 015-advanced-security | —<br>⚠ Not implemented |
-| AUTH-011 | Helpdesk/security/auditor roles | TSplus Remote Access | P1 | **IMPLEMENTED** | 003-users-groups-rbac | Seeded roles and permission checks exist<br>⚠ Custom role management UI limited |
+| AUTH-011 | Helpdesk/security/auditor roles | TSplus Remote Access | P1 | **IMPLEMENTED** | 003-users-groups-rbac | Seeded roles and permission checks exist; delegated administrators cannot grant permissions beyond their own<br>⚠ Custom role management UI limited |
 | AUTH-012 | Per-organization tenant isolation | TSplus Remote Access | P1 | **IMPLEMENTED** | 003-users-groups-rbac | All control-plane queries are org-scoped<br>⚠ No multi-tenant onboarding UI; single seeded org |
 | PUB-001 | Application publishing via AdminTool (Apps) | TSplus Remote Access | P1 | **TESTED** | 004-application-publishing | docs.tsplus.net/tsplus/application-publishing<br>⚠ No signed app package format; path based |
 | PUB-002 | Publish applications to individual users | TSplus Remote Access | P1 | **TESTED** | 004-application-publishing | docs.tsplus.net/tsplus/assigning-applications-to-users-or-groups |
@@ -44,14 +44,14 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 | PUB-006 | Application categories, search, favorites | TSplus Remote Access | P1 | **IMPLEMENTED** | 010-web-client | Portal search/category/favorites persist<br>⚠ Favorites E2E not automated |
 | PUB-007 | Application icon/display metadata | TSplus Remote Access | P1 | **IMPLEMENTED** | 004-application-publishing | Safe data/https icon URL support<br>⚠ No automatic EXE icon extraction yet |
 | PUB-008 | Command-line arguments/environment/working directory | TSplus Remote Access | P1 | **IMPLEMENTED** | 004-application-publishing | Fixed admin values only; no user-supplied path/args<br>⚠ No signature/hash pinning of executable yet |
-| PUB-009 | Schedules and availability windows | TSplus Remote Access | P1 | **TESTED** | 004-application-publishing | Timezone and overnight windows evaluated<br>⚠ UI schedule editor not E2E tested |
+| PUB-009 | Schedules and availability windows | TSplus Remote Access | P1 | **TESTED** | 004-application-publishing | Timezone and overnight windows evaluated; reconnect refused and live session terminated after schedule exclusion<br>⚠ UI schedule editor not E2E tested |
 | PUB-010 | Per-user/application policy overrides (clipboard/file/print) | TSplus Remote Access | P1 | **TESTED** | 004-application-publishing | Overrides tighten only; clipboard enforced server-side<br>⚠ File/print/audio policies are not enforced because those features are blocked |
 | PUB-011 | Application inventory discovery | TSplus Remote Access | P1 | **TESTED** | 004-application-publishing | Agent returns registry apps; admin scans<br>⚠ DisplayIcon only; no UWP/Store complete discovery |
-| PUB-012 | Instance limits, session/idle timeout, revoke active sessions | TSplus Remote Access | P1 | **TESTED** | 007-session-broker | Assignment removal terminates live session; idle timeout observed on real host<br>⚠ Timeout sweeper coarse 30s |
+| PUB-012 | Instance limits, session/idle timeout, revoke active sessions | TSplus Remote Access | P1 | **TESTED** | 007-session-broker | Assignment removal terminates live session; idle timeout observed on real host; instance-limit check serialized per user+app (concurrent test: one 201, one 409)<br>⚠ Timeout sweeper coarse 30s; no load test beyond two concurrent launches |
 | PUB-013 | RemoteApp-style seamless application window | TSplus Remote Access | P1 | **VERIFIED** | 010-web-client | docs.tsplus.net/tsplus/remoteapp-seamless-connection-clients<br>⚠ Single window surface; separate child-process popups may not be captured |
 | PUB-014 | Full desktop publishing as separate authorized application | TSplus Remote Access | P1 | **IMPLEMENTED** | 004-application-publishing | Desktop access requires explicit assignment<br>⚠ Real desktop capture path not visually verified yet |
-| ENF-001 | Server-side launch authorization (defense in depth) | TSplus Remote Access | P1 | **TESTED** | 005-application-isolation | Direct API and modified client cannot bypass assignment |
-| ENF-002 | Signed short-lived one-time launch authorization | TSplus Remote Access | P1 | **TESTED** | 005-application-isolation | Ticket bound to user/session/app/host and expiry; JTI replay rejected<br>⚠ Agent stores JTI set in memory only |
+| ENF-001 | Server-side launch authorization (defense in depth) | TSplus Remote Access | P1 | **TESTED** | 005-application-isolation | Direct API and modified client cannot bypass assignment; launch uses the tightened effective decision policy (assignment overrides), not the base app policy |
+| ENF-002 | Signed short-lived one-time launch authorization | TSplus Remote Access | P1 | **TESTED** | 005-application-isolation | Ticket bound to user/session/app/host and expiry; JTI replay rejected; replay store has pruning tests<br>⚠ In-memory/process-local replay state; no cross-instance shared store claimed |
 | ENF-003 | Host agent verifies ticket and pinned control key | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Real host launched only after valid signed ticket<br>⚠ No formal key rotation flow |
 | ENF-004 | OS-level restricted session/desktop/shell isolation | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | —<br>⚠ Critical gap; app-only capture is not isolation |
 | ENF-005 | AppLocker/WDAC child-process and executable control | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | —<br>⚠ Policy fields exist but are not OS-enforced |
@@ -60,20 +60,20 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 | ENF-008 | Application-only capture does not show unrelated windows | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Real capture filtered to launched PID window<br>⚠ A child process with its own window is not included; complex apps may be incompatible |
 | ENF-009 | Multi-user independent Windows sessions with RDS licensing | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | —<br>⚠ No RDS/VM lab; no licensing bypass |
 | ENF-010 | VM isolation for high-risk apps | TSplus Remote Access | P1 | **DISCOVERED** | 005-application-isolation | —<br>⚠ Design not implemented |
-| HOST-001 | Host enrollment with one-time token and Ed25519 key | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Real host enrolled; private key stays local<br>⚠ Token shown once; no automatic rotation UI |
-| HOST-002 | Agent authenticated WebSocket and reconnect | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Signed handshake; reconnect observed during API restarts<br>⚠ Single control-plane instance |
+| HOST-001 | Host enrollment with one-time token and Ed25519 key | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Real host enrolled; private key stays local and is stored at rest rather than plaintext in config<br>⚠ Token shown once; no automatic rotation UI; Windows ACL hardening still installer-dependent |
+| HOST-002 | Agent authenticated WebSocket and reconnect | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Signed handshake; reconnect observed during API restarts; malformed control/input messages are rejected<br>⚠ Single control-plane instance |
 | HOST-003 | Approved process launch | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Real App_A/App_B launched<br>⚠ Single-instance app process reuse can fail window discovery |
 | HOST-004 | App-only JPEG frame capture | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Live Character Map frames at 13–17 FPS on test host<br>⚠ CPU-heavy software JPEG; no WebRTC/hardware encoder |
 | HOST-005 | Desktop capture | TSplus Remote Access | P1 | **IMPLEMENTED** | 006-windows-host-agent | Primary-monitor path exists; requires desktop app assignment<br>⚠ Not visually verified in this session |
 | HOST-006 | Mouse/keyboard/touch input delivery | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Mouse toggled Advanced view; keyboard inserted a character into a real app<br>⚠ No IME/composition perfect handling; mobile touch not device-tested |
-| HOST-007 | Text clipboard redirection policy | TSplus Remote Access | P1 | **IMPLEMENTED** | 006-windows-host-agent | Read/write paths implemented and policy-checked<br>⚠ PowerShell clipboard bridge; no image/file clipboard; E2E test pending |
+| HOST-007 | Text clipboard redirection policy | TSplus Remote Access | P1 | **IMPLEMENTED** | 006-windows-host-agent | Read/write paths implemented and policy-checked; agent clipboard messages are accepted only from the session's owning host<br>⚠ PowerShell clipboard bridge; no image/file clipboard; full browser clipboard E2E pending |
 | HOST-008 | Installed-application inventory | TSplus Remote Access | P1 | **TESTED** | 006-windows-host-agent | Registry scan returns verified executable paths<br>⚠ Real scan not run in automated test; UWP apps incomplete |
 | HOST-009 | Windows service + per-user session worker | TSplus Remote Access | P1 | **BLOCKED** | 006-windows-host-agent | —<br>⚠ Agent runs as a Node process |
 | HOST-010 | Signed host installer/repair/uninstall | TSplus Remote Access | P1 | **BLOCKED** | 021-installers | —<br>⚠ No installer/signing |
 | HOST-011 | Agent heartbeat/last-seen health | TSplus Remote Access | P1 | **IMPLEMENTED** | 006-windows-host-agent | Ping/pong and last_seen updates<br>⚠ No alert thresholds yet |
 | SES-001 | Session creation and hosting | TSplus Remote Access | P1 | **TESTED** | 007-session-broker | docs.tsplus.net/tsplus (Sessions/Farm)<br>⚠ Single control-plane instance |
 | SES-002 | Least-load host selection and weights | TSplus Remote Access | P1 | **TESTED** | 007-session-broker | Sessions/weight ratio, maintenance, pinned host<br>⚠ Only one real host tested |
-| SES-003 | Session owner binding and cross-user denial | TSplus Remote Access | P1 | **TESTED** | 007-session-broker | USER_B cannot delete USER_A session |
+| SES-003 | Session owner binding and cross-user denial | TSplus Remote Access | P1 | **TESTED** | 007-session-broker | USER_B cannot delete USER_A session; session WS token carries the auth-session id and is rejected after logout<br>⚠ Auth-session expiry is not re-checked on an already-attached socket; no socket/token cap |
 | SES-004 | Reconnect after browser/host interruption | TSplus Remote Access | P1 | **IMPLEMENTED** | 007-session-broker | Reconnect endpoint rotates WS token and reattaches<br>⚠ Agent process must survive; no live migration |
 | SES-005 | Administrator session termination | TSplus Remote Access | P1 | **TESTED** | 007-session-broker | Admin termination sends terminate to agent and ends DB session<br>⚠ Shadowing not available |
 | SES-006 | Session messaging | TSplus Remote Access | P1 | **IMPLEMENTED** | 007-session-broker | Message delivered to connected browser, audited<br>⚠ Not E2E tested |
@@ -101,7 +101,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 | UI-008 | Admin center modules (users/groups/apps/hosts/sessions/audit/security/reports/settings/monitoring) | TSplus Remote Access | P1 | **IMPLEMENTED** | 012-admin-center | All pages call real APIs; build succeeds; manual screenshots<br>⚠ Not all mutations E2E automated; role editor limited |
 | UI-009 | Web portal customization/branding | TSplus Remote Access | P1 | **IMPLEMENTED** | 012-admin-center | docs.tsplus.net/tsplus/webportal-customization<br>⚠ Custom domain and full page templates not implemented |
 | UI-010 | Maintenance mode / announcements | TSplus Remote Access | P1 | **IMPLEMENTED** | 012-admin-center | Maintenance blocks non-super-admin launches; announcement shown<br>⚠ Not E2E tested |
-| UI-011 | Accessibility (keyboard/focus/labels/validation) | TSplus Remote Access | P1 | **IN_PROGRESS** | 024-production-hardening | —<br>⚠ Focus tokens and labels exist; formal WCAG/axe audit and mobile testing not done |
+| UI-011 | Accessibility (keyboard/focus/labels/validation) | TSplus Remote Access | P1 | **IN_PROGRESS** | 024-production-hardening | Axe WCAG 2.2 A/AA: 0 serious/critical on login, admin overview, portal (dark/light, desktop+mobile), dialog focus trap and canvas keyboard capture<br>⚠ Supplemental admin-route sweep skipped; no screen-reader or physical-device audit; one mobile contrast incomplete manually checked |
 | UI-012 | TSplus Web App / PWA native-like client | TSplus Remote Access | P1 | **IMPLEMENTED** | 010-web-client | docs.tsplus.net/tsplus/web-app<br>⚠ Not packaged as store app |
 | SEC-001 | Brute-force protection / progressive lockout | TSplus Advanced Security | P1 | **TESTED** | 015-advanced-security | TSplus Advanced Security docs; local implementation<br>⚠ No global distributed rate limiter/Redis |
 | SEC-002 | IP blocking/allowlist/denylist | TSplus Advanced Security | P1 | **BLOCKED** | 015-advanced-security | —<br>⚠ Not implemented |
@@ -115,7 +115,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 | SEC-010 | Structured audit/security events | TSplus Remote Access | P1 | **TESTED** | 018-monitoring | Denied launches, logins, mutations audited<br>⚠ No SIEM/webhook export yet |
 | SEC-011 | SQL injection / IDOR / auth bypass tests | TSplus Remote Access | P1 | **TESTED** | 024-production-hardening | SQLi login rejected; cross-user session denied; CSRF enforced<br>⚠ No full penetration test |
 | SEC-012 | Signed update verification | TSplus Remote Access | P1 | **BLOCKED** | 020-update-system | —<br>⚠ Not implemented |
-| SEC-013 | SBOM and dependency security scan | TSplus Remote Access | P1 | **BLOCKED** | 024-production-hardening | —<br>⚠ SBOM not yet generated |
+| SEC-013 | SBOM and dependency security scan | TSplus Remote Access | P1 | **IN_PROGRESS** | 024-production-hardening | CycloneDX 1.5 SBOM (119 production components, lockfile SHA-256 embedded) + license inventory; pnpm audit --prod reports 0 advisories / 183 production deps at point-in-time<br>⚠ Point-in-time only; no maintained CI CVE programme or independent penetration test |
 | SEC-014 | 2FA web portal parity | TSplus Two-Factor Authentication | P1 | **TESTED** | 002-identity-authentication | docs.tsplus.net/tsplus/twofactorauthentication<br>⚠ No SMS/email provider; no AD password change integration |
 | OPS-001 | Health endpoint and agent count | TSplus Remote Access | P1 | **IMPLEMENTED** | 018-monitoring | Live DB + hub health |
 | OPS-002 | Prometheus metrics | TSplus Remote Access | P1 | **IMPLEMENTED** | 018-monitoring | Live counts emitted<br>⚠ No OpenTelemetry |
@@ -144,6 +144,6 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 | REF-014 | Advanced Security IP/geo/trusted device/hours/ransomware/firewall parity | TSplus Advanced Security | P1 | **BLOCKED** | 015-advanced-security | Advanced Security 7.5 product docs |
 | REF-015 | Remote support and server monitoring products | TSplus Remote Access | P1 | **NOT_APPLICABLE** | 025-reference-parity-validation | —<br>⚠ Separate products by design; only integration research remains |
 | REF-016 | Multi-user concurrent Windows sessions / RDS licensing parity | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | — |
-| REF-017 | Electron client/admin equivalents | TSplus Remote Access | P1 | **BLOCKED** | 011-electron-client | — |
+| REF-017 | Electron client/admin equivalents | TSplus Remote Access | P1 | **IN_PROGRESS** | 011-electron-client | sandboxed Electron shell (contextIsolation, sandbox, no nodeIntegration) + source E2E; unsigned NSIS/portable built<br>⚠ Code signing, auto-update/rollback, full admin/native multi-window/printing parity and host-agent MSI/service still incomplete |
 | REF-018 | Installers / signed updates / rollback | TSplus Remote Access | P1 | **BLOCKED** | 020-update-system;021-installers | — |
 | REF-019 | Full parity audit against reference product | TSplus Remote Access | P1 | **BLOCKED** | 025-reference-parity-validation | —<br>⚠ Inventory coverage only; runtime analysis blocked |

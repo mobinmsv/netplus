@@ -23,7 +23,7 @@ export function Input({ className, type, startAddon, endAddon, error, id, dir, .
       dir={grouped ? undefined : dir}
       aria-invalid={error ? true : undefined}
       className={cn(
-        "flex w-full min-w-0 text-sm text-foreground placeholder:text-muted-foreground/70",
+        "flex w-full min-w-0 text-sm text-foreground placeholder:text-muted-foreground",
         "disabled:cursor-not-allowed disabled:opacity-50",
         grouped
           ? "h-full bg-transparent px-0 outline-none"
@@ -86,11 +86,18 @@ export function Field({
   className?: string;
   children: React.ReactNode;
 }) {
+  const hintId = hint && htmlFor ? `${htmlFor}-hint` : undefined;
+  const child = React.isValidElement(children) ? (children as React.ReactElement<{ "aria-describedby"?: string }>) : null;
+  const described = hintId && child
+    ? React.cloneElement(child, {
+        "aria-describedby": [child.props["aria-describedby"], hintId].filter(Boolean).join(" ") || undefined,
+      })
+    : children;
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
       <Label htmlFor={htmlFor}>{label}</Label>
-      {children}
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      {described}
+      {hint && <p id={hintId} className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
 }

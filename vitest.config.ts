@@ -14,8 +14,11 @@ export default defineConfig({
     fileParallelism: false,
     maxWorkers: 1,
     minWorkers: 1,
-    testTimeout: 30_000,
-    hookTimeout: 60_000,
+    // Integration suites serialize on a PostgreSQL advisory lock so concurrent
+    // agents cannot drop each other's schema. The wait belongs to beforeAll;
+    // allow enough time for a competing suite to finish instead of timing out.
+    testTimeout: 60_000,
+    hookTimeout: 180_000,
     coverage: {
       reporter: ["text", "json-summary"],
       include: ["apps/api/src/**/*.ts", "packages/shared/src/**/*.ts"],

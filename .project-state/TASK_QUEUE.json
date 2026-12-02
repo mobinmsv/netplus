@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-02T15:45:00+03:30",
+  "updatedAt": "2026-12-02T20:00:00+03:30",
   "tasks": [
     {
       "id": "T-001",
@@ -134,8 +134,8 @@
       "spec": "specs/011-electron-client/spec.md",
       "priority": "P1",
       "status": "IN_PROGRESS",
-      "title": "Secure Electron client + admin shell",
-      "blocker": "No Electron app or packaging exists yet; source and secure shell must be implemented and tested."
+      "title": "Secure Electron client + admin shell (sandboxed source shell and unsigned NSIS/portable done; signing/native parity pending)",
+      "blocker": "Code signing/auto-update, full admin/native multi-window/printing parity and host-agent MSI/service remain; no signing certificate or isolated service test host."
     },
     {
       "id": "T-014",
@@ -184,7 +184,7 @@
       "priority": "P2",
       "status": "IN_PROGRESS",
       "title": "Accessibility/mobile audit and Playwright smoke tests",
-      "blocker": "Manual desktop review done; mobile/touch and formal a11y checks remain."
+      "blocker": "Playwright+axe/mobile E2E passed 5/1; screen-reader, physical-device and supplemental admin-route sweep remain."
     },
     {
       "id": "T-019",
@@ -218,7 +218,48 @@
       "priority": "P2",
       "status": "IN_PROGRESS",
       "title": "Playwright E2E, mobile/touch and accessibility audit",
-      "blocker": "No Playwright dependency/suite yet; physical mobile test not available"
+      "blocker": "Portal + Electron source E2E and axe/mobile E2E exist; live-session/admin-route, screen-reader and physical-device coverage remain"
+    },
+    {
+      "id": "T-022",
+      "featureId": "SEC-013",
+      "spec": "specs/024-production-hardening/spec.md",
+      "priority": "P1",
+      "status": "COMPLETED",
+      "title": "Production dependency upgrade, SBOM regeneration and audit re-baseline",
+      "evidence": [
+        "Fastify 5.12.8, @fastify/static 11.0.0, @fastify/websocket 11.3.8, ws 8.23.1, zod 4.6.7, react-router-dom 7.18.7 and related upgrades",
+        "pnpm audit --prod --json: 0 advisories / 183 production deps at point-in-time",
+        "scripts/release/generate-sbom.mjs: CycloneDX 1.5, 119 production components, lockfile SHA-256 e4003cc2d220f0fc6ca7d5d50d461b6f9ce241029b2200cea5006c7184592e37"
+      ]
+    },
+    {
+      "id": "T-023",
+      "featureId": "SEC-009",
+      "spec": "specs/024-production-hardening/spec.md",
+      "priority": "P0",
+      "status": "COMPLETED",
+      "title": "Security regression tests for audit remediation",
+      "evidence": [
+        "tests/integration/rbac-escalation.test.ts (4)",
+        "tests/integration/application-patch.test.ts (2)",
+        "tests/integration/schedule-enforcement.test.ts, ws-validation.test.ts",
+        "tests/unit/agent-config-secrets.test.ts, jti-store.test.ts, agent-control-validation.test.ts",
+        "full suite: 69/69 across 14 files"
+      ]
+    },
+    {
+      "id": "T-024",
+      "featureId": "UI-011",
+      "spec": "specs/024-production-hardening/spec.md",
+      "priority": "P1",
+      "status": "COMPLETED",
+      "title": "Post-upgrade E2E/accessibility, crypto hardening and real-host Mode B smoke",
+      "evidence": [
+        "Vitest 69/69 at 20:28–20:33; portal E2E pass 19:36; accessibility axe/mobile 5 passed + 1 skipped 19:40; Electron source E2E pass 20:06",
+        "scrypt N=32768/keylen 64, 80-bit recovery codes, API/agent source maps disabled, .env ACL restricted, agent key DPAPI-protected",
+        "Mode B real-host smoke: 474x381 frame, 43431 B, post-input hash changed, root PID reaped"
+      ]
     }
   ]
 }

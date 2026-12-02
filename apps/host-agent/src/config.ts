@@ -1,8 +1,15 @@
 import { createPrivateKey, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { hostname, platform, release } from "node:os";
+import {
+  fallbackKeyPath,
+  isEncryptedSecret,
+  openSecret,
+  restrictFilePermissionsSync,
+  sealSecret,
+} from "./secret-store.js";
 
 export interface AgentConfig {
   server: string;
@@ -87,8 +94,10 @@ Options:
   --help                Show this help
 
 The agent stores an Ed25519 private key locally; the server only receives the public key.
-The agent never accepts executable paths from a browser. It launches only applications
-included in a signed, short-lived launch ticket from the control plane.
+On Windows the private key is protected with the current user's DPAPI credentials; on
+other platforms (development only) it is encrypted with AES-256-GCM and a separate key
+file. The agent never accepts executable paths from a browser. It launches only
+applications included in a signed, short-lived launch ticket from the control plane.
 `;
 
 export function normalizeServer(input: string): string {
@@ -113,12 +122,44 @@ export async function loadConfig(path: string): Promise<AgentConfig | null> {
   for (const field of ["server", "hostId", "privateKeyPem", "publicKeyPem", "controlPublicKeyPem"] as const) {
     if (!parsed[field] || typeof parsed[field] !== "string") throw new Error(`Agent config is missing ${field}`);
   }
+  if (isEncryptedSecret(parsed.privateKeyPem)) {
+    return { ...parsed, privateKeyPem: openSecret(parsed.privateKeyPem, fallbackKeyPath(path)) };
+  }
+  // Legacy plaintext config: keep working, but immediately rewrite it in the
+  // protected format. If the rewrite fails (read-only or locked file), warn
+  // and continue rather than bricking a working development agent.
+  try {
+    await saveConfig(path, parsed);
+    console.warn("[config] migrated the plaintext host private key to protected storage");
+  } catch (error) {
+    console.warn(`[config] could not migrate the plaintext host private key: ${(error as Error).message}`);
+  }
   return parsed;
 }
 
 export async function saveConfig(path: string, config: AgentConfig): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, JSON.stringify(config, null, 2), { encoding: "utf8", mode: 0o600 });
+  const sealed = isEncryptedSecret(config.privateKeyPem)
+    ? config.privateKeyPem
+    : sealSecret(config.privateKeyPem, fallbackKeyPath(path));
+  const diskConfig: AgentConfig = { ...config, privateKeyPem: sealed };
+  const serialized = JSON.stringify(diskConfig, null, 2);
+  // Write a temp file with restrictive permissions and rename it over the
+  // config so a crash cannot leave a truncated file. On Windows DPAPI already
+  // makes the key unreadable by other users; the ACL hardening is defense in depth.
+  const tempPath = `${path}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+  try {
+    await writeFile(tempPath, serialized, { encoding: "utf8", mode: 0o600, flag: "wx" });
+    restrictFilePermissionsSync(tempPath);
+    await rename(tempPath, path);
+  } catch {
+    // Some filesystems refuse rename-over-existing; fall back to a direct
+    // write of the already-encrypted payload and clean up the temp file.
+    await rm(tempPath, { force: true }).catch(() => undefined);
+    await writeFile(path, serialized, { encoding: "utf8", mode: 0o600 });
+    await chmod(path, 0o600).catch(() => undefined);
+  }
+  restrictFilePermissionsSync(path);
   await chmod(path, 0o600).catch(() => undefined);
 }
 

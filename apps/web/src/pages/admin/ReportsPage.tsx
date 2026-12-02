@@ -81,7 +81,7 @@ export function ReportsPage() {
               {data.byApplication.length === 0 ? (
                 <div className="p-4"><EmptyPanel title="داده‌ای در این بازه نیست" /></div>
               ) : (
-                <div className="np-table-wrap">
+                <div className="np-table-wrap" role="region" aria-label="گزارش اجرا بر اساس برنامه" tabIndex={0}>
                   <table className="w-full text-xs">
                     <thead>
                       <tr className="border-b border-border text-muted-foreground">

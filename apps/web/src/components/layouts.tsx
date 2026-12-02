@@ -39,7 +39,7 @@ import {
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import { useTheme } from "../lib/theme";
-import { BrandMark, StatusBadge } from "./common";
+import { BrandMark, SkipLink, StatusBadge } from "./common";
 
 function Controls({ compact = false }: { compact?: boolean }) {
   const { locale, setLocale, t } = useI18n();
@@ -73,10 +73,12 @@ function UserMenu() {
   return (
     <DropdownMenu
       align="end"
+      menuLabel={t("nav.profile")}
       trigger={
-        <Button variant="ghost" className="gap-2 px-2" aria-label={`${t("nav.profile")}: ${user.displayName}`}>
-          <span className="grid size-7 place-items-center rounded-full border border-border bg-secondary text-xs font-semibold">{initials}</span>
+        <Button variant="ghost" className="gap-2 px-2">
+          <span aria-hidden="true" className="grid size-7 place-items-center rounded-full border border-border bg-secondary text-xs font-semibold">{initials}</span>
           <span className="hidden max-w-32 truncate text-xs sm:block">{user.displayName}</span>
+          <span className="sr-only">{t("nav.profile")}</span>
         </Button>
       }
       items={[
@@ -125,6 +127,7 @@ export function PortalLayout() {
   const canAdmin = Boolean(user?.permissions.length);
   return (
     <div className="min-h-screen bg-background">
+      <SkipLink />
       <header className="sticky top-0 z-40 border-b border-border bg-background/92 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4">
           <div className="lg:hidden">
@@ -163,11 +166,11 @@ export function PortalLayout() {
         </div>
       </header>
       <MustChangePasswordBanner />
-      <main className="mx-auto w-full max-w-7xl px-4 py-6">
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-7xl px-4 py-6">
         <Outlet />
       </main>
       <Sheet open={menuOpen} onOpenChange={setMenuOpen} title={t("nav.portal")} side="start">
-        <nav className="flex flex-col gap-1">
+        <nav aria-label={t("nav.portal")} className="flex flex-col gap-1">
           {PORTAL_NAV.map((item) => (
             <Link
               key={item.to}
@@ -270,14 +273,15 @@ export function AdminLayout() {
   if (!user) return null;
   return (
     <div className="page-shell min-h-screen">
-      <aside className="sticky top-0 hidden h-screen w-[var(--sidebar-width)] shrink-0 border-e border-border bg-card/30 p-3 lg:block">
-        <div className="px-2 py-2">
+      <SkipLink />
+      <aside className="sticky top-0 hidden h-screen w-[var(--sidebar-width)] shrink-0 border-e border-border bg-card/30 p-3 lg:flex lg:flex-col">
+        <div className="shrink-0 px-2 py-2">
           <BrandMark />
         </div>
-        <Sidebar className="h-[calc(100vh-6.5rem)] w-full overflow-y-auto border-0 bg-transparent p-0">
+        <Sidebar navLabel={t("nav.admin")} className="min-h-0 w-full flex-1 overflow-y-auto border-0 bg-transparent p-0">
           <AdminNav />
         </Sidebar>
-        <div className="mt-2 flex items-center justify-between border-t border-border px-2 pt-2">
+        <div className="mt-2 flex shrink-0 items-center justify-between border-t border-border px-2 pt-2">
           <Button variant="ghost" size="sm" onClick={() => (window.location.href = "/")}>
             <ArrowLeft className="size-4" /> {t("nav.returnToPortal")}
           </Button>
@@ -309,13 +313,15 @@ export function AdminLayout() {
           </div>
         </header>
         <MustChangePasswordBanner />
-        <main className="mx-auto w-full max-w-[100rem] px-4 py-5">
+        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[100rem] px-4 py-5">
           <Outlet />
         </main>
       </div>
       <Sheet open={menuOpen} onOpenChange={setMenuOpen} title={t("nav.admin")} side="start">
         <div className="pb-6">
-          <AdminNav onNavigate={() => setMenuOpen(false)} />
+          <nav aria-label={t("nav.admin")}>
+            <AdminNav onNavigate={() => setMenuOpen(false)} />
+          </nav>
           <div className="mt-4 border-t border-border pt-3">
             <Button variant="ghost" size="sm" onClick={() => (window.location.href = "/")}>
               <AppWindow className="size-4" /> {t("nav.returnToPortal")}

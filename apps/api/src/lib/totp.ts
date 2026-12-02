@@ -82,8 +82,10 @@ export function otpauthUri(secret: string, account: string, issuer = "NetPlus"):
 
 export function generateRecoveryCodes(count = 10): string[] {
   return Array.from({ length: count }, () => {
-    const raw = randomBytes(6).toString("hex").toUpperCase();
-    return `${raw.slice(0, 5)}-${raw.slice(5, 10)}-${raw.slice(10, 12)}`;
+    // 80 bits, displayed in four groups. Existing shorter codes remain valid
+    // because verification normalises and hashes the supplied value.
+    const raw = randomBytes(10).toString("hex").toUpperCase();
+    return `${raw.slice(0, 5)}-${raw.slice(5, 10)}-${raw.slice(10, 15)}-${raw.slice(15, 20)}`;
   });
 }
 

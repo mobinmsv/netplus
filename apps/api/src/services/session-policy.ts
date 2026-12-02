@@ -17,13 +17,22 @@ export async function loadSessionPolicy(db: Db, sessionId: string): Promise<{
   allowedExtensions: string[];
   fileSizeLimitMb: number;
 } | null> {
-  const row = await db.query<{ policy: Record<string, unknown>; kind: string }>(
-    `SELECT a.policy, a.kind FROM sessions s JOIN applications a ON a.id=s.application_id WHERE s.id=$1`,
+  const row = await db.query<{
+    policy: Record<string, unknown>;
+    effective_policy: Record<string, unknown> | null;
+    kind: string;
+  }>(
+    `SELECT a.policy, a.kind, s.metadata->'policy' AS effective_policy
+       FROM sessions s JOIN applications a ON a.id=s.application_id
+      WHERE s.id=$1`,
     [sessionId],
   );
   const r = row.rows[0];
   if (!r) return null;
-  const p = r.policy ?? {};
+  // Prefer the policy resolved and tightened at launch (including assignment
+  // overrides). Falling back to the base application policy keeps old sessions
+  // readable, but new sessions must not silently lose their overrides.
+  const p = r.effective_policy ?? r.policy ?? {};
   return {
     clipboard: String(p.clipboard ?? "disabled"),
     fileTransfer: String(p.fileTransfer ?? "disabled"),

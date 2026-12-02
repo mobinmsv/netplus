@@ -1,7 +1,10 @@
 node_modules/
 dist/
 build/
-release/
+!apps/electron-client/build/
+!apps/electron-client/build/**
+/release/
+apps/electron-client/release/
 coverage/
 *.log
 .env
@@ -10,6 +13,8 @@ coverage/
 .data/
 certificates/*.pem
 certificates/*.key
+*.pem
+*.key
 research/reference-products/*
 !research/reference-products/README.md
 research/evidence/*.exe

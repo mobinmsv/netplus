@@ -43,7 +43,7 @@ export function AuditPage() {
       <div className="mb-3 flex flex-wrap gap-2">
         <div className="relative min-w-56 flex-1">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input placeholder="جست‌وجوی کنش، کاربر یا شیء…" className="ps-9" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+          <Input aria-label="جست‌وجوی رویدادها" placeholder="جست‌وجوی کنش، کاربر یا شیء…" className="ps-9" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
         </div>
         <Select
           aria-label="دسته"
@@ -80,7 +80,7 @@ export function AuditPage() {
         <EmptyPanel title="رویدادی یافت نشد" description="فیلترها را تغییر دهید یا پس از انجام یک اقدام مدیریتی دوباره بررسی کنید." />
       ) : (
         <div className="overflow-hidden rounded-surface border-line border-border">
-          <div className="np-table-wrap">
+          <div className="np-table-wrap" role="region" aria-label="رویدادهای ممیزی" tabIndex={0}>
             <table className="w-full text-xs">
               <thead className="bg-card/70">
                 <tr className="border-b border-border text-muted-foreground">

@@ -9,7 +9,7 @@ Date: 2026-12-02 (Asia/Tehran)
 - User `user.a@netplus.local` sees only `App_A`; `user.b@netplus.local` sees `App_B`/`App_C`; `user.c@netplus.local` sees none.
 - User A launched `App_A` (Character Map), received live frames in Chrome and injected mouse/keyboard input.
 - Integration tests with a fake protocol agent prove the authorization/ticket/session path without claiming screen capture.
-- Automated test suite: 44 passing at last run (27 unit, 17 integration).
+- Automated test suite: 69 passing (40 unit, 29 integration; 14 files) in the verified 20:28–20:33 run after the production dependency upgrade and scrypt/recovery hardening.
 - Admin UI and portal work in Chrome at the served production build.
 
 ## Environment quirks
@@ -27,21 +27,25 @@ Date: 2026-12-02 (Asia/Tehran)
 
 1. Session header on narrow viewports needs a responsive pass; metrics/buttons can crowd.
 2. `formatDate` now converts dates to Persian digits; re-verify all admin tables after a rebuild.
-3. Clipboard read path was added but needs a real E2E test after agent restart.
-4. Real process-tree cleanup should be tested by ending a session and verifying the child process exited.
+3. Clipboard read/write paths exist and agent messages are host-bound, but a full browser clipboard E2E is still pending.
+4. A gated real-host process-tree test exists under `tests/windows/`; run it by ending a session and verifying the child process exited.
 5. Host agent is not installed as a Windows service; it is a development process.
-6. `apps/web` does not yet have Playwright tests; UI was validated manually through the browse tool.
-7. No SBOM/license scan yet.
+6. Playwright portal, Electron source and accessibility/axe/mobile E2Es now exist. Live-session/admin-route and screen-reader coverage still need work; one supplemental admin-route axe sweep is skipped. UI was otherwise validated manually through the browse tool.
+7. SBOM (CycloneDX 1.5, 119 production components, lockfile SHA-256 embedded) and license inventory exist; `pnpm audit --prod` reports 0 advisories / 183 production deps at point-in-time, but there is no maintained CVE programme or independent pentest.
 8. Root `package.json` is now ESM (`"type": "module"`); root scripts are `.mjs`/`.ts` and tests are ESM.
 
 ## Current final state (2026-12-02)
 
-- 44 Vitest tests + 1 Chrome Playwright portal E2E pass.
+- 69 Vitest tests (40 unit, 29 integration; 14 files) pass in the verified 20:28–20:33 run after the dependency upgrade and scrypt/recovery hardening. Playwright: portal pass 19:36; accessibility/axe 5 passed + 1 skipped 19:40 (0 serious/critical); Electron source shell pass 20:06. The packaged `win-unpacked` Electron app passed the smoke and opened the server-setup window; the current EXEs were rebuilt at 20:10 and the final 17:10 bundle includes them.
+- Real-host Mode B smoke post-DPAPI: PASS (474×381 frame, 43,431 B, post-input hash changed, root PID reaped); hidden-console agent launch limitation documented.
 - Real Windows host evidence exists for app-only capture, mouse, keyboard, second user/app, revocation and idle timeout.
-- Feature matrix: 37.0% verified/tested tracked scope; 35 BLOCKED. Not TSplus parity.
-- Graphify code-only graph: 1,307 nodes / 3,542 edges / 73 communities (`docs/CODE_GRAPH.md`).
+- Feature matrix: 127 tracked features — 20 VERIFIED, 27 TESTED, 33 IMPLEMENTED, 9 IN_PROGRESS, 33 BLOCKED, 4 DISCOVERED, 1 N/A; 37.0% verified/tested tracked scope. Not TSplus parity.
+- Electron: sandboxed shell + unsigned NSIS/portable EXEs (`apps/electron-client/release`) rebuilt after the upgrade; the final 17:10 release bundle includes the current 20:10 EXEs. Signing/auto-update/admin/native parity and host-agent MSI/service remain incomplete.
+- SBOM (119 production components) and license inventory exist; point-in-time `pnpm audit --prod` is clean (0/183), but a maintained CVE programme and independent pentest remain missing.
+- Crypto/build hardening: scrypt N=32768/keylen 64, 80-bit recovery codes, API/agent source maps disabled, `.env` ACL restricted to Administrators + current user, agent key DPAPI-protected.
+- Graphify code-only graph: 1,594 nodes / 4,197 edges / 93 communities (`docs/CODE_GRAPH.md`; navigation aid, not security evidence).
 - VibeFarsi MCP is configured in OpenCode; components/provenance are vendored.
-- Remaining blockers: OS isolation, RDP/WebRTC, printing/file transfer, Electron/installers, federation, TSplus runtime/perf lab.
+- Remaining blockers: OS isolation, RDP/WebRTC, printing/file transfer, full Electron parity/signed installers, federation, TSplus runtime/perf lab.
 
 ## Exact resume commands
 

@@ -57,7 +57,9 @@ export const DEFAULT_APPLICATION_POLICY: ApplicationPolicy = {
   clipboard: "disabled",
   fileTransfer: "disabled",
   printing: false,
-  audio: true,
+  // Audio redirection is not implemented; default to the least-privilege value
+  // so a future transport cannot silently turn it on.
+  audio: false,
   microphone: false,
   allowedChildProcesses: [],
   allowedDirectories: [],
@@ -98,7 +100,9 @@ export function mergePolicy(base: ApplicationPolicy, override?: Partial<Applicat
   if (Array.isArray(override.allowedExtensions)) out.allowedExtensions = intersectStrings(base.allowedExtensions, override.allowedExtensions);
   if (typeof override.fileSizeLimitMb === "number") out.fileSizeLimitMb = Math.min(base.fileSizeLimitMb, override.fileSizeLimitMb);
   if (override.network) out.network = base.network === "deny" || override.network === "deny" ? "deny" : "allow";
-  if (override.captureMode) out.captureMode = override.captureMode === "desktop" ? "desktop" : base.captureMode;
+  // Overrides may only tighten. Desktop capture is broader than window capture,
+  // so an assignment can request window mode but can never widen to desktop.
+  if (override.captureMode === "window") out.captureMode = "window";
   return out;
 }
 

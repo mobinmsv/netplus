@@ -6,7 +6,8 @@ export default defineConfig({
   target: "node22",
   outDir: "dist",
   clean: true,
-  sourcemap: true,
+  // Do not publish source maps with the server bundle.
+  sourcemap: false,
   splitting: false,
   noExternal: ["@netplus/shared"],
 });

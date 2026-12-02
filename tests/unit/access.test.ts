@@ -128,6 +128,15 @@ describe("policy overrides are monotonic (tighten only)", () => {
     expect(merged.fileSizeLimitMb).toBe(10);
   });
 
+  it("cannot widen capture mode or enable audio", () => {
+    const merged = mergePolicy(
+      { ...DEFAULT_APPLICATION_POLICY, captureMode: "window", audio: false },
+      { captureMode: "desktop", audio: true },
+    );
+    expect(merged.captureMode).toBe("window");
+    expect(merged.audio).toBe(false);
+  });
+
   it("intersects path and child-process allowlists", () => {
     const merged = mergePolicy(
       { ...DEFAULT_APPLICATION_POLICY, allowedDirectories: ["C:\\A", "C:\\B"], allowedChildProcesses: ["a.exe", "b.exe"] },

@@ -98,7 +98,7 @@ export function AdminSessionsPage() {
       <div className="mb-3 flex flex-wrap gap-2">
         <div className="relative max-w-sm flex-1">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input placeholder="کاربر، برنامه یا میزبان…" className="ps-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Input aria-label="جست‌وجوی نشست‌ها" placeholder="کاربر، برنامه یا میزبان…" className="ps-9" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         <Select
           aria-label="وضعیت نشست"
@@ -124,7 +124,7 @@ export function AdminSessionsPage() {
         <EmptyPanel title="نشستی یافت نشد" description="با اجرای یک برنامه توسط کاربر، نشست اینجا ظاهر می‌شود." />
       ) : (
         <div className="overflow-hidden rounded-surface border-line border-border">
-          <div className="np-table-wrap">
+          <div className="np-table-wrap" role="region" aria-label="نشست‌های زنده" tabIndex={0}>
             <table className="w-full text-xs">
               <thead className="bg-card/70">
                 <tr className="border-b border-border text-muted-foreground">

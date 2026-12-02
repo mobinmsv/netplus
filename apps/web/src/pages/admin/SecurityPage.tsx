@@ -57,15 +57,16 @@ export function SecurityPage() {
           ) : !events.data?.events.length ? (
             <div className="p-4"><EmptyPanel title="رویداد امنیتی ثبت نشده" description="پس از ورودهای ناموفق یا اقدامات حساس، رویدادها اینجا نمایش داده می‌شوند." /></div>
           ) : (
-            <div className="scrollbar-thin max-h-[34rem] overflow-y-auto">
+            <div className="scrollbar-thin max-h-[34rem] overflow-y-auto" role="region" aria-label="رویدادهای امنیتی" tabIndex={0}>
               <table className="w-full text-xs">
+                <caption className="sr-only">رویدادهای امنیتی</caption>
                 <thead className="sticky top-0 bg-card/95 backdrop-blur">
                   <tr className="border-b border-border text-muted-foreground">
-                    <th className="px-3 py-2 text-start font-medium">زمان</th>
-                    <th className="px-3 py-2 text-start font-medium">کنش</th>
-                    <th className="px-3 py-2 text-start font-medium">کنشگر</th>
-                    <th className="px-3 py-2 text-start font-medium">شدت</th>
-                    <th className="px-3 py-2 text-start font-medium">IP</th>
+                    <th scope="col" className="px-3 py-2 text-start font-medium">زمان</th>
+                    <th scope="col" className="px-3 py-2 text-start font-medium">کنش</th>
+                    <th scope="col" className="px-3 py-2 text-start font-medium">کنشگر</th>
+                    <th scope="col" className="px-3 py-2 text-start font-medium">شدت</th>
+                    <th scope="col" className="px-3 py-2 text-start font-medium">IP</th>
                   </tr>
                 </thead>
                 <tbody>

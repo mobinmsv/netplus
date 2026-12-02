@@ -60,7 +60,7 @@ export function SessionPage() {
   const { locale } = useI18n();
 
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
-  const wrapRef = React.useRef<HTMLDivElement>(null);
+  const wrapRef = React.useRef<HTMLElement>(null);
   const socketRef = React.useRef<WebSocket | null>(null);
   const stoppedRef = React.useRef(false);
   const endedRef = React.useRef(false);
@@ -84,6 +84,7 @@ export function SessionPage() {
   const [clipboardText, setClipboardText] = React.useState("");
   const [notice, setNotice] = React.useState<string | null>(null);
   const [keyboardOpen, setKeyboardOpen] = React.useState(false);
+  const [keyboardActive, setKeyboardActive] = React.useState(false);
   const [transport, setTransport] = React.useState("websocket-frames");
 
   const send = React.useCallback((message: ClientToServer) => {
@@ -258,50 +259,49 @@ export function SessionPage() {
     return () => window.clearInterval(stats);
   }, []);
 
-  React.useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
-      const browserShortcut =
-        event.key === "F5" ||
-        event.key === "F12" ||
-        ((event.ctrlKey || event.metaKey) && ["r", "R", "l", "L", "t", "T", "w", "W"].includes(event.key)) ||
-        ((event.ctrlKey || event.metaKey) && event.shiftKey && ["i", "I", "j", "J", "c", "C"].includes(event.key));
-      if (browserShortcut) return;
+  // Keyboard input is captured only while the remote canvas owns focus. A global
+  // listener would swallow Tab/Enter/Space and make the surrounding controls
+  // unreachable for keyboard and screen-reader users. Escape releases focus.
+  const handleCanvasKeyDown = (event: React.KeyboardEvent<HTMLCanvasElement>) => {
+    if (event.key === "Escape") {
       event.preventDefault();
-      send({
-        type: "input",
-        event: {
-          kind: "key",
-          action: "down",
-          code: event.code,
-          key: event.key,
-          text: event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey ? event.key : undefined,
-          modifiers: { ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey, meta: event.metaKey },
-        },
-      });
-    };
-    const onKeyUp = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
-      send({
-        type: "input",
-        event: {
-          kind: "key",
-          action: "up",
-          code: event.code,
-          key: event.key,
-          modifiers: { ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey, meta: event.metaKey },
-        },
-      });
-    };
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("keyup", onKeyUp);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("keyup", onKeyUp);
-    };
-  }, [send]);
+      event.currentTarget.blur();
+      setKeyboardActive(false);
+      return;
+    }
+    const browserShortcut =
+      event.key === "F5" ||
+      event.key === "F12" ||
+      ((event.ctrlKey || event.metaKey) && ["r", "R", "l", "L", "t", "T", "w", "W"].includes(event.key)) ||
+      ((event.ctrlKey || event.metaKey) && event.shiftKey && ["i", "I", "j", "J", "c", "C"].includes(event.key));
+    if (browserShortcut) return;
+    event.preventDefault();
+    send({
+      type: "input",
+      event: {
+        kind: "key",
+        action: "down",
+        code: event.code,
+        key: event.key,
+        text: event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey ? event.key : undefined,
+        modifiers: { ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey, meta: event.metaKey },
+      },
+    });
+  };
+
+  const handleCanvasKeyUp = (event: React.KeyboardEvent<HTMLCanvasElement>) => {
+    if (event.key === "Escape") return;
+    send({
+      type: "input",
+      event: {
+        kind: "key",
+        action: "up",
+        code: event.code,
+        key: event.key,
+        modifiers: { ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey, meta: event.metaKey },
+      },
+    });
+  };
 
   const mapPoint = (event: React.PointerEvent | React.MouseEvent): { x: number; y: number } => {
     const canvas = canvasRef.current;
@@ -326,8 +326,9 @@ export function SessionPage() {
     send({ type: "input", event: { kind: "mouse", action: "move", x: point.x, y: point.y } });
   };
 
-  const onPointerDown = (event: React.PointerEvent) => {
+  const onPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.focus({ preventScroll: true });
     const point = mapPoint(event);
     send({ type: "input", event: { kind: "mouse", action: "down", button: event.button, x: point.x, y: point.y } });
   };
@@ -397,7 +398,12 @@ export function SessionPage() {
           </div>
           <p className="terminal-label">{transport} · {dimensions.width}×{dimensions.height}</p>
         </div>
-        <Badge variant={status === "connected" ? "success" : status === "reconnecting" ? "warning" : "destructive"} className="gap-1">
+        <Badge
+          variant={status === "connected" ? "success" : status === "reconnecting" ? "warning" : "destructive"}
+          className="gap-1"
+          role="status"
+          aria-live="polite"
+        >
           <Signal className="size-3" /> {statusLabel(status)}
         </Badge>
         <div className="hidden items-center gap-3 text-[11px] text-muted-foreground sm:flex">
@@ -412,8 +418,22 @@ export function SessionPage() {
         <Button variant="ghost" size="icon" onClick={() => setClipboardOpen(true)} aria-label="کلیپ‌بورد">
           <Clipboard className="size-4" />
         </Button>
-        <Button variant="ghost" size="icon" onClick={() => setKeyboardOpen((v) => !v)} aria-label="صفحه‌کلید">
-          <Keyboard className="size-4" />
+        <Button
+          id="session-keyboard-toggle"
+          variant="ghost"
+          size="icon"
+          onClick={() => {
+            if (keyboardOpen) {
+              setKeyboardOpen(false);
+              requestAnimationFrame(() => document.getElementById("session-keyboard-toggle")?.focus());
+            } else {
+              setKeyboardOpen(true);
+            }
+          }}
+          aria-label="صفحه‌کلید"
+          aria-expanded={keyboardOpen}
+        >
+          <Keyboard className="size-4" aria-hidden="true" />
         </Button>
         <Button variant="ghost" size="icon" onClick={() => wrapRef.current?.requestFullscreen().catch(() => undefined)} aria-label="تمام‌صفحه">
           <Expand className="size-4" />
@@ -428,30 +448,44 @@ export function SessionPage() {
           <Loader2 className="size-3.5 animate-spin" /> تلاش برای اتصال دوباره به میزبان…
         </div>
       )}
+      {keyboardActive && (
+        <div role="status" className="flex items-center justify-center gap-2 border-b border-primary/30 bg-primary/10 px-3 py-1.5 text-xs text-primary">
+          <Keyboard className="size-3.5" aria-hidden="true" /> کیبورد به نشست متصل است؛ برای بازگشت به کنترل‌های صفحه <kbd className="rounded border border-primary/40 px-1">Esc</kbd> بزنید.
+        </div>
+      )}
       {error && status !== "connected" && (
-        <div className="flex items-center justify-center gap-2 border-b border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs text-destructive">
+        <div role="alert" className="flex items-center justify-center gap-2 border-b border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs text-destructive">
           <WifiOff className="size-3.5" /> {error}
         </div>
       )}
       {notice && (
-        <div className="flex items-center justify-between gap-2 border-b border-primary/30 bg-primary/10 px-3 py-1.5 text-xs text-primary">
+        <div role="status" className="flex items-center justify-between gap-2 border-b border-primary/30 bg-primary/10 px-3 py-1 text-xs text-primary">
           <span>{notice}</span>
-          <button type="button" className="underline" onClick={() => setNotice(null)}>
+          <button type="button" className="min-h-8 px-2 underline" onClick={() => setNotice(null)}>
             بستن
           </button>
         </div>
       )}
 
-      <div ref={wrapRef} className="remote-canvas-wrap flex min-h-0 flex-1 items-center justify-center">
+      <main ref={wrapRef} aria-label="نشست ریموت" className="remote-canvas-wrap relative flex min-h-0 flex-1 items-center justify-center">
+        <p id="remote-canvas-help" className="sr-only">
+          برای کنترل صفحه‌کلید ریموت، روی این ناحیه کلیک کنید یا با Tab به آن بروید. برای آزادسازی کیبورد و بازگشت به کنترل‌های صفحه، Escape بزنید.
+        </p>
         <canvas
           ref={canvasRef}
-          className="remote-canvas h-full w-full"
+          className="remote-canvas h-full w-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
           tabIndex={0}
           aria-label="سطح دسکتاپ یا برنامه‌ی ریموت"
+          aria-describedby="remote-canvas-help"
+          aria-keyshortcuts="Escape"
           onPointerMove={onPointerMove}
           onPointerDown={onPointerDown}
           onPointerUp={onPointerUp}
           onWheel={onWheel}
+          onKeyDown={handleCanvasKeyDown}
+          onKeyUp={handleCanvasKeyUp}
+          onFocus={() => setKeyboardActive(true)}
+          onBlur={() => setKeyboardActive(false)}
           onContextMenu={(event) => event.preventDefault()}
         />
         {status !== "connected" && status !== "reconnecting" && (
@@ -471,17 +505,25 @@ export function SessionPage() {
             </div>
           </div>
         )}
-      </div>
+      </main>
 
       {keyboardOpen && (
         <div className="border-t border-border bg-card/95 p-2">
           <div className="mb-1 flex items-center justify-between text-[11px] text-muted-foreground">
             <span>ورودی متنی برای صفحه‌های لمسی و صفحه‌کلید مجازی</span>
-            <button type="button" onClick={() => setKeyboardOpen(false)} className="underline">
+            <button
+              type="button"
+              onClick={() => {
+                setKeyboardOpen(false);
+                requestAnimationFrame(() => document.getElementById("session-keyboard-toggle")?.focus());
+              }}
+              className="min-h-8 px-2 underline"
+            >
               بستن
             </button>
           </div>
           <textarea
+            id="session-keyboard-input"
             autoFocus
             aria-label="ورودی متنی ریموت"
             className="h-16 w-full resize-none rounded-control border-line border-border bg-background p-2 text-sm"

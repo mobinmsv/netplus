@@ -3,6 +3,7 @@
 import * as React from "react";
 import { X } from "lucide-react";
 import { cn } from "@ui/lib/utils";
+import { focusFirstWithin, trapTabKey } from "@ui/lib/focus";
 
 export interface DialogProps {
   open: boolean;
@@ -18,7 +19,8 @@ export interface DialogProps {
 
 /**
  * پنجره (مودال). Closes on Escape and overlay click, locks body scroll,
- * moves focus inside on open and restores it on close.
+ * moves focus inside on open, keeps Tab/Shift+Tab inside, and restores focus
+ * to the opener on close.
  */
 export function Dialog({ open, onOpenChange, title, description, children, footer, role = "dialog", className }: DialogProps) {
   const panel = React.useRef<HTMLDivElement>(null);
@@ -30,13 +32,16 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
     const prev = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    panel.current?.querySelector<HTMLElement>("[data-autofocus], button, input, textarea, select, a[href]")?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onOpenChange(false);
+    focusFirstWithin(panel.current);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      onOpenChange(false);
+    };
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prevOverflow;
-      prev?.focus();
+      if (prev?.isConnected) prev.focus({ preventScroll: true });
     };
   }, [open, onOpenChange]);
 
@@ -53,9 +58,11 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
         aria-describedby={description ? descId : undefined}
-        onClick={(e) => e.stopPropagation()}
+        tabIndex={-1}
+        onKeyDown={(event) => trapTabKey(event, panel.current)}
+        onClick={(event) => event.stopPropagation()}
         className={cn(
-          "w-full max-w-md rounded-surface border-line border-border bg-popover p-5 text-popover-foreground shadow-overlay",
+          "w-full max-w-md rounded-surface border-line border-border bg-popover p-5 text-popover-foreground shadow-overlay focus:outline-none",
           "animate-fade-up [animation-duration:250ms]",
           className,
         )}

@@ -1,0 +1,120 @@
+import { describe, expect, it } from "vitest";
+import { generateKeyPairSync } from "node:crypto";
+import { parseServerToAgent, clampQuality } from "../../apps/host-agent/src/control-validation.js";
+import { HostAgent } from "../../apps/host-agent/src/agent.js";
+import type { AgentConfig } from "../../apps/host-agent/src/config.js";
+
+function agentConfig(): AgentConfig {
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  return {
+    server: "http://127.0.0.1:8080",
+    hostId: "00000000-0000-4000-8000-000000000001",
+    hostname: "validation-host",
+    name: "Validation Host",
+    privateKeyPem: privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+    publicKeyPem: publicKey.export({ type: "spki", format: "pem" }).toString(),
+    controlPublicKeyPem: publicKey.export({ type: "spki", format: "pem" }).toString(),
+    enrolledAt: new Date().toISOString(),
+  };
+}
+
+const validQuality = { maxFps: 30, quality: 70, scale: 0.85, preferredFormat: "jpeg" };
+
+describe("host-agent control message runtime validation", () => {
+  it("accepts realistic input and quality messages", () => {
+    const messages = [
+      { type: "session.quality", sessionId: "session-1", quality: validQuality },
+      { type: "session.input", sessionId: "session-1", event: { kind: "mouse", action: "move", x: 0.5, y: 0.5 } },
+      { type: "session.input", sessionId: "session-1", event: { kind: "mouse", action: "down", button: 0, x: 0, y: 1 } },
+      { type: "session.input", sessionId: "session-1", event: { kind: "wheel", x: 0.2, y: 0.3, deltaX: -5, deltaY: 120 } },
+      { type: "session.input", sessionId: "session-1", event: { kind: "key", action: "down", code: "Enter", key: "Enter", modifiers: { shift: false } } },
+      { type: "session.input", sessionId: "session-1", event: { kind: "key", action: "down", code: "Unidentified", key: "z", text: "z" } },
+      { type: "ping", ts: Date.now() },
+      { type: "inventory.request", requestId: "request-1" },
+      { type: "terminate", sessionId: "session-1", reason: "user_requested" },
+    ];
+    for (const message of messages) {
+      const result = parseServerToAgent(JSON.stringify(message));
+      expect(result.ok, JSON.stringify(message)).toBe(true);
+    }
+  });
+
+  it("rejects the audit A-03 null/empty quality and event payloads without throwing", () => {
+    const payloads = [
+      JSON.stringify({ type: "session.quality", sessionId: "s", quality: null }),
+      JSON.stringify({ type: "session.quality", sessionId: "s", quality: [] }),
+      JSON.stringify({ type: "session.quality", sessionId: "s", quality: {} }),
+      JSON.stringify({ type: "session.quality", sessionId: "s", quality: { maxFps: 0, quality: 70, scale: 1 } }),
+      JSON.stringify({ type: "session.quality", sessionId: "s", quality: { maxFps: 121, quality: 70, scale: 1 } }),
+      JSON.stringify({ type: "session.quality", sessionId: "s", quality: { maxFps: 30, quality: 0, scale: 1 } }),
+      JSON.stringify({ type: "session.quality", sessionId: "s", quality: { maxFps: 30, quality: 101, scale: 1 } }),
+      JSON.stringify({ type: "session.quality", sessionId: "s", quality: { maxFps: 30, quality: 70, scale: 0.05 } }),
+      JSON.stringify({ type: "session.quality", sessionId: "s", quality: { maxFps: "30", quality: 70, scale: 1 } }),
+      JSON.stringify({ type: "session.input", sessionId: "s", event: null }),
+      JSON.stringify({ type: "session.input", sessionId: "s", event: [] }),
+      JSON.stringify({ type: "session.input", sessionId: "s", event: {} }),
+      JSON.stringify({ type: "session.input", sessionId: "s", event: { kind: "key" } }),
+      JSON.stringify({ type: "session.input", sessionId: "s", event: { kind: "mouse", action: "click", x: "0.5", y: 0.5 } }),
+      JSON.stringify({ type: "session.input", sessionId: "s", event: { kind: "mouse", action: "click", x: 1.5, y: 0.5 } }),
+      JSON.stringify({ type: "session.input", sessionId: "s", event: { kind: "mouse", action: "click" } }),
+      JSON.stringify({ type: "launch", sessionId: "s", ticket: "np1.secret-ticket-material.signature", app: null }),
+      JSON.stringify({ type: "terminate", sessionId: "s" }),
+      JSON.stringify({ type: "terminate", reason: "x" }),
+      JSON.stringify({ type: "ping", ts: "now" }),
+      JSON.stringify({ type: "inventory.request" }),
+      JSON.stringify({ type: "hello", hostId: "h" }),
+      JSON.stringify({ type: "unknown.type" }),
+      JSON.stringify({ type: "session.clipboard", sessionId: "s", text: null }),
+      "null",
+      "[]",
+      "not json",
+      "",
+    ];
+    for (const raw of payloads) {
+      let result: ReturnType<typeof parseServerToAgent> | null = null;
+      expect(() => {
+        result = parseServerToAgent(raw);
+      }, raw.slice(0, 80)).not.toThrow();
+      expect(result && !result.ok, raw.slice(0, 80)).toBe(true);
+      if (result && !result.ok) {
+        // Diagnostics must not echo ticket material or arbitrary values.
+        expect(result.reason).not.toContain("secret-ticket-material");
+      }
+    }
+  });
+
+  it("keeps the agent alive when the private dispatcher receives malformed messages", () => {
+    const agent = new HostAgent(agentConfig(), { jtiStorePath: null });
+    const dispatch = (agent as unknown as { handleMessage(raw: string): void }).handleMessage.bind(agent);
+    const hostile = [
+      JSON.stringify({ type: "session.quality", sessionId: "s", quality: null }),
+      JSON.stringify({ type: "session.input", sessionId: "s", event: null }),
+      JSON.stringify({ type: "session.input", sessionId: "s", event: {} }),
+      JSON.stringify({ type: "launch", sessionId: "s", ticket: "x", app: null }),
+      JSON.stringify({ type: "terminate", sessionId: null, reason: null }),
+      "not json",
+    ];
+    for (const raw of hostile) {
+      expect(() => dispatch(raw), raw).not.toThrow();
+    }
+    // A valid but session-less quality message is ignored, not applied.
+    expect(() => dispatch(JSON.stringify({ type: "session.quality", sessionId: "missing", quality: validQuality }))).not.toThrow();
+    // A valid ping still works (no socket is open in this unit test).
+    expect(() => dispatch(JSON.stringify({ type: "ping", ts: 1 }))).not.toThrow();
+  });
+
+  it("clamps accepted quality settings to the agent's capture bounds", () => {
+    expect(clampQuality({ maxFps: 120, quality: 100, scale: 0.1, preferredFormat: "webp" })).toEqual({
+      maxFps: 60,
+      quality: 95,
+      scale: 0.25,
+      preferredFormat: "jpeg",
+    });
+    expect(clampQuality({ maxFps: 1, quality: 1, scale: 1, preferredFormat: "jpeg" })).toEqual({
+      maxFps: 1,
+      quality: 30,
+      scale: 1,
+      preferredFormat: "jpeg",
+    });
+  });
+});

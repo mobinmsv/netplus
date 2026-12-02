@@ -94,7 +94,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
         "style-src": ["'self'", "'unsafe-inline'"],
         "img-src": ["'self'", "data:", "blob:"],
         "font-src": ["'self'", "data:"],
-        "connect-src": ["'self'", "ws:", "wss:"],
+        // Only the portal origin may be contacted. A bare ws:/wss: source
+        // would let injected script exfiltrate data to any WebSocket host.
+        "connect-src": ["'self'", config.PUBLIC_ORIGIN, config.PUBLIC_ORIGIN.replace(/^http/, "ws")],
         "object-src": ["'none'"],
         "frame-ancestors": ["'none'"],
         "base-uri": ["'self'"],
@@ -106,7 +108,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
     global: true,
     max: 600,
     timeWindow: "1 minute",
-    allowList: (req) => req.url === "/health" || req.url === "/metrics",
+    allowList: (req) => req.url === "/health",
     keyGenerator: (req) => req.ip,
     errorResponseBuilder: () => ({ error: { code: "RATE_LIMITED", message: "درخواست‌های بیش از حد؛ کمی بعد دوباره تلاش کنید" } }),
   });
@@ -122,6 +124,13 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
         req.auth = null;
       }
     }
+  });
+
+  // Authenticated API payloads contain identity, policy and session data.
+  // Never let a browser or intermediary cache them.
+  app.addHook("onSend", async (req, reply, payload) => {
+    if (req.url.startsWith("/api/")) reply.header("cache-control", "no-store");
+    return payload;
   });
 
   app.setErrorHandler((error, req, reply) => {

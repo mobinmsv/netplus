@@ -39,29 +39,34 @@ export function SidebarItem({ icon: Icon, label, href = "#", active, badge, onCl
 
 export function SidebarGroup({ title, collapsible, defaultOpen = true, children }: { title?: React.ReactNode; collapsible?: boolean; defaultOpen?: boolean; children: React.ReactNode }) {
   const [open, setOpen] = React.useState(defaultOpen);
+  const contentId = React.useId();
   return (
     <div className="space-y-0.5">
-      {title && (
+      {title && (collapsible ? (
         <button
           type="button"
-          onClick={() => collapsible && setOpen((o) => !o)}
-          className={cn("flex w-full items-center justify-between px-2.5 pb-1 pt-3 text-[11px] font-medium text-muted-foreground", collapsible && "cursor-pointer hover:text-foreground")}
+          onClick={() => setOpen((current) => !current)}
+          aria-expanded={open}
+          aria-controls={contentId}
+          className="flex w-full cursor-pointer items-center justify-between px-2.5 pb-1 pt-3 text-[11px] font-medium text-muted-foreground hover:text-foreground"
         >
           {title}
-          {collapsible && <ChevronDown className={cn("size-3 transition-transform", !open && "rotate-90")} />}
+          <ChevronDown className={cn("size-3 transition-transform", !open && "rotate-90")} aria-hidden="true" />
         </button>
-      )}
-      {open && children}
+      ) : (
+        <p className="px-2.5 pb-1 pt-3 text-[11px] font-medium text-muted-foreground">{title}</p>
+      ))}
+      <div id={contentId} hidden={!open}>{open && children}</div>
     </div>
   );
 }
 
 /** نوار کناری. A navigation column that sits at the inline-start (right in RTL). */
-export function Sidebar({ header, footer, className, children }: { header?: React.ReactNode; footer?: React.ReactNode; className?: string; children: React.ReactNode }) {
+export function Sidebar({ header, footer, className, children, navLabel }: { header?: React.ReactNode; footer?: React.ReactNode; className?: string; children: React.ReactNode; navLabel?: string }) {
   return (
     <aside className={cn("flex w-60 flex-col rounded-xl border border-border bg-card p-2", className)}>
       {header && <div className="border-b border-border px-2.5 pb-3 pt-1">{header}</div>}
-      <nav className="flex-1 space-y-0.5 py-1">{children}</nav>
+      <nav aria-label={navLabel} className="flex-1 space-y-0.5 py-1">{children}</nav>
       {footer && <div className="border-t border-border px-2.5 pt-3">{footer}</div>}
     </aside>
   );

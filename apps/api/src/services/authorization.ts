@@ -185,5 +185,7 @@ export async function requireApplicationLaunchAccess(
       "APPLICATION_ACCESS_DENIED",
     );
   }
-  return { application, decision, policy: applicationPolicy(application) };
+  // The effective policy is the merged/tightened decision policy, not the base
+  // app policy. Using the base here would silently ignore assignment overrides.
+  return { application, decision, policy: decision.policy };
 }

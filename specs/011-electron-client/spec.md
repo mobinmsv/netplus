@@ -1,7 +1,7 @@
 # Feature Specification: Electron Client and Admin Shell
 
 **Feature Branch:** `011-electron-client`  
-**Status:** NOT IMPLEMENTED / BLOCKED  
+**Status:** IMPLEMENTED (partial) / PACKAGING IN PROGRESS  
 **Created:** 2026-12-02
 
 ## Summary
@@ -20,8 +20,8 @@ Cross-platform secure Electron client and Windows administrator application reus
 
 ## Security and constraints
 
-- No Electron app or packaging exists yet (B-07).
-- Do not claim a native client until built and tested.
+- Source scaffold only: `apps/electron-client/` (sandboxed main/preload, setup window, gated E2E in `tests/e2e/electron.spec.ts`) exists as untracked workspace content at audit time. It is not built, packaged, signed or accepted; Electron is a workspace dependency but no release artifact exists (B-07).
+- Do not claim a native client until build/package/test evidence is recorded.
 
 ## Acceptance evidence
 

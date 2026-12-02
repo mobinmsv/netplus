@@ -38,6 +38,7 @@ The following are the security capabilities identified from official product sco
 ## Security analysis constraints
 
 - We did not run the Advanced Security installer or inspect protected implementation internals.
+- REA toolchain verification on 2026-12-02 found the skill and CLI present, but no native analysis provider (Hopper/Ghidra/IDA) and no usable REA MCP connection in the NetPlus session (`Request timed out`). No Advanced Security binary was inspected or executed. See `research/REA_SETUP_REPORT.md`.
 - No offensive exploit payloads or bypass instructions are included.
 - No custom cryptography is used; standard primitives (Ed25519, AES-256-GCM, scrypt, HMAC-SHA1 TOTP, SHA-256) are used through Node's crypto.
 - A real security acceptance test requires an isolated lab; see `.project-state/BLOCKERS.md` B-01/B-05/B-09.

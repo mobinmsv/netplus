@@ -3,6 +3,7 @@ import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { ShieldAlert } from "lucide-react";
 import { Button } from "@netplus/ui";
 import { RequireAuth, RequirePermission, useAuth } from "./lib/auth";
+import { useI18n } from "./lib/i18n";
 import { AdminLayout, PortalLayout } from "./components/layouts";
 import { LoginPage } from "./pages/LoginPage";
 import { PortalPage } from "./pages/PortalPage";
@@ -22,6 +23,39 @@ import { SecurityPage } from "./pages/admin/SecurityPage";
 import { ReportsPage } from "./pages/admin/ReportsPage";
 import { SettingsPage } from "./pages/admin/SettingsPage";
 import { MonitoringPage } from "./pages/admin/MonitoringPage";
+
+/** WCAG 2.4.2: every view gets a title that describes its topic, not just the product name. */
+function DocumentTitle() {
+  const location = useLocation();
+  const { t } = useI18n();
+  React.useEffect(() => {
+    const path = location.pathname;
+    const routes: [string, string][] = [
+      ["/admin/applications/new", t("admin.newApp")],
+      ["/admin/applications/", t("nav.applications")],
+      ["/admin/applications", t("nav.applications")],
+      ["/admin/monitoring", t("nav.monitoring")],
+      ["/admin/settings", t("nav.settings")],
+      ["/admin/security", t("nav.security")],
+      ["/admin/reports", t("nav.reports")],
+      ["/admin/sessions", t("nav.liveSessions")],
+      ["/admin/hosts", t("nav.hosts")],
+      ["/admin/audit", t("nav.audit")],
+      ["/admin/groups", t("nav.groups")],
+      ["/admin/roles", t("nav.roles")],
+      ["/admin/users", t("nav.users")],
+      ["/admin", t("nav.overview")],
+      ["/session/", "نشست ریموت"],
+      ["/sessions", t("nav.sessions")],
+      ["/profile", t("nav.profile")],
+      ["/login", t("login.title")],
+      ["/", t("nav.portal")],
+    ];
+    const label = routes.find(([prefix]) => (prefix === "/" ? path === "/" : path === prefix || path.startsWith(prefix)))?.[1] ?? t("nav.portal");
+    document.title = `${label} · نت پلاس`;
+  }, [location.pathname, t]);
+  return null;
+}
 
 function RequireAdmin({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -49,7 +83,9 @@ function NotFoundPage() {
 
 export function App() {
   return (
-    <Routes>
+    <>
+      <DocumentTitle />
+      <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route
         element={
@@ -192,6 +228,7 @@ export function App() {
         />
       </Route>
       <Route path="*" element={<NotFoundPage />} />
-    </Routes>
+      </Routes>
+    </>
   );
 }

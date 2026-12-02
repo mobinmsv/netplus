@@ -17,7 +17,9 @@
     "evidence": [
       "pnpm typecheck",
       "pnpm --filter @netplus/web build",
-      "agent typecheck"
+      "agent typecheck",
+      "69 Vitest tests pass (14 files)",
+      "Electron node --check (main/preload/setup); current 20:10 EXEs packaged in final 17:10 bundle; packaged win-unpacked smoke passed"
     ]
   },
   "gate5RealBrowserRemoteAccess": {
@@ -39,21 +41,26 @@
     "status": "PARTIAL",
     "evidence": [
       "real agent launch/capture/input verified",
-      "service/session worker/installer missing"
+      "Mode B real-host smoke post-DPAPI: 474x381 frame, 43431B, post-input hash changed, root PID reaped",
+      "service/session worker/installer missing; hidden-console dev launch limitation documented"
     ]
   },
   "gate8SecurityAcceptance": {
     "status": "PARTIAL",
     "evidence": [
-      "CSRF/TOTP/lockout/revocation/IDOR tests pass",
-      "penetration test/SBOM/IP-geo/federation missing"
+      "69 Vitest tests pass, including auth-session WS rejection, host-bound clipboard, serialized instance limits, RBAC escalation, application PATCH, schedule enforcement, WS validation and MFA lockout",
+      "scrypt N=32768/keylen=64; recovery codes 80-bit; TOTP-race fix; Electron security hardening; API/agent source maps disabled; .env ACL restricted; agent key DPAPI-protected",
+      "`pnpm audit --prod` reports 0 advisories / 183 production deps at point-in-time; SBOM has 119 components",
+      "maintained CVE programme/independent penetration test/IP-geo/federation still missing",
+      "independent read-only audit report exists; its findings and remediation status are tracked there"
     ]
   },
   "gate9VibeFarsiUI": {
     "status": "PARTIAL",
     "evidence": [
       "VibeFarsi provenance and manual RTL/light/dark screenshots",
-      "formal accessibility/mobile audit pending"
+      "Playwright+axe/mobile E2E: 5 passed, 1 skipped, 0 serious/critical violations; mobile contrast incomplete manually checked",
+      "screen-reader/physical-device audit and supplemental admin-route sweep still pending"
     ]
   },
   "gate10Performance": {
@@ -74,7 +81,8 @@
     "status": "PARTIAL",
     "evidence": [
       "backup/restore verified into throwaway DB",
-      "signed installers/uninstall tests still missing"
+      "current Electron NSIS/portable EXEs are unsigned; the final 17:10 release bundle includes the 20:10 EXEs; packaged smoke passed; signing/installer matrix remain",
+      "signed installers/uninstall tests/host-agent MSI still missing"
     ],
     "blocker": "B-07"
   },

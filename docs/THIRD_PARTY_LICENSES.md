@@ -1,6 +1,6 @@
 # Third-party licenses
 
-Generated from the installed pnpm tree on 2026-12-02. **6** unique package versions. Full machine-readable inventory: `docs/SBOM.json`.
+Generated from the installed pnpm tree on 2026-12-02. The production CycloneDX SBOM has **119 components** (lockfile SHA-256 `e4003cc2…`); the license distribution below covers **268 installed package entries** (production + development) and is informational. Full machine-readable inventory: `docs/SBOM.json`.
 
 ## License distribution
 
@@ -22,10 +22,10 @@ Full machine-readable inventory: `docs/SBOM.json` (CycloneDX 1.5, generated from
 
 | Package | Version | Purpose |
 |---|---|---|
-- Fastify | 5.6.2 | HTTP API framework
+| Fastify | 5.12.8 | HTTP API framework
 | pg | 8.16.3 | PostgreSQL client
-| zod | 4.1.13 | Schema validation
-| ws | 8.18.3 | WebSocket gateway/agent
+| zod | 4.6.7 | Schema validation
+| ws | 8.23.1 | WebSocket gateway/agent
 | React | 19.x | portal/admin UI (workspace)
 | Vite | 7.3.8 | web build
 | Tailwind CSS | 4.1.x | design tokens/utilities

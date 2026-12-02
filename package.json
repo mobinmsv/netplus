@@ -19,6 +19,8 @@
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
     "test:security": "vitest run tests/security",
+    "test:windows": "vitest run --config vitest.windows.config.ts",
+    "test:windows:disposable": "node --import tsx scripts/windows/run-real-agent-smoke.mts",
     "test:watch": "vitest",
     "e2e": "playwright test",
     "db:migrate": "pnpm --filter @netplus/api db:migrate",
@@ -28,6 +30,7 @@
     "lint": "pnpm -r typecheck"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.2",
     "@types/node": "^24.10.1",
     "@types/pg": "^8.15.6",

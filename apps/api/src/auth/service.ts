@@ -1,6 +1,6 @@
 import type { Db } from "../db/index.js";
 import type { AppConfig } from "../config.js";
-import { randomToken, sha256Hex, verifyPassword, hashPassword } from "../lib/crypto.js";
+import { randomToken, sha256Hex, verifyPassword, hashPassword, passwordHashNeedsRehash } from "../lib/crypto.js";
 import { generateRecoveryCodes, normalizeRecoveryCode, verifyTotp } from "../lib/totp.js";
 import { unauthorized, forbidden, badRequest } from "../lib/errors.js";
 import { recordAudit } from "../lib/audit.js";
@@ -101,6 +101,14 @@ export async function login(
     throw unauthorized("نام کاربری یا رمز عبور نادرست است", "INVALID_CREDENTIALS");
   }
 
+  if (passwordHashNeedsRehash(user.password_hash)) {
+    // Opportunistically upgrade legacy N=16384 hashes on a successful login.
+    // A failure here must not block a valid login; the old hash still verifies.
+    await db
+      .query("UPDATE users SET password_hash = $2 WHERE id = $1", [user.id, await hashPassword(input.password)])
+      .catch(() => undefined);
+  }
+
   if (user.totp_enabled) {
     let ok = false;
     let usedRecovery = false;
@@ -108,25 +116,52 @@ export async function login(
       const secret = decrypt(user.totp_secret);
       const result = verifyTotp(secret, input.totp, user.totp_last_step ? Number(user.totp_last_step) : null);
       if (result.valid && result.step) {
-        await db.query("UPDATE users SET totp_last_step = $2 WHERE id = $1", [user.id, result.step]);
-        ok = true;
+        // Conditional update closes the concurrent replay window: two requests
+        // with the same valid step can both verify against the pre-read value,
+        // but only one can advance totp_last_step.
+        const advanced = await db.query(
+          "UPDATE users SET totp_last_step = $2 WHERE id = $1 AND (totp_last_step IS NULL OR totp_last_step < $2)",
+          [user.id, result.step],
+        );
+        ok = advanced.rowCount === 1;
       }
     } else if (input.recoveryCode) {
       const normalized = normalizeRecoveryCode(input.recoveryCode);
       const hash = sha256Hex(normalized);
+      // Consume atomically so two concurrent requests cannot both use one code.
       const code = (
         await db.query<{ id: string }>(
-          "SELECT id FROM mfa_recovery_codes WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL LIMIT 1",
+          `UPDATE mfa_recovery_codes SET used_at = now()
+            WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL
+            RETURNING id`,
           [user.id, hash],
         )
       ).rows[0];
       if (code) {
-        await db.query("UPDATE mfa_recovery_codes SET used_at = now() WHERE id = $1", [code.id]);
         ok = true;
         usedRecovery = true;
       }
     }
-    if (!ok) throw unauthorized("کد دومرحله‌ای معتبر نیست", "MFA_REQUIRED");
+    if (!ok) {
+      // A valid password with a wrong second factor must count toward lockout,
+      // otherwise MFA codes can be brute-forced without any account penalty.
+      const failed = user.failed_login_count + 1;
+      const lock = failed >= MAX_FAILED ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null;
+      await db.query("UPDATE users SET failed_login_count = $2, locked_until = $3 WHERE id = $1", [user.id, failed, lock]);
+      await recordAudit(db, {
+        orgId: user.org_id,
+        category: "security",
+        severity: failed >= MAX_FAILED ? "critical" : "warning",
+        actorType: "user",
+        actorId: user.id,
+        actorLabel: user.email,
+        action: "auth.mfa_failed",
+        ip: meta.ip,
+        userAgent: meta.userAgent,
+        detail: { failedCount: failed, locked: Boolean(lock), method: input.totp ? "totp" : "recovery" },
+      });
+      throw unauthorized("کد دومرحله‌ای معتبر نیست", "MFA_REQUIRED");
+    }
     if (usedRecovery) {
       await recordAudit(db, {
         orgId: user.org_id,

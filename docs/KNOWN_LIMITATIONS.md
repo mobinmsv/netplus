@@ -7,8 +7,8 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 2. **No multi-user Windows sessions.** The agent runs in one interactive session. Concurrent independent users require RDS/VM isolation and Microsoft licensing. `B-06`.
 3. **No real-host filesystem isolation** or guaranteed safe Open/Save dialog behavior. File transfer/drive redirection is not implemented.
 4. **No built-in TLS/certificate manager.** Production must use a reverse proxy and HTTPS/WSS. Cookies are production-`Secure`, but HTTP dev must remain loopback.
-5. **Clipboard is text-only** via a PowerShell bridge; image/file clipboard and E2E clipboard tests are pending. Policy is enforced in the control plane and agent.
-6. **No penetration test, SBOM or dependency scan is complete.** Treat this build as pre-release.
+5. **Clipboard is text-only** via a PowerShell bridge; image/file clipboard and full browser E2E tests are pending. Policy is enforced in the control plane and agent, and agent clipboard messages are host-bound.
+6. **No maintained dependency CVE programme or independent penetration test is complete.** `pnpm audit --prod` reported **0 advisories across 183 production dependencies** after the dependency upgrade, and the CycloneDX SBOM lists 119 production components. These are point-in-time results, not a maintained CVE programme. An independent read-only audit report exists at `docs/INDEPENDENT_SECURITY_AUDIT.md`; it is not a penetration test. Treat this build as pre-release.
 7. **Single control-plane instance.** Agent/session socket registries are in memory; no Redis/NATS coordination, no gateway HA.
 8. **Session recording/shadowing is absent.** There is no hidden monitoring.
 
@@ -34,18 +34,19 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 25. **No external IdP session integration or SSO.**
 
 ## Product/ops
-26. **Electron client/admin is not built.** No scanner/tray/printing/native multi-window client.
-27. **No signed installers or Windows service/session worker.** Agent runs via Node/TSX in development.
-28. **No signed updates/rollback.** Configuration export exists; DB backup/restore scripts and restore test are pending.
+26. **The Electron client is partial.** A sandboxed shell (`apps/electron-client`) exists and the NSIS/portable EXEs were rebuilt after the dependency upgrade, and the final 17:10 release bundle includes the current 20:10 EXEs. Full admin mode, scanner/tray/printing/native multi-window parity and code signing/auto-update are incomplete.
+27. **No signed installers or Windows service/session worker.** The Electron NSIS/portable EXEs are unsigned; the final release bundle still needs to be rebuilt with the current EXEs. The host agent still runs via Node/TSX in development and has no MSI/service package.
+28. **No signed updates/rollback.** Configuration export exists; DB backup/restore scripts and a restore test exist, but encryption at rest, scheduling and retention automation are pending.
 29. **No farm synchronization, gateway redundancy, certificate rotation or live migration.**
 30. **No PDF reports, SMTP/webhook alerts, OpenTelemetry export or long-term retention scheduling.**
 31. **Reference runtime parity is unverified.** No isolated VM/trial execution; the 37.0% figure is verified/tested tracked-scope coverage, not TSplus parity.
 32. **No RDP/TSplus performance baseline.** No performance superiority claim is made.
-33. **UI English copy is partial; accessibility/mobile tests are incomplete.** A basic Chrome Playwright portal E2E exists (`tests/e2e/portal.spec.ts`), but no axe/mobile/session E2E.
+33. **UI English copy is partial; accessibility/mobile verification is incomplete.** Playwright portal, Electron source and accessibility/mobile E2Es exist. The axe suite passed 5/1 with 0 serious/critical violations; one mobile color-contrast "incomplete" on `.font-display` was manually checked, and the supplemental admin-route sweep is skipped. No screen-reader or physical-device audit is recorded.
 34. **Maintenance mode** blocks non-super-admin launches, but other operational workflows are not paused.
 35. **Host key rotation/re-enrollment** requires manual `--force-enroll`; no automatic rotation.
 36. **Rate limiting is per-instance/in-memory** for the login route's plugin and DB-backed lockout; no distributed limiter.
 37. **SQL migrations are checksum-protected**, but there is no automated schema drift/upgrade test yet.
+38. **Hidden-console development agent launch can fail capture.** Starting the dev agent via `Start-Process -WindowStyle Hidden` produced `no_visible_window` for Character Map; the same run passed with a visible console. This is a development-launch limitation, not proof that service/session-worker packaging works.
 
 ## Reference uncertainty
 TSplus trial/runtime behavior, exact UI, lockout defaults, printing internals, farm failover, SAML/AD flows and performance are **not verified**. Documentation-based inventory only. Do not infer parity from the reference name or from a matching UI label.

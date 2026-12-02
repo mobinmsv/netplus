@@ -37,9 +37,13 @@
 
 No proprietary code, binaries, assets, branding or implementation internals. The analysis is behavioral/documentation-only. No trial restriction, activation, licensing or OS protection was bypassed. Installers are excluded from Git.
 
-## 5. REA status
+## 5. REA status (verified 2026-12-02)
 
-The REA `reverse-engineer-anything` skill is installed and was loaded. Runtime behavioral analysis is blocked because no isolated Windows VM/ISO exists; no REA decompilation of TSplus binaries was performed. Installer identity was established with Authenticode/SHA-256 metadata. This is lawful, authorized interoperability research, not code copying.
+The REA `reverse-engineer-anything` skill v42 is installed and was loaded. The pinned `rea-agents@6.7.0` CLI is available via `npx` (not globally installed; `rea` is not on PATH). The OpenCode MCP registration is `aligned`, but the OpenCode client (`opencode mcp list`) reports `rea failed: Request timed out` and the active NetPlus session exposes no REA tools; a standalone MCP stdio probe initialized `rea@6.7.0` with 207 tools, so the server itself is operational. No native analysis provider is configured (Hopper, Ghidra, IDA, JADX and Kuna are all unavailable), and no analysis engine was installed.
+
+Runtime behavioral analysis remains **BLOCKED**: no isolated Windows VM exists (`Get-VM` returned no rows; 7.9 GB RAM), the signed bootstrappers were not executed on this workstation, and no TSplus installation traces were found in the checked locations. No REA decompilation, `open_binary`, or other inspection was performed against the TSplus binaries; only size, file version, SHA-256 and Authenticode identity were re-verified. This is lawful, authorized interoperability research, not code copying.
+
+See `research/REA_SETUP_REPORT.md`, `research/REA_CAPABILITIES.md`, `research/REA_TOOLCHAIN.json` and `research/REA_EXECUTION_LOG.md`.
 
 ## 6. Limits and next step
 

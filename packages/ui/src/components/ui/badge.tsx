@@ -6,7 +6,7 @@ type Variant = "default" | "secondary" | "outline" | "success" | "warning" | "br
 const variants: Record<Variant, string> = {
   default: "text-foreground",
   secondary: "text-muted-foreground",
-  outline: "text-foreground/55",
+  outline: "text-muted-foreground",
   success: "text-success",
   warning: "text-warning",
   brand: "text-brand",

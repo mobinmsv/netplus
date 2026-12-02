@@ -14,7 +14,7 @@
       "taskId": "T-002",
       "completedAt": "2026-12-02",
       "evidence": [
-        "44 automated tests + 1 Playwright Chrome E2E passed (27 unit, 17 integration)",
+        "69 automated tests + portal/accessibility/Electron source E2E passed (40 unit, 29 integration; 14 files; E2E 19:36-20:06)",
         "tests/integration/auth-security.test.ts"
       ]
     },
@@ -79,6 +79,31 @@
         "static-frame dedup: 669 KB/s -> 51 KB/s loopback static measurement",
         "real Chrome subprotocol session screenshot docs/evidence/windows-session-subprotocol.jpg"
       ]
+    },
+    {
+      "taskId": "T-022",
+      "completedAt": "2026-12-02",
+      "evidence": [
+        "dependency upgrade re-baselined; pnpm audit --prod = 0 advisories / 183 production deps at point-in-time",
+        "SBOM regenerated: 119 production components; lockfile SHA-256 e4003cc2d220f0fc6ca7d5d50d461b6f9ce241029b2200cea5006c7184592e37"
+      ]
+    },
+    {
+      "taskId": "T-023",
+      "completedAt": "2026-12-02",
+      "evidence": [
+        "security regressions: rbac-escalation (4), application-patch (2), schedule-enforcement, ws-validation, MFA lockout, host-binding, instance-limit, key-at-rest, JTI store, control validation",
+        "69/69 Vitest tests across 14 files"
+      ]
+    },
+    {
+      "taskId": "T-024",
+      "completedAt": "2026-12-02",
+      "evidence": [
+        "Vitest 69/69 at 20:28–20:33; portal E2E pass 19:36; accessibility axe/mobile 5 passed + 1 skipped 19:40; Electron source E2E pass 20:06",
+        "scrypt N=32768/keylen 64, 80-bit recovery codes, API/agent source maps disabled, .env ACL restricted, agent key DPAPI-protected",
+        "Mode B real-host smoke: 474x381 frame, 43431 B, post-input hash changed, root PID reaped"
+      ]
     }
   ],
   "notCompleted": [
@@ -88,11 +113,11 @@
     "T-010 RDP",
     "T-011 printing",
     "T-012 file transfer",
-    "T-013 Electron",
+    "T-013 Electron (sandboxed shell + unsigned packaging; final 17:10 bundle includes 20:10 EXEs; signing/native parity pending)",
     "T-014 federation",
     "T-015 full performance comparison",
     "T-016 TSplus runtime analysis",
-    "T-018 accessibility/mobile audit",
-    "T-021 Playwright/mobile/accessibility audit"
+    "T-018 accessibility/mobile audit (axe/mobile E2E passed 5/1; screen-reader pending)",
+    "T-021 Playwright/mobile/accessibility audit (portal, Electron source and axe/mobile E2E exist)"
   ]
 }

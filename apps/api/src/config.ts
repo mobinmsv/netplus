@@ -25,7 +25,7 @@ const EnvSchema = z.object({
   PUBLIC_ORIGIN: z.string().default("http://localhost:5173"),
   DATABASE_URL: z.string().default("postgres://postgres@localhost:5432/netplus"),
   SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(12),
-  SESSION_SECRET: z.string().min(16).default("netplus-development-secret-change-me"),
+  SESSION_SECRET: z.string().min(32).default("netplus-development-secret-change-me"),
   LOGIN_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(10000).default(10),
   CONTROL_KEY_DIR: z.string().default(".data/keys"),
   TRUST_PROXY: z
@@ -35,6 +35,7 @@ const EnvSchema = z.object({
   SEED_ADMIN_EMAIL: z.string().email().default("admin@netplus.local"),
   SEED_ADMIN_PASSWORD: z.string().default(""),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+  METRICS_TOKEN: z.string().min(16).max(200).optional(),
   COOKIE_SECURE: z
     .string()
     .optional()
@@ -63,8 +64,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error(`Invalid environment configuration: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
   }
   const value = parsed.data;
-  if (value.NODE_ENV === "production" && value.SESSION_SECRET === "netplus-development-secret-change-me") {
-    throw new Error("SESSION_SECRET must be changed in production");
+  if (value.NODE_ENV === "production" && /change[-_ ]?me|development|example|replace[-_ ]?with/i.test(value.SESSION_SECRET)) {
+    throw new Error("SESSION_SECRET must be a real random secret in production (no development/example placeholder)");
+  }
+  if (value.NODE_ENV === "production" && value.COOKIE_SECURE === false) {
+    throw new Error("COOKIE_SECURE cannot be disabled in production");
   }
   return {
     ...value,

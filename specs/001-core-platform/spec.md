@@ -4,6 +4,7 @@
 **Feature ID:** 001  
 **Created:** 2026-12-02  
 **Status:** Implemented/Tested (core scope)  
+**Traceability:** Platform foundation is tracked by `.project-state/TASK_QUEUE.json` feature `PLATFORM-001` / task `T-001`; it is not a TSplus parity row in `docs/FEATURE_MATRIX.json`. See `docs/SPECKIT_AUDIT.md`.  
 **Input:** Stand up a PostgreSQL-backed modular control plane for NetPlus with migrations, typed configuration, structured errors, audit foundation and reproducible development setup.
 
 ## User Scenarios & Testing

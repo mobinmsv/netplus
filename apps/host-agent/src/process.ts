@@ -71,9 +71,15 @@ function assignToJob(job: JobHandle | null, pid: number): void {
   if (!job) return;
   try {
     const processHandle = OpenProcess(0x0100 | 0x0001 | 0x1000, false, pid);
-    if (!processHandle) return;
-    AssignProcessToJobObject(job.handle, processHandle);
+    if (!processHandle) {
+      console.warn(`[process] could not open pid ${pid} for job assignment; taskkill fallback remains`);
+      return;
+    }
+    const assigned = AssignProcessToJobObject(job.handle, processHandle);
     CloseHandle(processHandle);
+    if (!assigned) {
+      console.warn(`[process] could not assign pid ${pid} to the job object; taskkill fallback remains`);
+    }
   } catch {
     /* fallback covers cleanup */
   }
@@ -137,24 +143,61 @@ export function launchProcess(spec: LaunchSpec): LaunchedProcess {
   const args = parseArguments(spec.arguments);
   const cwd = spec.workingDirectory && existsSync(spec.workingDirectory) ? spec.workingDirectory : undefined;
   const job = createKillOnCloseJob();
-  const child = spawn(spec.executablePath, args, {
-    cwd,
-    env: { ...process.env, ...spec.environment },
-    windowsHide: false,
-    shell: false,
-    stdio: "ignore",
-    detached: false,
+  // Closing the job handle is what triggers JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+  // so every path that ends a launch (explicit termination, natural exit, spawn
+  // failure) must dispose it. Do it once and only once.
+  let jobClosed = false;
+  const disposeJob = () => {
+    if (jobClosed) return;
+    jobClosed = true;
+    try {
+      job?.terminate();
+    } catch {
+      /* ignore */
+    }
+    job?.close();
+  };
+  let terminated = false;
+  const child = (() => {
+    try {
+      return spawn(spec.executablePath, args, {
+        cwd,
+        env: { ...process.env, ...spec.environment },
+        windowsHide: false,
+        shell: false,
+        stdio: "ignore",
+        detached: false,
+      });
+    } catch (error) {
+      disposeJob();
+      throw error;
+    }
+  })();
+  // A spawn failure can be emitted asynchronously; without this listener Node
+  // turns it into an uncaught exception. Cleanup is idempotent.
+  child.once("error", () => {
+    if (!terminated) disposeJob();
   });
   if (!child.pid) {
-    job?.close();
+    disposeJob();
     throw new Error("Process did not start");
   }
   assignToJob(job, child.pid);
-  let terminated = false;
+  // Regression: when the root process exits on its own, descendants it created
+  // (helpers, installers, launchers) may still be alive in the job. Without this
+  // handler the job handle stayed open forever, KILL_ON_JOB_CLOSE never fired,
+  // and the orphaned tree survived the session. Terminating/closing the job on
+  // natural exit makes the session's process tree end with the session.
+  child.once("exit", () => {
+    if (!terminated) disposeJob();
+  });
   const terminate = async () => {
     if (terminated) return;
     terminated = true;
-    if (!child.pid) return;
+    if (!child.pid) {
+      disposeJob();
+      return;
+    }
     try {
       job?.terminate();
     } catch {
@@ -173,7 +216,7 @@ export function launchProcess(spec: LaunchSpec): LaunchedProcess {
         });
       });
     }
-    job?.close();
+    disposeJob();
   };
   return { child, pid: child.pid, job, terminate };
 }

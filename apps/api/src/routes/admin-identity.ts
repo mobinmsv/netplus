@@ -6,10 +6,11 @@ import type { RuntimeConfig } from "../config.js";
 import type { AgentHub } from "../services/agent-hub.js";
 import { assertCsrf, clientIp, requireAuth, requirePermission, userAgent } from "../auth/context.js";
 import { hashPassword, generateTemporaryPassword } from "../lib/crypto.js";
-import { badRequest, conflict, notFound, parseBody } from "../lib/errors.js";
+import { badRequest, conflict, forbidden, notFound, parseBody } from "../lib/errors.js";
 import { recordAudit } from "../lib/audit.js";
 import { revokeAllUserSessions } from "../auth/service.js";
 import { terminateSessionsForUser } from "../services/sessions.js";
+import { closeSessionSocketsForUser } from "../ws/session-sockets.js";
 
 interface UserListRow {
   id: string;
@@ -37,6 +38,63 @@ const RoleUpdateSchema = z
   })
   .strict();
 const UnlockSchema = z.object({}).strict();
+
+function isSuperAdmin(auth: { user: { roleKeys: string[] } }): boolean {
+  return auth.user.roleKeys.includes("super_admin");
+}
+
+function isPermissionSubset(granted: readonly string[], actor: readonly string[]): boolean {
+  return granted.every((permission) => actor.includes(permission));
+}
+
+async function loadRole(db: Db, orgId: string, roleId: string): Promise<{ key: string; permissions: string[] } | null> {
+  const row = await db.query<{ key: string; permissions: string[] }>(
+    "SELECT key, permissions FROM roles WHERE id=$1 AND org_id=$2",
+    [roleId, orgId],
+  );
+  return row.rows[0] ?? null;
+}
+
+async function loadUserPrivileges(db: Db, orgId: string, userId: string): Promise<{ roleKeys: string[]; permissions: string[] } | null> {
+  const row = await db.query<{ role_keys: string[]; permissions: string[] }>(
+    `SELECT coalesce(array_agg(r.key ORDER BY r.key), '{}') AS role_keys,
+            coalesce(array_agg(DISTINCT p.permission) FILTER (WHERE p.permission IS NOT NULL), '{}') AS permissions
+       FROM users u
+       LEFT JOIN user_roles ur ON ur.user_id=u.id
+       LEFT JOIN roles r ON r.id=ur.role_id
+       LEFT JOIN LATERAL unnest(r.permissions) AS p(permission) ON true
+      WHERE u.id=$1 AND u.org_id=$2
+      GROUP BY u.id`,
+    [userId, orgId],
+  );
+  const value = row.rows[0];
+  return value ? { roleKeys: value.role_keys, permissions: value.permissions } : null;
+}
+
+/**
+ * A delegated administrator must never be able to grant a role or manage a
+ * principal with permissions they do not hold themselves. Otherwise
+ * `users.write` is equivalent to `security.write` via role self-assignment or
+ * resetting a super_admin password. super_admin remains the explicit break-glass
+ * role and may manage everyone.
+ */
+async function assertCanGrantRole(db: Db, auth: { user: { roleKeys: string[]; permissions: string[] } }, orgId: string, roleId: string): Promise<{ key: string; permissions: string[] }> {
+  const role = await loadRole(db, orgId, roleId);
+  if (!role) throw badRequest("نقش انتخاب‌شده معتبر نیست");
+  if (!isSuperAdmin(auth) && !isPermissionSubset(role.permissions, auth.user.permissions)) {
+    throw forbidden("نمی‌توانید نقشی با مجوزهای بیشتر از خودتان اختصاص دهید", "ROLE_ESCALATION_DENIED");
+  }
+  return role;
+}
+
+async function assertCanManageTarget(db: Db, auth: { user: { id: string; roleKeys: string[]; permissions: string[] } }, orgId: string, targetId: string): Promise<void> {
+  if (isSuperAdmin(auth)) return;
+  const target = await loadUserPrivileges(db, orgId, targetId);
+  if (!target) throw notFound("کاربر یافت نشد");
+  if (!isPermissionSubset(target.permissions, auth.user.permissions)) {
+    throw forbidden("این کاربر مجوزهای بیشتر از شما دارد", "PRIVILEGE_ESCALATION_DENIED");
+  }
+}
 
 export async function registerAdminIdentityRoutes(
   app: FastifyInstance,
@@ -112,8 +170,7 @@ export async function registerAdminIdentityRoutes(
     const auth = requirePermission(req, "users.write");
     assertCsrf(req);
     const body = parseBody(UserCreateSchema, req.body);
-    const role = await db.query<{ id: string }>("SELECT id FROM roles WHERE id=$1 AND org_id=$2", [body.roleId, auth.user.orgId]);
-    if (!role.rows[0]) throw badRequest("نقش انتخاب‌شده معتبر نیست");
+    await assertCanGrantRole(db, auth, auth.user.orgId, body.roleId);
     for (const groupId of body.groupIds) {
       const exists = await db.query("SELECT 1 FROM groups WHERE id=$1 AND org_id=$2", [groupId, auth.user.orgId]);
       if (!exists.rows[0]) throw badRequest("گروه انتخاب‌شده معتبر نیست");
@@ -166,10 +223,18 @@ export async function registerAdminIdentityRoutes(
     const body = parseBody(UserUpdateSchema, req.body);
     const target = await db.query<{ status: string; org_id: string }>("SELECT status, org_id FROM users WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
     if (!target.rows[0]) throw notFound("کاربر یافت نشد");
-    if (body.roleId) {
-      const role = await db.query("SELECT 1 FROM roles WHERE id=$1 AND org_id=$2", [body.roleId, auth.user.orgId]);
-      if (!role.rows[0]) throw badRequest("نقش انتخاب‌شده معتبر نیست");
+    if (params.id !== auth.user.id) await assertCanManageTarget(db, auth, auth.user.orgId, params.id);
+    if (params.id === auth.user.id && body.status && body.status !== "active") {
+      throw badRequest("نمی‌توانید وضعیت حساب خودتان را تغییر دهید");
     }
+    let assignedRoleKey: string | undefined;
+    if (body.roleId) {
+      if (params.id === auth.user.id) {
+        throw forbidden("تغییر نقش حساب خودتان مجاز نیست", "SELF_ROLE_CHANGE_DENIED");
+      }
+      assignedRoleKey = (await assertCanGrantRole(db, auth, auth.user.orgId, body.roleId)).key;
+    }
+    const previousPrivileges = await loadUserPrivileges(db, auth.user.orgId, params.id);
     if (body.groupIds) {
       for (const groupId of body.groupIds) {
         const exists = await db.query("SELECT 1 FROM groups WHERE id=$1 AND org_id=$2", [groupId, auth.user.orgId]);
@@ -201,6 +266,7 @@ export async function registerAdminIdentityRoutes(
     }
     if (body.status === "suspended") {
       await revokeAllUserSessions(db, params.id);
+      closeSessionSocketsForUser(params.id);
       await terminateSessionsForUser(db, hub, auth.user.orgId, params.id, null, "user_suspended");
     }
     if (body.groupIds || body.roleId) {
@@ -216,7 +282,11 @@ export async function registerAdminIdentityRoutes(
       objectType: "user",
       objectId: params.id,
       ip: clientIp(req),
-      detail: { fields: Object.keys(body) },
+      detail: {
+        fields: Object.keys(body),
+        previousRoleKeys: previousPrivileges?.roleKeys ?? [],
+        assignedRoleKey: assignedRoleKey ?? null,
+      },
     });
     return reply.send({ ok: true });
   });
@@ -227,12 +297,15 @@ export async function registerAdminIdentityRoutes(
     const params = req.params as { id: string };
     const target = await db.query<{ email: string }>("SELECT email FROM users WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
     if (!target.rows[0]) throw notFound("کاربر یافت نشد");
+    if (params.id === auth.user.id) throw badRequest("برای تغییر رمز خودتان از صفحه‌ی پروفایل استفاده کنید");
+    await assertCanManageTarget(db, auth, auth.user.orgId, params.id);
     const temporaryPassword = generateTemporaryPassword();
     await db.query("UPDATE users SET password_hash=$2, must_change_password=true, failed_login_count=0, locked_until=NULL, updated_at=now() WHERE id=$1", [
       params.id,
       await hashPassword(temporaryPassword),
     ]);
     const revoked = await revokeAllUserSessions(db, params.id);
+    closeSessionSocketsForUser(params.id);
     await terminateSessionsForUser(db, hub, auth.user.orgId, params.id, null, "password_reset");
     await recordAudit(db, {
       orgId: auth.user.orgId,
@@ -255,6 +328,7 @@ export async function registerAdminIdentityRoutes(
     assertCsrf(req);
     parseBody(UnlockSchema, req.body ?? {});
     const params = req.params as { id: string };
+    await assertCanManageTarget(db, auth, auth.user.orgId, params.id);
     const result = await db.query("UPDATE users SET failed_login_count=0, locked_until=NULL WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
     if (!result.rowCount) throw notFound("کاربر یافت نشد");
     await recordAudit(db, {
@@ -276,9 +350,11 @@ export async function registerAdminIdentityRoutes(
     assertCsrf(req);
     const params = req.params as { id: string };
     if (params.id === auth.user.id) throw badRequest("نمی‌توانید حساب خودتان را غیرفعال کنید");
+    await assertCanManageTarget(db, auth, auth.user.orgId, params.id);
     const result = await db.query("UPDATE users SET status='suspended', updated_at=now() WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
     if (!result.rowCount) throw notFound("کاربر یافت نشد");
     await revokeAllUserSessions(db, params.id);
+    closeSessionSocketsForUser(params.id);
     await terminateSessionsForUser(db, hub, auth.user.orgId, params.id, null, "user_suspended");
     await recordAudit(db, {
       orgId: auth.user.orgId,
@@ -456,6 +532,9 @@ export async function registerAdminIdentityRoutes(
     const body = parseBody(RoleCreateSchema, req.body);
     const invalid = body.permissions.filter((p) => !(PERMISSIONS as readonly string[]).includes(p));
     if (invalid.length) throw badRequest("مجوز ناشناخته", invalid);
+    if (!isSuperAdmin(auth) && !isPermissionSubset(body.permissions, auth.user.permissions)) {
+      throw forbidden("نمی‌توانید نقشی با مجوزهای بیشتر از خودتان بسازید", "ROLE_ESCALATION_DENIED");
+    }
     const role = await db.query<{ id: string }>(
       "INSERT INTO roles (org_id, key, name, description, permissions, is_system) VALUES ($1,$2,$3,$4,$5,false) RETURNING id",
       [auth.user.orgId, body.key, body.name, body.description, body.permissions],
@@ -483,10 +562,15 @@ export async function registerAdminIdentityRoutes(
     if (body.permissions) {
       const invalid = body.permissions.filter((p) => !(PERMISSIONS as readonly string[]).includes(p));
       if (invalid.length) throw badRequest("مجوز ناشناخته", invalid);
+      if (!isSuperAdmin(auth) && !isPermissionSubset(body.permissions, auth.user.permissions)) {
+        throw forbidden("نمی‌توانید مجوزهای بیشتر از خودتان به نقش بدهید", "ROLE_ESCALATION_DENIED");
+      }
     }
     const existing = await db.query<{ is_system: boolean }>("SELECT is_system FROM roles WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
     if (!existing.rows[0]) throw notFound("نقش یافت نشد");
     if (existing.rows[0].is_system) throw conflict("نقش‌های سیستمی قابل ویرایش نیستند", "SYSTEM_ROLE");
+    const selfAssigned = await db.query("SELECT 1 FROM user_roles WHERE user_id=$1 AND role_id=$2", [auth.user.id, params.id]);
+    if (selfAssigned.rows[0]) throw forbidden("ویرایش نقشی که به خودتان اختصاص دارد مجاز نیست", "SELF_ROLE_EDIT_DENIED");
     await db.query(
       "UPDATE roles SET name=coalesce($3,name), description=coalesce($4,description), permissions=coalesce($5,permissions) WHERE id=$1 AND org_id=$2",
       [params.id, auth.user.orgId, body.name ?? null, body.description ?? null, body.permissions ?? null],

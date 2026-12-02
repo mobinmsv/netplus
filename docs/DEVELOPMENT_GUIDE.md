@@ -68,7 +68,7 @@ Add `apps/api/migrations/NNN_description.sql`. The runner stores checksums; neve
 - A passing unit test does not prove OS enforcement; mark accordingly.
 
 ## Release
-No signed release process exists yet. Before release: harden TLS, isolation, installers, SBOM/audit/pen-test, backup restore, accessibility, browser/mobile matrix. See `docs/KNOWN_LIMITATIONS.md`.
+No signed release process exists yet. The unsigned Electron EXEs were rebuilt after the dependency upgrade, and the final 17:10 release bundle includes the current 20:10 EXEs. Before release: harden TLS/isolation, sign and test installers, wire a maintained dependency CVE programme and commission an independent pentest (point-in-time `pnpm audit --prod` is clean; SBOM has 119 production components), verify backup restore/retention, accessibility and browser/mobile matrix. See `docs/KNOWN_LIMITATIONS.md`.
 
 ## Code navigation with Graphify
 

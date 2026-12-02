@@ -48,3 +48,5 @@ This is the workflow checklist that must be executed against the authorized tria
 
 ## Blocker
 No isolated VM exists. These workflows are **not** executed/verified; the inventory status remains documentation-only. Do not mark parity complete from this plan.
+
+REA toolchain check (2026-12-02): skill v42 and CLI 6.7.0 are present, but the OpenCode MCP connection fails (`Request timed out`) and no native analysis engine is installed. This does not change the blocker: the workflows require an isolated VM and a trial installation. See `research/REA_SETUP_REPORT.md`.

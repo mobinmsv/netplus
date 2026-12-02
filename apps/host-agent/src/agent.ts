@@ -10,6 +10,8 @@ import { capture, primaryMonitor, refreshWindow, waitForWindow, type CaptureTarg
 import { launchProcess, type LaunchedProcess } from "./process.js";
 import { focusWindow, keyDown, keyUp, mouseButton, setCursor, typeUnicode, wheel, writeClipboardText, readClipboardText } from "./win32.js";
 import { scanInstalledApplications } from "./inventory.js";
+import { JtiStore } from "./jti-store.js";
+import { clampQuality, parseServerToAgent } from "./control-validation.js";
 
 interface RunningSession {
   id: string;
@@ -36,16 +38,28 @@ interface RunningSession {
 const DEFAULT_QUALITY: QualitySettings = { maxFps: 20, quality: 70, scale: 1, preferredFormat: "jpeg" };
 const MAX_BUFFERED = 2 * 1024 * 1024;
 
+export interface HostAgentOptions {
+  /** Durable launch-ticket replay state; defaults to in-memory only for tests. */
+  jtiStorePath?: string | null;
+}
+
 export class HostAgent {
   private ws: WebSocket | null = null;
   private readonly sessions = new Map<string, RunningSession>();
-  private readonly usedJti = new Set<string>();
+  private readonly jtiStore: JtiStore;
   private readonly outbox: AgentToServer[] = [];
   private reconnectDelay = 1500;
   private reconnectTimer: NodeJS.Timeout | null = null;
   private stopped = false;
+  private rejectedMessages = 0;
+  private lastRejectionLogAt = 0;
 
-  constructor(private readonly config: AgentConfig) {}
+  constructor(
+    private readonly config: AgentConfig,
+    options: HostAgentOptions = {},
+  ) {
+    this.jtiStore = new JtiStore(options.jtiStorePath ?? null);
+  }
 
   start(): void {
     this.connect();
@@ -99,7 +113,13 @@ export class HostAgent {
 
     ws.on("message", (data, isBinary) => {
       if (isBinary) return;
-      this.handleMessage(data.toString("utf8"));
+      try {
+        this.handleMessage(data.toString("utf8"));
+      } catch {
+        // A malformed control message must never take down the agent process
+        // that serves every session on this host.
+        this.noteRejectedMessage("dispatch_error");
+      }
     });
 
     ws.on("error", (error) => {
@@ -127,7 +147,12 @@ export class HostAgent {
 
   private send(message: AgentToServer): void {
     if (this.ws?.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify(message));
+      try {
+        this.ws.send(JSON.stringify(message));
+      } catch {
+        // The socket can close between readyState and send; status messages are
+        // best effort and must never crash the process.
+      }
     } else if (message.type === "session.status" && this.outbox.length < 200) {
       // Status transitions are durable facts; frames and metrics are not queued.
       this.outbox.push(message);
@@ -150,16 +175,30 @@ export class HostAgent {
       },
       jpeg,
     );
-    this.ws.send(Buffer.from(data), { binary: true });
+    try {
+      this.ws.send(Buffer.from(data), { binary: true });
+    } catch {
+      // Ignore a close race; the next capture tick will resend if the socket is
+      // still connected. Frame loss is preferable to an agent crash.
+    }
+  }
+
+  /** Rate-limited, value-free diagnostic for malformed control traffic. */
+  private noteRejectedMessage(reason: string): void {
+    this.rejectedMessages++;
+    const now = Date.now();
+    if (now - this.lastRejectionLogAt < 5000) return;
+    this.lastRejectionLogAt = now;
+    console.warn(`[agent] rejected invalid control message (${reason}); total=${this.rejectedMessages}`);
   }
 
   private handleMessage(raw: string): void {
-    let message: ServerToAgent;
-    try {
-      message = JSON.parse(raw) as ServerToAgent;
-    } catch {
+    const parsed = parseServerToAgent(raw);
+    if (!parsed.ok) {
+      this.noteRejectedMessage(parsed.reason);
       return;
     }
+    const message = parsed.message;
     switch (message.type) {
       case "hello": {
         if (message.controlPublicKey.trim() !== this.config.controlPublicKeyPem.trim()) {
@@ -174,26 +213,32 @@ export class HostAgent {
         this.send({ type: "pong", ts: message.ts });
         break;
       case "launch":
-        void this.launchSession(message);
+        void this.launchSession(message).catch(() => {
+          this.noteRejectedMessage("launch_handler_error");
+          this.failSession(message.sessionId, "launch_failed_internal");
+        });
         break;
       case "terminate":
-        void this.stopSession(message.sessionId, message.reason, true);
+        void this.stopSession(message.sessionId, message.reason, true).catch(() => {
+          this.noteRejectedMessage("terminate_handler_error");
+        });
         break;
       case "inventory.request":
-        void this.handleInventory(message.requestId);
+        void this.handleInventory(message.requestId).catch(() => {
+          this.noteRejectedMessage("inventory_handler_error");
+        });
         break;
       case "session.input":
-        this.handleInput(message.sessionId, message.event);
+        try {
+          this.handleInput(message.sessionId, message.event);
+        } catch {
+          this.noteRejectedMessage("input_handler_error");
+        }
         break;
       case "session.quality": {
         const session = this.sessions.get(message.sessionId);
         if (session) {
-          session.quality = {
-            maxFps: Math.max(1, Math.min(60, message.quality.maxFps)),
-            quality: Math.max(30, Math.min(95, message.quality.quality)),
-            scale: Math.max(0.25, Math.min(1, message.quality.scale)),
-            preferredFormat: "jpeg",
-          };
+          session.quality = clampQuality(message.quality);
           session.lastFrameHash = null;
           session.lastFrameSentAt = 0;
         }
@@ -265,12 +310,20 @@ export class HostAgent {
       this.failSession(sessionId, "ticket_claim_mismatch");
       return;
     }
-    if (this.usedJti.has(claims.jti)) {
+    if (this.jtiStore.has(claims.jti)) {
       this.failSession(sessionId, "ticket_replay");
       return;
     }
-    this.usedJti.add(claims.jti);
-    if (this.usedJti.size > 5000) this.usedJti.clear();
+    try {
+      if (!this.jtiStore.consume(claims.jti, claims.exp)) {
+        this.failSession(sessionId, "ticket_replay");
+        return;
+      }
+    } catch (error) {
+      console.error("[agent] launch-ticket replay store unavailable:", (error as Error).message);
+      this.failSession(sessionId, "ticket_store_unavailable");
+      return;
+    }
 
     this.send({ type: "session.status", sessionId, status: "launching" });
     try {
@@ -426,6 +479,7 @@ export class HostAgent {
   }
 
   private handleInput(sessionId: string, event: InputEvent): void {
+    if (!event || typeof event !== "object") return;
     const session = this.sessions.get(sessionId);
     if (!session || session.stopped) return;
     session.lastInputAt = Date.now();

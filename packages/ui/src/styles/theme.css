@@ -22,10 +22,12 @@
   --accent: oklch(0.23 0.05 265);
   --accent-foreground: oklch(0.92 0.03 250);
   --destructive: oklch(0.68 0.19 25);
+  --destructive-foreground: oklch(0.16 0.03 25);
   --success: oklch(0.84 0.19 145);
   --warning: oklch(0.85 0.15 90);
   --border: oklch(0.72 0.1 260 / 26%);
-  --input: oklch(0.72 0.1 260 / 34%);
+  /* 60% keeps the control boundary at >=3:1 against the field/background (WCAG 1.4.11). */
+  --input: oklch(0.72 0.1 260 / 60%);
   --ring: oklch(0.84 0.19 145);
   --brand: oklch(0.84 0.19 145);
   --brand-foreground: oklch(0.16 0.04 150);
@@ -73,12 +75,15 @@
   --accent: oklch(0.93 0.02 255);
   --accent-foreground: oklch(0.25 0.04 260);
   --destructive: oklch(0.53 0.2 25);
+  --destructive-foreground: oklch(0.985 0.005 25);
   --success: oklch(0.48 0.14 150);
-  --warning: oklch(0.56 0.13 75);
+  /* 0.52 keeps warning text >=4.5:1 on its 10% tint (WCAG 1.4.3). */
+  --warning: oklch(0.52 0.13 75);
   --border: oklch(0.35 0.03 260 / 22%);
-  --input: oklch(0.35 0.03 260 / 28%);
+  /* 60% keeps the control boundary at >=3:1 against the field/background (WCAG 1.4.11). */
+  --input: oklch(0.35 0.03 260 / 60%);
   --ring: oklch(0.55 0.14 255);
-  --brand: oklch(0.5 0.14 155);
+  --brand: oklch(0.48 0.14 155);
   --brand-foreground: oklch(0.985 0.005 150);
   --field: oklch(0.985 0.006 250);
 
@@ -118,6 +123,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-border: var(--border);
@@ -207,6 +213,19 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/*
+ * Windows High Contrast / forced-colors strips box-shadow, which is what the
+ * design system uses for focus rings. Restore a system outline so focus never
+ * disappears (WCAG 2.4.7 / 2.4.11).
+ */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px !important;
+    box-shadow: none !important;
   }
 }
 

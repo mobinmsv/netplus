@@ -4,16 +4,30 @@ import { AlertTriangle, Check, Copy, Inbox, Loader2, RefreshCw, ShieldAlert, X }
 import { Badge, Button, Card, cn, Dialog, useToast } from "@netplus/ui";
 import { useI18n } from "../lib/i18n";
 
+/** Keyboard-first escape from the navigation to the page content. */
+export function SkipLink({ label = "رفتن به محتوای اصلی" }: { label?: string }) {
+  return (
+    <a
+      href="#main-content"
+      className="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-[80] focus:rounded-control focus:border-line focus:border-border focus:bg-popover focus:px-3 focus:py-2 focus:text-sm focus:text-popover-foreground focus:shadow-overlay"
+    >
+      {label}
+    </a>
+  );
+}
+
 export function BrandMark({ compact = false }: { compact?: boolean }) {
   return (
-    <Link to="/" className="flex items-center gap-2.5 text-foreground no-underline" aria-label="نت پلاس">
+    <Link to="/" className="flex items-center gap-2.5 text-foreground no-underline">
       <span className="grid size-9 shrink-0 place-items-center rounded-control border-line border-brand/40 bg-brand/10 text-brand">
         <svg viewBox="0 0 32 32" className="size-5" aria-hidden="true">
           <path d="M6 24V8h4l8 10V8h4v16h-4L10 14v10z" fill="currentColor" />
           <path d="M24 8v16" stroke="currentColor" strokeWidth="2.5" />
         </svg>
       </span>
-      {!compact && (
+      {compact ? (
+        <span className="sr-only">نت پلاس</span>
+      ) : (
         <span className="min-w-0">
           <span className="block font-display text-base font-semibold leading-tight">نت پلاس</span>
           <span className="block text-[10px] text-muted-foreground">RemoteAccess Enterprise</span>
@@ -93,7 +107,7 @@ export function ErrorPanel({ error, onRetry }: { error: unknown; onRetry?: () =>
   const { t } = useI18n();
   const message = error instanceof Error ? error.message : "خطای نامشخص";
   return (
-    <div className="flex min-h-32 flex-col items-center justify-center gap-3 rounded-surface border-line border-destructive/40 bg-destructive/5 p-6 text-center">
+    <div role="alert" className="flex min-h-32 flex-col items-center justify-center gap-3 rounded-surface border-line border-destructive/40 bg-destructive/5 p-6 text-center">
       <ShieldAlert className="size-6 text-destructive" aria-hidden="true" />
       <div>
         <p className="text-sm font-medium">درخواست انجام نشد</p>

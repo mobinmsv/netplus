@@ -8,11 +8,11 @@ Analysis basis: official documentation, changelog, signed installer metadata. **
 
 - Tracked implementation features: **127**
 - VERIFIED: **20**
-- TESTED: **26**
+- TESTED: **27**
 - IMPLEMENTED: **33**
-- IN_PROGRESS: **7**
+- IN_PROGRESS: **9**
 - DISCOVERED: **4**
-- BLOCKED: **36**
+- BLOCKED: **33**
 - NOT_APPLICABLE: **1**
 - **Verified or tested = 47 / 127 = 37.0% of tracked scope.**
 
@@ -26,6 +26,9 @@ This is **not** a claim of 37.0% runtime parity with TSplus. It is a conservativ
 - Host enrollment, load-aware host routing, session revocation, audit.
 - Admin console and user portal, Persian-first RTL.
 - Real-time browser input/display, text clipboard policy.
+- Hardened session path: effective assignment policy enforced at launch, auth-session-bound WS tokens, host-bound clipboard messages, serialized per-user instance limits, RBAC escalation guards, application-PATCH safety, schedule re-evaluation, WS control validation and MFA lockout.
+- Production dependencies upgraded and `pnpm audit --prod` reported 0 advisories across 183 production dependencies at this point-in-time (not a maintained CVE programme).
+- Playwright E2E: portal pass, Electron source shell pass after upgrade, and accessibility/mobile axe suite 5 passed/1 skipped with 0 serious/critical violations.
 
 ## What is materially missing vs the reference scope
 
@@ -34,9 +37,11 @@ This is **not** a claim of 37.0% runtime parity with TSplus. It is a conservativ
 - Farm synchronization/gateway failover/logon-ticket parity and live migration.
 - AD/Entra/SAML/OIDC/AD SSO and Windows integrated authentication.
 - Advanced Security IP/geo/trusted-device/ransomware/firewall capabilities.
-- Electron/native clients, signed installers/updates, PWA store/mobile apps parity.
+- Full Electron/native client parity, signed installers/updates, PWA store/mobile apps parity. A sandboxed Electron shell and unsigned NSIS/portable EXEs exist (rebuilt after the upgrade); the final 17:10 bundle includes the current 20:10 EXEs. Signing, auto-update, native multi-window/printing and the host-agent MSI/service are incomplete.
 - Real multi-user Windows session support with licensing.
 - OS-level application isolation and filesystem/shell enforcement.
+- A maintained dependency CVE programme and independent penetration test; current `pnpm audit --prod` is a clean point-in-time result only.
+- Screen-reader/physical-device accessibility and the skipped supplemental admin-route axe sweep.
 - Performance parity/improvement evidence.
 
 ## Discovery uncertainty

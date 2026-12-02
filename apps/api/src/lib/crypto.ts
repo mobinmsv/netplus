@@ -14,9 +14,31 @@ import {
 } from "node:crypto";
 import { mkdir, readFile, writeFile, chmod } from "node:fs/promises";
 import { join } from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
+
+/**
+ * chmod(0600) is a no-op on Windows. Restrict the key directory with an
+ * explicit ACL so inherited "Authenticated Users" access cannot read the
+ * control-plane signing key. Best-effort: a failed icacls must not prevent
+ * startup, but the limitation is reported by the security audit.
+ */
+async function restrictWindowsAcl(path: string): Promise<void> {
+  if (process.platform !== "win32") return;
+  const user = process.env.USERNAME;
+  if (!user) return;
+  await execFileAsync(
+    "icacls",
+    [path, "/inheritance:r", "/grant:r", `${user}:F`, "*S-1-5-32-544:F"],
+    { windowsHide: true },
+  ).catch(() => undefined);
+}
 
 
-export const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 } as const;
+export const SCRYPT = { N: 32768, r: 8, p: 1, keylen: 64 } as const;
+const SCRYPT_MAXMEM = 64 * 1024 * 1024;
 
 export function randomToken(bytes = 32): string {
   return randomBytes(bytes).toString("base64url");
@@ -33,7 +55,7 @@ export function constantTimeStringEqual(a: string, b: string): boolean {
   return timingSafeEqual(ab, bb);
 }
 
-function scryptAsync(password: string, salt: Buffer, keylen: number, options: { N: number; r: number; p: number }): Promise<Buffer> {
+function scryptAsync(password: string, salt: Buffer, keylen: number, options: { N: number; r: number; p: number; maxmem?: number }): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     scryptCallback(password, salt, keylen, options, (error, derivedKey) => {
       if (error) reject(error);
@@ -44,8 +66,16 @@ function scryptAsync(password: string, salt: Buffer, keylen: number, options: { 
 
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
-  const derived = await scryptAsync(password, salt, SCRYPT.keylen, { N: SCRYPT.N, r: SCRYPT.r, p: SCRYPT.p });
+  const derived = await scryptAsync(password, salt, SCRYPT.keylen, { N: SCRYPT.N, r: SCRYPT.r, p: SCRYPT.p, maxmem: SCRYPT_MAXMEM });
   return `scrypt$${SCRYPT.N}$${SCRYPT.r}$${SCRYPT.p}$${salt.toString("base64url")}$${derived.toString("base64url")}`;
+}
+
+/** True when a stored hash predates the current scrypt cost and should be upgraded. */
+export function passwordHashNeedsRehash(stored: string): boolean {
+  const parts = stored.split("$");
+  if (parts.length !== 6 || parts[0] !== "scrypt") return true;
+  const N = Number(parts[1]);
+  return !Number.isInteger(N) || N < SCRYPT.N;
 }
 
 export async function verifyPassword(password: string, stored: string): Promise<boolean> {
@@ -56,8 +86,13 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const p = Number(parts[3]);
   const salt = Buffer.from(parts[4] ?? "", "base64url");
   const expected = Buffer.from(parts[5] ?? "", "base64url");
-  if (!Number.isInteger(N) || !Number.isInteger(r) || !Number.isInteger(p) || salt.length === 0) return false;
-  const derived = await scryptAsync(password, salt, expected.length, { N, r, p });
+  if (
+    !Number.isInteger(N) || N < 16384 || N > 1_048_576 ||
+    !Number.isInteger(r) || r < 1 || r > 32 ||
+    !Number.isInteger(p) || p < 1 || p > 16 ||
+    salt.length === 0 || expected.length < 16 || expected.length > 128
+  ) return false;
+  const derived = await scryptAsync(password, salt, expected.length, { N, r, p, maxmem: SCRYPT_MAXMEM });
   return derived.length === expected.length && timingSafeEqual(derived, expected);
 }
 
@@ -106,6 +141,7 @@ export interface ControlKeys {
 /** Loads or creates the control-plane Ed25519 signing key. */
 export async function loadOrCreateControlKeys(keyDir: string): Promise<ControlKeys> {
   await mkdir(keyDir, { recursive: true });
+  await restrictWindowsAcl(keyDir);
   const privPath = join(keyDir, "control-ed25519-private.pem");
   const pubPath = join(keyDir, "control-ed25519-public.pem");
   try {
@@ -118,6 +154,7 @@ export async function loadOrCreateControlKeys(keyDir: string): Promise<ControlKe
     await writeFile(privPath, privateKeyPem, { encoding: "utf8", mode: 0o600 });
     await writeFile(pubPath, publicKeyPem, { encoding: "utf8", mode: 0o644 });
     await chmod(privPath, 0o600).catch(() => undefined);
+    await restrictWindowsAcl(keyDir);
     return { privateKeyPem, publicKeyPem };
   }
 }

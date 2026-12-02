@@ -35,9 +35,10 @@ Working end-to-end on this Windows 11 host with a real Windows agent:
 - Admin center: overview, users, groups, apps, hosts, sessions, audit, security, reports, settings, monitoring.
 - Windows host agent: process launch in a Job Object, app-only window capture, desktop capture path, JPEG frames over authenticated WebSocket, mouse/keyboard input, text clipboard bridge, inventory scan, reconnect.
 - Real browser-to-Windows session verified: live Character Map window, 13–17 FPS on this CPU, mouse and keyboard delivered. Evidence in `docs/WINDOWS_ACCEPTANCE_EVIDENCE.md`.
-- Automated tests: 44 passing (unit + real-Postgres API integration) plus 1 Chrome Playwright portal E2E at the last run; real host acceptance is manual/scripted evidence, not CI.
+- Automated tests: 69 passing (unit + real-Postgres API integration) plus 7 Chrome Playwright E2E tests across the portal, accessibility/WCAG and Electron shell suites (1 supplemental accessibility test skipped). The Electron NSIS/portable installers are built but unsigned; real host acceptance remains manual/scripted evidence, not CI.
+- `pnpm audit --prod` currently reports 0 advisories after upgrading Fastify/React Router/ws/zod and related plugins; this is a point-in-time result, not a maintained CVE programme.
 
-**Do not infer from a UI screen that a feature is real.** RDP, WebRTC, OS-level isolation, file transfer, printing, audio/microphone redirection, WebAuthn, LDAP/AD/SAML/OIDC, Electron clients, installers and signed updates are not complete. See `docs/KNOWN_LIMITATIONS.md`.
+**Do not infer from a UI screen that a feature is real.** RDP, WebRTC, OS-level isolation, file transfer, printing, audio/microphone redirection, WebAuthn, LDAP/AD/SAML/OIDC, full Electron-client parity, host-agent installers and signed updates are not complete. The Electron shell and its unsigned Windows installers are a partial deliverable, not parity. See `docs/KNOWN_LIMITATIONS.md`.
 
 ## Repository map
 
@@ -45,12 +46,13 @@ Working end-to-end on this Windows 11 host with a real Windows agent:
 apps/api                 Fastify control plane (modular monolith), PostgreSQL, WS gateway
 apps/web                 React/Vite portal + admin center, PWA, RTL/LTR
 apps/host-agent          Node/TS Windows agent: capture, input, launch, inventory
+apps/electron-client     Sandboxed Electron shell + unsigned NSIS/portable packaging
 packages/shared          Types, Zod schemas, permissions, access policy, WS protocol
 packages/ui              Vendored VibeFarsi components + design tokens (real registry sources)
 apps/host-agent/migrations? no — migrations live in apps/api/migrations
 tests/unit               Pure policy/crypto/broker/frame tests
 tests/integration        Real Postgres + HTTP + WebSocket protocol tests
-tests/windows            Opt-in real-Windows tests (when added)
+tests/windows            Opt-in real-Windows tests (gated; not CI)
 specs/                   Spec Kit feature specs
 docs/                    Architecture, security, operations, traceability, status
 research/                TSplus evidence, reference metadata, analysis reports
@@ -120,7 +122,7 @@ graphify query "Where is session authorization enforced?" --budget 2200
 graphify god-nodes --top 12
 ```
 
-Current snapshot: 1,307 nodes / 3,542 edges / 73 communities. See `docs/CODE_GRAPH.md`. The graph is a navigation aid, not security evidence.
+Current snapshot: 1,594 nodes / 4,197 edges / 93 communities. See `docs/CODE_GRAPH.md`. The graph is a navigation aid, not security evidence.
 
 ## Persistent state
 

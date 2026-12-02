@@ -5,7 +5,7 @@ Scope: implemented controls in the current build. This is **not** a penetration 
 
 ## Automated tests executed
 
-`pnpm exec vitest run` → 44 passed.
+`pnpm exec vitest run` → 69 passed (40 unit + 29 integration; 14 files) after the dependency upgrade.
 
 | Control / attack | Test | Result |
 |---|---|---|
@@ -48,7 +48,7 @@ See `docs/WINDOWS_ACCEPTANCE_EVIDENCE.md`.
 
 ## Findings summary
 
-Open high/critical items are detailed in `docs/SECURITY_FINDINGS.md`: OS isolation missing, TLS deployment dependency, WS token-in-query logging risk, single control plane, app-only capture not isolation, executable integrity not pinned, no SBOM/pentest.
+Open high/critical items are detailed in `docs/SECURITY_FINDINGS.md`: OS isolation missing, TLS deployment dependency, single control plane, app-only capture not isolation and executable integrity not pinned. `pnpm audit --prod` reports 0 advisories / 183 production deps at point-in-time and the SBOM lists 119 production components, but there is no maintained CVE programme or independent pentest. WS token-in-query is mitigated by the `npv1` subprotocol + origin check.
 
 ## What was not tested
 
@@ -58,7 +58,7 @@ Open high/critical items are detailed in `docs/SECURITY_FINDINGS.md`: OS isolati
 - Rate limiter behavior under distributed/multi-instance load.
 - Windows restriction bypass, shell escape, macro/file-association exploitation.
 - TLS/certificate validation, reverse-proxy misconfiguration.
-- Dependency CVEs/SBOM.
+- Maintained dependency CVE scanning (point-in-time `pnpm audit --prod` is clean; SBOM/license inventory exist).
 - Password spray, credential stuffing, MFA fatigue, WebAuthn.
 - Insider/admin separation-of-duties.
 

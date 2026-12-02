@@ -3,7 +3,7 @@
 **وضعیت: INCOMPLETE — BLOCKED**  
 نسخه‌ی `0.1.0-pre` · تاریخ گزارش: ۲۰۲۶-۱۲-۰۲
 
-نت پلاس یک پلتفرم مستقل دسترسی از مرورگر به دسکتاپ و برنامه‌های ویندوز است. این نسخه یک vertical slice واقعی دارد: ورود امن، انتشار برنامه، تخصیص کاربر/گروه، مجوزدهی deny-by-default در سمت سرور، بلیت اجرای امضاشده، عامل ویندوز واقعی، نمایش زنده‌ی پنجره‌ی برنامه در مرورگر و کنترل ماوس/صفحه‌کلید. با این حال، **محصول نهایی و کامل نیست** و بخش‌های مهمی (جداسازی سیستم‌عامل، RDP، WebRTC، چاپ، انتقال فایل، Electron، نصب‌کننده و پاریتی کامل با TSplus) مسدود یا ناتمام‌اند.
+نت پلاس یک پلتفرم مستقل دسترسی از مرورگر به دسکتاپ و برنامه‌های ویندوز است. این نسخه یک vertical slice واقعی دارد: ورود امن، انتشار برنامه، تخصیص کاربر/گروه، مجوزدهی deny-by-default در سمت سرور، بلیت اجرای امضاشده، عامل ویندوز واقعی، نمایش زنده‌ی پنجره‌ی برنامه در مرورگر و کنترل ماوس/صفحه‌کلید. با این حال، **محصول نهایی و کامل نیست** و بخش‌های مهمی (جداسازی سیستم‌عامل، RDP، WebRTC، چاپ، انتقال فایل، پاریتی کامل Electron، نصب‌کننده‌ی امضاشده و پاریتی کامل با TSplus) مسدود یا ناتمام‌اند. پوسته‌ی sandboxed Electron و نصب‌کننده‌های NSIS/portableِ امضانشده (پس از ارتقا بازسازی شده‌اند و بسته‌ی نهایی ۱۷:۰۶ شامل EXEهای ۲۰:۱۰ است) و SBOM به‌عنوان تحویل‌های ناقص وجود دارند.
 
 ## آنچه واقعاً کار می‌کند
 
@@ -19,12 +19,15 @@
 
 ## آنچه کامل نیست (به‌صراحت)
 
-جداسازی OS-level برنامه/فایل/دسکتاپ (بحرانی) · RDP compatibility · WebRTC · چاپ از راه دور · انتقال فایل/درایو/USB · صدا/میکروفون/چند مانیتور · AD/LDAP/Entra/SAML/OIDC/WebAuthn · IP/geo/trusted device/EDR/Firewall · Electron client/admin · نصب‌کننده/سرویس ویندوز/به‌روزرسانی امضاشده · farm sync/gateway failover · TSplus runtime parity و benchmark مقایسه‌ای.
+جداسازی OS-level برنامه/فایل/دسکتاپ (بحرانی) · RDP compatibility · WebRTC · چاپ از راه دور · انتقال فایل/درایو/USB · صدا/میکروفون/چند مانیتور · AD/LDAP/Entra/SAML/OIDC/WebAuthn · IP/geo/trusted device/EDR/Firewall · پاریتی کامل Electron (پوسته‌ی sandboxed و EXEهای امضانشده‌ی بازسازی‌شده موجودند؛ بسته‌ی نهایی ۱۷:۰۶ شامل آن‌هاست) · نصب‌کننده/سرویس ویندوز/به‌روزرسانی امضاشده · دسترس‌پذیری screen-reader/دستگاه فیزیکی · farm sync/gateway failover · TSplus runtime parity و benchmark مقایسه‌ای.
 
 ## اعداد
 
-- ۴۴ تست خودکار موفق (۲۷ unit، ۱۷ integration با PostgreSQL واقعی) + ۱ تست E2E مرورگر Chrome.
-- ۱۲۷ قابلیت ردیابی‌شده: ۲۰ VERIFIED، ۲۷ TESTED، ۳۳ IMPLEMENTED، ۷ IN_PROGRESS، ۳۵ BLOCKED، ۴ DISCOVERED، ۱ N/A.
+- ۶۹ تست خودکار موفق (۴۰ unit، ۲۹ integration با PostgreSQL واقعی؛ ۱۴ فایل). E2E: پرتال در ۱۹:۳۶ پاس؛ accessibility/axe در ۱۹:۴۰ با ۵ pass و ۱ skip و ۰ violation جدی/بحرانی؛ پوسته‌ی Electron در ۲۰:۰۶ پاس. smoke بسته‌ی packaged هم پنجره‌ی setup را باز می‌کند؛ بسته‌ی نهایی ۱۷:۰۶ شامل EXEهای ۲۰:۱۰ است.
+- Mode B smoke روی هاست واقعی پس از مهاجرت DPAPI: فریم ۴۷۴×۳۸۱، حجم ۴۳٬۴۳۱ بایت، تغییر hash پس از input، و root PID جمع‌آوری شد.
+- سخت‌سازی: scrypt با N=32768/keylen=64، کدهای بازیابی ۸۰ بیتی، غیرفعال‌شدن source map در build تولیدی API/agent، ACL محدود `.env` و کلید agent با DPAPI محافظت می‌شود.
+- ۱۲۷ قابلیت ردیابی‌شده: ۲۰ VERIFIED، ۲۷ TESTED، ۳۳ IMPLEMENTED، ۹ IN_PROGRESS، ۳۳ BLOCKED، ۴ DISCOVERED، ۱ N/A.
+- SBOM (CycloneDX 1.5، ۱۱۹ کامپوننت production، همراه SHA-256 فایل lock) و inventory مجوزها موجودند. `pnpm audit --prod` در این نقطه‌ی زمانی ۰ advisory در ۱۸۳ وابستگی production گزارش می‌کند؛ این یک اسکن نقطه‌ای است، نه برنامه‌ی مستمر CVE؛ pentest مستقل انجام نشده است.
 - **۳۷٫۰٪** = درصد قابلیت‌های ردیابی‌شده‌ای که evidence معتبر دارند؛ **این عدد «پاریتی با TSplus» نیست.**
 - بنچمارک محلی WebSocket: ۱۵٫۳۵ FPS، ۶۶۹ KB/s، RTT p95 = 2.3ms؛ بدون مقایسه‌ی RDP/TSplus. **هیچ ادعای برتری عملکردی نمی‌شود.**
 - مرجع: TSplus Remote Access 19.50.0.0 (docs v19) و Advanced Security 7.5.0.0؛ فقط bootstrapper امضاشده بررسی شد، trial اجرا نشد (بدون VM ایزوله).

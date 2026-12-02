@@ -190,12 +190,12 @@ export function PortalPage() {
             onChange={(event) => setSearch(event.target.value)}
           />
         </div>
-        <div className="scrollbar-thin flex gap-1 overflow-x-auto pb-1">
-          <Button variant={category === "all" ? "default" : "ghost"} size="sm" onClick={() => setCategory("all")}>
-            <LayoutGrid className="size-4" /> {t("common.all")}
+        <div className="scrollbar-thin flex gap-1 overflow-x-auto pb-1" role="group" aria-label={t("portal.categories")}>
+          <Button variant={category === "all" ? "default" : "ghost"} size="sm" aria-pressed={category === "all"} onClick={() => setCategory("all")}>
+            <LayoutGrid className="size-4" aria-hidden="true" /> {t("common.all")}
           </Button>
           {categories.map((item) => (
-            <Button key={item} variant={category === item ? "default" : "ghost"} size="sm" onClick={() => setCategory(item)}>
+            <Button key={item} variant={category === item ? "default" : "ghost"} size="sm" aria-pressed={category === item} onClick={() => setCategory(item)}>
               {item}
             </Button>
           ))}
@@ -203,7 +203,8 @@ export function PortalPage() {
       </div>
 
       {loading ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" role="status" aria-busy="true">
+          <span className="sr-only">{t("common.loading")}</span>
           {[0, 1, 2, 3, 4, 5].map((item) => (
             <Card key={item} className="p-4">
               <Skeleton className="h-11 w-11 rounded-control" />
@@ -313,8 +314,8 @@ function ApplicationTile({
           </div>
           <p className="mt-0.5 text-[11px] text-muted-foreground">{application.category}</p>
         </div>
-        <Button variant="ghost" size="icon" onClick={onFavorite} aria-label={application.favorite ? t("portal.unfavorite") : t("portal.favorite")} className="shrink-0">
-          <Star className={application.favorite ? "fill-warning text-warning" : "text-muted-foreground"} />
+        <Button variant="ghost" size="icon" onClick={onFavorite} aria-pressed={application.favorite} aria-label={application.favorite ? t("portal.unfavorite") : t("portal.favorite")} className="shrink-0">
+          <Star className={application.favorite ? "fill-warning text-warning" : "text-muted-foreground"} aria-hidden="true" />
         </Button>
       </div>
       <p className="mt-3 line-clamp-2 min-h-10 text-xs leading-6 text-muted-foreground">{application.description || "بدون توضیح"}</p>
@@ -324,8 +325,8 @@ function ApplicationTile({
         {application.policy.printing && <Badge variant="outline">چاپ</Badge>}
         {application.policy.captureMode === "window" && <Badge variant="outline">پنجره‌ی برنامه</Badge>}
       </div>
-      <Button className="mt-4 w-full" onClick={onLaunch} disabled={launching}>
-        {launching ? <Loader2 className="animate-spin" /> : application.kind === "desktop" ? <Laptop /> : <ArrowUpLeft />}
+      <Button className="mt-4 w-full" onClick={onLaunch} disabled={launching} aria-busy={launching}>
+        {launching ? <Loader2 className="animate-spin" aria-hidden="true" /> : application.kind === "desktop" ? <Laptop aria-hidden="true" /> : <ArrowUpLeft aria-hidden="true" />}
         {application.kind === "desktop" ? t("portal.connectDesktop") : t("portal.launch")}
       </Button>
     </Card>

@@ -98,26 +98,48 @@ export const RoleCreateSchema = z
   })
   .strict();
 
-export const ApplicationCreateSchema = z
+// Fields without defaults. Create applies defaults explicitly; update must not,
+// otherwise a one-field PATCH silently re-enables an app, clears its schedule,
+// resets its policy and extends its timeouts (security configuration drift).
+const ApplicationFieldsSchema = z
   .object({
     name: z.string().trim().min(1).max(120),
-    description: z.string().trim().max(1000).default(""),
-    kind: z.enum(["application", "desktop"]).default("application"),
+    description: z.string().trim().max(1000),
+    kind: z.enum(["application", "desktop"]),
     executablePath: z.string().trim().max(1024),
-    arguments: z.string().max(2000).default(""),
-    workingDirectory: z.string().trim().max(1024).default(""),
-    environment: z.record(z.string().max(80), z.string().max(256)).default({}),
-    icon: z.string().max(2048).default(""),
-    category: z.string().trim().max(80).default("عمومی"),
-    hostId: uuid.nullable().optional(),
-    enabled: z.boolean().default(true),
-    instanceLimit: z.number().int().min(1).max(100).default(1),
-    sessionTimeoutSeconds: z.number().int().min(60).max(86400).default(28800),
-    idleTimeoutSeconds: z.number().int().min(60).max(86400).default(1800),
-    reuseSessions: z.boolean().default(false),
-    policy: ApplicationPolicySchema.partial().default({}),
-    schedule: ScheduleSchema.nullable().default(null),
+    arguments: z.string().max(2000),
+    workingDirectory: z.string().trim().max(1024),
+    environment: z.record(z.string().max(80), z.string().max(256)),
+    icon: z.string().max(2048),
+    category: z.string().trim().max(80),
+    hostId: uuid.nullable(),
+    enabled: z.boolean(),
+    instanceLimit: z.number().int().min(1).max(100),
+    sessionTimeoutSeconds: z.number().int().min(60).max(86400),
+    idleTimeoutSeconds: z.number().int().min(60).max(86400),
+    reuseSessions: z.boolean(),
+    policy: ApplicationPolicySchema.partial(),
+    schedule: ScheduleSchema.nullable(),
   })
+  .strict();
+
+export const ApplicationCreateSchema = ApplicationFieldsSchema.extend({
+  description: ApplicationFieldsSchema.shape.description.default(""),
+  kind: ApplicationFieldsSchema.shape.kind.default("application"),
+  arguments: ApplicationFieldsSchema.shape.arguments.default(""),
+  workingDirectory: ApplicationFieldsSchema.shape.workingDirectory.default(""),
+  environment: ApplicationFieldsSchema.shape.environment.default({}),
+  icon: ApplicationFieldsSchema.shape.icon.default(""),
+  category: ApplicationFieldsSchema.shape.category.default("عمومی"),
+  hostId: ApplicationFieldsSchema.shape.hostId.optional(),
+  enabled: ApplicationFieldsSchema.shape.enabled.default(true),
+  instanceLimit: ApplicationFieldsSchema.shape.instanceLimit.default(1),
+  sessionTimeoutSeconds: ApplicationFieldsSchema.shape.sessionTimeoutSeconds.default(28800),
+  idleTimeoutSeconds: ApplicationFieldsSchema.shape.idleTimeoutSeconds.default(1800),
+  reuseSessions: ApplicationFieldsSchema.shape.reuseSessions.default(false),
+  policy: ApplicationFieldsSchema.shape.policy.default({}),
+  schedule: ApplicationFieldsSchema.shape.schedule.default(null),
+})
   .strict()
   .superRefine((value, ctx) => {
     if (value.kind === "application" && !/^[a-zA-Z]:[\\/]|^\\\\/.test(value.executablePath)) {
@@ -125,7 +147,7 @@ export const ApplicationCreateSchema = z
     }
   });
 
-export const ApplicationUpdateSchema = ApplicationCreateSchema.partial();
+export const ApplicationUpdateSchema = ApplicationFieldsSchema.partial();
 
 export const AssignmentCreateSchema = z
   .object({

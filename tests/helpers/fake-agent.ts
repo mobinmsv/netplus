@@ -129,6 +129,10 @@ export class FakeAgent {
     });
   }
 
+  send(message: AgentToServer): void {
+    this.socket.send(JSON.stringify(message));
+  }
+
   sendFrame(sessionId: string, seq = 1): void {
     const header = {
       type: "frame" as const,

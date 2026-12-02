@@ -4,6 +4,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@ui/lib/utils";
+import { focusFirstWithin, trapTabKey } from "@ui/lib/focus";
 
 export interface SheetProps {
   open: boolean;
@@ -39,6 +40,8 @@ export function Sheet({
   className,
 }: SheetProps) {
   const titleId = React.useId();
+  const panel = React.useRef<HTMLDivElement>(null);
+  const previousFocus = React.useRef<HTMLElement | null>(null);
   const [mounted, setMounted] = React.useState(false);
   const [present, setPresent] = React.useState(open);
   const [shown, setShown] = React.useState(false);
@@ -56,19 +59,34 @@ export function Sheet({
       return () => cancelAnimationFrame(id);
     }
     setShown(false);
-    const t = window.setTimeout(() => setPresent(false), PANEL_MS);
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => setPresent(false), PANEL_MS);
+    return () => window.clearTimeout(timer);
   }, [open]);
 
   React.useEffect(() => {
     if (!present) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onOpenChange(false);
+    if (open) {
+      previousFocus.current = document.activeElement as HTMLElement | null;
+      const id = requestAnimationFrame(() => focusFirstWithin(panel.current));
+      return () => cancelAnimationFrame(id);
+    }
+    const previous = previousFocus.current;
+    if (previous?.isConnected) previous.focus({ preventScroll: true });
+    return;
+  }, [open, present]);
+
+  React.useEffect(() => {
+    if (!present) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      onOpenChange(false);
+    };
     document.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
+    const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
+      document.body.style.overflow = prevOverflow;
     };
   }, [present, onOpenChange]);
 
@@ -86,9 +104,12 @@ export function Sheet({
         style={{ transitionDuration: `${OVERLAY_MS}ms` }}
       />
       <div
+        ref={panel}
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
+        tabIndex={-1}
+        onKeyDown={(event) => trapTabKey(event, panel.current)}
         className={cn(
           "absolute flex flex-col bg-popover text-popover-foreground shadow-2xl will-change-transform",
           "transition-[transform,opacity]",

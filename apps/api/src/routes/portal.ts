@@ -88,6 +88,7 @@ export async function registerPortalRoutes(
       applicationId: params.id,
       ip: clientIp(req),
       userAgent: userAgent(req),
+      authSessionId: auth.sessionId,
     });
     return reply.code(201).send({
       sessionId: result.session.id,
@@ -121,7 +122,7 @@ export async function registerPortalRoutes(
     const auth = requirePasswordCurrent(req);
     assertCsrf(req);
     const params = req.params as { id: string };
-    const result = await reconnectSession(db, config, hub, auth.user.id, params.id);
+    const result = await reconnectSession(db, config, hub, auth.user.id, params.id, auth.sessionId);
     return reply.send({
       sessionId: result.session.id,
       wsToken: result.token,

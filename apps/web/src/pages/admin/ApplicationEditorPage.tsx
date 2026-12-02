@@ -432,7 +432,7 @@ export function ApplicationEditorPage() {
                 </Field>
                 <Field label="وضعیت انتشار" htmlFor="app-enabled">
                   <div className="flex h-10 items-center gap-3 rounded-field border-line border-border px-3">
-                    <Switch checked={form.enabled} onCheckedChange={(checked) => setForm({ ...form, enabled: checked })} id="app-enabled" />
+                    <Switch checked={form.enabled} onCheckedChange={(checked) => setForm({ ...form, enabled: checked })} id="app-enabled" label="وضعیت انتشار" />
                     <span className="text-sm">{form.enabled ? "فعال" : "غیرفعال"}</span>
                   </div>
                 </Field>
@@ -454,7 +454,7 @@ export function ApplicationEditorPage() {
                   </Field>
                   <Field label="بازاستفاده‌ی نشست" htmlFor="app-reuse">
                     <div className="flex h-10 items-center gap-2 rounded-field border-line border-border px-3">
-                      <Switch checked={form.reuseSessions} onCheckedChange={(checked) => setForm({ ...form, reuseSessions: checked })} id="app-reuse" />
+                      <Switch checked={form.reuseSessions} onCheckedChange={(checked) => setForm({ ...form, reuseSessions: checked })} id="app-reuse" label="بازاستفاده‌ی نشست" />
                       <span className="text-xs">{form.reuseSessions ? "فعال" : "غیرفعال"}</span>
                     </div>
                   </Field>
@@ -465,7 +465,7 @@ export function ApplicationEditorPage() {
                     <p className="text-sm font-medium">زمان‌بندی دسترسی</p>
                     <p className="text-[11px] text-muted-foreground">خارج از این بازه، اجرای جدید رد می‌شود.</p>
                   </div>
-                  <Switch checked={form.scheduleEnabled} onCheckedChange={(checked) => setForm({ ...form, scheduleEnabled: checked })} />
+                  <Switch checked={form.scheduleEnabled} onCheckedChange={(checked) => setForm({ ...form, scheduleEnabled: checked })} label="زمان‌بندی دسترسی" />
                 </div>
                 {form.scheduleEnabled && (
                   <div className="space-y-3">
@@ -551,19 +551,19 @@ export function ApplicationEditorPage() {
               </Field>
               <Field label="چاپ" htmlFor="policy-printing">
                 <div className="flex h-10 items-center gap-2 rounded-field border-line border-border px-3">
-                  <Switch checked={form.policy.printing} onCheckedChange={(checked) => setPolicy("printing", checked)} id="policy-printing" />
+                  <Switch checked={form.policy.printing} onCheckedChange={(checked) => setPolicy("printing", checked)} id="policy-printing" label="چاپ" />
                   <span className="text-xs">{form.policy.printing ? "مجاز" : "غیرفعال"}</span>
                 </div>
               </Field>
               <Field label="صدای خروجی" htmlFor="policy-audio">
                 <div className="flex h-10 items-center gap-2 rounded-field border-line border-border px-3">
-                  <Switch checked={form.policy.audio} onCheckedChange={(checked) => setPolicy("audio", checked)} id="policy-audio" />
+                  <Switch checked={form.policy.audio} onCheckedChange={(checked) => setPolicy("audio", checked)} id="policy-audio" label="صدای خروجی" />
                   <span className="text-xs">{form.policy.audio ? "فعال" : "غیرفعال"}</span>
                 </div>
               </Field>
               <Field label="میکروفون" htmlFor="policy-mic">
                 <div className="flex h-10 items-center gap-2 rounded-field border-line border-border px-3">
-                  <Switch checked={form.policy.microphone} onCheckedChange={(checked) => setPolicy("microphone", checked)} id="policy-mic" />
+                  <Switch checked={form.policy.microphone} onCheckedChange={(checked) => setPolicy("microphone", checked)} id="policy-mic" label="میکروفون" />
                   <span className="text-xs">{form.policy.microphone ? "فعال" : "غیرفعال"}</span>
                 </div>
               </Field>
@@ -583,7 +583,7 @@ export function ApplicationEditorPage() {
               </Field>
               <Field label="ضبط نشست" htmlFor="policy-recording">
                 <div className="flex h-10 items-center gap-2 rounded-field border-line border-border px-3">
-                  <Switch checked={form.policy.sessionRecording} onCheckedChange={(checked) => setPolicy("sessionRecording", checked)} id="policy-recording" />
+                  <Switch checked={form.policy.sessionRecording} onCheckedChange={(checked) => setPolicy("sessionRecording", checked)} id="policy-recording" label="ضبط نشست" />
                   <span className="text-xs">{form.policy.sessionRecording ? "درخواست‌شده" : "غیرفعال"}</span>
                 </div>
               </Field>

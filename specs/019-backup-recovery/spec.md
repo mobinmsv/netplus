@@ -18,7 +18,7 @@ Configuration export and planned database backup/restore runbook.
 
 ## Security and constraints
 
-- Database backup scripts/restore test still pending (T-017); encryption not implemented.
+- Database backup/restore is verified by `scripts/test/backup-restore.ps1` (task T-017; restored users=4, applications=3, audit=73, schema_migrations=1). Encryption, scheduling and retention are not implemented.
 
 ## Acceptance evidence
 
