@@ -3,7 +3,7 @@
 **Date:** 2026-12-02  
 **Environment:** Windows 11 Pro, Node 22.20.0, pnpm 8.6.11, PostgreSQL 16rc1 on localhost, Chrome.  
 **Command:** `pnpm exec vitest run`  
-**Verified baseline:** full run **2026-12-02 20:28–20:33 (Asia/Tehran)**, after the production dependency upgrade and the scrypt/recovery-code hardening. The test database now uses an advisory lock.
+**Verified baseline:** full run **2026-12-02 20:28–20:33 (Asia/Tehran)**, after the production dependency upgrade, scrypt/recovery-code hardening, TOTP-race fix and Electron security hardening. The test database now uses an advisory lock.
 
 ## Result
 
