@@ -2,18 +2,20 @@
 
 Updated: 2026-12-03
 
-1. **Release bundle built and verified** — the final final Phase 4 bundle includes the current 20:10 Electron EXEs, 119-component SBOM and 0-advisory audit. Keep release docs/hashes in sync after any further source change; remaining release work is signing, host-agent MSI/service and installer testing.
-2. **Real-host hardening pass complete; verify the live-admin path** — Job Object natural-exit cleanup fixed with a regression test, opt-in `tests/windows/real-agent-smoke.test.ts` passes in Mode A (disposable API/DB) and Mode B (existing DEMO-HOST), private key now DPAPI/AES-GCM protected with plaintext migration, launch-ticket JTIs persisted (fail-closed), and A-03 malformed control messages are runtime-validated with regression tests. Mode B was rerun against the live dev API with the admin credential after DPAPI migration (PASS). Remaining: decide how to purge/reuse smoke hosts (`sessions.host_id` is ON DELETE RESTRICT).
-3. **Finish the real-host acceptance evidence** — USER_A/B/C authorization is covered by real-API integration tests and the manual/scripted real-host checks; the opt-in smoke now records frame/input/process-tree evidence. Keep the evidence index current.
-4. **Matrix/spec maintenance** — generator and 25 specs exist; regenerate after changes and keep BLOCKED visible. Reflect the 69-test suite, new security regressions and the 119-component SBOM.
-5. **Electron client (partial)** — secure sandboxed shell and source E2E exist; the unsigned NSIS/portable EXEs were rebuilt at 20:10 after the upgrade, and the final final Phase 4 bundle includes them. Next add code signing, auto-update/rollback, admin/native multi-window/printing parity; the host-agent MSI/service remains blocked by the signing certificate and isolated-host gap.
-6. **Supply chain** — SBOM (147 production components) and license inventory exist, and `pnpm audit --prod` is clean point-in-time (0/183). Wire a maintained dependency CVE scan into CI, keep the audit triaged, and commission an independent penetration test.
-7. **Backup/restore automation** — scripts and restore verification exist; add encryption at rest, scheduling, retention and an automated CI check.
-8. **Accessibility/mobile/Playwright** — portal, Electron source and axe/mobile E2E exist (5 passed, 1 skipped). Live-session and supplemental 14-route axe coverage exist; remaining is a physical-device touch and screen-reader audit.
-9. **Performance evidence** — measure WebSocket frame transport locally (input-to-display proxy, FPS, bandwidth, CPU) and document that no RDP/TSplus baseline is claimed until the isolated VM exists.
-10. **Identity federation** — OIDC/LDAP design and implementation only after local core hardening.
-11. **Advanced isolation spike** — only inside an authorized Windows VM / dedicated host, never on this production workstation.
-12. **WebAuthn follow-up** — passkeys are implemented and verified with a Chromium CDP virtual authenticator (`docs/WEBAUTHN.md`); remaining work is physical hardware/platform-authenticator acceptance, attestation/MDS trust policy, optional "passkey required" policy, admin visibility/revocation of other users' passkeys, and conditional-UI autofill.
-13. **Session file transfer (partial)** — upload/download is implemented and tested end-to-end at API/protocol level (`docs/FILE_TRANSFER.md`), with one-time HMAC URLs, policy enforcement, agent path confinement and a VibeFarsi session dialog. Next: malware/DLP scanning, drive redirection/virtual drive, preview, cancellation, resumable transfers, admin transfer history, per-org disk quota, shared spool/HA and a real-application file-dialog acceptance test.
+## Phase 4 result
 
-Do not start RDP/WebRTC/printing by writing UI labels. Those require the native dependencies and acceptance evidence listed in `BLOCKERS.md`.
+Final clean bundle: `release/netplus-0.1.0-pre-977935288be5-20261202T231602Z` (43 files, 351,027,348 B, 42/42 checksums, UNSIGNED, source commit `9779352`).  
+Tests: **174 passed + 1 skipped, 29 files**; Playwright portal/accessibility/Electron/WebAuthn; Windows isolation 6/6 and file-transfer 1/1. Audit 0/211; SBOM 147. Feature matrix 128 rows, 39.1% verified/tested, not parity.
+
+## Next executable actions
+
+1. **Code signing** — obtain an Authenticode certificate, sign/timestamp the server EXE, host-agent MSI and Electron binaries, verify `Status=Valid`; do not bypass SmartScreen.
+2. **Clean-VM installer acceptance** — elevated server install, service start/stop, HTTPS login, host-agent enrollment, upgrade/repair/uninstall, PostgreSQL prerequisite; record evidence. The existing installers are BUILD_ONLY.
+3. **Isolation acceptance** — implement the AppContainer launch adapter and per-desktop session worker, then run adversarial filesystem/shell/desktop tests with restricted identities; the current token/Job/desktop/ACL primitives pass 6/6 but are not full isolation.
+4. **WebRTC product integration** — add the host-agent NV12/GDI→encoder path, RTP bridge, TURN/TLS, ticket-bound media authorization and real network/latency acceptance. The POC is verified at 640×360/15 (44/79 ms p50/p95) but is not the product transport.
+5. **Browser RDP** — integrate a Guacamole/FreeRDP-class gateway and test against a licensed RDS host. The FreeRDP adapter is build-only.
+6. **Printing/audio/device redirection** — signed virtual printer or validated PDF pipeline, audio/mic, multi-monitor, drive/device redirection.
+7. **Federation** — SAML/LDAP/AD/Entra/commercial OIDC and physical WebAuthn; generic OIDC and virtual WebAuthn are tested.
+8. **Lab runtime** — start `NP-LAB-BASE` after freeing ≥2.5 GB RAM, install Windows Server 2022 Desktop Experience, snapshot `clean-os`, then run TSplus reference workflows and RDP/performance comparisons.
+9. **Supply chain** — maintained CVE scanning in CI, SBOM refresh on dependency change, independent penetration test.
+10. **Release** — only after gates 1–9 pass; currently ALPHA/INTERNAL, not stable.
