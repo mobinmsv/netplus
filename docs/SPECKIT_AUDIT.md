@@ -275,3 +275,54 @@ specify check
 - The first `pnpm test` failure could not be reproduced in isolation; the most likely cause is concurrent access to `netplus_test`, but the audit did not prove the root cause. Treat the suite as "passes on a quiet machine" until CI provides the definitive record.
 - The reference product was never executed; the 37.0% figure remains tracked-scope verified/tested coverage, not TSplus runtime parity.
 - No independent penetration test, dependency CVE scan, signed installer or OS-level isolation evidence exists in this repository.
+
+## 12. Phase 4 addendum (2026-12-03)
+
+The Phase 4 audit is maintained in `docs/SPECKIT_PHASE4_AUDIT.md`; this addendum records the master-backlog dispositions and the traceability gaps that remain after the Phase 4 reconciliation. It does not revise the historical sections above.
+
+### 12.1 Current mechanical state
+
+- All 25 groups have `spec.md`, `plan.md` and `tasks.md`.
+- The matrix has 128 rows, 0 unresolved spec references and 0 unresolved blocker references.
+- The CSV is a 128/128 exact export; the master inventory is 128/128 with 0 status/spec mismatches.
+- Summary: 20 VERIFIED, 30 TESTED, 33 IMPLEMENTED, 12 IN_PROGRESS, 29 BLOCKED, 3 DISCOVERED, 1 NOT_APPLICABLE; 50/128 = 39.1% verified/tested. This is not TSplus runtime parity.
+- No matrix row claims `COMPLETE`; the project status remains `INCOMPLETE`.
+- Template shape: 9 groups have user stories, `FR-###` requirements, success criteria and assumptions (`002`, `004`, `005`, `006`, `011`, `013`, `015`, `021`, `024`). The other 16 remain lightweight (`001`, `003`, `007`, `008`, `009`, `010`, `012`, `014`, `016`, `017`, `018`, `019`, `020`, `022`, `023`, `025`); `008`, `009`, `010`, `012`, `020` and `025` received Phase 4 status/evidence text but not the full template sections.
+
+### 12.2 Master backlog dispositions
+
+The machine-readable master inventory (`research/feature-inventory/features.json`) now matches the matrix at 128/128. The prose inventory (`research/reports/TSPLUS_FEATURE_INVENTORY.md`) is not a requirement-ID list and is stale: it still says 127 rows and carries the pre-Phase-4 status counts. The following prose capabilities are not individually keyed in the matrix; they are recorded here so they are not lost.
+
+| Prose capability | Matrix disposition | Gap / recommended disposition |
+|---|---|---|
+| Password expiration | No row | Add `DISCOVERED`/`BLOCKED` row under `002` or explicitly group under `AUTH-003` (lockout is not expiry). |
+| Portable/generated RDP client, Microsoft RemoteApp client, client generator/parameters, icon customization, RDP file signing, master/client setup | `TR-003` covers only the HTML5 browser client; no native client/generator rows | Add rows under `008` or group under `TR-003`/`REF-018` with an explicit non-claim. |
+| URL autologon, custom headers, multiple NICs, mutual TLS | `SEC-008` covers TLS/HTTPS/WSS deployment; `UI-010` covers maintenance mode | Add rows under `016` or group under `SEC-008` with a scope note. |
+| `AppControl.ini`, Windows Store app publishing | No row | Add rows under `004`/`023` or record as out of scope. |
+| PDF/XPS conversion, print job limits/permissions, signed print driver | `REF-005` is a single blocked universal-printer row | Key sub-capabilities under `014` or document that they are grouped under `REF-005`. |
+| FIPS/salted MAC options, OpenSSL/XSS tracking, update LTS channels | `SEC-009`, `SEC-013`, `REF-018` cover adjacent areas but not these names | Add rows or a grouped-under mapping; do not imply coverage from adjacent rows. |
+| Farm application/settings sync, logon ticket, gateway hardening/failover | `REF-009`, `OPS-006`, `SES-010` are partial | Key the missing sub-capabilities under `016`/`017` or group explicitly. |
+| Taskbar, floating panel and application panel assignment modes | `PUB-014` covers full desktop; assignment rows cover allow/deny | Add rows under `004`/`010` or state that only full desktop and tile presentation exist. |
+| HTML5 URL parameters | No row | Add under `010` or group under `TR-004` with a scope note. |
+| SAML/LDAP/AD/web credentials | `AUTH-009` (OIDC only, in progress), `REF-011` (blocked) | Recorded as partial/blocked; no change needed, but keep the OIDC-only limitation explicit. |
+| Local Windows users/groups | `AUTH-008` DISCOVERED | Recorded as a gap; no change needed. |
+| Advanced Security IP/geo/EDR/firewall parity | `REF-014` BLOCKED | Recorded; no change needed. |
+| 2FA, lockout, session audit CSV, backup/restore | `AUTH-003`, `AUTH-004`, `SEC-014`, `REF-012`, `OPS-004`, `OPS-005` | Recorded; `REF-012` still lacks an acceptance/evidence field (see 12.3). |
+| Phase 4 identity, transfer, recording, isolation and installers | `AUTH-009`, `AUTH-010`, `FILE-001`/`REF-006`, `SES-008`, `ENF-004/005/006`, `HOST-009/010`, `REF-018`, `REF-017` | Recorded with evidence and non-claims in the Phase 4 audit. |
+
+Recommendation: add a `disposition`/`mappedTo` field (or an appendix) with `mapped-to:<ID>`, `grouped-under:<ID>`, `out-of-scope:<reason>` or `missing:<new row>` for each prose capability. ID-level 128/128 parity proves consistency, not completeness.
+
+### 12.3 Concrete residual gaps after Phase 4
+
+Priority P0/P1 (status honesty and traceability):
+
+1. `.project-state/BLOCKERS.md` B-08 says OIDC is not implemented, B-07 says host-agent packaging is not produced, and B-11 says recording is not implemented. All three contradict the Phase 4 evidence and must be reworded; `docs/BLOCKER_RESOLUTION_MATRIX.md` B-08a still says 7 WebAuthn integration tests instead of 9.
+2. `docs/PARITY_REPORT.md` and `docs/PROJECT_STATUS.md` still show IN_PROGRESS 10 / BLOCKED 31, while the regenerated matrix has 12 / 29. `research/reports/TSPLUS_FEATURE_INVENTORY.md` still says 127 rows and old counts. Generate these counts from the matrix rather than hand-writing them.
+3. 32 `VERIFIED`/`TESTED` rows have no repo-relative evidence/test field: `AUTH-006`, `AUTH-007`, `PUB-001`, `PUB-011`, `PUB-012`, `PUB-013`, `ENF-001`, `ENF-002`, `ENF-003`, `ENF-008`, `HOST-001`, `HOST-002`, `HOST-003`, `HOST-004`, `HOST-006`, `HOST-008`, `SES-001`, `SES-003`, `SES-005`, `SES-009`, `TR-001`, `TR-010`, `UI-001`, `UI-007`, `SEC-001`, `SEC-009`, `SEC-010`, `SEC-011`, `SEC-014`, `PERF-001`, `COMP-001`, `COMP-002`. Most have narrative evidence in `docs/WINDOWS_ACCEPTANCE_EVIDENCE.md`, `docs/PERFORMANCE_REPORT.md` or `docs/COMPATIBILITY_MATRIX.md`, but the row itself cannot be audited.
+4. `REF-012` is `IMPLEMENTED` with no acceptance/evidence field; add an acceptance result or downgrade it. `AUTH-012` claims all control-plane queries are org-scoped without a tenant-isolation test link. `UI-001`/`UI-008` claim manual screenshots without a repository path.
+5. 17 test references are bare basenames rather than repo-relative paths (e.g. `acceptance.test.ts`, `auth-security.test.ts`, `access.test.ts`); normalize them so an automated audit can resolve them.
+6. `OPS-007` is `DISCOVERED` while a read-only `/api/v1/admin/alerts` endpoint and `alerts` table exist; reclassify as `IN_PROGRESS` (read-only) or rename the row to "alert generation/notification".
+7. `scripts/docs/generate_specs.py` still contains stale Phase 2/3 text (no Electron app, backup/restore pending, OIDC/WebAuthn not implemented). Rerunning it would overwrite the corrected Phase 4 specs; update or retire it before any regeneration.
+8. No CI audit gate exists for the 25x3 artifacts, spec/blocker references, CSV/inventory parity or evidence presence; `.specify/feature.json` and the Phase 0/1 design artifacts are still absent.
+
+P2 hygiene: `generatedAt` is dynamic but there is no source revision/hash in the generated files; `REF-019` uses `docs/FEATURE_MATRIX` as a module value rather than a file path; external reference URLs are mixed with local evidence paths; `001-core-platform` intentionally has no matrix row but that exclusion is only documented in its spec.
