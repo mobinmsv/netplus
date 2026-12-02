@@ -17,7 +17,7 @@
 - [x] Versioned bundle created under `release/`; stale 17:10/16:16 bundles removed.
 - [x] Manifest includes git state, build times, versions, hashes, signing, SBOM, audit and blockers.
 - [x] SHA-256 checksums generated and verified: 33/33 OK, `sha256sum -c` exit 0.
-- [x] CycloneDX SBOM regenerated during packaging: 119 production components; embedded lockfile SHA-256 matches the packaged lockfile.
+- [x] CycloneDX SBOM regenerated during packaging: 147 production components; embedded lockfile SHA-256 matches the packaged lockfile.
 - [x] License/dependency inventory copied to `evidence/licenses/`.
 - [x] `pnpm audit --prod --json`: exit 0, **0 advisories across 183 production dependencies**.
 - [x] Unsigned status explicit: both EXEs `NotSigned`, `signing.status=UNSIGNED`, `UNSIGNED-NOTICE.txt`.

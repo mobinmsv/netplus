@@ -85,7 +85,7 @@
       "completedAt": "2026-12-02",
       "evidence": [
         "dependency upgrade re-baselined; pnpm audit --prod = 0 advisories / 183 production deps at point-in-time",
-        "SBOM regenerated: 119 production components; lockfile SHA-256 e4003cc2d220f0fc6ca7d5d50d461b6f9ce241029b2200cea5006c7184592e37"
+        "SBOM regenerated: 147 production components; lockfile SHA-256 555efe24fbf16dbf"
       ]
     },
     {

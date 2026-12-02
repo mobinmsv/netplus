@@ -26,7 +26,7 @@ A real control plane, portal, admin center, Windows host agent and sandboxed Ele
 | Session file transfer | 6 integration + 12 unit + 1 real-Windows filesystem test; one-time HMAC URLs, policy intersection, agent path confinement, audit; not drive redirection/malware scanning. |
 | Authorized session recording | opt-in throttled frames, retention, admin list/download, audit; integration test. |
 | Windows isolation primitives + fail-closed gate | 29+13+3 unit and 6/6 real-Windows tests; restricted token, Job, private desktop, protected DACL, AppLocker/WDAC documents; AppContainer launch/session worker remain lab-gated. |
-| Supply-chain inventory | `docs/SBOM.json` (CycloneDX 1.5, 119 production components, lockfile SHA-256 `e4003cc2…`); `pnpm audit --prod` reported 0 advisories across 183 production deps at point-in-time. No maintained CVE programme/pentest. |
+| Supply-chain inventory | `docs/SBOM.json` (CycloneDX 1.5, 147 production components, lockfile SHA-256 `555efe24…`); `pnpm audit --prod` reported 0 advisories across 183 production deps at point-in-time. No maintained CVE programme/pentest. |
 | Signed host enrollment and agent handshake | real enrollment; test fake agent verifies ticket |
 | Real app-only capture | live Character Map frames in Chrome (`docs/evidence/`) |
 | Real mouse + keyboard delivery | advanced-view toggle and typed character into the real app |

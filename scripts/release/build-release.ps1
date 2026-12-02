@@ -987,15 +987,21 @@ try {
       detail = ('These Electron artifacts are older than the current electron-client source: ' + ($electronStale -join ', ') + '. Rebuild them with pnpm --filter @netplus/electron-client dist:win.')
     }
   }
-  $blockers += [pscustomobject][ordered]@{
-    id     = 'host-agent-installer'
-    status = 'BLOCKED'
-    detail = 'No host-agent MSI/EXE installer or Windows service/session-worker package exists. The bundled agent is a Node.js dist output plus package.json, not an installer.'
+  $hostAgentMsi = @($installerPresent | Where-Object { $_.File -eq 'NetPlus-Host-Agent-x64.msi' })
+  $serverInstaller = @($installerPresent | Where-Object { $_.File -eq 'NetPlus-Server-Setup-x64.exe' })
+  if ($hostAgentMsi.Count -eq 0) {
+    $blockers += [pscustomobject][ordered]@{
+      id     = 'host-agent-installer'
+      status = 'BLOCKED'
+      detail = 'No host-agent MSI/EXE installer exists in this bundle.'
+    }
   }
-  $blockers += [pscustomobject][ordered]@{
-    id     = 'msi-service-installer'
-    status = 'BLOCKED'
-    detail = 'No MSI or Windows service package exists for the API/control plane or host agent. WiX/Inno/standalone NSIS CLI tools are not on PATH and no .NET SDK was reported. The existing Electron installer is an NSIS artifact, not an MSI/service.'
+  if ($serverInstaller.Count -eq 0) {
+    $blockers += [pscustomobject][ordered]@{
+      id     = 'msi-service-installer'
+      status = 'BLOCKED'
+      detail = 'No server installer exists in this bundle.'
+    }
   }
   $blockers += [pscustomobject][ordered]@{
     id     = 'installer-test-matrix'
@@ -1019,7 +1025,7 @@ try {
   $blockers += [pscustomobject][ordered]@{
     id     = 'stable-release'
     status = 'BLOCKED'
-    detail = 'This is a pre-release bundle. Code signing, host-agent/MSI service packaging, installer testing, clean-repository reproducibility, OS-level isolation, a maintained vulnerability programme and an independent penetration test are not complete.'
+    detail = 'This is a pre-release/unsigned bundle. Clean-VM install/service/upgrade acceptance, code signing, AppContainer/session-worker isolation, a maintained vulnerability programme and an independent penetration test are not complete.'
   }
 
   # --- manifest ----------------------------------------------------------

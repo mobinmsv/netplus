@@ -46,7 +46,7 @@ This report only marks work as done where real code, tests or evidence exist. Fu
 - Windows real: isolation 6/6, file-transfer filesystem 1/1, Mode A/B host smoke passed.
 - `pnpm typecheck`: API/web/host-agent passed. Web production build passed.
 - `pnpm audit --prod`: **0 advisories / 183 production deps** at this point; no maintained CVE programme or independent pentest.
-- SBOM: CycloneDX 1.5, 119 components.
+- SBOM: CycloneDX 1.5, 147 components.
 
 ## Feature matrix
 

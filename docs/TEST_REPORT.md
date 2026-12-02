@@ -90,7 +90,7 @@ Opt-in Windows tests are separate from the 174-test default suite; the following
 - `pnpm --filter @netplus/web build` — pass (Vite 7.3.8; ~566 KB JS pre-gzip warning).
 - `pnpm --filter @netplus/api build` and `pnpm --filter @netplus/host-agent build` — pass (API ~199 KB, agent ~70 KB).
 - `pnpm audit --prod --json` — **0 advisories across 183 production dependencies** at this point-in-time (not a maintained CVE programme).
-- `scripts/release/generate-sbom.mjs` — CycloneDX 1.5, **119 production components**, lockfile SHA-256 `e4003cc2d220f0fc6ca7d5d50d461b6f9ce241029b2200cea5006c7184592e37`.
+- `scripts/release/generate-sbom.mjs` — CycloneDX 1.5, **147 production components**, lockfile SHA-256 `555efe24fbf16dbf`.
 - Crypto/build hardening: scrypt **N=32768, r=8, p=1, keylen=64**; recovery codes **80-bit**; API and host-agent production source maps disabled (`tsup.config.ts`).
 - Workspace secrets: `.env` ACL restricted to Administrators + current user; `.data/agent-demo.json` private key is a `dpapi:v1:` envelope (no PEM).
 - Web/PWA static serving from built API — pass after static wildcard fix; session with subprotocol token rendered in Chrome.
@@ -115,7 +115,7 @@ A full 85% meaningful coverage target has **not** been demonstrated for all crit
 - RDP/WebRTC/printing/audio (features blocked). Session file transfer is partial: API/agent/protocol and real Windows filesystem primitives are tested; the browser dialog has no live Playwright test, and no drive redirection or malware scan is claimed.
 - Installer/uninstaller/upgrade; backup/restore has a verified script but no scheduled/encrypted automation.
 - Load/stress/concurrency beyond a small number of sessions.
-- Maintained dependency CVE programme and independent penetration test. `pnpm audit --prod` is clean at this point-in-time (0/183) and the CycloneDX SBOM lists 119 production components, but neither is a maintained vulnerability programme.
+- Maintained dependency CVE programme and independent penetration test. `pnpm audit --prod` is clean at this point-in-time (0/183) and the CycloneDX SBOM lists 147 production components, but neither is a maintained vulnerability programme.
 - TSplus trial runtime behavior and performance baseline (no isolated VM).
 
 ## Evidence location

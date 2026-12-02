@@ -35,7 +35,7 @@
 | Packaging started (UTC) | 2026-12-02T17:21:51Z |
 | Node / pnpm / PowerShell | `v22.20.0` / `8.6.11` / `5.1.22000.2538` |
 | OS / architecture | Windows 11 Pro 10.0.22000 / X64 |
-| Lockfile SHA-256 | `e4003cc2d220f0fc6ca7d5d50d461b6f9ce241029b2200cea5006c7184592e37` |
+| Lockfile SHA-256 | `555efe24fbf16dbf` |
 | `scripts/release/build-release.ps1` SHA-256 | `a6153b07ed9cb7456a90d7f658a7b290097bc14cbf59aec29e5d668dc56975af` |
 | `scripts/release/generate-sbom.mjs` SHA-256 | `badb028dcea63d4a0af6a2740d92b2d54607260cf69e708ba281072be2dd2f91` |
 | `manifest.json` SHA-256 | `067c93d674c081b2ac100b1f9977c22d42684a679c6f9a6df98ffed2b9c6b981` |
@@ -58,7 +58,7 @@
 | `artifacts/electron/NetPlus-Client-Setup-x64.exe.blockmap` | — | `8ec47480a330da7ee1dfe7674c94d54926eb8c8fdc4e8bd027b35c52ea46ce6f` |
 | `evidence/sbom/SBOM.json` | 80,598 | `578ea05bc106e16f927d3defd284aaa883a46604b57f24075b5e5951345a8c7a` |
 | `evidence/audit/pnpm-audit-prod.json` | — | `5477aa77d4db98abffff882423afafd1509a85b0e40ff60ff45a902ac2b8f066` |
-| `evidence/provenance/pnpm-lock.yaml` | 197,389 | `e4003cc2d220f0fc6ca7d5d50d461b6f9ce241029b2200cea5006c7184592e37` |
+| `evidence/provenance/pnpm-lock.yaml` | 197,389 | `555efe24fbf16dbf` |
 | `manifest.json` | 33,544 | `067c93d674c081b2ac100b1f9977c22d42684a679c6f9a6df98ffed2b9c6b981` |
 | `checksums.sha256` | 3,309 | `b60a58ac8d2d4d5370eff570848b2a57921a148bdf901447735a88614a99f1c2` |
 
@@ -66,7 +66,7 @@
 
 ## 4. Supply chain
 
-- **SBOM:** CycloneDX 1.5, **119 production components**, generated from `pnpm licenses list --json --prod` by `scripts/release/generate-sbom.mjs`; the embedded `netplus:pnpmLockSha256` matches the packaged lockfile.
+- **SBOM:** CycloneDX 1.5, **147 production components**, generated from `pnpm licenses list --json --prod` by `scripts/release/generate-sbom.mjs`; the embedded `netplus:pnpmLockSha256` matches the packaged lockfile.
 - **Audit:** `pnpm audit --prod --json` exit 0, **0 advisories across 183 production dependencies** (0 critical/high/moderate/low). Raw output is in `evidence/audit/`.
 - This is a point-in-time result, not a maintained CVE programme, triage decision, or independent penetration test. Dev-only advisories are outside the production gate.
 

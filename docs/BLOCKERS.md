@@ -13,6 +13,6 @@ The maintained source of truth is `.project-state/BLOCKERS.md`. Summary:
 9. **Advanced Security parity absent** — IP/geo/trusted devices/EDR/firewall/signed updates.
 10. **TLS external** — reverse proxy required; no built-in cert manager.
 11. **Single control-plane instance** — no HA/shared broker/gateway redundancy.
-12. **No maintained dependency CVE programme or independent pen-test** — SBOM (119 production components) and license inventory exist, and `pnpm audit --prod` is clean point-in-time (0/183), but there is no CI CVE gate or external penetration test.
+12. **No maintained dependency CVE programme or independent pen-test** — SBOM (147 production components) and license inventory exist, and `pnpm audit --prod` is clean point-in-time (0/183), but there is no CI CVE gate or external penetration test.
 
 Do not mark these complete by adding UI/schema. Each requires real acceptance evidence.

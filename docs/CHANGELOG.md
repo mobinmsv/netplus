@@ -19,7 +19,7 @@
 - 174 automated tests + 1 skipped (29 files) in the verified 2026-12-03 01:42–01:51 run + Playwright portal/accessibility/Electron source E2E and real-host acceptance evidence (Mode B smoke post-DPAPI).
 - Spec Kit 1.4.7 OpenCode integration, 25 feature specs, feature matrix/traceability, research reports, security/threat/known-limitations docs.
 - Backup/restore scripts with a successful restore verification.
-- SBOM (CycloneDX 1.5, 119 production components, lockfile SHA-256 embedded) and third-party license inventory.
+- SBOM (CycloneDX 1.5, 147 production components, lockfile SHA-256 embedded) and third-party license inventory.
 - Production dependency upgrade (Fastify 5.12.8, @fastify/static 11.0.0, @fastify/websocket 11.3.8, @fastify/cookie 11.1.5, @fastify/cors 11.4.3, @fastify/helmet 13.2.0, @fastify/rate-limit 11.3.0, ws 8.23.1, zod 4.6.7, react-router-dom 7.18.7); `pnpm audit --prod` = 0 advisories / 183 production deps at point-in-time.
 - Sandboxed Electron shell (`contextIsolation`, `sandbox`, no `nodeIntegration`) with source E2E; unsigned NSIS/portable EXEs and packaged `win-unpacked` smoke.
 - WebAuthn/passkey registration and login with real attestation/assertion, challenge replay protection and counter CAS; migration 002; virtual-authenticator E2E.

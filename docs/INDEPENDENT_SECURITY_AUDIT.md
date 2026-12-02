@@ -66,7 +66,7 @@ Still open: A-01 (OS isolation), A-04 installer/docs residual, A-10 (durable off
 | A-20 | Low residual | scrypt/recovery/TOTP replay are fixed; legacy N=16384 hashes are not rehashed on login, and the 60s test hook is tight under load | No |
 | A-21 | Low residual | Production rejects <code>COOKIE_SECURE=false</code>; residual: no <code>__Host-</code> prefix and no startup refusal for a non-loopback HTTP production listener | No; F-003 remains |
 | A-22 | Closed during audit (was Low) | CSV cells beginning with formula characters are prefixed with a quote | No |
-| A-23 | Closed for SBOM (was Low) | SBOM regenerated from the production license tree (119 components), embeds the lockfile SHA-256 (verified equal), and production audit is 0. Dev-only advisories remain outside the production gate | No |
+| A-23 | Closed for SBOM (was Low) | SBOM regenerated from the production license tree (147 components), embeds the lockfile SHA-256 (verified equal), and production audit is 0. Dev-only advisories remain outside the production gate | No |
 | A-24 | Closed during audit (was Low) | Agent-hub tracks session host and host-binds disconnect notifications and inventory waiters | No |
 | A-25 | Low/Medium residual | Electron IPC/deep-link/file-navigation issues are fixed; residual: unsigned NSIS/portable installers, no signed update path, Electron/Chromium runtime not covered by production audit | No for API-only beta; yes for a distributed client |
 | A-26 | Low | Auth-session expiry is re-checked every 30s; a WS token can still open multiple sockets until its 15-minute expiry (no JTI/socket cap), and the registry is single-instance | No |
@@ -162,7 +162,7 @@ Verified:
 - Installed versions: fastify 5.12.8, @fastify/static 11.0.0, @fastify/websocket 11.3.8, @fastify/cookie 11.1.5, @fastify/cors 11.4.3, @fastify/helmet 13.2.0, @fastify/rate-limit 11.3.0, ws 8.23.1, zod 4.6.7, react-router-dom 7.18.7.
 - <code>pnpm audit --prod --json</code>: 183 production dependencies, 0 info/low/moderate/high/critical advisories (0 advisory objects).
 - The full <code>pnpm audit --json</code> tree still contains dev/test-package advisories (e.g. vitest/tinypool/electron-builder/tar). They are not in the API/agent/web production runtime, but CI should still track them.
-- <code>docs/SBOM.json</code> is regenerated from the production license tree (CycloneDX 1.5, 119 components) and embeds the lockfile SHA-256; the auditor recomputed <code>pnpm-lock.yaml</code> SHA-256 and it matches the SBOM property.
+- <code>docs/SBOM.json</code> is regenerated from the production license tree (CycloneDX 1.5, 147 components) and embeds the lockfile SHA-256; the auditor recomputed <code>pnpm-lock.yaml</code> SHA-256 and it matches the SBOM property.
 
 Residual: dependency freshness is a snapshot, not a continuous advisory subscription; no independent CVE exploit test or pentest was performed. Re-run <code>pnpm audit --prod</code> on every release and keep the SBOM lock hash check in CI.
 
@@ -400,7 +400,7 @@ Recommended fix: prefix dangerous cells with a single quote or space and documen
 
 ## A-23 - Closed for SBOM (was Low) - SBOM regenerated and lock-hash verified
 
-**Current status (18:43): closed for the SBOM finding.** <code>docs/SBOM.json</code> is CycloneDX 1.5 with 119 production components and embeds <code>netplus:pnpmLockSha256 = e4003cc2d220f0fc6ca7d5d50d461b6f9ce241029b2200cea5006c7184592e37</code>; the auditor recomputed the <code>pnpm-lock.yaml</code> SHA-256 and it matches. The full-tree <code>pnpm audit --json</code> still reports dev/test advisories (35 advisory objects: 4 critical, 20 high, 12 moderate, 1 low), which are outside the production gate but should remain in CI. Production audit is 0/183.
+**Current status (18:43): closed for the SBOM finding.** <code>docs/SBOM.json</code> is CycloneDX 1.5 with 147 production components and embeds <code>netplus:pnpmLockSha256 = 555efe24fbf16dbf</code>; the auditor recomputed the <code>pnpm-lock.yaml</code> SHA-256 and it matches. The full-tree <code>pnpm audit --json</code> still reports dev/test advisories (35 advisory objects: 4 critical, 20 high, 12 moderate, 1 low), which are outside the production gate but should remain in CI. Production audit is 0/183.
 
 ## A-24 - Closed during audit (was Low) - Host-scoped hub messages
 

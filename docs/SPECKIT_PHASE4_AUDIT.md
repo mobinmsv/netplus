@@ -1,30 +1,238 @@
-# Spec Kit Phase 4 reconciliation
+# Spec Kit Phase 4 Traceability Audit
 
-Date: 2026-12-03 (Asia/Tehran)  
-Matrix: `docs/FEATURE_MATRIX.json`, regenerated at `2026-12-03T02:11:52+03:30`, **128 rows**.
+**Date:** 2026-12-03 (Asia/Tehran)  
+**Auditor:** `speckit-agent` subagent  
+**Scope:** Phase 4 features actually landed: WebAuthn/passkeys, generic OIDC SSO, server-mediated session file transfer, authorized session recording, Windows isolation primitives/gate, Windows server/host-agent installers, plus the Electron status reconciliation.  
+**Constraints applied:** no application source changed; no new implementation scope started; no evidence fabricated; no completion claim for physical authenticators, AppContainer isolation, clean-VM installs, drive redirection, SAML/LDAP or commercial IdPs.
 
-## Verified
+## 1. Verdict
 
-- All 25 Spec Kit feature groups (`specs/001-*` … `specs/025-*`) have `spec.md`, `plan.md` and `tasks.md`.
-- All 128 matrix `spec` references resolve (multi-spec rows split on `;`).
-- `docs/REQUIREMENTS_TRACEABILITY.csv` has 128 rows in the same ID order with 0 status mismatches.
-- `research/feature-inventory/features.json` has 128 entries.
-- Summary: **20 VERIFIED, 30 TESTED, 33 IMPLEMENTED, 12 IN_PROGRESS, 29 BLOCKED, 3 DISCOVERED, 1 NOT_APPLICABLE**. Verified/tested = **50/128 = 39.1%** of tracked scope, not runtime parity.
-- No row claims `COMPLETE`; no fabricated evidence.
-- Phase 4 spec updates cover WebAuthn, generic OIDC, file transfer, recording, isolation, installers and transport work in their existing feature groups.
+**Installed Spec Kit integration: REAL. Artifact template conformance: PARTIAL (improved for nine groups).**
 
-## Honest gaps
+- The Spec Kit 1.4.7 OpenCode integration is still installed: `specify 1.4.7.dev0`, `specify check` reports the CLI ready and `opencode (available)`.
+- All 25 feature groups still have `spec.md`, `plan.md` and `tasks.md`.
+- Phase 4 work was added to existing feature groups rather than creating look-alike feature directories.
+- The matrix is mechanically consistent: 128 rows, all spec references resolve, all blocker IDs resolve, JSON/CSV/master-inventory parity is exact.
+- No status was upgraded to `VERIFIED` or `TESTED` in this pass. Existing `TESTED` rows gained missing evidence fields/counts; `ENF-004/005/006`, `HOST-009/010` remain `BLOCKED`.
+- Two partially built capabilities moved from `BLOCKED` to `IN_PROGRESS`: `REF-006` (server-mediated file transfer exists; drive redirection does not) and `REF-018` (unsigned installers built; signed updates/clean-VM acceptance do not exist).
+- The matrix now has a status legend and a dynamic `generatedAt`; the generator no longer hard-codes 2026-12-02.
+- The master inventory was synchronized: 128 rows, with `FILE-001` added and stale `AUTH-009`/`AUTH-010`/`SES-008` statuses corrected.
 
-- The specs are maintained feature artifacts, not a full recreation of every Spec Kit template section (FR IDs, full checklists, per-phase design artifacts) for all historical groups.
-- Physical-authenticator WebAuthn, AppContainer/session-worker isolation, clean-VM installer acceptance, browser RDP/WebRTC integration, SAML/LDAP and commercial-IdP acceptance remain unverified and are labelled accordingly.
-- The historical `docs/SPECKIT_AUDIT.md` describes an earlier 127-row snapshot; the current 128-row matrix and CSV are authoritative.
-- One blocker reference is a free-text qualifier (`B-08 (SAML/LDAP/AD only)`); it resolves to B-08 but is not machine-clean.
+**Honest headline:** Phase 4 substantially improves the *traceability* of what exists. It does not make the product complete. The critical gaps remain visible: OS isolation (B-05), signed/clean-VM installers (B-07), SAML/LDAP/commercial IdP (B-08), Advanced Security parity (B-09), shadowing (B-11) and drive redirection/malware scanning (B-12).
 
-## Commands
+## 2. Commands run and actual results
 
-```bash
-python scripts/docs/generate_matrix.py
-# generated 128 rows, verified/tested=39.1%
-```
+| Check | Command | Result |
+|---|---|---|
+| Spec Kit version | `specify --version` | `specify 1.4.7.dev0` |
+| Spec Kit tool check | `specify check` | `Specify CLI is ready to use!`; `opencode (available)` |
+| Generator syntax | `python -m py_compile scripts/docs/generate_matrix.py` | PASS |
+| Matrix regeneration | `python scripts/docs/generate_matrix.py` | `generated 128 rows, statuses={'VERIFIED': 20, 'BLOCKED': 29, 'TESTED': 30, 'IMPLEMENTED': 33, 'DISCOVERED': 3, 'IN_PROGRESS': 12, 'NOT_APPLICABLE': 1}, verified/tested=39.1%` |
+| Spec artifact inventory | directory scan of `specs/*` | 25 groups; 0 missing `spec.md`/`plan.md`/`tasks.md` |
+| Matrix spec references | Python scan of `docs/FEATURE_MATRIX.json` | 128 rows; 0 unresolved spec directories |
+| Blocker references | Python scan of all `blocker` fields | 0 unresolved IDs; B-01…B-13 all exist |
+| CSV/JSON parity | Python compare of JSON rows to `docs/REQUIREMENTS_TRACEABILITY.csv` | 128 CSV rows; 0 ID/status/spec mismatches |
+| Master inventory parity | Python compare to `research/feature-inventory/features.json` | 128 rows; 0 status/spec mismatches |
+| Targeted unit suite | `pnpm exec vitest run tests/unit/webauthn-config.test.ts tests/unit/oidc-config.test.ts tests/unit/file-transfer-token.test.ts tests/unit/file-transfer-validation.test.ts tests/unit/file-transfer-policy.test.ts tests/unit/agent-file-transfer.test.ts tests/unit/isolation-policy.test.ts tests/unit/isolation-policy-generation.test.ts tests/unit/agent-isolation-gate.test.ts` | **9 files passed, 69 tests passed**, 34.14 s (02:09:20) |
+| Full suite | not rerun in this audit | The current `AGENTS.md` baseline says 174 passed + 1 skipped across 29 files (01:42–01:51). That is not this audit's run and is not used as new evidence here. |
+| Integration/Windows E2E | not rerun in this audit | Cited from the repository's dated evidence docs and test files; see section 4. |
 
-No implementation status was raised without code/test evidence. Runtime TSplus parity remains blocked by the unbooted lab VM.
+## 3. What was added or changed
+
+### 3.1 Specs, plans and tasks
+
+The following existing groups were extended with Spec Kit-shaped sections (user stories, `FR-###` requirements, success criteria, assumptions, concrete task IDs, checked/unchecked tasks and evidence links):
+
+| Group | Phase 4 content added | Status kept honest |
+|---|---|---|
+| `002-identity-authentication` | WebAuthn/passkeys; generic OIDC SSO; shared session/audit path; mock-IdP and virtual-authenticator evidence; blocked SAML/LDAP/AD/commercial-IdP items | Local auth tested; WebAuthn tested with virtual authenticator; OIDC in progress; federation blocked |
+| `004-application-publishing` | Server-mediated file transfer under the application policy; one-time HMAC tokens; agent path confinement; 6 integration + 12 unit + 1 Windows smoke | Core tested; transfer tested vertical slice; drive redirection blocked |
+| `005-application-isolation` | `IsolationHealth`, pure launch/input decisions, measured Win32 primitives, approved-executable/AppLocker/WDAC review generation, fail-closed gate | Full OS isolation **BLOCKED**; primitives implemented/unverified; `file-boundary: FAIL` recorded |
+| `006-windows-host-agent` | Isolation health/gate, input ownership, file-transfer handling, unsigned WinSW/MSI service packaging | Verified vertical slice; service/session-worker and OS isolation partial/blocked |
+| `011-electron-client` | Sandboxed shell, source E2E, unsigned NSIS/portable artifacts, packaged smoke | Implemented partial; signing/auto-update/parity blocked |
+| `013-file-redirection` | Cross-reference to the tested server-mediated transfer; explicit “not drive redirection” boundary | Drive/device redirection **BLOCKED** |
+| `015-advanced-security` | WebAuthn cross-reference; opt-in session recording with retention/audit; blocked Advanced Security parity | WebAuthn and recording tested; IP/geo/EDR/firewall/signed updates blocked |
+| `021-installers` | Inno Setup server EXE, WiX host-agent MSI, build/dry-run/bootstrap evidence, unsigned disclosure | Partial — unsigned build only; signing/clean-VM blocked |
+| `024-production-hardening` | Phase 4 surface hardening (WebAuthn/OIDC/file/recording), installer secret handling, security assurance gaps | Partial; signed installers/pentest/HA/CVE programme blocked |
+
+`specs/README.md` now describes the lightweight profile, the Phase 4 retrofit and the groups that still use the old format.
+
+Concurrent Phase 4 finalization also updated `008-rdp-transport`, `009-webrtc-transport`, `010-web-client`, `012-admin-center`, `020-update-system` and `025-reference-parity-validation` status/evidence text, and added `013-file-redirection/plan.md`. Those changes are present in the current specs; this audit verified that the corresponding matrix rows remain conservative (RDP/WebRTC/update remain blocked).
+
+### 3.2 Matrix source changes (`scripts/docs/generate_matrix.py`)
+
+- Made `generatedAt` dynamic instead of the hard-coded `2026-12-02T13:30:00+03:30`.
+- Added a status legend to `docs/FEATURE_MATRIX.md` so `VERIFIED`, `TESTED`, `IMPLEMENTED`, `IN_PROGRESS`, `BLOCKED`, `DISCOVERED` and `NOT_APPLICABLE` are not read interchangeably.
+- `AUTH-009` (OIDC): recorded 10 integration + 7 unit tests against a real loopback mock IdP; kept `IN_PROGRESS` because SAML/LDAP/AD and commercial IdPs are absent.
+- `AUTH-010` (WebAuthn): recorded 5 unit + 9 integration + 1 Chromium CDP virtual-authenticator E2E; mapped to `002-identity-authentication;015-advanced-security`; kept `TESTED` with the physical-authenticator limitation.
+- `SES-008` (recording): recorded `docs/SESSION_RECORDING.md` and the integration test; kept `TESTED` with “not shadowing / no admin UI E2E” limitations.
+- `FILE-001`: added the missing unit/integration/security test fields and corrected the evidence to 6 integration + 12 unit + 1 real-Windows filesystem smoke; kept `TESTED` with “not drive redirection” limitations.
+- `ENF-004/005/006`: added the real modules, docs and test evidence; kept `BLOCKED` with the exact AppContainer/per-desktop/deployment/Open-Save gaps.
+- `HOST-009/HOST-010`: added the unsigned MSI/service packaging evidence; kept `BLOCKED` because clean-VM service acceptance and signing are missing.
+- `REF-006`: `BLOCKED` → `IN_PROGRESS`; server-mediated transfer exists, drive redirection does not.
+- `REF-010`: corrected the stale “no file transfer” limitation.
+- `REF-018`: `BLOCKED` → `IN_PROGRESS`; unsigned installers exist, signed updates/rollback/clean-VM acceptance do not.
+
+**Summary before → after:** total 128 → 128; VERIFIED 20 → 20; TESTED 30 → 30; IMPLEMENTED 33 → 33; DISCOVERED 3 → 3; NOT_APPLICABLE 1 → 1; BLOCKED 31 → 29; IN_PROGRESS 10 → 12; verified-or-tested 39.1% → 39.1%. No new VERIFIED/TESTED completion claim was created.
+
+### 3.3 Master inventory
+
+`research/feature-inventory/features.json` was synchronized to the matrix:
+
+- 127 → 128 rows.
+- Added `FILE-001`.
+- Corrected `AUTH-009` (BLOCKED → IN_PROGRESS), `AUTH-010` (DISCOVERED → TESTED), `SES-008` (BLOCKED → TESTED), `REF-006` and `REF-018` (BLOCKED → IN_PROGRESS), and the corresponding specs/blockers.
+- Parity check: 128/128 rows, 0 status/spec mismatches.
+
+## 4. Evidence used (not fabricated)
+
+### WebAuthn / passkeys
+
+- `tests/unit/webauthn-config.test.ts` — 5 tests.
+- `tests/integration/webauthn.test.ts` — 9 tests with a real ES256 soft authenticator.
+- `tests/e2e/webauthn.spec.ts` — 1 Chromium CDP virtual-authenticator test.
+- `docs/WEBAUTHN.md` records DB/audit evidence and the residual limitations (physical authenticator, attestation/MDS, conditional UI, admin revocation, counter-0 synced passkeys).
+
+**Non-claim:** no physical hardware/platform authenticator was tested.
+
+### Generic OIDC SSO
+
+- `tests/unit/oidc-config.test.ts` — 7 tests.
+- `tests/integration/oidc.test.ts` — 10 tests against a real loopback mock OIDC provider.
+- `docs/OIDC_SSO.md` records discovery, PKCE, transaction binding, claim validation, provisioning/linking, unlink safety and residual gaps.
+
+**Non-claim:** no commercial IdP (Entra/Keycloak/Okta/Auth0/Iranian enterprise) acceptance; no SAML/LDAP/AD.
+
+### Server-mediated file transfer
+
+- `tests/integration/file-transfer.test.ts` — 6 tests.
+- `tests/unit/agent-file-transfer.test.ts` (5), `tests/unit/file-transfer-token.test.ts` (3), `tests/unit/file-transfer-validation.test.ts` (3), `tests/unit/file-transfer-policy.test.ts` (1) — 12 unit tests.
+- `tests/windows/file-transfer.test.ts` — 1 opt-in real-Windows filesystem smoke.
+- `docs/FILE_TRANSFER.md` records the one-time HMAC design, policy table, threat model and residual gaps.
+
+**Non-claim:** not drive redirection; no antivirus/DLP/content sniffing; no real-application Open/Save acceptance.
+
+### Session recording
+
+- `tests/integration/recording.test.ts` — 1 integration test covering recorded/disabled policy, admin list/download and host-bound frames.
+- `docs/SESSION_RECORDING.md` records opt-in behavior, retention, audit and limitations.
+
+**Non-claim:** not full-motion recording, not shadowing, no admin UI browser E2E.
+
+### Windows isolation primitives/gate
+
+- `tests/unit/isolation-policy.test.ts` — 29 tests.
+- `tests/unit/isolation-policy-generation.test.ts` — 13 tests.
+- `tests/unit/agent-isolation-gate.test.ts` — 3 tests.
+- `tests/windows/isolation.test.ts` — 6 opt-in real-Windows tests.
+- `docs/WINDOWS_ISOLATION_IMPLEMENTATION.md` records the measured health result: token/Job/private desktop/session ACL/foreground/AppContainer-API pass; **file-boundary fails** with `ISOLATION_FILE_BOUNDARY_UNVERIFIED`; restricted launches are refused.
+
+**Non-claim:** no AppContainer launch, no interactive private-desktop capture/input, no deployed AppLocker/WDAC, no restricted-user/RDS adversarial test, no multi-user licensing acceptance.
+
+### Installers
+
+- `installer/windows/README.md`, `BUILD_EVIDENCE.md`, `SHA256SUMS`, `installer-manifest.json`.
+- Server EXE: 65,508,263 B, SHA-256 `01b999da67c8c7d4546899722141ef6623431b2bf4aecfc2d27d64ff9e104521`, Authenticode `NotSigned`.
+- Host MSI: 53,237,518 B, SHA-256 `56cf645ff410e8216771e19e23009199008e8f273eaf328929f57a19ade05886`, Authenticode `NotSigned`.
+- Build/dry-run evidence: Inno/WiX compiles, `sha256sum -c`, MSI administrative extraction (8,273 files), disposable-DB bootstrap, packaged API `/health` 200, `install-server.ps1 -DryRun`, PowerShell AST parse, BUILD TEST install/uninstall.
+
+**Non-claim:** no clean Windows VM install, no service start/stop, no HTTPS browser login, no upgrade/rollback, no Authenticode signing.
+
+### Electron
+
+- `tests/e2e/electron.spec.ts` source-shell E2E.
+- Existing unsigned `NetPlus-Client-Setup-x64.exe` and `NetPlus-Client-Portable-x64.exe` with recorded hashes in `installer/windows/README.md`/`installer-manifest.json`.
+- Packaged `win-unpacked` smoke reached the server-setup window.
+
+**Non-claim:** no signing, auto-update/rollback, clean install or full admin/native parity.
+
+## 5. What remains template-incomplete
+
+1. **No `.specify/feature.json`.** The installed `/speckit.plan` and `/speckit.tasks` workflow still cannot locate an active feature; the retrofits were written against the installed template shapes, not generated by the installed commands.
+2. **No Phase 0/1 design artifacts.** The retrofitted groups do not have `research.md`, `data-model.md`, `contracts/`, `quickstart.md` or `checklists/requirements.md`.
+3. **Fifteen groups remain lightweight.** `003`, `007`, `008`, `009`, `010`, `012`, `014`, `016`, `017`, `018`, `019`, `020`, `022`, `023` and `025` still use the short generated format. Ten groups now use template-shaped sections: `001` (pre-existing), `002`, `004`, `005`, `006`, `011`, `013`, `015`, `021` and `024`.
+4. **Task checkboxes are only meaningful for the touched groups.** The other groups' tasks remain generic.
+5. **No CI audit gate.** There is no script that fails when a spec directory loses an artifact, a matrix spec reference breaks, a blocker is unresolved, a CSV row diverges, or a `VERIFIED`/`TESTED` row lacks evidence.
+6. **The legacy spec generator is still dangerous.** `scripts/docs/generate_specs.py` still contains stale Phase 2/3 text (e.g. “OIDC and WebAuthn are not implemented”, “No Electron app or packaging exists yet”, “backup/restore test still pending”). Rerunning it would overwrite the corrected specs. Do not run it until its source strings are updated or it is retired.
+7. **Adjacent status documents are stale.** See section 6, P0/P1 items.
+
+## 6. Prioritized gap list
+
+### P0 — correctness/honesty
+
+1. **Reconcile stale blocker/status documents with the Phase 4 evidence.**
+   - `.project-state/BLOCKERS.md` B-08 says OIDC is not implemented (it is, against a mock IdP); B-11 says recording is not implemented (it is, opt-in); B-07 says the host agent runs from TSX and no MSI exists (an unsigned MSI exists; signing/clean-VM acceptance does not); B-12 describes the old state.
+   - `docs/BLOCKER_RESOLUTION_MATRIX.md` B-08a says 7 WebAuthn integration tests (the test file has 9); B-12’s class is stale.
+   - Some `docs/PROJECT_STATUS.md`/release wording still lags the matrix on installers and the 174/29 test baseline.
+   - These do not change the matrix, but readers see contradictory status.
+2. **Do not rerun `scripts/docs/generate_specs.py`.** It would overwrite the Phase 4 specs with stale boilerplate. Either update/deprecate it or add a guard.
+### P1 — traceability/template conformance
+
+4. **Create `.specify/feature.json`** if the installed plan/tasks workflow is to be used, or document permanently that the project uses manual template-shaped authoring.
+5. **Retrofit the remaining 16 groups** or formally declare the lightweight profile for them; today the README implies a uniform artifact set that does not exist.
+6. **Add a CI audit script** for: 25 groups × 3 files; spec-reference resolution; blocker resolution; JSON/CSV/inventory parity; evidence presence on `VERIFIED`/`TESTED`; `BLOCKED` rows with a blocker or an explicit environmental note.
+7. **Normalize evidence paths.** Some rows still use bare test basenames; prefer repo-relative paths so an automated gate can verify them.
+8. **Resolve the `generatedAt`/source-hash question.** The timestamp is now dynamic, but the generated files still do not embed a source revision/hash.
+
+### P2 — implementation follow-up (not traceability)
+
+9. WebAuthn: physical authenticator, attestation/MDS, conditional UI, admin revocation.
+10. OIDC: commercial IdP, SAML/LDAP/AD, group-claim mapping, IdP-initiated/SLO.
+11. File transfer: drive redirection, antivirus/DLP, preview, resume/cancel, admin history, shared spool/HA, real-app file-dialog acceptance.
+12. Isolation: AppContainer adapter, per-desktop worker, deployed AppLocker/WDAC, restricted-user/RDS adversarial tests.
+13. Installers: signing, clean-VM install/service lifecycle, upgrade/rollback, low-privilege service account.
+
+## 7. Status changes and why they are honest
+
+| Row | Before | After | Reason |
+|---|---|---|---|
+| `REF-006` | BLOCKED | IN_PROGRESS | A tested server-mediated upload/download slice exists; drive redirection/malware scanning do not. |
+| `REF-018` | BLOCKED | IN_PROGRESS | Unsigned server EXE and host-agent MSI exist with build/dry-run evidence; signed updates, rollback and clean-VM acceptance do not. |
+
+No row moved to `VERIFIED` or `TESTED`. `ENF-004/005/006`, `HOST-009/010` and the Advanced Security parity rows remain `BLOCKED`. `AUTH-009` remains `IN_PROGRESS` because the row is broader than generic OIDC.
+
+## 8. Files changed by the Phase 4 reconciliation
+
+Specs/plans/tasks:
+
+- `specs/002-identity-authentication/{spec,plan,tasks}.md`
+- `specs/004-application-publishing/{spec,plan,tasks}.md`
+- `specs/005-application-isolation/{spec,plan,tasks}.md`
+- `specs/006-windows-host-agent/{spec,plan,tasks}.md`
+- `specs/011-electron-client/{spec,plan,tasks}.md`
+- `specs/013-file-redirection/{spec,plan,tasks}.md`
+- `specs/015-advanced-security/{spec,plan,tasks}.md`
+- `specs/021-installers/{spec,plan,tasks}.md`
+- `specs/024-production-hardening/{spec,plan,tasks}.md`
+- `specs/README.md`
+
+Concurrent Phase 4 finalization also touched:
+
+- `specs/008-rdp-transport/{spec,plan,tasks}.md`
+- `specs/009-webrtc-transport/{spec,plan,tasks}.md`
+- `specs/010-web-client/{spec,tasks}.md`
+- `specs/012-admin-center/{spec,tasks}.md`
+- `specs/020-update-system/{spec,plan,tasks}.md`
+- `specs/025-reference-parity-validation/{spec,plan,tasks}.md`
+
+Traceability/generator:
+
+- `scripts/docs/generate_matrix.py`
+- `docs/FEATURE_MATRIX.json`
+- `docs/FEATURE_MATRIX.md`
+- `docs/REQUIREMENTS_TRACEABILITY.csv`
+- `research/feature-inventory/features.json`
+
+Audit:
+
+- `docs/SPECKIT_PHASE4_AUDIT.md` (this file)
+- `docs/SPECKIT_AUDIT.md` (Phase 4 follow-up note)
+
+No application source under `apps/` or `packages/` was modified.
+
+## 9. Residual uncertainty
+
+- The workspace is concurrently modified by other Phase 4 work. The matrix was generated from the generator source at the time of this audit; if another process edits the generator or docs afterwards, re-run the parity checks.
+- The full suite was not rerun here. The targeted unit run is real (69/69), but integration/Windows/E2E evidence is cited from the repository's dated docs, not re-executed in this session.
+- The reference product (TSplus) was never executed; 39.1% remains tracked-scope verified/tested coverage, not runtime parity.
+- The installers were not clean-VM tested; the Electron artifacts are unsigned; the isolation host report still fails the AppContainer file boundary by design.

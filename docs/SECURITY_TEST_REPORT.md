@@ -48,7 +48,7 @@ See `docs/WINDOWS_ACCEPTANCE_EVIDENCE.md`.
 
 ## Findings summary
 
-Open high/critical items are detailed in `docs/SECURITY_FINDINGS.md`: OS isolation missing, TLS deployment dependency, single control plane, app-only capture not isolation and executable integrity not pinned. `pnpm audit --prod` reports 0 advisories / 183 production deps at point-in-time and the SBOM lists 119 production components, but there is no maintained CVE programme or independent pentest. WS token-in-query is mitigated by the `npv1` subprotocol + origin check.
+Open high/critical items are detailed in `docs/SECURITY_FINDINGS.md`: OS isolation missing, TLS deployment dependency, single control plane, app-only capture not isolation and executable integrity not pinned. `pnpm audit --prod` reports 0 advisories / 183 production deps at point-in-time and the SBOM lists 147 production components, but there is no maintained CVE programme or independent pentest. WS token-in-query is mitigated by the `npv1` subprotocol + origin check.
 
 ## What was not tested
 

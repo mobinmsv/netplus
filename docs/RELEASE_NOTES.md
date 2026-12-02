@@ -26,7 +26,7 @@
 - Playwright: portal 1, accessibility/axe 5+1 skipped (supplemental 14-route sweep passed), Electron 1, WebAuthn virtual authenticator 1.
 - Real host: isolation 6/6, file-transfer filesystem 1/1, Mode A/B smoke passed.
 - API/web/host-agent typecheck and web production build pass.
-- SBOM CycloneDX 1.5, 119 production components; no maintained CVE programme or independent pentest.
+- SBOM CycloneDX 1.5, 147 production components; no maintained CVE programme or independent pentest.
 
 ## Compatibility
 

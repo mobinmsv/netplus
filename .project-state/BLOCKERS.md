@@ -75,7 +75,7 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 - Harden agent validation (process tree, forced cleanup, clipboard read/write real tests).
 - Accessibility/mobile/PWA testing; Playwright smoke.
 - Backup/restore scripts and restore verification.
-- Feature matrix generator and specs for all 25 groups; SBOM (119 production components) and license inventory exist, `pnpm audit --prod` is clean point-in-time (0/183), but a maintained CVE programme and independent pentest are still missing.
+- Feature matrix generator and specs for all 25 groups; SBOM (147 production components) and license inventory exist, `pnpm audit --prod` is clean point-in-time (0/183), but a maintained CVE programme and independent pentest are still missing.
 - Electron signing/auto-update and host-agent MSI/service (unsigned shell and packaging exist).
 - Local performance measurement of the WebSocket transport (without falsely comparing to RDP).
 - Password-reset/invite flows, email delivery, API keys, more admin UI role management.

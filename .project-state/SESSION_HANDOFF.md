@@ -31,7 +31,7 @@ Date: 2026-12-02 (Asia/Tehran)
 4. A gated real-host process-tree test exists under `tests/windows/`; run it by ending a session and verifying the child process exited.
 5. Host agent is not installed as a Windows service; it is a development process.
 6. Playwright portal, Electron source and accessibility/axe/mobile E2Es now exist. Live-session/admin-route and screen-reader coverage still need work; one supplemental admin-route axe sweep is skipped. UI was otherwise validated manually through the browse tool.
-7. SBOM (CycloneDX 1.5, 119 production components, lockfile SHA-256 embedded) and license inventory exist; `pnpm audit --prod` reports 0 advisories / 183 production deps at point-in-time, but there is no maintained CVE programme or independent pentest.
+7. SBOM (CycloneDX 1.5, 147 production components, lockfile SHA-256 embedded) and license inventory exist; `pnpm audit --prod` reports 0 advisories / 183 production deps at point-in-time, but there is no maintained CVE programme or independent pentest.
 8. Root `package.json` is now ESM (`"type": "module"`); root scripts are `.mjs`/`.ts` and tests are ESM.
 
 ## Current final state (2026-12-02)
@@ -41,7 +41,7 @@ Date: 2026-12-02 (Asia/Tehran)
 - Real Windows host evidence exists for app-only capture, mouse, keyboard, second user/app, revocation and idle timeout.
 - Feature matrix: 127 tracked features — 20 VERIFIED, 27 TESTED, 33 IMPLEMENTED, 9 IN_PROGRESS, 33 BLOCKED, 4 DISCOVERED, 1 N/A; 37.0% verified/tested tracked scope. Not TSplus parity.
 - Electron: sandboxed shell + unsigned NSIS/portable EXEs (`apps/electron-client/release`) rebuilt after the upgrade; the final 17:21 release bundle includes the current 20:10 EXEs. Signing/auto-update/admin/native parity and host-agent MSI/service remain incomplete.
-- SBOM (119 production components) and license inventory exist; point-in-time `pnpm audit --prod` is clean (0/183), but a maintained CVE programme and independent pentest remain missing.
+- SBOM (147 production components) and license inventory exist; point-in-time `pnpm audit --prod` is clean (0/183), but a maintained CVE programme and independent pentest remain missing.
 - Crypto/build hardening: scrypt N=32768/keylen 64, 80-bit recovery codes, API/agent source maps disabled, `.env` ACL restricted to Administrators + current user, agent key DPAPI-protected.
 - Graphify code-only graph: 1,594 nodes / 4,197 edges / 93 communities (`docs/CODE_GRAPH.md`; navigation aid, not security evidence).
 - VibeFarsi MCP is configured in OpenCode; components/provenance are vendored.

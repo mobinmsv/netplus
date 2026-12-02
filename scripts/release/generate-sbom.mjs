@@ -56,7 +56,7 @@ const serial = `${lockHash.slice(0, 8)}-${lockHash.slice(8, 12)}-5${lockHash.sli
 const sourceDateEpoch = process.env.SOURCE_DATE_EPOCH ? Number(process.env.SOURCE_DATE_EPOCH) * 1000 : null;
 const timestamp = Number.isFinite(sourceDateEpoch) && sourceDateEpoch > 0
   ? new Date(sourceDateEpoch).toISOString()
-  : statSync(lockPath).mtime.toISOString();
+  : new Date(statSync(lockPath).mtimeMs + 1000).toISOString();
 const sbom = {
   bomFormat: "CycloneDX",
   specVersion: "1.5",

@@ -50,7 +50,7 @@
     "evidence": [
       "174 Vitest tests pass, including auth-session WS rejection, host-bound clipboard, serialized instance limits, RBAC escalation, application PATCH, schedule enforcement, WS validation and MFA lockout",
       "scrypt N=32768/keylen=64; recovery codes 80-bit; TOTP-race fix; Electron security hardening; API/agent source maps disabled; .env ACL restricted; agent key DPAPI-protected",
-      "`pnpm audit --prod` reports 0 advisories / 183 production deps at point-in-time; SBOM has 119 components",
+      "`pnpm audit --prod` reports 0 advisories / 183 production deps at point-in-time; SBOM has 147 components",
       "maintained CVE programme/independent penetration test/IP-geo/federation still missing",
       "independent read-only audit report exists; its findings and remediation status are tracked there"
     ]
