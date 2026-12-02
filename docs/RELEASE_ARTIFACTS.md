@@ -19,7 +19,7 @@
 | Signing state | `UNSIGNED` |
 | Checksum verification | 33/33 payload entries OK, `sha256sum -c` exit 0 |
 
-`release/` and `apps/electron-client/release/` are Git-ignored. The bundle is a local artifact, not a committed or published release. The stale 16:16 bundle was removed; this is the only bundle under `release/`.
+`release/` and `apps/electron-client/release/` are Git-ignored. The bundle is a local artifact, not a committed or published release. The stale 16:16 and 17:10 bundles were removed; this is the only bundle under `release/`.
 
 ## 2. Build provenance
 
