@@ -1,0 +1,60 @@
+FreeRDP Windows binaries — provenance
+=====================================
+
+Source: FreeRDP official CI (Jenkins), project artifacts for the Windows client
+Job:    https://ci.freerdp.com/job/freerdp-nightly-windows/arch=win64,label=vs2017/2140/
+Build:  #2140, result SUCCESS, archived 2026-12-02 02:47 local
+Files:  install/bin/sdl-freerdp.exe        (15.59 MiB)
+        install/bin/winpr-makecert.exe     (4.34 MiB)
+        install/bin/freerdp-proxy.exe      (9.28 MiB)
+
+Reported version
+----------------
+$ tools/freerdp/sdl-freerdp.exe -version
+This is FreeRDP version 3.34.2-dev0 (n/a)
+
+Note on `wfreerdp`
+------------------
+FreeRDP 3.x Windows builds no longer ship `wfreerdp.exe`; the Windows client is
+`sdl-freerdp.exe`. Official FreeRDP CI archives only sdl-freerdp/freerdp-proxy/
+winpr tools for win64. `wfreerdp /version` therefore cannot be verified on a
+current official build; `/version` is also 1.0-style syntax that FreeRDP 3
+rejects ("FreeRDP 1.0 style syntax was dropped with version 3"). The equivalent
+verification is `sdl-freerdp.exe -version` above. This is recorded honestly
+rather than substituting an old 2.x binary from an unmaintained build.
+
+SHA-256
+-------
+4c09e3fe3cf48e9974a9f42157b402dee4af3fa1e612eab0648c2acc04b75e3c  sdl-freerdp.exe
+f2ecfb797fb6eae56778ee09ed313a4c371678f596ae2503772047d4f283bac9  winpr-makecert.exe
+5414d37c6981a3c1c8ff8f85ad07c3dc93a5d5a91dd0f2c3c878e2d5fac27c27  freerdp-proxy.exe
+
+Authenticode
+------------
+`Get-AuthenticodeSignature` -> Status: NotSigned for sdl-freerdp.exe.
+Nightly CI artifacts are not code-signed. Treat them as build-only tooling and
+pin the hash above; do not redistribute them as a signed product component.
+
+Licensing
+---------
+FreeRDP is Apache-2.0. Using the client binary to connect to a Windows host is
+ordinary RDP client use. It does NOT grant Windows multi-user/RDS rights: every
+concurrent Windows session still needs correctly licensed RDS or VM isolation.
+
+Smoke evidence (no RDS host on this workstation)
+------------------------------------------------
+$ printf 'fake-passphrase-not-real\n' | sdl-freerdp.exe -v:127.0.0.1:3399 -u:probe -d:NP -from-stdin -log-level:WARN
+[WARN][com.freerdp.core] - [freerdp_tcp_connect_timeout]: connect to 127.0.0.1:3399 failed with error: Unknown error [10061]
+[ERROR][com.freerdp.core] - [get_next_addrinfo]: ERRCONNECT_CONNECT_FAILED [0x00020006]
+[ERROR][com.freerdp.core] - [nedo_connect] ...
+=> the client parses the target, reads the password from stdin, and fails only
+   at TCP connect because no RDP listener exists. Runtime acceptance is BLOCKED:
+   there is no RDS/VM host in this environment.
+
+Flags verified against `sdl-freerdp.exe -?` (3.34.2-dev0)
+----------------------------------------------------------
+/from-stdin[: force]   read the password from stdin (username/domain stay argv)
+/v: /u: /d: /w: /h:    target and geometry
+/sec: nla|tls|rdp|...  security negotiation
+/cert: deny|ignore|tofu|name:<n>|fingerprint:<hash>
+/log-level: OFF..TRACE

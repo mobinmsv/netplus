@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  NetPlus Host Agent MSI (WiX 5).
+  BUILD ONLY: unsigned and not tested on a clean machine.
+
+  The MSI installs the agent files and registers the WinSW service in demand
+  mode. It does not start the service because enrollment requires a one-time
+  token created by a NetPlus administrator. After installation, run the
+  "Configure NetPlus Host Agent" Start Menu shortcut (or
+  scripts\configure-host-agent.ps1), enter the server URL and token, and the
+  script enrolls the agent through the LocalSystem service account, writes the
+  DPAPI-protected config, and starts the service.
+
+  Build with:
+    wix build NetPlus-HostAgent.wxs -ext WixToolset.UI.wixext -d PayloadDir=...
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+
+  <Package Name="NetPlus Host Agent (BUILD ONLY)"
+           Manufacturer="NetPlus"
+           Version="0.1.0"
+           UpgradeCode="D4F2A6B8-3C1E-4A7D-8E9F-5B6C7D8E9F01"
+           Scope="perMachine"
+           InstallerVersion="500"
+           Compressed="yes"
+           Codepage="65001">
+
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of NetPlus Host Agent is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Launch Condition="VersionNT64" Message="NetPlus Host Agent requires 64-bit Windows." />
+    <Property Id="ARPCOMMENTS" Value="BUILD ONLY, unsigned. Not tested on a clean machine. Configure the agent with a one-time enrollment token after installation." />
+
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+
+    <Feature Id="AgentFeature" Title="NetPlus Host Agent" Level="1">
+      <ComponentGroupRef Id="AgentAppFiles" />
+      <ComponentGroupRef Id="AgentNodeModules" />
+      <ComponentGroupRef Id="AgentRuntimeFiles" />
+      <ComponentGroupRef Id="AgentScriptFiles" />
+      <ComponentGroupRef Id="AgentNoticeFiles" />
+      <ComponentRef Id="AgentServiceComponent" />
+      <ComponentRef Id="AgentStartMenuComponent" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="NetPlus Host Agent">
+        <Directory Id="HOSTAGENTDIR" Name="host-agent" />
+        <Directory Id="NODEMODULESDIR" Name="node_modules" />
+        <Directory Id="RUNTIMEDIR" Name="runtime">
+          <Directory Id="NODEDIR" Name="node" />
+        </Directory>
+        <Directory Id="SERVICEDIR" Name="service" />
+        <Directory Id="SCRIPTSDIR" Name="scripts" />
+        <Directory Id="NOTICESDIR" Name="notices" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ProgramMenuDir" Name="NetPlus Host Agent" />
+    </StandardDirectory>
+  </Fragment>
+
+  <Fragment>
+    <ComponentGroup Id="AgentAppFiles" Directory="HOSTAGENTDIR">
+      <Files Include="$(var.PayloadDir)\app\**" />
+    </ComponentGroup>
+    <ComponentGroup Id="AgentNodeModules" Directory="NODEMODULESDIR">
+      <Files Include="$(var.PayloadDir)\node_modules\**" />
+    </ComponentGroup>
+    <ComponentGroup Id="AgentRuntimeFiles" Directory="NODEDIR">
+      <Files Include="$(var.PayloadDir)\runtime\node\**" />
+    </ComponentGroup>
+    <ComponentGroup Id="AgentScriptFiles" Directory="SCRIPTSDIR">
+      <Files Include="$(var.PayloadDir)\scripts\**" />
+    </ComponentGroup>
+    <ComponentGroup Id="AgentNoticeFiles" Directory="NOTICESDIR">
+      <Files Include="$(var.PayloadDir)\notices\**" />
+    </ComponentGroup>
+  </Fragment>
+
+  <Fragment>
+    <Component Id="AgentServiceComponent" Directory="SERVICEDIR" Guid="A9E7C3D1-5B2F-4C8A-9D0E-1F2A3B4C5D6E">
+      <File Id="AgentWinSWExe" Source="$(var.PayloadDir)\service\NetPlusHostAgent.exe" KeyPath="yes" />
+      <ServiceInstall Id="AgentServiceInstall"
+                      Name="NetPlusHostAgent"
+                      DisplayName="NetPlus Host Agent"
+                      Description="NetPlus Windows host agent: captures published applications and delivers input over an authenticated WebSocket."
+                      Type="ownProcess"
+                      Start="demand"
+                      ErrorControl="normal"
+                      Account="LocalSystem" />
+      <ServiceControl Id="AgentServiceControl"
+                      Name="NetPlusHostAgent"
+                      Stop="both"
+                      Remove="uninstall"
+                      Wait="yes" />
+    </Component>
+
+    <Component Id="AgentStartMenuComponent" Directory="ProgramMenuDir" Guid="B8D6E4F2-6C3A-4B9D-8E1F-2A3B4C5D6E7F">
+      <Shortcut Id="ConfigureAgentShortcut"
+                Name="Configure NetPlus Host Agent"
+                Description="Enroll this host with a NetPlus server using a one-time token"
+                Target="[SystemFolder]WindowsPowerShell\v1.0\powershell.exe"
+                Arguments="-NoProfile -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]scripts\configure-host-agent.ps1&quot;"
+                WorkingDirectory="INSTALLFOLDER" />
+      <Shortcut Id="UninstallAgentShortcut"
+                Name="Uninstall NetPlus Host Agent"
+                Description="Remove NetPlus Host Agent"
+                Target="[SystemFolder]msiexec.exe"
+                Arguments="/x [ProductCode]" />
+      <RemoveFolder Id="RemoveProgramMenuDir" On="uninstall" />
+      <RegistryValue Root="HKLM" Key="Software\NetPlus\HostAgent" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+  </Fragment>
+</Wix>

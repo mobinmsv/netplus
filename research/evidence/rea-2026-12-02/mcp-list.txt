@@ -1,0 +1,7 @@
+timestamp=2026-12-02T19:48:48Z
+cwd=/d/Desktop/Codes/Projects/netplus
+opencode_cli=opencode v2.2.5
+✓ animorio   connected
+✓ browse     connected
+✓ rea        connected
+✓ vibefarsi  connected

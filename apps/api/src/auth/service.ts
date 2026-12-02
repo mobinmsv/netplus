@@ -180,6 +180,35 @@ export async function login(
     "UPDATE users SET failed_login_count = 0, locked_until = NULL, last_login_at = now() WHERE id = $1",
     [user.id],
   );
+  return issueSessionForUser(db, config, user.id, meta, "password");
+}
+
+/**
+ * Creates the browser session and returns the same shape for every successful
+ * first-factor flow (password + TOTP/recovery, or WebAuthn). Keeping one path
+ * prevents a passkey login from silently skipping session/CSRF/audit rules.
+ */
+export async function issueSessionForUser(
+  db: Db,
+  config: AppConfig,
+  userId: string,
+  meta: { ip: string; userAgent: string },
+  method: "password" | "passkey" | "oidc",
+): Promise<LoginResult> {
+  const user = (
+    await db.query<UserRow>(
+      `SELECT id, org_id, email, username, display_name, password_hash, status, must_change_password,
+              totp_secret, totp_enabled, totp_last_step::text, failed_login_count, locked_until
+         FROM users
+        WHERE id = $1`,
+      [userId],
+    )
+  ).rows[0];
+  if (!user || user.status !== "active") throw unauthorized("این حساب غیرفعال است", "ACCOUNT_DISABLED");
+  if (user.locked_until && new Date(user.locked_until).getTime() > Date.now()) {
+    throw unauthorized("حساب موقتاً قفل شده است. بعداً دوباره تلاش کنید", "ACCOUNT_LOCKED");
+  }
+
   const sessionToken = randomToken(32);
   const csrfToken = randomToken(32);
   const expiresAt = new Date(Date.now() + config.sessionTtlMs);
@@ -198,6 +227,7 @@ export async function login(
     action: "auth.login_success",
     ip: meta.ip,
     userAgent: meta.userAgent,
+    detail: { method },
   });
   return {
     sessionToken,

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-02T19:58:00Z",
+  "method": "Live REA 6.7.0 MCP tools; read-only static inspection; no installer execution.",
+  "targets": {
+    "Setup-TSplus.exe": {
+      "sha256": "b731212fe1151cffb54489d780df338874aadccd98ac5642eaf1a65f4ed47bc7",
+      "resources": {"tool": "inspect_pe_resources", "evidence_id": "ev_3aa08e06d4f61ee64d9b96f6f41fda6c50f11988251b43632bbd9fc3a7eeba3d", "format": "pe32", "count": 6, "coverage": "complete (16 examined, 6 resources)"},
+      "go": {"tool": "inspect_go_binary", "evidence_id": "ev_aaf7b406d122f5d6c48a8b6a036eac8fc68fdb87b34554b5ddeba2ad604de0fe", "format": "pe", "architecture": "386", "build_info": null, "result": "No recognized Go build-info record found; absence is not proof the binary is not Go."},
+      "rust": {"tool": "inspect_rust_binary", "evidence_id": "ev_f53bf1896bd41b07c1e3380225505c1611dc53e60ab6b942b3c267836350775a", "format": "pe", "architecture": "386", "auditable_metadata": null, "result": "No .dep-v0 section found; absence is not proof the binary has no dependencies."}
+    },
+    "Setup-TSplus-Security.exe": {
+      "sha256": "33e781eb5f1a4ee34e71e888a83ef9d04bd2d4471ae70368f566049e6e524897",
+      "resources": {"tool": "inspect_pe_resources", "evidence_id": "ev_e7a38835213a0e4bdeaa52a8f4399303c6e96f472bebe6f70c9b790953eac01f", "format": "pe32", "count": 6, "coverage": "complete (16 examined, 6 resources)"},
+      "go": {"tool": "inspect_go_binary", "evidence_id": "ev_ae925c997fed36a5cafbedb33bfe9115da01088852969ae542ee876231816e84", "format": "pe", "architecture": "386", "build_info": null, "result": "No recognized Go build-info record found; absence is not proof the binary is not Go."},
+      "rust": {"tool": "inspect_rust_binary", "evidence_id": "ev_c97f381efe302f700b11fa818e5e48bd6b8535160dafcd98fed59eb6bd2d58d7", "format": "pe", "architecture": "386", "auditable_metadata": null, "result": "No .dep-v0 section found; absence is not proof the binary has no dependencies."}
+    },
+    "Setup-TSplus-2FA.exe": {
+      "sha256": "59ef226e7ff4d91059c32a281f74cf5350c46d68b07e64eb5def33be221cebbd",
+      "resources": {"tool": "inspect_pe_resources", "ok": false, "error_code": "invalid_request", "error": "Expected an MZ PE image."},
+      "go": {"tool": "inspect_go_binary", "ok": false, "error_code": "unsupported_target", "error": "Only ELF, PE, and thin Mach-O native images are supported."},
+      "rust": {"tool": "inspect_rust_binary", "ok": false, "error_code": "unsupported_target", "error": "Only ELF, PE, and thin Mach-O native images are supported."}
+    }
+  },
+  "notes": [
+    "The earlier CLI inspect-pe-resources evidence IDs (ev_e772f22b... and ev_3daaf2e3...) remain valid separate Evidence records for the same artifacts.",
+    "The 2FA file is an HTML 404 page, not a PE, so all three PE/native tools fail with typed errors.",
+    "No Go or Rust build metadata was found in either valid bootstrapper. This is a bounded negative result, not proof of language or compiler."
+  ]
+}

@@ -19,7 +19,7 @@ $script:NetPlusLabDefaults = [pscustomobject]@{
   ReferenceVmName            = 'NP-LAB-REFERENCE'
   NetPlusVmName              = 'NP-LAB-NETPLUS'
   SwitchName                 = 'Default Switch'
-  MinimumFreeDiskGB          = 60
+  MinimumFreeDiskGB          = 58
   MinimumFreeMemoryGB        = 2.5
   DefaultMemoryStartupGB     = 3
   DefaultMemoryMinimumGB     = 2
@@ -32,6 +32,10 @@ $script:NetPlusLabDefaults = [pscustomobject]@{
   WindowsServer2022EvalUrl   = 'https://www.microsoft.com/en-us/evalcenter/download-windows-server-2022'
   WindowsServer2025EvalUrl   = 'https://www.microsoft.com/en-us/evalcenter/download-windows-server-2025'
   Windows11EnterpriseEvalUrl = 'https://www.microsoft.com/en-us/evalcenter/evaluate-windows-11-enterprise'
+  WindowsServer2022EvalIsoName = 'SERVER_EVAL_x64FRE_en-us.iso'
+  WindowsServer2022EvalIsoBytes = [int64]5044094976
+  WindowsServer2022EvalIsoFwlink = 'https://go.microsoft.com/fwlink/p/?LinkID=2195280&clcid=0x409&culture=en-us&country=US'
+  WindowsServer2022EvalIsoDirectUrl = 'https://software-static.download.prss.microsoft.com/sg/download/888969d5-f34g-4e03-ac9d-1f9786c66749/SERVER_EVAL_x64FRE_en-us.iso'
 }
 
 function Test-IsElevated {
@@ -182,8 +186,8 @@ function Assert-LabVmSettings {
     if ($DiskGB -lt 32) {
       throw "DiskGB=$DiskGB is below the 32 GB Windows Server minimum; use at least 50 GB for updates."
     }
-    if ($FreeDiskGB -ge 0 -and $DiskGB -gt ($FreeDiskGB - 10)) {
-      throw "DiskGB=$DiskGB is too large for ${FreeDiskGB} GB free on LabRoot; reserve at least 10 GB for media/checkpoints/updates."
+    if ($FreeDiskGB -ge 0 -and $DiskGB -gt ($FreeDiskGB - 8)) {
+      throw "DiskGB=$DiskGB is too large for ${FreeDiskGB} GB free on LabRoot; reserve at least 8 GB for media/checkpoints/updates."
     }
   }
 }
@@ -225,6 +229,21 @@ function Get-LabVMSwitchInfo {
     return @(Get-VMSwitch -ErrorAction Stop | Sort-Object Name)
   } catch {
     return @()
+  }
+}
+
+function Get-LabSwitchHostAddress {
+  param([Parameter(Mandatory = $true)][string]$SwitchName)
+  try {
+    $adapter = Get-NetAdapter -Name ("vEthernet ({0})" -f $SwitchName) -ErrorAction Stop | Select-Object -First 1
+    if (-not $adapter) { return '' }
+    $address = Get-NetIPAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 -ErrorAction Stop |
+      Where-Object { $_.IPAddress -notlike '169.254.*' } |
+      Select-Object -First 1
+    if ($address) { return [string]$address.IPAddress }
+    return ''
+  } catch {
+    return ''
   }
 }
 
@@ -342,10 +361,12 @@ function Get-LabPrereqReport {
   $hyperVHypervisor = Get-LabOptionalFeatureState -Name 'Microsoft-Hyper-V-Hypervisor'
   $hyperVManagement = Get-LabOptionalFeatureState -Name 'Microsoft-Hyper-V-Management-PowerShell'
   $sandboxFeature = Get-LabOptionalFeatureState -Name 'Containers-DisposableClientVM'
+  $sandboxExe = Test-Path -LiteralPath 'C:\Windows\System32\WindowsSandbox.exe'
   $vmms = Get-Service -Name vmms -ErrorAction SilentlyContinue
   $vmHost = Get-LabVMHostInfo
   $vms = @(Get-LabVMs)
   $switches = @(Get-LabVMSwitchInfo)
+  $switchHostAddress = Get-LabSwitchHostAddress -SwitchName $SwitchName
   $defaultSwitch = @($switches | Where-Object { $_.Name -eq $SwitchName }) | Select-Object -First 1
   $memoryTotalGB = $null
   $memoryFreeGB = $null
@@ -413,6 +434,11 @@ function Get-LabPrereqReport {
     Add-LabCheck -Checks $checks -Id 'LAB-NET-001' -Status 'BLOCK' -Detail ("Required switch '{0}' was not found. Use -SwitchName with an existing switch; these scripts do not create switches." -f $SwitchName)
   }
   Add-LabCheck -Checks $checks -Id 'LAB-NET-002' -Status 'INFO' -Detail ("Switches: {0}" -f (($switches | ForEach-Object { "$($_.Name):$($_.SwitchType)" }) -join '; '))
+  if ($switchHostAddress) {
+    Add-LabCheck -Checks $checks -Id 'LAB-NET-005' -Status 'INFO' -Detail ("Host address on '{0}' is {1}. This address is assigned by the switch and can change after reboot; re-check it before configuring a guest agent." -f $SwitchName, $switchHostAddress)
+  } else {
+    Add-LabCheck -Checks $checks -Id 'LAB-NET-005' -Status 'WARN' -Detail ("Could not determine the host IPv4 address on '{0}'. A guest will not reach a host service until the switch address is known." -f $SwitchName)
+  }
 
   # Memory
   if ($memoryTotalGB -ne $null) {
@@ -491,6 +517,14 @@ function Get-LabPrereqReport {
     } else {
       Add-LabCheck -Checks $checks -Id 'LAB-MEDIA-004' -Status 'INFO' -Detail 'ISO hash not computed (use -HashMedia or -IsoSha256). Record it before use.'
     }
+    if ($selectedIso.Name -ieq $script:NetPlusLabDefaults.WindowsServer2022EvalIsoName) {
+      $expectedBytes = [int64]$script:NetPlusLabDefaults.WindowsServer2022EvalIsoBytes
+      if ($selectedIso.Length -ne $expectedBytes) {
+        Add-LabCheck -Checks $checks -Id 'LAB-MEDIA-007' -Status 'BLOCK' -Detail ("Windows Server 2022 evaluation ISO size mismatch: expected {0} bytes, found {1}. A partial/corrupt download must not be used." -f $expectedBytes, $selectedIso.Length)
+      } else {
+        Add-LabCheck -Checks $checks -Id 'LAB-MEDIA-007' -Status 'PASS' -Detail ("Windows Server 2022 evaluation ISO size matches the official {0} bytes." -f $expectedBytes)
+      }
+    }
   } elseif ($RequireWindowsIso) {
     Add-LabCheck -Checks $checks -Id 'LAB-MEDIA-003' -Status 'BLOCK' -Detail ("No Windows Server/Windows 11 ISO found. Download official evaluation media manually from {0} or {1}; place it in {2}. Do not use the Arch Linux ISO." -f $script:NetPlusLabDefaults.WindowsServer2022EvalUrl, $script:NetPlusLabDefaults.WindowsServer2025EvalUrl, (Join-Path $LabRoot 'media'))
   } else {
@@ -507,6 +541,7 @@ function Get-LabPrereqReport {
 
   # Windows Sandbox
   Add-LabCheck -Checks $checks -Id 'LAB-SANDBOX-001' -Status 'INFO' -Detail ("Windows Sandbox feature={0}. It is disposable, single-instance and unsuitable as a persistent TSplus/NetPlus lab; the scripts never enable it." -f $sandboxFeature)
+  Add-LabCheck -Checks $checks -Id 'LAB-SANDBOX-002' -Status 'INFO' -Detail ("WindowsSandbox.exe present={0}. Even if present, Windows Sandbox is not a substitute for the Hyper-V lab." -f $sandboxExe)
 
   # Control-plane reachability for a VM agent
   $addresses = @()
@@ -549,9 +584,12 @@ function Get-LabPrereqReport {
     VMNames            = @($vms | ForEach-Object { $_.Name })
     SwitchName         = $SwitchName
     Switches           = @($switches | ForEach-Object { "$($_.Name):$($_.SwitchType)" })
+    SwitchHostAddress  = $switchHostAddress
     Account            = $account
     SandboxFeature     = $sandboxFeature
+    SandboxExe         = $sandboxExe
     WindowsIso         = if ($selectedIso) { $selectedIso.FullName } else { '' }
+    WindowsIsoBytes    = if ($selectedIso) { $selectedIso.Length } else { 0 }
     IsoFiles           = @($allIso | ForEach-Object { $_.FullName })
     ApiListeners       = @($addresses)
   }
@@ -580,9 +618,12 @@ function Write-LabReport {
   Write-Host ("LabRoot: {0} | free {1} GB | media {2}" -f $facts.LabRoot, $facts.LabRootFreeGB, $facts.LabRootMediaType)
   Write-Host ("Hyper-V: feature={0} | vmms={1} | VMs={2}{3}" -f $facts.HyperVFeature, $facts.VmmsStatus, $facts.VMCount, $(if ($facts.VMCount -gt 0) { ' [' + ($facts.VMNames -join ', ') + ']' } else { '' }))
   Write-Host ("Switches: {0}" -f (($facts.Switches) -join '; '))
+  if ($facts.SwitchHostAddress) {
+    Write-Host ("Switch host address: {0}" -f $facts.SwitchHostAddress)
+  }
   Write-Host ("Account: {0} | elevated={1} | Administrators={2} | Hyper-V Admins={3}" -f $facts.Account.Name, $facts.Account.Elevated, $facts.Account.AccountInAdministrators, $facts.Account.TokenHyperVAdministrators)
   Write-Host ("Windows ISO: {0}" -f $(if ($facts.WindowsIso) { $facts.WindowsIso } else { '<missing>'}))
-  Write-Host ("Windows Sandbox: {0}" -f $facts.SandboxFeature)
+  Write-Host ("Windows Sandbox: {0} | executable present={1}" -f $facts.SandboxFeature, $facts.SandboxExe)
   Write-Host ("TCP 8080 listeners: {0}" -f $(if ($facts.ApiListeners.Count -gt 0) { $facts.ApiListeners -join ', ' } else { '<none>'}))
   Write-Host ''
   foreach ($check in $Report.Checks) {

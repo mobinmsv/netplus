@@ -25,6 +25,46 @@ export interface PortalApplication {
   favorite: boolean;
 }
 
+export interface WebAuthnCredential {
+  id: string;
+  label: string;
+  transports: string[];
+  deviceType: string;
+  backedUp: boolean;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+export interface OidcStatus {
+  configured: boolean;
+  providerName: string | null;
+  startUrl: string | null;
+}
+
+export interface OidcIdentity {
+  id: string;
+  providerName: string;
+  issuer: string;
+  email: string;
+  linkedAt: string;
+  lastLoginAt: string | null;
+}
+
+export interface AdminOidcSettings {
+  configured: boolean;
+  providerName: string | null;
+  issuer: string | null;
+  clientId: string | null;
+  redirectUri: string | null;
+  scopes: string[];
+  defaultRole: string | null;
+  autoProvision: boolean;
+  autoProvisionDefault: boolean;
+  autoLinkByEmail: boolean;
+  autoLinkByEmailDefault: boolean;
+  linkedIdentities: number;
+}
+
 export interface ActiveSession {
   id: string;
   status: string;
@@ -36,6 +76,33 @@ export interface ActiveSession {
   application_name: string;
   application_kind: string;
   host_name: string;
+}
+
+export interface SessionFileTransfer {
+  id: string;
+  direction: "upload" | "download";
+  filename: string;
+  sizeBytes: number;
+  status: "pending" | "in_progress" | "completed" | "failed" | "cancelled";
+  sha256: string | null;
+  error: string | null;
+  overwrite: boolean;
+  remotePath: string | null;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export interface SessionFilesResponse {
+  transfers: SessionFileTransfer[];
+  session: { id: string; status: string; hostOnline: boolean };
+  policy: {
+    fileTransfer: "disabled" | "upload" | "download" | "both";
+    allowedDirectories: string[];
+    allowedExtensions: string[];
+    fileSizeLimitMb: number;
+  };
+  accessRevoked: boolean;
+  limits: { maxFileSizeMb: number; sessionQuotaMb: number; retentionMinutes: number };
 }
 
 export interface AdminApplication {

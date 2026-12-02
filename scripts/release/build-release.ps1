@@ -200,6 +200,8 @@ function Get-ComponentForPath {
   if ($RelPath.StartsWith('artifacts/web/')) { return 'web' }
   if ($RelPath.StartsWith('artifacts/host-agent/')) { return 'host-agent' }
   if ($RelPath.StartsWith('artifacts/electron/')) { return 'electron-client' }
+  if ($RelPath.StartsWith('artifacts/installers/')) { return 'installers' }
+  if ($RelPath.StartsWith('artifacts/docker/')) { return 'docker' }
   if ($RelPath.StartsWith('evidence/sbom/')) { return 'sbom' }
   if ($RelPath.StartsWith('evidence/licenses/')) { return 'licenses' }
   if ($RelPath.StartsWith('evidence/audit/')) { return 'audit' }
@@ -378,6 +380,16 @@ foreach ($candidate in $electronCandidates) {
   }
 }
 
+$installerDir = Join-Path $script:RepoRoot 'installer/windows'
+$installerCandidates = @('NetPlus-Server-Setup-x64.exe', 'NetPlus-Host-Agent-x64.msi')
+$installerPresent = @()
+foreach ($fileName in $installerCandidates) {
+  $full = Join-Path $installerDir $fileName
+  if (Test-Path -LiteralPath $full -PathType Leaf) {
+    $installerPresent += [pscustomobject]@{ File = $fileName; FullPath = $full; LastWriteUtc = (Get-Item -LiteralPath $full).LastWriteTimeUtc }
+  }
+}
+
 $electronSourceLatestUtc = $null
 $electronSourceRoots = @(
   'apps/electron-client/src',
@@ -458,6 +470,28 @@ try {
     Copy-ReleaseFile `
       -SourceRel ('apps/electron-client/release/' + $artifact.File) `
       -DestRel ('artifacts/electron/' + $artifact.File)
+  }
+
+  # --- unsigned server/host-agent installers -----------------------------
+  foreach ($artifact in $installerPresent) {
+    Copy-ReleaseFile `
+      -SourceRel ('installer/windows/' + $artifact.File) `
+      -DestRel ('artifacts/installers/' + $artifact.File)
+  }
+  foreach ($meta in @('installer-manifest.json', 'SHA256SUMS')) {
+    $metaPath = Join-Path $script:RepoRoot ('installer/windows/' + $meta)
+    if (Test-Path -LiteralPath $metaPath -PathType Leaf) {
+      Copy-ReleaseFile -SourceRel ('installer/windows/' + $meta) -DestRel ('artifacts/installers/' + $meta)
+    }
+  }
+
+  $dockerZip = Join-Path $script:RepoRoot 'release/NetPlus-Docker-Deployment.zip'
+  if (Test-Path -LiteralPath $dockerZip -PathType Leaf) {
+    Copy-ReleaseFile -SourceRel 'release/NetPlus-Docker-Deployment.zip' -DestRel 'artifacts/docker/NetPlus-Docker-Deployment.zip'
+    $dockerSha = Join-Path $script:RepoRoot 'release/NetPlus-Docker-Deployment.zip.sha256'
+    if (Test-Path -LiteralPath $dockerSha -PathType Leaf) {
+      Copy-ReleaseFile -SourceRel 'release/NetPlus-Docker-Deployment.zip.sha256' -DestRel 'artifacts/docker/NetPlus-Docker-Deployment.zip.sha256'
+    }
   }
 
   # --- SBOM, licenses, limitation/test evidence ---------------------------
@@ -721,6 +755,20 @@ try {
       sha256           = Get-Sha256 -Path $destFull
       authenticode     = $signatureInfo
       unsigned         = (-not $signatureInfo.signatureValid)
+    }
+  }
+
+  foreach ($artifact in $installerPresent) {
+    $destRel = 'artifacts/installers/' + $artifact.File
+    $destFull = Join-Path $script:Stage $destRel
+    $destItem = Get-Item -LiteralPath $destFull
+    $signatureInfo = Get-AuthenticodeInfo -Path $destFull
+    $signatureRecords += [pscustomobject][ordered]@{
+      path         = $destRel
+      sizeBytes    = $destItem.Length
+      sha256       = Get-Sha256 -Path $destFull
+      authenticode = $signatureInfo
+      unsigned     = (-not $signatureInfo.signatureValid)
     }
   }
 

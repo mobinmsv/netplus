@@ -1,12 +1,12 @@
 import * as React from "react";
-import { Loader2, Palette, RefreshCw, Save, ShieldCheck } from "lucide-react";
+import { Loader2, Link2, Palette, RefreshCw, Save, ShieldCheck } from "lucide-react";
 import { Badge, Button, Card, Field, Input, Select, Switch, Textarea, useToast } from "@netplus/ui";
 import { get, patch } from "../../lib/api";
 import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { ErrorPanel, LoadingPanel, PageHeader } from "../../components/common";
-import type { Branding } from "../../lib/types";
+import type { AdminOidcSettings, Branding } from "../../lib/types";
 
 interface SettingsResponse {
   settings: Branding;
@@ -18,13 +18,37 @@ export function SettingsPage() {
   const { toast } = useToast();
   const { data, loading, error, reload } = useApi<SettingsResponse>("/admin/settings");
   const capabilities = useApi<{ capabilities: Record<string, boolean>; notes: Record<string, string> }>("/admin/capabilities");
+  const oidc = useApi<{ oidc: AdminOidcSettings }>("/admin/identity/oidc");
   const [form, setForm] = React.useState<Branding | null>(null);
+  const [oidcForm, setOidcForm] = React.useState<AdminOidcSettings | null>(null);
   const [saving, setSaving] = React.useState(false);
+  const [savingOidc, setSavingOidc] = React.useState(false);
   const canWrite = can("settings.write");
 
   React.useEffect(() => {
     if (data?.settings) setForm(data.settings);
   }, [data]);
+
+  React.useEffect(() => {
+    if (oidc.data?.oidc) setOidcForm(oidc.data.oidc);
+  }, [oidc.data]);
+
+  const saveOidc = async () => {
+    if (!oidcForm) return;
+    setSavingOidc(true);
+    try {
+      await patch("/admin/identity/oidc", {
+        autoProvision: oidcForm.autoProvision,
+        autoLinkByEmail: oidcForm.autoLinkByEmail,
+      });
+      toast({ title: "تنظیمات ورود یکپارچه ذخیره شد", variant: "success" });
+      oidc.reload();
+    } catch (err) {
+      toast({ title: err instanceof Error ? err.message : "ذخیره‌ی تنظیمات ورود یکپارچه ناموفق بود", variant: "error" });
+    } finally {
+      setSavingOidc(false);
+    }
+  };
 
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -140,6 +164,95 @@ export function SettingsPage() {
               <p className="mt-3 text-[10px] leading-5 text-muted-foreground">
                 قابلیت‌های غیرفعال عمداً پنهان نمی‌شوند. برای هر مورد، مسیر پیاده‌سازی در اسناد معماری و بلاکرها ثبت شده است.
               </p>
+            </Card>
+            <Card className="p-5">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 text-sm font-semibold">
+                  <Link2 className="size-4 text-brand" /> ورود یکپارچه (OIDC)
+                </h2>
+                <Badge variant={oidc.data?.oidc.configured ? "success" : "outline"}>
+                  {oidc.data?.oidc.configured ? "پیکربندی‌شده" : "غیرفعال"}
+                </Badge>
+              </div>
+              {oidc.loading ? (
+                <Loader2 className="size-4 animate-spin text-muted-foreground" />
+              ) : oidc.error ? (
+                <div className="space-y-2">
+                  <p className="text-xs leading-6 text-destructive">دریافت وضعیت ورود یکپارچه ناموفق بود.</p>
+                  <Button variant="outline" size="sm" onClick={oidc.reload}>
+                    <RefreshCw /> تلاش دوباره
+                  </Button>
+                </div>
+              ) : !oidc.data?.oidc.configured ? (
+                <p className="text-xs leading-6 text-muted-foreground">
+                  برای فعال‌سازی، <code className="mono">OIDC_ISSUER</code>،{" "}
+                  <code className="mono">OIDC_CLIENT_ID</code> و <code className="mono">OIDC_REDIRECT_URI</code> را در
+                  محیط سرور تنظیم کنید. تا آن زمان دکمه‌ی SSO نمایش داده نمی‌شود و مسیرهای OIDC بسته هستند.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  <dl className="grid gap-2 text-[11px]">
+                    <div>
+                      <dt className="text-muted-foreground">Issuer</dt>
+                      <dd className="mono break-all" dir="ltr">{oidc.data.oidc.issuer}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Client ID</dt>
+                      <dd className="mono break-all" dir="ltr">{oidc.data.oidc.clientId}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">Redirect URI</dt>
+                      <dd className="mono break-all" dir="ltr">{oidc.data.oidc.redirectUri}</dd>
+                    </div>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1">
+                      <span className="text-muted-foreground">نقش پیش‌فرض: <span className="mono text-foreground" dir="ltr">{oidc.data.oidc.defaultRole}</span></span>
+                      <span className="text-muted-foreground">هویت‌های متصل: {oidc.data.oidc.linkedIdentities}</span>
+                    </div>
+                  </dl>
+                  {oidcForm && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-3 rounded-control border-line border-border p-3">
+                        <div>
+                          <p className="text-xs font-medium">ایجاد خودکار حساب</p>
+                          <p className="mt-1 text-[10px] leading-5 text-muted-foreground">
+                            برای ایمیل تأییدشده‌ای که حساب محلی ندارد، حساب با نقش پیش‌فرض ساخته شود.
+                          </p>
+                        </div>
+                        <Switch
+                          checked={oidcForm.autoProvision}
+                          onCheckedChange={(checked) => setOidcForm({ ...oidcForm, autoProvision: checked })}
+                          label="ایجاد خودکار حساب"
+                          disabled={!canWrite}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-3 rounded-control border-line border-border p-3">
+                        <div>
+                          <p className="text-xs font-medium">اتصال خودکار با ایمیل تأییدشده</p>
+                          <p className="mt-1 text-[10px] leading-5 text-muted-foreground">
+                            فقط زمانی که IdP صریحاً <code className="mono">email_verified=true</code> بدهد. پیش‌فرض
+                            امن: غیرفعال.
+                          </p>
+                        </div>
+                        <Switch
+                          checked={oidcForm.autoLinkByEmail}
+                          onCheckedChange={(checked) => setOidcForm({ ...oidcForm, autoLinkByEmail: checked })}
+                          label="اتصال خودکار با ایمیل تأییدشده"
+                          disabled={!canWrite}
+                        />
+                      </div>
+                      {canWrite && (
+                        <Button size="sm" onClick={() => void saveOidc()} disabled={savingOidc}>
+                          {savingOidc ? <Loader2 className="animate-spin" /> : <Save />} ذخیره‌ی سیاست SSO
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                  <p className="text-[10px] leading-5 text-muted-foreground">
+                    Client secret هرگز از API بازگردانده یا در پایگاه‌داده ذخیره نمی‌شود. توکن‌های IdP نیز ذخیره
+                    نمی‌شوند؛ فقط ادعاهای تأییدشده برای ساخت نشست استفاده می‌شوند.
+                  </p>
+                </div>
+              )}
             </Card>
             <Card className="p-5 text-xs leading-6 text-muted-foreground">
               <p className="mb-2 font-semibold text-foreground">یادداشت عملیاتی</p>

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Activity, Loader2, MessageSquare, Power, RefreshCw, Search } from "lucide-react";
+import { Activity, ChevronLeft, ChevronRight, Download, Loader2, MessageSquare, Power, RefreshCw, Search, Video } from "lucide-react";
 import { Badge, Button, Dialog, Field, Input, Select, Textarea, useToast } from "@netplus/ui";
 import { get, post } from "../../lib/api";
 import { useApi } from "../../lib/useApi";
@@ -34,6 +34,10 @@ export function AdminSessionsPage() {
   const [message, setMessage] = React.useState("");
   const [events, setEvents] = React.useState<{ id: string; type: string; detail: Record<string, unknown>; created_at: string }[] | null>(null);
   const [eventsBusy, setEventsBusy] = React.useState(false);
+  const [recordingTarget, setRecordingTarget] = React.useState<SessionRow | null>(null);
+  const [recordingFrames, setRecordingFrames] = React.useState<{ seq: number; at: string; bytes: number; url: string }[]>([]);
+  const [recordingIndex, setRecordingIndex] = React.useState(0);
+  const [recordingBusy, setRecordingBusy] = React.useState(false);
 
   React.useEffect(() => {
     const timer = window.setInterval(reload, 15000);
@@ -67,6 +71,22 @@ export function AdminSessionsPage() {
       toast({ title: err instanceof Error ? err.message : "ارسال پیام ناموفق بود", variant: "error" });
     } finally {
       setBusy(false);
+    }
+  };
+
+  const openRecordings = async (session: SessionRow) => {
+    setRecordingTarget(session);
+    setRecordingFrames([]);
+    setRecordingIndex(0);
+    setRecordingBusy(true);
+    try {
+      const result = await get<{ frames: { seq: number; at: string; bytes: number; url: string }[] }>(`/admin/sessions/${session.id}/recordings`);
+      setRecordingFrames(result.frames);
+      if (!result.frames.length) toast({ title: "برای این نشست فریمی ضبط نشده است", variant: "default" });
+    } catch (err) {
+      toast({ title: err instanceof Error ? err.message : "دریافت ضبط ناموفق بود", variant: "error" });
+    } finally {
+      setRecordingBusy(false);
     }
   };
 
@@ -172,6 +192,11 @@ export function AdminSessionsPage() {
                         <Button variant="ghost" size="sm" onClick={() => void openEvents(session)} aria-label="رویدادها">
                           <Activity className="size-4" />
                         </Button>
+                        {Boolean((session.metadata as { policy?: { sessionRecording?: boolean } } | undefined)?.policy?.sessionRecording) && (
+                          <Button variant="ghost" size="sm" onClick={() => void openRecordings(session)} aria-label="ضبط نشست">
+                            <Video className="size-4" />
+                          </Button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -182,7 +207,7 @@ export function AdminSessionsPage() {
         </div>
       )}
       <p className="mt-3 text-[10px] text-muted-foreground">
-        سایه‌افکنی نشست (shadowing) و ضبط تصویر در این نسخه فعال نیستند و در فهرست قابلیت‌ها به‌صورت صریح غیرفعال اعلام شده‌اند.
+        ضبط تصویر فقط برای برنامه‌هایی فعال می‌شود که سیاست «ضبط نشست» دارند؛ سایه‌افکنی (shadowing) هنوز فعال نیست.
       </p>
 
       <Dialog
@@ -213,6 +238,45 @@ export function AdminSessionsPage() {
             ]}
           />
         </Field>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(recordingTarget)}
+        onOpenChange={(open) => !open && setRecordingTarget(null)}
+        title="ضبط نشست"
+        description={recordingTarget ? `${recordingTarget.user_name} · ${recordingTarget.application_name}` : undefined}
+        footer={
+          recordingFrames.length ? (
+            <div className="flex items-center gap-2">
+              <Button variant="outline" onClick={() => setRecordingIndex((index) => Math.max(0, index - 1))} disabled={recordingIndex === 0}>
+                <ChevronRight /> قبلی
+              </Button>
+              <Button variant="outline" onClick={() => setRecordingIndex((index) => Math.min(recordingFrames.length - 1, index + 1))} disabled={recordingIndex >= recordingFrames.length - 1}>
+                بعدی <ChevronLeft />
+              </Button>
+              <a className="inline-flex items-center gap-1 text-xs text-primary underline" href={recordingFrames[recordingIndex]?.url} download>
+                <Download className="size-4" /> دانلود فریم
+              </a>
+            </div>
+          ) : undefined
+        }
+      >
+        {recordingBusy ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="animate-spin" /> در حال دریافت…</p>
+        ) : recordingFrames.length ? (
+          <div className="space-y-2">
+            <img
+              src={recordingFrames[recordingIndex]?.url}
+              alt={`فریم ${recordingIndex + 1} از ضبط نشست`}
+              className="max-h-[60vh] w-full rounded-control border border-border object-contain"
+            />
+            <p className="text-center text-xs text-muted-foreground" dir="auto">
+              فریم {recordingIndex + 1} از {recordingFrames.length} · {new Date(recordingFrames[recordingIndex]!.at).toLocaleString(locale === "fa" ? "fa-IR" : "en-US")} · {Math.round(recordingFrames[recordingIndex]!.bytes / 1024)} KB
+            </p>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">برای این نشست فریمی ضبط نشده است. ضبط باید پیش از اجرای نشست در سیاست برنامه فعال شده باشد.</p>
+        )}
       </Dialog>
 
       <Dialog

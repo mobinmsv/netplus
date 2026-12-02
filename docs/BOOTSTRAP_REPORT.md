@@ -5,6 +5,8 @@
 **Repo:** `D:\Desktop\Codes\Projects\netplus`, branch `main`, HEAD `af5f9e30708f42889b11ff8c9353591fd6453cab` (4 commits, 0 remotes)  
 **Method:** read-only commands only. No installs, service/firewall/UAC/antivirus/license changes, no reboot, no source edits. The working tree was being modified by another session during the audit; versions below are the snapshot at audit time.
 
+> **Status note (2026-12-02, later):** the REA MCP timeout recorded in this audit was repaired; `opencode mcp list` now reports `rea connected` with 207 tools, and lawful static analysis of the signed TSplus bootstrappers was performed. See `research/REA_SETUP_REPORT.md`. Other bootstrap findings are unchanged.
+
 ## Verdict
 
 - The core development loop is operational: Node 22.20.0, pnpm 8.6.11, PostgreSQL 16rc1, Git 2.41.0, TypeScript 5.9.3. `pnpm typecheck` passes and `pnpm test:unit` passes 27/27.

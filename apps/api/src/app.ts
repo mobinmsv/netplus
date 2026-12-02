@@ -18,14 +18,18 @@ import { getAuthContext } from "./auth/context.js";
 import { AgentHub } from "./services/agent-hub.js";
 import { startSessionSweeper } from "./services/sessions.js";
 import { registerAuthRoutes } from "./routes/auth.js";
+import { registerOidcRoutes } from "./routes/auth-oidc.js";
+import { registerWebAuthnRoutes } from "./routes/auth-webauthn.js";
 import { registerPortalRoutes } from "./routes/portal.js";
 import { registerAdminIdentityRoutes } from "./routes/admin-identity.js";
 import { registerApplicationRoutes } from "./routes/admin-applications.js";
 import { registerHostRoutes } from "./routes/hosts.js";
 import { registerAdminSessionRoutes } from "./routes/admin-sessions.js";
+import { registerFileTransferRoutes } from "./routes/file-transfers.js";
 import { registerAuditRoutes } from "./routes/audit.js";
 import { registerSystemRoutes } from "./routes/system.js";
 import { registerGateway } from "./ws/gateway.js";
+import { startFileTransferSweeper } from "./services/file-transfer.js";
 
 export interface BuildAppOptions {
   db?: Db;
@@ -57,7 +61,25 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
         : {
             level: config.LOG_LEVEL,
             redact: {
-              paths: ["req.headers.authorization", "req.headers.cookie", "res.headers['set-cookie']", "*.password", "*.totp"],
+              paths: [
+                "req.headers.authorization",
+                "req.headers.cookie",
+                "res.headers['set-cookie']",
+                "req.query.code",
+                "req.query.state",
+                "req.query.error_description",
+                "*.password",
+                "*.totp",
+                "*.challenge",
+                "*.credential",
+                "*.credentialID",
+                "*.publicKey",
+                "*.id_token",
+                "*.access_token",
+                "*.refresh_token",
+                "*.code_verifier",
+                "*.client_secret",
+              ],
               censor: "[redacted]",
             },
           },
@@ -113,6 +135,17 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
     errorResponseBuilder: () => ({ error: { code: "RATE_LIMITED", message: "درخواست‌های بیش از حد؛ کمی بعد دوباره تلاش کنید" } }),
   });
   await app.register(websocket, { options: { maxPayload: 2 * 1024 * 1024 } });
+  // Raw file bodies. Fastify default JSON parsers stay untouched; this parser
+  // only accepts application/octet-stream and hands the route a stream so we
+  // can hash and cap bytes while writing to the spool instead of buffering a
+  // potentially large file in memory.
+  app.addContentTypeParser(
+    "application/octet-stream",
+    { bodyLimit: config.fileTransferMaxMb * 1024 * 1024 },
+    (_req, payload, done) => {
+      done(null, payload);
+    },
+  );
 
   app.decorateRequest("auth", null);
   app.addHook("preHandler", async (req) => {
@@ -162,11 +195,14 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
 
   const deps = { db, config, hub };
   await registerAuthRoutes(app, deps);
+  await registerOidcRoutes(app, deps);
+  await registerWebAuthnRoutes(app, deps);
   await registerPortalRoutes(app, deps);
   await registerAdminIdentityRoutes(app, deps);
   await registerApplicationRoutes(app, deps);
   await registerHostRoutes(app, deps);
   await registerAdminSessionRoutes(app, deps);
+  await registerFileTransferRoutes(app, deps);
   await registerAuditRoutes(app, deps);
   await registerSystemRoutes(app, { ...deps, startedAt });
   await registerGateway(app, deps);
@@ -189,8 +225,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
   }
 
   const sweeper = startSessionSweeper(db, hub);
+  const transferSweeper = startFileTransferSweeper(db, config);
   app.addHook("onClose", async () => {
     clearInterval(sweeper);
+    clearInterval(transferSweeper);
     hub.shutdown();
     if (ownsDb) await db.end();
   });

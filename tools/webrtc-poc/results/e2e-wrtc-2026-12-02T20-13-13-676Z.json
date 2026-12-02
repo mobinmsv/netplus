@@ -1,0 +1,429 @@
+{
+  "runLabel": "wrtc-640x360-fps15-final",
+  "engine": "wrtc",
+  "runId": "2026-12-02T20-13-13-676Z",
+  "startedAt": "2026-12-02T20:13:13.676Z",
+  "node": "v22.20.0",
+  "platform": "win32-x64",
+  "samples": {
+    "initial": {
+      "state": "connected",
+      "pcState": "connected",
+      "iceState": "connected",
+      "iceGatheringState": "complete",
+      "dtlsState": "connected",
+      "candidateTypes": {
+        "host": 1,
+        "srflx": 1,
+        "prflx": 0,
+        "relay": 0
+      },
+      "selectedPair": {
+        "state": "succeeded",
+        "currentRoundTripTime": 0.001,
+        "availableOutgoingBitrate": 300000,
+        "bytesReceived": 6800,
+        "bytesSent": 326,
+        "localCandidateId": "IpYvWm1pi",
+        "remoteCandidateId": "IfBy7XwT8"
+      },
+      "transport": {
+        "dtlsState": "connected",
+        "iceState": "connected",
+        "bytesSent": 1765,
+        "bytesReceived": 17912,
+        "selectedCandidatePairId": "CPpYvWm1pi_fBy7XwT8"
+      },
+      "localCandidate": {
+        "id": "IpYvWm1pi",
+        "candidateType": "prflx",
+        "protocol": "udp",
+        "address": "",
+        "port": 64813,
+        "networkType": "unknown"
+      },
+      "remoteCandidate": {
+        "id": "IfBy7XwT8",
+        "candidateType": "host",
+        "protocol": "udp",
+        "address": "::1",
+        "port": 64822
+      },
+      "framesDecoded": 4,
+      "framesReceived": 4,
+      "framesPresented": 10,
+      "totalFramesPresented": 10,
+      "fps": 15,
+      "bitrateKbps": 0,
+      "bytesReceived": 13512,
+      "packetsLost": 0,
+      "jitterMs": 5,
+      "frameSize": [
+        640,
+        360
+      ],
+      "latency": {
+        "n": 10,
+        "min": 24,
+        "p50": 39,
+        "p95": 78,
+        "max": 102
+      },
+      "barcodeDecodes": 10,
+      "barcodeFailures": 0,
+      "dc": {
+        "state": "open",
+        "rttMs": 14,
+        "oneWayMs": 1,
+        "messages": 7,
+        "lastSeq": 8
+      },
+      "reconnects": 0,
+      "lastDisconnectReason": null,
+      "engine": null,
+      "errors": []
+    },
+    "after6s": {
+      "state": "connected",
+      "pcState": "connected",
+      "iceState": "connected",
+      "iceGatheringState": "complete",
+      "dtlsState": "connected",
+      "candidateTypes": {
+        "host": 1,
+        "srflx": 1,
+        "prflx": 0,
+        "relay": 0
+      },
+      "selectedPair": {
+        "state": "succeeded",
+        "currentRoundTripTime": 0.001,
+        "availableOutgoingBitrate": 300000,
+        "bytesReceived": 579297,
+        "bytesSent": 13154,
+        "localCandidateId": "IpYvWm1pi",
+        "remoteCandidateId": "IfBy7XwT8"
+      },
+      "transport": {
+        "dtlsState": "connected",
+        "iceState": "connected",
+        "bytesSent": 14593,
+        "bytesReceived": 590409,
+        "selectedCandidatePairId": "CPpYvWm1pi_fBy7XwT8"
+      },
+      "localCandidate": {
+        "id": "IpYvWm1pi",
+        "candidateType": "prflx",
+        "protocol": "udp",
+        "address": "",
+        "port": 64813,
+        "networkType": "unknown"
+      },
+      "remoteCandidate": {
+        "id": "IfBy7XwT8",
+        "candidateType": "host",
+        "protocol": "udp",
+        "address": "::1",
+        "port": 64822
+      },
+      "framesDecoded": 93,
+      "framesReceived": 93,
+      "framesPresented": 99,
+      "totalFramesPresented": 99,
+      "fps": 14.7,
+      "bitrateKbps": 782,
+      "bytesReceived": 556154,
+      "packetsLost": 0,
+      "jitterMs": 22,
+      "frameSize": [
+        640,
+        360
+      ],
+      "latency": {
+        "n": 99,
+        "min": 24,
+        "p50": 63,
+        "p95": 83,
+        "max": 169
+      },
+      "barcodeDecodes": 99,
+      "barcodeFailures": 0,
+      "dc": {
+        "state": "open",
+        "rttMs": 1,
+        "oneWayMs": 3,
+        "messages": 72,
+        "lastSeq": 61
+      },
+      "reconnects": 0,
+      "lastDisconnectReason": null,
+      "engine": null,
+      "errors": []
+    },
+    "afterReconnect": {
+      "state": "connected",
+      "pcState": "connected",
+      "iceState": "connected",
+      "iceGatheringState": "complete",
+      "dtlsState": "connected",
+      "candidateTypes": {
+        "host": 2,
+        "srflx": 2,
+        "prflx": 0,
+        "relay": 0
+      },
+      "selectedPair": {
+        "state": "succeeded",
+        "currentRoundTripTime": 0.001,
+        "availableOutgoingBitrate": null,
+        "bytesReceived": 0,
+        "bytesSent": 0,
+        "localCandidateId": "IpoaobiVi",
+        "remoteCandidateId": "IXsLXqmU8"
+      },
+      "transport": {
+        "dtlsState": "connected",
+        "iceState": "connected",
+        "bytesSent": 4375,
+        "bytesReceived": 150011,
+        "selectedCandidatePairId": "CP5rRq6xvq_fYP8GZS8"
+      },
+      "localCandidate": {
+        "id": "IpoaobiVi",
+        "candidateType": "srflx",
+        "protocol": "udp",
+        "address": "127.0.0.1",
+        "port": 63729,
+        "networkType": "unknown"
+      },
+      "remoteCandidate": {
+        "id": "IXsLXqmU8",
+        "candidateType": "host",
+        "protocol": "udp",
+        "address": "127.0.0.1",
+        "port": 52757
+      },
+      "framesDecoded": 21,
+      "framesReceived": 22,
+      "framesPresented": 28,
+      "totalFramesPresented": 132,
+      "fps": 13.3,
+      "bitrateKbps": 810,
+      "bytesReceived": 138530,
+      "packetsLost": 0,
+      "jitterMs": 11,
+      "frameSize": [
+        640,
+        360
+      ],
+      "latency": {
+        "n": 131,
+        "min": 17,
+        "p50": 61,
+        "p95": 83,
+        "max": 169
+      },
+      "barcodeDecodes": 132,
+      "barcodeFailures": 1,
+      "dc": {
+        "state": "open",
+        "rttMs": 11,
+        "oneWayMs": 2,
+        "messages": 20,
+        "lastSeq": 18
+      },
+      "reconnects": 1,
+      "lastDisconnectReason": "ws-closed:1011",
+      "engine": null,
+      "errors": []
+    }
+  },
+  "assertions": {
+    "pc-connected": "PASS",
+    "ice-connected": "PASS",
+    "dtls-connected": "PASS",
+    "nominated-udp-pair": "PASS",
+    "data-channel-rtt": "PASS",
+    "video-decoded": "PASS",
+    "video-fps": "PASS",
+    "video-bitrate": "PASS",
+    "video-resolution": "PASS",
+    "frame-latency": "PASS",
+    "stun-candidate": "PASS",
+    "node-sent-video": "PASS",
+    "reconnect-happened": "PASS",
+    "reconnect-connected": "PASS",
+    "frames-after-reconnect": "PASS",
+    "stun-server-served": "PASS"
+  },
+  "console": [],
+  "pageErrors": [],
+  "ok": true,
+  "error": null,
+  "health": {
+    "ok": true,
+    "engine": "wrtc",
+    "versions": {
+      "node": "v22.20.0",
+      "engine": "wrtc",
+      "wrtc": "0.10.0",
+      "werift": "0.29.3",
+      "ws": "8.23.1"
+    },
+    "stun": {
+      "requests": 0,
+      "responses": 0,
+      "malformed": 0,
+      "firstRequestAt": null,
+      "lastRequestAt": null
+    }
+  },
+  "browserVersion": "159.0.8154.6",
+  "measured": {
+    "elapsedSeconds": 6,
+    "decodedFramesDelta": 89,
+    "measuredFps": 14.833333333333334,
+    "measuredKbps": 724,
+    "latency": {
+      "n": 99,
+      "min": 24,
+      "p50": 63,
+      "p95": 83,
+      "max": 169
+    }
+  },
+  "serverStats": {
+    "engine": "wrtc",
+    "versions": {
+      "node": "v22.20.0",
+      "engine": "wrtc",
+      "wrtc": "0.10.0",
+      "werift": "0.29.3",
+      "ws": "8.23.1"
+    },
+    "stun": {
+      "requests": 2,
+      "responses": 2,
+      "malformed": 0,
+      "firstRequestAt": 1796242398196,
+      "lastRequestAt": 1796242398198
+    },
+    "sessions": [
+      {
+        "id": "b35542ea-361d-4712-ac89-7e84ea8965b0",
+        "createdAt": "2026-12-02T20:13:18.189Z",
+        "candidateTypes": {
+          "host": 1,
+          "srflx": 1,
+          "prflx": 0,
+          "relay": 0
+        },
+        "lastConnectionState": {
+          "kind": "connection",
+          "state": "connected",
+          "at": 1796242398519
+        },
+        "metrics": {
+          "engine": "wrtc",
+          "framesWritten": 108,
+          "bytesWritten": 37324800,
+          "dataMessages": 77,
+          "lastFrameAt": 1796242405539
+        },
+        "dataChannel": {
+          "received": 77,
+          "sent": 79,
+          "lastRttMs": 30,
+          "lastOneWayMs": 1
+        },
+        "transportStats": {
+          "at": 1796242405289,
+          "outbound": {
+            "bytesSent": 604600,
+            "packetsSent": 602,
+            "framesEncoded": 101,
+            "qualityLimitationReason": "none",
+            "targetBitrate": null
+          },
+          "transport": {
+            "dtlsState": "connected",
+            "iceState": "connected",
+            "bytesSent": 641720,
+            "bytesReceived": 15911
+          }
+        }
+      }
+    ]
+  },
+  "kill": {
+    "closed": 1
+  },
+  "reconnect": {
+    "disconnectReason": "ws-closed:1011",
+    "reconnects": 1,
+    "framesAfterReconnect": 29
+  },
+  "serverStatsFinal": {
+    "engine": "wrtc",
+    "versions": {
+      "node": "v22.20.0",
+      "engine": "wrtc",
+      "wrtc": "0.10.0",
+      "werift": "0.29.3",
+      "ws": "8.23.1"
+    },
+    "stun": {
+      "requests": 3,
+      "responses": 3,
+      "malformed": 0,
+      "firstRequestAt": 1796242398196,
+      "lastRequestAt": 1796242406000
+    },
+    "sessions": [
+      {
+        "id": "9cbe5dd1-20b1-4375-a1f1-340aa108563d",
+        "createdAt": "2026-12-02T20:13:25.996Z",
+        "candidateTypes": {
+          "host": 1,
+          "srflx": 1,
+          "prflx": 0,
+          "relay": 0
+        },
+        "lastConnectionState": {
+          "kind": "connection",
+          "state": "connected",
+          "at": 1796242406287
+        },
+        "metrics": {
+          "engine": "wrtc",
+          "framesWritten": 33,
+          "bytesWritten": 11404800,
+          "dataMessages": 20,
+          "lastFrameAt": 1796242408413
+        },
+        "dataChannel": {
+          "received": 20,
+          "sent": 22,
+          "lastRttMs": 11,
+          "lastOneWayMs": 2
+        },
+        "transportStats": {
+          "at": 1796242408017,
+          "outbound": {
+            "bytesSent": 147146,
+            "packetsSent": 157,
+            "framesEncoded": 23,
+            "qualityLimitationReason": "none",
+            "targetBitrate": null
+          },
+          "transport": {
+            "dtlsState": "connected",
+            "iceState": "connected",
+            "bytesSent": 159214,
+            "bytesReceived": 4716
+          }
+        }
+      }
+    ]
+  }
+}

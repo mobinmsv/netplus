@@ -1,7 +1,9 @@
 export * from "./permissions.js";
 export * from "./access.js";
 export * from "./schemas.js";
+export * from "./files.js";
 export * from "./protocol.js";
+export * from "./isolation.js";
 
 export const PRODUCT = {
   name: "NetPlus",

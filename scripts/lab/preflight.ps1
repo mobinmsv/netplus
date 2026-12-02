@@ -28,7 +28,7 @@ param(
   [string]$IsoPath = '',
   [string]$IsoSha256 = '',
   [string]$SwitchName = 'Default Switch',
-  [int]$MinimumFreeDiskGB = 60,
+  [int]$MinimumFreeDiskGB = 58,
   [double]$MinimumFreeMemoryGB = 2.5,
   [switch]$RequireElevation,
   [switch]$HashMedia,

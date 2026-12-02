@@ -1,16 +1,18 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
-import { CheckCircle2, Copy, KeyRound, Loader2, RefreshCw, ShieldCheck, Smartphone } from "lucide-react";
+import { CheckCircle2, Copy, Fingerprint, KeyRound, Link2, Loader2, RefreshCw, ShieldCheck, Smartphone, Trash2, Unlink } from "lucide-react";
 import { Badge, Button, Card, Dialog, Field, Input, Separator, useToast } from "@netplus/ui";
-import { post } from "../lib/api";
+import { ApiError, del, get, post } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import { useTheme } from "../lib/theme";
 import { CopyButton, PageHeader, StatusBadge } from "../components/common";
+import type { OidcIdentity, WebAuthnCredential } from "../lib/types";
+import { enrollPasskey, listPasskeys, passkeyErrorMessage, passkeysSupported, removePasskey } from "../lib/webauthn";
 
 export function ProfilePage() {
   const { user, refresh, logout } = useAuth();
-  const { t, locale, setLocale } = useI18n();
+  const { t, locale, setLocale, digits } = useI18n();
   const { theme, setTheme } = useTheme();
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -24,8 +26,97 @@ export function ProfilePage() {
   const [recoveryCodes, setRecoveryCodes] = React.useState<string[] | null>(null);
   const [disableOpen, setDisableOpen] = React.useState(false);
   const [mfaBusy, setMfaBusy] = React.useState(false);
+  const [passkeys, setPasskeys] = React.useState<WebAuthnCredential[]>([]);
+  const [passkeysSupportedHere] = React.useState(() => passkeysSupported());
+  const [passkeyLabel, setPasskeyLabel] = React.useState("");
+  const [passkeyBusy, setPasskeyBusy] = React.useState(false);
+  const [passkeyError, setPasskeyError] = React.useState<string | null>(null);
+  const [passkeyToRemove, setPasskeyToRemove] = React.useState<WebAuthnCredential | null>(null);
+  const [identities, setIdentities] = React.useState<OidcIdentity[]>([]);
+  const [canUnlinkIdentity, setCanUnlinkIdentity] = React.useState(true);
+  const [identityError, setIdentityError] = React.useState<string | null>(null);
+  const [identityBusy, setIdentityBusy] = React.useState(false);
+  const [identityToRemove, setIdentityToRemove] = React.useState<OidcIdentity | null>(null);
+
+  const loadIdentities = React.useCallback(async () => {
+    try {
+      const result = await get<{ identities: OidcIdentity[]; canUnlink: boolean }>("/auth/oidc/identities");
+      setIdentities(result.identities);
+      setCanUnlinkIdentity(result.canUnlink);
+      setIdentityError(null);
+    } catch {
+      // An unavailable SSO listing must not block the rest of the account page.
+    }
+  }, []);
+
+  const unlinkExternalIdentity = async () => {
+    if (!identityToRemove) return;
+    setIdentityBusy(true);
+    setIdentityError(null);
+    try {
+      await del(`/auth/oidc/identities/${identityToRemove.id}`);
+      setIdentityToRemove(null);
+      await loadIdentities();
+      toast({ title: t("profile.identityUnlinked"), variant: "default" });
+    } catch (err) {
+      setIdentityError(err instanceof ApiError ? err.message : t("profile.identityUnlinkFailed"));
+      setIdentityToRemove(null);
+    } finally {
+      setIdentityBusy(false);
+    }
+  };
+
+  const loadPasskeys = React.useCallback(async () => {
+    if (!passkeysSupportedHere) return;
+    try {
+      setPasskeys(await listPasskeys());
+    } catch {
+      // A failed list must not block the rest of the account page.
+    }
+  }, [passkeysSupportedHere]);
+
+  React.useEffect(() => {
+    void loadPasskeys();
+  }, [loadPasskeys]);
+
+  React.useEffect(() => {
+    void loadIdentities();
+  }, [loadIdentities]);
 
   if (!user) return null;
+
+  const addPasskey = async () => {
+    setPasskeyBusy(true);
+    setPasskeyError(null);
+    try {
+      const credential = await enrollPasskey(passkeyLabel);
+      setPasskeys((current) => [credential, ...current]);
+      setPasskeyLabel("");
+      toast({ title: t("profile.passkeyAdded"), variant: "success" });
+    } catch (err) {
+      setPasskeyError(passkeyErrorMessage(err));
+    } finally {
+      setPasskeyBusy(false);
+    }
+  };
+
+  const confirmRemovePasskey = async () => {
+    if (!passkeyToRemove) return;
+    setPasskeyBusy(true);
+    try {
+      await removePasskey(passkeyToRemove.id);
+      setPasskeys((current) => current.filter((item) => item.id !== passkeyToRemove.id));
+      setPasskeyToRemove(null);
+      toast({ title: t("profile.passkeyRemoved"), variant: "default" });
+    } catch (err) {
+      toast({ title: passkeyErrorMessage(err), variant: "error" });
+    } finally {
+      setPasskeyBusy(false);
+    }
+  };
+
+  const formatPasskeyDate = (value: string) =>
+    new Intl.DateTimeFormat(locale === "fa" ? "fa-IR" : "en-US", { dateStyle: "medium" }).format(new Date(value));
 
   const changePassword = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -218,6 +309,161 @@ export function ProfilePage() {
             </div>
           )}
         </Card>
+
+        <Card className="p-5 lg:col-span-2">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="max-w-2xl">
+              <h2 className="flex items-center gap-2 text-sm font-semibold">
+                <Fingerprint className="size-4 text-brand" /> {t("profile.passkeys")}
+              </h2>
+              <p className="mt-1 text-xs leading-6 text-muted-foreground">{t("profile.passkeysDescription")}</p>
+            </div>
+            {passkeysSupportedHere && <Badge variant="secondary">{digits(passkeys.length)}</Badge>}
+          </div>
+
+          {!passkeysSupportedHere ? (
+            <p className="mt-4 rounded-surface border-line border-border bg-background/60 p-3 text-xs leading-6 text-muted-foreground">
+              {t("profile.passkeyUnsupported")}
+            </p>
+          ) : (
+            <>
+              {user.mustChangePassword && (
+                <p className="mt-4 rounded-control border-line border-warning/40 bg-warning/10 p-3 text-xs leading-6 text-warning">
+                  {t("profile.mustChange")}
+                </p>
+              )}
+              <div className="mt-4 rounded-surface border-line border-border bg-background/60 p-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                  <div className="flex-1">
+                    <Field
+                      label={t("profile.passkeyLabel")}
+                      htmlFor="passkey-label"
+                      hint={t("profile.passkeyLabelHint")}
+                    >
+                      <Input
+                        id="passkey-label"
+                        value={passkeyLabel}
+                        onChange={(event) => setPasskeyLabel(event.target.value)}
+                        maxLength={60}
+                        placeholder="لپ‌تاپ کار"
+                        autoComplete="off"
+                      />
+                    </Field>
+                  </div>
+                  <Button onClick={() => void addPasskey()} disabled={passkeyBusy || user.mustChangePassword}>
+                    {passkeyBusy ? <Loader2 className="animate-spin" /> : <Fingerprint />} {t("profile.addPasskey")}
+                  </Button>
+                </div>
+                {passkeyError && (
+                  <p role="alert" className="mt-2 text-xs leading-6 text-destructive">
+                    {passkeyError}
+                  </p>
+                )}
+              </div>
+
+              {passkeys.length === 0 ? (
+                <p className="mt-4 text-xs text-muted-foreground">{t("profile.noPasskeys")}</p>
+              ) : (
+                <ul className="mt-4 grid gap-2" aria-label={t("profile.passkeys")}>
+                  {passkeys.map((passkey) => (
+                    <li
+                      key={passkey.id}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-surface border border-border bg-background/60 p-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="flex items-center gap-2 text-sm font-medium">
+                          <Fingerprint className="size-4 text-muted-foreground" /> {passkey.label}
+                        </p>
+                        <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
+                          {passkey.deviceType === "multiDevice"
+                            ? t("profile.passkeyDeviceMulti")
+                            : t("profile.passkeyDeviceSingle")}
+                          {passkey.backedUp ? ` · ${t("profile.passkeyBackedUp")}` : ""}
+                          {" · "}
+                          {passkey.lastUsedAt
+                            ? `${t("profile.passkeyLastUsed")}: ${formatPasskeyDate(passkey.lastUsedAt)}`
+                            : t("profile.passkeyNeverUsed")}
+                        </p>
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setPasskeyToRemove(passkey)}
+                        disabled={passkeyBusy}
+                        aria-label={`${t("profile.removePasskey")}: ${passkey.label}`}
+                      >
+                        <Trash2 /> {t("profile.removePasskey")}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+        </Card>
+
+        <Card className="p-5 lg:col-span-2">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="max-w-2xl">
+              <h2 className="flex items-center gap-2 text-sm font-semibold">
+                <Link2 className="size-4 text-brand" /> {t("profile.externalIdentities")}
+              </h2>
+              <p className="mt-1 text-xs leading-6 text-muted-foreground">{t("profile.externalIdentitiesDescription")}</p>
+            </div>
+            <Badge variant="secondary">{digits(identities.length)}</Badge>
+          </div>
+
+          {identities.length === 0 ? (
+            <p className="mt-4 rounded-surface border-line border-border bg-background/60 p-3 text-xs leading-6 text-muted-foreground">
+              {t("profile.noExternalIdentities")}
+            </p>
+          ) : (
+            <ul className="mt-4 grid gap-2" aria-label={t("profile.externalIdentities")}>
+              {identities.map((identity) => (
+                <li
+                  key={identity.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-surface border border-border bg-background/60 p-3"
+                >
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-2 text-sm font-medium">
+                      <Link2 className="size-4 text-muted-foreground" /> {identity.providerName}
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">{identity.email || "—"}</p>
+                    <p className="mono mt-1 break-all text-[10px] text-muted-foreground" dir="ltr">
+                      {identity.issuer}
+                    </p>
+                    <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
+                      {t("profile.linkedAt")}: {formatPasskeyDate(identity.linkedAt)}
+                      {identity.lastLoginAt
+                        ? ` · ${t("profile.lastExternalLogin")}: ${formatPasskeyDate(identity.lastLoginAt)}`
+                        : ""}
+                    </p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setIdentityToRemove(identity)}
+                    disabled={identityBusy || !canUnlinkIdentity}
+                    aria-label={`${t("profile.unlinkIdentity")}: ${identity.providerName}`}
+                  >
+                    <Unlink /> {t("profile.unlinkIdentity")}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {!canUnlinkIdentity && identities.length > 0 && (
+            <p className="mt-3 rounded-control border-line border-warning/40 bg-warning/10 p-3 text-xs leading-6 text-warning">
+              {t("profile.identityLastMethod")}
+            </p>
+          )}
+          {identityError && (
+            <p role="alert" className="mt-3 text-xs leading-6 text-destructive">
+              {identityError}
+            </p>
+          )}
+        </Card>
       </div>
 
       <Dialog
@@ -272,6 +518,46 @@ export function ProfilePage() {
         }
       >
         <p className="text-xs leading-6 text-muted-foreground">با تأیید، کدهای بازیابی فعلی حذف می‌شوند و ورود فقط با رمز عبور انجام خواهد شد.</p>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(passkeyToRemove)}
+        onOpenChange={(open) => !open && setPasskeyToRemove(null)}
+        title={t("profile.removePasskeyTitle")}
+        description={t("profile.removePasskeyDescription")}
+        role="alertdialog"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setPasskeyToRemove(null)} disabled={passkeyBusy}>
+              انصراف
+            </Button>
+            <Button variant="destructive" onClick={() => void confirmRemovePasskey()} disabled={passkeyBusy}>
+              {passkeyBusy ? <Loader2 className="animate-spin" /> : <Trash2 />} {t("profile.removePasskey")}
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-sm font-medium">{passkeyToRemove?.label}</p>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(identityToRemove)}
+        onOpenChange={(open) => !open && setIdentityToRemove(null)}
+        title={t("profile.unlinkIdentityTitle")}
+        description={t("profile.unlinkIdentityDescription")}
+        role="alertdialog"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setIdentityToRemove(null)} disabled={identityBusy}>
+              انصراف
+            </Button>
+            <Button variant="destructive" onClick={() => void unlinkExternalIdentity()} disabled={identityBusy}>
+              {identityBusy ? <Loader2 className="animate-spin" /> : <Unlink />} {t("profile.unlinkIdentity")}
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-sm font-medium">{identityToRemove?.email || identityToRemove?.providerName}</p>
       </Dialog>
     </div>
   );

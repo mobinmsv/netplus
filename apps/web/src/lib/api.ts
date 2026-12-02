@@ -98,3 +98,81 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
   return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
 }
+
+async function sha256Hex(buffer: ArrayBuffer): Promise<string> {
+  if (!globalThis.crypto?.subtle) throw new Error("مرورگر از محاسبه‌ی SHA-256 پشتیبانی نمی‌کند");
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", buffer);
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export interface UploadedTransferResponse {
+  transfer: import("./types").SessionFileTransfer;
+}
+
+/**
+ * Uploads a file as a raw body. XHR is used instead of fetch because it is the
+ * only browser API that exposes upload progress; the API verifies the SHA-256
+ * header before the host agent ever sees the bytes.
+ */
+export function uploadSessionFile(
+  sessionId: string,
+  file: File,
+  overwrite: boolean,
+  onProgress?: (loaded: number, total: number) => void,
+): Promise<UploadedTransferResponse> {
+  return new Promise((resolve, reject) => {
+    void (async () => {
+      try {
+        const sha256 = await sha256Hex(await file.arrayBuffer());
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", `/api/v1/portal/sessions/${encodeURIComponent(sessionId)}/files/upload`);
+        xhr.withCredentials = true;
+        xhr.setRequestHeader("content-type", "application/octet-stream");
+        xhr.setRequestHeader("x-file-name", encodeURIComponent(file.name));
+        xhr.setRequestHeader("x-file-sha256", sha256);
+        if (overwrite) xhr.setRequestHeader("x-file-overwrite", "1");
+        const csrf = readCsrfCookie();
+        if (csrf) xhr.setRequestHeader("x-csrf-token", csrf);
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable) onProgress?.(event.loaded, event.total);
+        };
+        xhr.onerror = () => reject(new ApiError(0, "NETWORK_ERROR", "ارتباط با سرور قطع شد"));
+        xhr.onload = () => {
+          if (xhr.status === 401) window.dispatchEvent(new CustomEvent("np:unauthorized"));
+          let parsed: unknown = null;
+          try {
+            parsed = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+          } catch {
+            parsed = null;
+          }
+          if (xhr.status >= 200 && xhr.status < 300) {
+            resolve(parsed as UploadedTransferResponse);
+            return;
+          }
+          const error = (parsed as { error?: { code?: string; message?: string } } | null)?.error;
+          reject(new ApiError(xhr.status, error?.code ?? "UPLOAD_FAILED", error?.message ?? "بارگذاری فایل ناموفق بود"));
+        };
+        xhr.send(file);
+      } catch (error) {
+        reject(error);
+      }
+    })();
+  });
+}
+
+export const getSessionFiles = (sessionId: string) =>
+  get<import("./types").SessionFilesResponse>(`/portal/sessions/${encodeURIComponent(sessionId)}/files`);
+
+export const requestSessionDownload = (sessionId: string, path: string) =>
+  post<UploadedTransferResponse>(`/portal/sessions/${encodeURIComponent(sessionId)}/files/download`, { path });
+
+export async function downloadSessionTransfer(
+  sessionId: string,
+  transferId: string,
+  fallbackName: string,
+): Promise<void> {
+  await downloadFile(
+    `/portal/sessions/${encodeURIComponent(sessionId)}/files/${encodeURIComponent(transferId)}/content`,
+    fallbackName,
+  );
+}

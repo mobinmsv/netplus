@@ -6,15 +6,15 @@ Analysis basis: official documentation, changelog, signed installer metadata. **
 
 ## Result
 
-- Tracked implementation features: **127**
+- Tracked implementation features: **128**
 - VERIFIED: **20**
-- TESTED: **27**
+- TESTED: **30**
 - IMPLEMENTED: **33**
-- IN_PROGRESS: **9**
-- DISCOVERED: **4**
-- BLOCKED: **33**
+- IN_PROGRESS: **10**
+- DISCOVERED: **3**
+- BLOCKED: **31**
 - NOT_APPLICABLE: **1**
-- **Verified or tested = 47 / 127 = 37.0% of tracked scope.**
+- **Verified or tested = 50 / 128 = 39.1% of tracked scope.**
 
 This is **not** a claim of 37.0% runtime parity with TSplus. It is a conservative count of features for which this project has implementation plus real/automated evidence. The reference runtime baseline is blocked, so we cannot state which documented TSplus behavior is fully reproduced.
 

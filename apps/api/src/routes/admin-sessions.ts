@@ -7,6 +7,7 @@ import { assertCsrf, clientIp, requirePermission } from "../auth/context.js";
 import { notFound, parseBody } from "../lib/errors.js";
 import { recordAudit, recordSessionEvent } from "../lib/audit.js";
 import { getSession, terminateSession } from "../services/sessions.js";
+import { listRecordings, openRecordingFrame } from "../services/recording.js";
 import { z } from "zod";
 
 const TerminateSchema = z.object({ reason: z.string().trim().min(1).max(200).default("admin_requested") }).strict();
@@ -16,7 +17,7 @@ export async function registerAdminSessionRoutes(
   app: FastifyInstance,
   deps: { db: Db; config: RuntimeConfig; hub: AgentHub },
 ): Promise<void> {
-  const { db, hub } = deps;
+  const { db, hub, config } = deps;
 
   app.get("/api/v1/admin/sessions", async (req, reply) => {
     const auth = requirePermission(req, "sessions.read");
@@ -123,5 +124,39 @@ export async function registerAdminSessionRoutes(
       ip: clientIp(req),
     });
     return reply.send({ ok: true, deliveredTo: hub.sessionClientCount(params.id) });
+  });
+
+  app.get("/api/v1/admin/sessions/:id/recordings", async (req, reply) => {
+    const auth = requirePermission(req, "sessions.read");
+    const params = req.params as { id: string };
+    const session = await getSession(db, params.id);
+    if (!session || session.org_id !== auth.user.orgId) throw notFound("نشست یافت نشد");
+    const frames = await listRecordings(config, params.id);
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "security",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "session.recording_viewed",
+      objectType: "session",
+      objectId: params.id,
+      ip: clientIp(req),
+      detail: { frames: frames.length },
+    });
+    return reply.send({ frames });
+  });
+
+  app.get("/api/v1/admin/sessions/:id/recordings/:seq", async (req, reply) => {
+    const auth = requirePermission(req, "sessions.read");
+    const params = req.params as { id: string; seq: string };
+    const session = await getSession(db, params.id);
+    if (!session || session.org_id !== auth.user.orgId) throw notFound("نشست یافت نشد");
+    const seq = Number(params.seq);
+    if (!Number.isInteger(seq) || seq < 0) throw notFound("فریم یافت نشد");
+    const frame = await openRecordingFrame(config, params.id, seq);
+    if (!frame) throw notFound("فریم یافت نشد");
+    reply.header("cache-control", "private, max-age=60");
+    return reply.type(frame.contentType).send(frame.stream);
   });
 }

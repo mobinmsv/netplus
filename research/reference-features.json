@@ -1,0 +1,168 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-02T19:46:54.869Z",
+  "scope": "Static-artifact supplement to research/feature-inventory/features.json. That file remains the 127-row mirror of docs/FEATURE_MATRIX; these installer-level findings are kept separate to avoid breaking its documented 127/127 parity. Every row is static-evidence-only and runtime-BLOCKED.",
+  "sourceEvidence": [
+    "research/evidence/rea-2026-12-02/tsplus-static.json",
+    "research/evidence/rea-2026-12-02/tsplus-static-strings.json",
+    "research/evidence/rea-2026-12-02/doctor-opencode.json",
+    "research/REA_EXECUTION_LOG.md"
+  ],
+  "features": [
+    {
+      "id": "REF-STATIC-001",
+      "product": "TSplus Remote Access; TSplus Advanced Security",
+      "name": "Elevated .NET desktop bootstrapper",
+      "description": "Both bootstrappers are PE32 .NET/CLI executables whose embedded manifest requests requireAdministrator; supportedOS GUIDs cover Windows Vista through Windows 10 (the Windows 10 GUID also applies to Windows 11).",
+      "evidence": "PE CLR header (runtime 2.5, IL-only), mscoree.dll import, embedded RT_MANIFEST",
+      "verificationStatus": "STATIC_ARTIFACT_ONLY",
+      "runtimeStatus": "BLOCKED",
+      "netplusStatus": "NOT_ASSESSED",
+      "notes": "Manifest is identical (SHA-256 b0f343e1...) in both files. No installer was run."
+    },
+    {
+      "id": "REF-STATIC-002",
+      "product": "TSplus Remote Access; TSplus Advanced Security",
+      "name": "Embedded 7-Zip installer payload module",
+      "description": "Static strings reference Setup._7zip.7z.exe and Setup._7zip.7z.dll, consistent with a 7-Zip self-extracting/payload component used by the bootstrapper.",
+      "evidence": "Static ASCII strings in both signed bootstrappers",
+      "verificationStatus": "STATIC_ARTIFACT_ONLY",
+      "runtimeStatus": "BLOCKED",
+      "netplusStatus": "NOT_ASSESSED",
+      "notes": "The managed resources could not be inventoried because the CLI metadata was not admitted (duplicate #GUID stream); no extraction was attempted."
+    },
+    {
+      "id": "REF-STATIC-003",
+      "product": "TSplus Remote Access; TSplus Advanced Security",
+      "name": "Localized installer UI language files",
+      "description": "Both installers carry eight language INI resource names. Remote Access: langch, languk, langfr, langgr, langes, langit, langdu, langtw. Advanced Security: lang_de, lang_nl, lang_zh-cn, lang_en, lang_fr, lang_es, lang_it, lang_zh-tw.",
+      "evidence": "Static ASCII strings",
+      "verificationStatus": "STATIC_ARTIFACT_ONLY",
+      "runtimeStatus": "BLOCKED",
+      "netplusStatus": "NOT_ASSESSED",
+      "notes": "String presence proves packaged language files, not that every language renders correctly."
+    },
+    {
+      "id": "REF-STATIC-004",
+      "product": "TSplus Advanced Security",
+      "name": "Installer download/update workflow with update code and TLS 1.2/1.3",
+      "description": "Security bootstrapper strings include DownloadAndInstall, DownloadSetup, downloadSetupUrl, BaseSetupUrl, UpdateRegion, updateCode, IsUpdate, TryEnableTls12, TryEnableTls13 and SecurityProtocolHelper.",
+      "evidence": "Static ASCII strings",
+      "verificationStatus": "STATIC_ARTIFACT_ONLY",
+      "runtimeStatus": "BLOCKED",
+      "netplusStatus": "NOT_ASSESSED",
+      "notes": "No network call was made and no update was downloaded. This is installer workflow metadata, not proof of the live update service."
+    },
+    {
+      "id": "REF-STATIC-005",
+      "product": "TSplus Advanced Security",
+      "name": "License file path input in installer",
+      "description": "Security bootstrapper strings include LicenseFilePath and LicenseControl resource names.",
+      "evidence": "Static ASCII strings and managed resource names",
+      "verificationStatus": "STATIC_ARTIFACT_ONLY",
+      "runtimeStatus": "BLOCKED",
+      "netplusStatus": "NOT_ASSESSED",
+      "notes": "No license file was supplied or inspected; no activation or licensing mechanism was bypassed."
+    },
+    {
+      "id": "REF-STATIC-006",
+      "product": "TSplus Advanced Security",
+      "name": "Proxy configuration during installation",
+      "description": "Security bootstrapper strings include Setup.ProxyConfigControl.resources and flowLayoutPanelProxySettings.",
+      "evidence": "Static ASCII strings and managed resource names",
+      "verificationStatus": "STATIC_ARTIFACT_ONLY",
+      "runtimeStatus": "BLOCKED",
+      "netplusStatus": "NOT_ASSESSED",
+      "notes": "No proxy was configured or tested."
+    },
+    {
+      "id": "REF-STATIC-007",
+      "product": "TSplus Remote Access",
+      "name": "Remote Access bootstrapper includes embedded Advanced Security installation/update",
+      "description": "Remote Access strings include AdvancedSecurityEmbeddedInstallation and AdvancedSecurityEmbeddedUpdate, in addition to RemoteAccessInstallation and RemoteAccessUpdate.",
+      "evidence": "Static ASCII strings",
+      "verificationStatus": "STATIC_ARTIFACT_ONLY",
+      "runtimeStatus": "BLOCKED",
+      "netplusStatus": "NOT_ASSESSED",
+      "notes": "Suggests the Remote Access installer can carry an Advanced Security install/update component; the actual flow was not executed."
+    },
+    {
+      "id": "REF-STATIC-008",
+      "product": "TSplus Advanced Security",
+      "name": "Installer feature slides for security capabilities",
+      "description": "Embedded slide resource names advertise: known attackers auto-blocked, stop brute-force logins cold, one-app total coverage, control access by time, tie users to their devices, stop encryption attacks instantly, and limit logins by country.",
+      "evidence": "Static managed resource names under Setup.InstallationSlides.* plus matching control strings",
+      "verificationStatus": "STATIC_ARTIFACT_ONLY",
+      "runtimeStatus": "BLOCKED",
+      "netplusStatus": "NOT_ASSESSED",
+      "notes": "These corroborate documented Advanced Security scope but are marketing/UI resource names, not observed controls. Runtime behavior remains blocked."
+    }
+  ],
+  "staticVerification": {
+    "checkedAt": "2026-12-02T19:58:00Z",
+    "tools": [
+      "inspect_pe_resources",
+      "inspect_go_binary",
+      "inspect_rust_binary",
+      "inspect_managed_artifact"
+    ],
+    "resourceEvidenceIds": {
+      "Setup-TSplus.exe": {
+        "cli": "ev_e772f22be34d04b35a2ea8af8e07d14f80f8a36f8d9c8f36d59fc28a37da4149",
+        "mcp": "ev_3aa08e06d4f61ee64d9b96f6f41fda6c50f11988251b43632bbd9fc3a7eeba3d",
+        "resources": 6,
+        "coverage": "complete"
+      },
+      "Setup-TSplus-Security.exe": {
+        "cli": "ev_3daaf2e3b839bec0f78ce090a3408f322f2fa6e674dafbd6e9830f2aedd36dce",
+        "mcp": "ev_e7a38835213a0e4bdeaa52a8f4399303c6e96f472bebe6f70c9b790953eac01f",
+        "resources": 6,
+        "coverage": "complete"
+      }
+    },
+    "goBinary": {
+      "evidenceIds": [
+        "ev_aaf7b406d122f5d6c48a8b6a036eac8fc68fdb87b34554b5ddeba2ad604de0fe",
+        "ev_ae925c997fed36a5cafbedb33bfe9115da01088852969ae542ee876231816e84"
+      ],
+      "result": "No Go build-info record found in either valid bootstrapper."
+    },
+    "rustBinary": {
+      "evidenceIds": [
+        "ev_f53bf1896bd41b07c1e3380225505c1611dc53e60ab6b942b3c267836350775a",
+        "ev_c97f381efe302f700b11fa818e5e48bd6b8535160dafcd98fed59eb6bd2d58d7"
+      ],
+      "result": "No .dep-v0 section found in either valid bootstrapper."
+    },
+    "twoFactor": {
+      "sha256": "59EF226E7FF4D91059C32A281F74CF5350C46D68B07E64EB5DEF33BE221CEBBD",
+      "format": "HTML 404 error page",
+      "portableToolResults": "inspect_pe_resources invalid_request (Expected an MZ PE image); inspect_go_binary/inspect_rust_binary unsupported_target"
+    },
+    "limitations": [
+      "Absence of Go/Rust metadata is not proof of language or compiler.",
+      "Installer strings/resource names are not runtime behavior evidence.",
+      "Managed CLI metadata was malformed; no decompilation or bypass was attempted.",
+      "Runtime analysis remains BLOCKED.",
+      "Ghidra 12.1.4 rejects the managed TSplus PE with managed_target_unsupported; no decompilation is possible through this provider."
+    ],
+    "ghidra": {
+      "version": "12.1.4",
+      "jdk": "21.0.13.1+2",
+      "installedUserLocal": true,
+      "checksumVerified": true,
+      "providerAvailable": true,
+      "installerRetry": {
+        "target": "Setup-TSplus.exe",
+        "sha256": "B731212FE1151CFFB54489D780DF338874AADCCD98AC5642EAF1A65F4ED47BC7",
+        "errorCode": "capability_unavailable",
+        "rejectionCode": "managed_target_unsupported",
+        "reason": "Windows Ghidra P0 accepts native PE applications and DLLs; managed or unclassified PE targets are unsupported.",
+        "evidenceId": null,
+        "binaryOverviewProduced": false
+      },
+      "nativeControl": "ls.exe and true.exe were imported but exceeded the 330 s Ghidra startup deadline on this host; no completed native analysis Evidence.",
+      "conclusion": "Ghidra is available for native PE, but the TSplus bootstrapper is managed .NET and is rejected by design. No decompilation or runtime behavior was obtained."
+    }
+  }
+}

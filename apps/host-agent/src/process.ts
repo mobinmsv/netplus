@@ -14,6 +14,8 @@ export interface LaunchedProcess {
   pid: number;
   job: JobHandle | null;
   terminate: () => Promise<void>;
+  /** Registers a one-shot exit listener without coupling callers to ChildProcess. */
+  onExit: (listener: (code: number | null) => void) => void;
 }
 
 /** A Win32 Job Object keeps the launched application tree inside one killable boundary. */
@@ -218,5 +220,17 @@ export function launchProcess(spec: LaunchSpec): LaunchedProcess {
     }
     disposeJob();
   };
-  return { child, pid: child.pid, job, terminate };
+  return {
+    child,
+    pid: child.pid,
+    job,
+    terminate,
+    onExit: (listener) => {
+      if (child.exitCode !== null) {
+        listener(child.exitCode);
+        return;
+      }
+      child.once("exit", (code) => listener(code));
+    },
+  };
 }

@@ -9,6 +9,7 @@ import { evaluateAccessForUser, requireApplicationLaunchAccess, type Application
 import { withTransaction } from "../db/index.js";
 import { selectHost, type HostCandidate } from "./broker.js";
 import type { AgentHub } from "./agent-hub.js";
+import { assertHostLaunchIsolation, type HostCapabilities } from "./isolation.js";
 
 export interface SessionRow {
   id: string;
@@ -111,6 +112,23 @@ export async function launchApplication(
   }
   const host = await chooseHostForApplication(db, args.orgId, application, hub);
   if (!host) throw serviceUnavailable("هیچ میزبان آنلاینی برای اجرای این برنامه وجود ندارد", "NO_HOST_AVAILABLE");
+
+  // Server-side isolation gate: hiding the launch button is not enforcement.
+  // The host reports measured health; a production control plane refuses a
+  // restricted launch when the host has not proved the requested profile.
+  const hostCapabilities = await db.query<{ capabilities: HostCapabilities }>(
+    "SELECT capabilities FROM hosts WHERE id=$1",
+    [host.id],
+  );
+  assertHostLaunchIsolation({
+    capabilities: hostCapabilities.rows[0]?.capabilities ?? null,
+    policy: {
+      mode: config.isolationProfile,
+      required: config.isolationRequired,
+      requireFileBoundary: config.isolationRequireFileBoundary,
+    },
+    appKind: application.kind,
+  });
 
   const jti = randomUUID();
   // Serialize the instance-limit check and session insert per user+application.

@@ -1,0 +1,505 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-02T19:45:43.559Z",
+  "method": "Static ASCII/UTF-16LE string extraction from the signed bootstrapper files; whitelist-filtered to installer technology, localized installer files, download/update, license/proxy configuration, registry key names, security feature slide resources, and product branding. The files were not executed.",
+  "note": "Installer-level strings/resource names are not runtime behavior evidence. Absence is not proof of absence.",
+  "products": {
+    "Setup-TSplus": {
+      "totalStrings": 9330,
+      "keywordMatches": 77,
+      "groups": {
+        "installerTechnology": [
+          {
+            "string": "Setup-TSplus.exe",
+            "encoding": "ascii",
+            "offset": 4701019
+          },
+          {
+            "string": "Setup._7zip.7z.exe",
+            "encoding": "ascii",
+            "offset": 4701036
+          },
+          {
+            "string": "Setup._7zip.7z.dll",
+            "encoding": "ascii",
+            "offset": 4702479
+          },
+          {
+            "string": "Setup.goodtimes.ttf",
+            "encoding": "ascii",
+            "offset": 4701167
+          },
+          {
+            "string": "Setup-TSplus.pdb",
+            "encoding": "ascii",
+            "offset": 4881576
+          },
+          {
+            "string": "Setup.Properties",
+            "encoding": "ascii",
+            "offset": 4706214
+          }
+        ],
+        "downloadUpdateWorkflow": [
+          {
+            "string": "AdvancedSecurityEmbeddedUpdate",
+            "encoding": "ascii",
+            "offset": 4699947
+          },
+          {
+            "string": "AdvancedSecurityEmbeddedInstallation",
+            "encoding": "ascii",
+            "offset": 4703216
+          },
+          {
+            "string": "RemoteAccessUpdate",
+            "encoding": "ascii",
+            "offset": 4699978
+          },
+          {
+            "string": "RemoteAccessInstallation",
+            "encoding": "ascii",
+            "offset": 4703253
+          },
+          {
+            "string": "ServicePointManager",
+            "encoding": "ascii",
+            "offset": 4704511
+          },
+          {
+            "string": "SecurityProtocolType",
+            "encoding": "ascii",
+            "offset": 4699658
+          }
+        ],
+        "licenseProxyConfiguration": [],
+        "registryKeyNames": [],
+        "securityFeatureSlides": [],
+        "productBranding": [
+          {
+            "string": "TSplus",
+            "encoding": "ascii",
+            "offset": 4877203
+          },
+          {
+            "string": "TSplus Remote Access",
+            "encoding": "utf16le",
+            "offset": 4872760
+          },
+          {
+            "string": "Setup TSplus Remote Access.txt",
+            "encoding": "utf16le",
+            "offset": 4875172
+          },
+          {
+            "string": "TSplus SAS0",
+            "encoding": "ascii",
+            "offset": 5218916
+          },
+          {
+            "string": "TSplus SAS1",
+            "encoding": "ascii",
+            "offset": 5218895
+          },
+          {
+            "string": " TSplus 2021-2026",
+            "encoding": "ascii",
+            "offset": 4877227
+          },
+          {
+            "string": "TSPlusOrange",
+            "encoding": "ascii",
+            "offset": 4698732
+          },
+          {
+            "string": "TSPlusBlue",
+            "encoding": "ascii",
+            "offset": 4700878
+          }
+        ],
+        "localizedInstallerFiles": [
+          {
+            "string": "Setup.langs.langch.ini",
+            "encoding": "ascii",
+            "offset": 4701980
+          },
+          {
+            "string": "Setup.langs.languk.ini",
+            "encoding": "ascii",
+            "offset": 4702003
+          },
+          {
+            "string": "Setup.langs.langfr.ini",
+            "encoding": "ascii",
+            "offset": 4702026
+          },
+          {
+            "string": "Setup.langs.langgr.ini",
+            "encoding": "ascii",
+            "offset": 4702049
+          },
+          {
+            "string": "Setup.langs.langes.ini",
+            "encoding": "ascii",
+            "offset": 4702072
+          },
+          {
+            "string": "Setup.langs.langit.ini",
+            "encoding": "ascii",
+            "offset": 4702095
+          },
+          {
+            "string": "Setup.langs.langdu.ini",
+            "encoding": "ascii",
+            "offset": 4702118
+          },
+          {
+            "string": "Setup.langs.langtw.ini",
+            "encoding": "ascii",
+            "offset": 4702141
+          }
+        ]
+      }
+    },
+    "Setup-TSplus-Security": {
+      "totalStrings": 6341,
+      "keywordMatches": 160,
+      "groups": {
+        "installerTechnology": [
+          {
+            "string": "Setup-TSplus-Security.exe",
+            "encoding": "ascii",
+            "offset": 2947914
+          },
+          {
+            "string": "Setup._7zip.7z.exe",
+            "encoding": "ascii",
+            "offset": 2947940
+          },
+          {
+            "string": "Setup._7zip.7z.dll",
+            "encoding": "ascii",
+            "offset": 2950141
+          },
+          {
+            "string": "Setup.goodtimes.ttf",
+            "encoding": "ascii",
+            "offset": 2948146
+          },
+          {
+            "string": "Setup.inter.ttf",
+            "encoding": "ascii",
+            "offset": 2948130
+          },
+          {
+            "string": "Setup-TSplus-Security.pdb",
+            "encoding": "ascii",
+            "offset": 3116980
+          },
+          {
+            "string": "Setup.Properties",
+            "encoding": "ascii",
+            "offset": 2955969
+          },
+          {
+            "string": "Setup.Models",
+            "encoding": "ascii",
+            "offset": 2956674
+          },
+          {
+            "string": "Setup.Helpers",
+            "encoding": "ascii",
+            "offset": 2957196
+          }
+        ],
+        "downloadUpdateWorkflow": [
+          {
+            "string": "AdvancedSecurityUpdate",
+            "encoding": "ascii",
+            "offset": 2946675
+          },
+          {
+            "string": "AdvancedSecurityInstallation",
+            "encoding": "ascii",
+            "offset": 2951436
+          },
+          {
+            "string": "DownloadAndInstall",
+            "encoding": "ascii",
+            "offset": 2950063
+          },
+          {
+            "string": "DownloadSetup",
+            "encoding": "ascii",
+            "offset": 2952936
+          },
+          {
+            "string": "downloadSetupUrl",
+            "encoding": "ascii",
+            "offset": 2950537
+          },
+          {
+            "string": "downloadSetupFolder",
+            "encoding": "ascii",
+            "offset": 2953515
+          },
+          {
+            "string": "downloadSetupPath",
+            "encoding": "ascii",
+            "offset": 2948949
+          },
+          {
+            "string": "BaseSetupUrl",
+            "encoding": "ascii",
+            "offset": 2950554
+          },
+          {
+            "string": "UpdateRegion",
+            "encoding": "ascii",
+            "offset": 2951163
+          },
+          {
+            "string": "updateCode",
+            "encoding": "ascii",
+            "offset": 2944272
+          },
+          {
+            "string": "IsUpdate",
+            "encoding": "ascii",
+            "offset": 2946666
+          },
+          {
+            "string": "TryEnableTls12",
+            "encoding": "ascii",
+            "offset": 2940920
+          },
+          {
+            "string": "TryEnableTls13",
+            "encoding": "ascii",
+            "offset": 2941118
+          },
+          {
+            "string": "SecurityProtocolHelper",
+            "encoding": "ascii",
+            "offset": 2954081
+          },
+          {
+            "string": "ServicePointManager",
+            "encoding": "ascii",
+            "offset": 2953673
+          },
+          {
+            "string": "SecurityProtocolType",
+            "encoding": "ascii",
+            "offset": 2946199
+          }
+        ],
+        "licenseProxyConfiguration": [
+          {
+            "string": "LicenseFilePath",
+            "encoding": "ascii",
+            "offset": 2948838
+          },
+          {
+            "string": "LicenseControl",
+            "encoding": "ascii",
+            "offset": 2950244
+          },
+          {
+            "string": "Setup.LicenseControl.resources",
+            "encoding": "ascii",
+            "offset": 2955388
+          },
+          {
+            "string": "Setup.ProxyConfigControl.resources",
+            "encoding": "ascii",
+            "offset": 2955517
+          },
+          {
+            "string": "flowLayoutPanelProxySettings",
+            "encoding": "ascii",
+            "offset": 2956336
+          },
+          {
+            "string": "SetupConfiguration",
+            "encoding": "ascii",
+            "offset": 2951549
+          },
+          {
+            "string": "getTSplusCodeFor",
+            "encoding": "ascii",
+            "offset": 2954429
+          },
+          {
+            "string": "RemoteSetupFilename",
+            "encoding": "ascii",
+            "offset": 2945838
+          },
+          {
+            "string": "LocalSetupFilename",
+            "encoding": "ascii",
+            "offset": 2945858
+          },
+          {
+            "string": "PostInstallationActions",
+            "encoding": "ascii",
+            "offset": 2956921
+          }
+        ],
+        "registryKeyNames": [
+          {
+            "string": "DigitalRiverRegistryKey",
+            "encoding": "ascii",
+            "offset": 2959913
+          },
+          {
+            "string": "RdsToolsRegistryKey",
+            "encoding": "ascii",
+            "offset": 2959937
+          },
+          {
+            "string": "JwtsRegistryKey",
+            "encoding": "ascii",
+            "offset": 2959957
+          },
+          {
+            "string": "knightRegistryKey",
+            "encoding": "ascii",
+            "offset": 2959973
+          }
+        ],
+        "securityFeatureSlides": [
+          {
+            "string": "slideStopBruteForceLoginsCold1",
+            "encoding": "ascii",
+            "offset": 2940663
+          },
+          {
+            "string": "slideTieUsersToTheirDevices1",
+            "encoding": "ascii",
+            "offset": 2940795
+          },
+          {
+            "string": "Setup.InstallationSlides.SlideKnownAttackersAutoBlocked.resources",
+            "encoding": "ascii",
+            "offset": 2955084
+          },
+          {
+            "string": "Setup.InstallationSlides.SlideStopBruteForceLoginsCold.resources",
+            "encoding": "ascii",
+            "offset": 2955150
+          },
+          {
+            "string": "Setup.InstallationSlides.InstallationSlide.resources",
+            "encoding": "ascii",
+            "offset": 2955215
+          },
+          {
+            "string": "Setup.InstallationSlides.SlideOneAppTotalCoverage.resources",
+            "encoding": "ascii",
+            "offset": 2955268
+          },
+          {
+            "string": "Setup.InstallationSlides.SlideControlAccessByTime.resources",
+            "encoding": "ascii",
+            "offset": 2955328
+          },
+          {
+            "string": "Setup.InstallationSlides.SlideTieUsersToTheirDevices.resources",
+            "encoding": "ascii",
+            "offset": 2955640
+          },
+          {
+            "string": "Setup.InstallationSlides.SlideStopEncryptionAttacksInstantly.resources",
+            "encoding": "ascii",
+            "offset": 2955740
+          },
+          {
+            "string": "Setup.InstallationSlides.SlideLimitLoginsByCountry.resources",
+            "encoding": "ascii",
+            "offset": 2955811
+          }
+        ],
+        "productBranding": [
+          {
+            "string": "TSplus SAS0",
+            "encoding": "ascii",
+            "offset": 3454564
+          },
+          {
+            "string": "TSplus SAS1",
+            "encoding": "ascii",
+            "offset": 3454543
+          },
+          {
+            "string": "Remote Access World",
+            "encoding": "ascii",
+            "offset": 3112946
+          },
+          {
+            "string": " Remote Access World 2021-2026",
+            "encoding": "ascii",
+            "offset": 3112983
+          },
+          {
+            "string": "Setup TSplus Advanced Security.txt",
+            "encoding": "utf16le",
+            "offset": 3110954
+          },
+          {
+            "string": "TSPlusOrange",
+            "encoding": "ascii",
+            "offset": 2944830
+          },
+          {
+            "string": "TSPlusBlue",
+            "encoding": "ascii",
+            "offset": 2947634
+          }
+        ],
+        "localizedInstallerFiles": [
+          {
+            "string": "Setup.langs.lang_de.ini",
+            "encoding": "ascii",
+            "offset": 2949217
+          },
+          {
+            "string": "Setup.langs.lang_nl.ini",
+            "encoding": "ascii",
+            "offset": 2949241
+          },
+          {
+            "string": "Setup.langs.lang_zh-cn.ini",
+            "encoding": "ascii",
+            "offset": 2949265
+          },
+          {
+            "string": "Setup.langs.lang_en.ini",
+            "encoding": "ascii",
+            "offset": 2949292
+          },
+          {
+            "string": "Setup.langs.lang_fr.ini",
+            "encoding": "ascii",
+            "offset": 2949316
+          },
+          {
+            "string": "Setup.langs.lang_es.ini",
+            "encoding": "ascii",
+            "offset": 2949340
+          },
+          {
+            "string": "Setup.langs.lang_it.ini",
+            "encoding": "ascii",
+            "offset": 2949364
+          },
+          {
+            "string": "Setup.langs.lang_zh-tw.ini",
+            "encoding": "ascii",
+            "offset": 2949388
+          }
+        ]
+      }
+    }
+  }
+}

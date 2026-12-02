@@ -28,7 +28,7 @@
 - سخت‌سازی: scrypt با N=32768/keylen=64، کدهای بازیابی ۸۰ بیتی، رفع TOTP-race، سخت‌سازی امنیتی Electron، غیرفعال‌شدن source map در build تولیدی API/agent، ACL محدود `.env` و کلید agent با DPAPI محافظت می‌شود.
 - ۱۲۷ قابلیت ردیابی‌شده: ۲۰ VERIFIED، ۲۷ TESTED، ۳۳ IMPLEMENTED، ۹ IN_PROGRESS، ۳۳ BLOCKED، ۴ DISCOVERED، ۱ N/A.
 - SBOM (CycloneDX 1.5، ۱۱۹ کامپوننت production، همراه SHA-256 فایل lock) و inventory مجوزها موجودند. `pnpm audit --prod` در این نقطه‌ی زمانی ۰ advisory در ۱۸۳ وابستگی production گزارش می‌کند؛ این یک اسکن نقطه‌ای است، نه برنامه‌ی مستمر CVE؛ pentest مستقل انجام نشده است.
-- **۳۷٫۰٪** = درصد قابلیت‌های ردیابی‌شده‌ای که evidence معتبر دارند؛ **این عدد «پاریتی با TSplus» نیست.**
+- **۳۹٫۱٪** = درصد قابلیت‌های ردیابی‌شده‌ای که evidence معتبر دارند؛ **این عدد «پاریتی با TSplus» نیست.**
 - بنچمارک محلی WebSocket: ۱۵٫۳۵ FPS، ۶۶۹ KB/s، RTT p95 = 2.3ms؛ بدون مقایسه‌ی RDP/TSplus. **هیچ ادعای برتری عملکردی نمی‌شود.**
 - مرجع: TSplus Remote Access 19.50.0.0 (docs v19) و Advanced Security 7.5.0.0؛ فقط bootstrapper امضاشده بررسی شد، trial اجرا نشد (بدون VM ایزوله).
 

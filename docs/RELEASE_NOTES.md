@@ -35,7 +35,7 @@ None (initial pre-release). API is versioned `/api/v1`; DB migrations are checks
 
 ## Verification
 
-- 69 automated tests passing (40 unit + 29 integration; 14 files) in the verified 20:28–20:33 run after the dependency upgrade and scrypt/recovery hardening.
+- 174 automated tests passing (40 unit + 29 integration; 29 files) in the verified 20:28–20:33 run after the dependency upgrade and scrypt/recovery hardening.
 - Playwright: portal passed at 19:36; accessibility/axe 5 passed + 1 skipped at 19:40 (0 serious/critical); Electron source shell passed at 20:06 after the upgrade.
 - Electron NSIS/portable EXEs exist (Authenticode `NotSigned`) and were rebuilt after the upgrade; the final 17:21 release bundle includes the current EXEs and the packaged smoke passed.
 - CycloneDX SBOM (119 production components, lockfile SHA-256 embedded) and license inventory exist; `pnpm audit --prod` reports 0 advisories / 183 production deps at point-in-time. No maintained CVE programme or independent pentest.

@@ -1,0 +1,240 @@
+{
+  "runLabel": "wrtc",
+  "engine": "wrtc",
+  "runId": "2026-12-02T19-26-29-685Z",
+  "startedAt": "2026-12-02T19:26:29.685Z",
+  "node": "v22.20.0",
+  "platform": "win32-x64",
+  "samples": {
+    "initial": {
+      "state": "connected",
+      "pcState": "connected",
+      "iceState": "connected",
+      "iceGatheringState": "complete",
+      "dtlsState": null,
+      "candidateTypes": {
+        "host": 1,
+        "srflx": 1,
+        "prflx": 0,
+        "relay": 0
+      },
+      "selectedPair": null,
+      "transport": {},
+      "framesDecoded": 0,
+      "framesReceived": 0,
+      "framesPresented": 10,
+      "totalFramesPresented": 10,
+      "fps": 17.4,
+      "bitrateKbps": 0,
+      "bytesReceived": 0,
+      "packetsLost": 0,
+      "jitterMs": 0,
+      "frameSize": [
+        0,
+        0
+      ],
+      "latency": {
+        "n": 10,
+        "min": 38,
+        "p50": 55,
+        "p95": 214,
+        "max": 231
+      },
+      "barcodeDecodes": 10,
+      "barcodeFailures": 0,
+      "dc": {
+        "state": "open",
+        "rttMs": 2,
+        "oneWayMs": 4,
+        "messages": 10,
+        "lastSeq": 9
+      },
+      "reconnects": 0,
+      "lastDisconnectReason": null,
+      "engine": null,
+      "errors": []
+    },
+    "after6s": {
+      "state": "connected",
+      "pcState": "connected",
+      "iceState": "connected",
+      "iceGatheringState": "complete",
+      "dtlsState": "connected",
+      "candidateTypes": {
+        "host": 1,
+        "srflx": 1,
+        "prflx": 0,
+        "relay": 0
+      },
+      "selectedPair": {
+        "state": "succeeded",
+        "currentRoundTripTime": 0,
+        "availableOutgoingBitrate": 300000,
+        "bytesReceived": 1178629,
+        "bytesSent": 13845,
+        "localCandidateId": "IxxvplaC1",
+        "remoteCandidateId": "IdtCMHW5f"
+      },
+      "transport": {
+        "dtlsState": "connected",
+        "iceState": "connected",
+        "bytesSent": 15374,
+        "bytesReceived": 1190765,
+        "selectedCandidatePairId": "CPxxvplaC1_dtCMHW5f"
+      },
+      "localCandidate": {
+        "id": "IxxvplaC1",
+        "candidateType": "prflx",
+        "protocol": "udp",
+        "address": "",
+        "port": 55821,
+        "networkType": "unknown"
+      },
+      "remoteCandidate": {
+        "id": "IdtCMHW5f",
+        "candidateType": "host",
+        "protocol": "udp",
+        "address": "::1",
+        "port": 60061
+      },
+      "framesDecoded": 161,
+      "framesReceived": 162,
+      "framesPresented": 172,
+      "totalFramesPresented": 172,
+      "fps": 26.2,
+      "bitrateKbps": 2149,
+      "bytesReceived": 1137013,
+      "packetsLost": 0,
+      "jitterMs": 12,
+      "frameSize": [
+        1280,
+        720
+      ],
+      "latency": {
+        "n": 172,
+        "min": 27,
+        "p50": 60,
+        "p95": 95,
+        "max": 231
+      },
+      "barcodeDecodes": 172,
+      "barcodeFailures": 0,
+      "dc": {
+        "state": "open",
+        "rttMs": 1,
+        "oneWayMs": 1,
+        "messages": 81,
+        "lastSeq": 68
+      },
+      "reconnects": 0,
+      "lastDisconnectReason": null,
+      "engine": null,
+      "errors": []
+    }
+  },
+  "assertions": {
+    "pc-connected": "PASS",
+    "ice-connected": "PASS",
+    "dtls-connected": "PASS",
+    "nominated-udp-pair": "FAIL: unexpected local candidate {\"id\":\"IxxvplaC1\",\"candidateType\":\"prflx\",\"protocol\":\"udp\",\"address\":\"\",\"port\":55821,\"networkType\":\"unknown\"}"
+  },
+  "console": [],
+  "pageErrors": [],
+  "ok": false,
+  "error": "AssertionError [ERR_ASSERTION]: unexpected local candidate {\"id\":\"IxxvplaC1\",\"candidateType\":\"prflx\",\"protocol\":\"udp\",\"address\":\"\",\"port\":55821,\"networkType\":\"unknown\"}\n    at file:///D:/Desktop/Codes/Projects/netplus/tools/webrtc-poc/test/e2e.playwright.mjs:211:12\n    at assertOk (file:///D:/Desktop/Codes/Projects/netplus/tools/webrtc-poc/test/e2e.playwright.mjs:197:7)\n    at file:///D:/Desktop/Codes/Projects/netplus/tools/webrtc-poc/test/e2e.playwright.mjs:208:3\n    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)",
+  "health": {
+    "ok": true,
+    "engine": "wrtc",
+    "versions": {
+      "node": "v22.20.0",
+      "engine": "wrtc",
+      "wrtc": "0.10.0",
+      "werift": "0.29.3",
+      "ws": "8.23.1"
+    },
+    "stun": {
+      "requests": 0,
+      "responses": 0,
+      "malformed": 0,
+      "firstRequestAt": null,
+      "lastRequestAt": null
+    }
+  },
+  "browserVersion": "159.0.8154.6",
+  "measured": {
+    "elapsedSeconds": 6,
+    "decodedFramesDelta": 161,
+    "measuredFps": 26.833333333333332,
+    "measuredKbps": 1516,
+    "latency": {
+      "n": 172,
+      "min": 27,
+      "p50": 60,
+      "p95": 95,
+      "max": 231
+    }
+  },
+  "serverStats": {
+    "engine": "wrtc",
+    "versions": {
+      "node": "v22.20.0",
+      "engine": "wrtc",
+      "wrtc": "0.10.0",
+      "werift": "0.29.3",
+      "ws": "8.23.1"
+    },
+    "stun": {
+      "requests": 1,
+      "responses": 1,
+      "malformed": 0,
+      "firstRequestAt": 1796239590843,
+      "lastRequestAt": 1796239590843
+    },
+    "sessions": [
+      {
+        "id": "d3fd269a-6139-4ce0-bc06-eaefabfd81fb",
+        "createdAt": "2026-12-02T19:26:30.839Z",
+        "candidateTypes": {
+          "host": 1,
+          "srflx": 1,
+          "prflx": 0,
+          "relay": 0
+        },
+        "lastConnectionState": {
+          "kind": "connection",
+          "state": "connected",
+          "at": 1796239590925
+        },
+        "metrics": {
+          "engine": "wrtc",
+          "framesWritten": 215,
+          "bytesWritten": 297216000,
+          "dataMessages": 86,
+          "lastFrameAt": 1796239598135
+        },
+        "dataChannel": {
+          "received": 86,
+          "sent": 86,
+          "lastRttMs": 5,
+          "lastOneWayMs": 2
+        },
+        "transportStats": {
+          "at": 1796239597848,
+          "outbound": {
+            "bytesSent": 1427387,
+            "packetsSent": 1386,
+            "framesEncoded": 191,
+            "qualityLimitationReason": "bandwidth",
+            "targetBitrate": null
+          },
+          "transport": {
+            "dtlsState": "connected",
+            "iceState": "connected",
+            "bytesSent": 1493143,
+            "bytesReceived": 18092
+          }
+        }
+      }
+    ]
+  }
+}

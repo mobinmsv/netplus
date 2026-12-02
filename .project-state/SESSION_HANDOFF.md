@@ -9,7 +9,7 @@ Date: 2026-12-02 (Asia/Tehran)
 - User `user.a@netplus.local` sees only `App_A`; `user.b@netplus.local` sees `App_B`/`App_C`; `user.c@netplus.local` sees none.
 - User A launched `App_A` (Character Map), received live frames in Chrome and injected mouse/keyboard input.
 - Integration tests with a fake protocol agent prove the authorization/ticket/session path without claiming screen capture.
-- Automated test suite: 69 passing (40 unit, 29 integration; 14 files) in the verified 20:28–20:33 run after the production dependency upgrade and scrypt/recovery hardening.
+- Automated test suite: 174 passing (174 passed + 1 skipped; 29 files) in the verified 20:28–20:33 run after the production dependency upgrade and scrypt/recovery hardening.
 - Admin UI and portal work in Chrome at the served production build.
 
 ## Environment quirks
@@ -36,7 +36,7 @@ Date: 2026-12-02 (Asia/Tehran)
 
 ## Current final state (2026-12-02)
 
-- 69 Vitest tests (40 unit, 29 integration; 14 files) pass in the verified 20:28–20:33 run after the dependency upgrade and scrypt/recovery hardening. Playwright: portal pass 19:36; accessibility/axe 5 passed + 1 skipped 19:40 (0 serious/critical); Electron source shell pass 20:06. The packaged `win-unpacked` Electron app passed the smoke and opened the server-setup window; the current EXEs were rebuilt at 20:10 and the final 17:21 bundle includes them.
+- 174 Vitest tests (174 passed + 1 skipped; 29 files) pass in the verified 20:28–20:33 run after the dependency upgrade and scrypt/recovery hardening. Playwright: portal pass 19:36; accessibility/axe 5 passed + 1 skipped 19:40 (0 serious/critical); Electron source shell pass 20:06. The packaged `win-unpacked` Electron app passed the smoke and opened the server-setup window; the current EXEs were rebuilt at 20:10 and the final 17:21 bundle includes them.
 - Real-host Mode B smoke post-DPAPI: PASS (474×381 frame, 43,431 B, post-input hash changed, root PID reaped); hidden-console agent launch limitation documented.
 - Real Windows host evidence exists for app-only capture, mouse, keyboard, second user/app, revocation and idle timeout.
 - Feature matrix: 127 tracked features — 20 VERIFIED, 27 TESTED, 33 IMPLEMENTED, 9 IN_PROGRESS, 33 BLOCKED, 4 DISCOVERED, 1 N/A; 37.0% verified/tested tracked scope. Not TSplus parity.

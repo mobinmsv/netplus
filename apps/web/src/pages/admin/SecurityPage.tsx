@@ -92,12 +92,16 @@ export function SecurityPage() {
               <li className="flex items-center justify-between"><span>سیاست رمز</span><Badge variant="success">حداقل ۱۲ نویسه</Badge></li>
               <li className="flex items-center justify-between"><span>قفل حساب</span><Badge variant="success">۵ تلاش / ۱۵ دقیقه</Badge></li>
               <li className="flex items-center justify-between"><span>MFA (TOTP)</span><Badge variant="success">فعال</Badge></li>
-              <li className="flex items-center justify-between"><span>WebAuthn / Passkey</span><Badge variant="outline">غیرفعال</Badge></li>
+              <li className="flex items-center justify-between"><span>WebAuthn / Passkey</span><Badge variant={capabilities.data?.capabilities?.passkeys ? "success" : "outline"}>{capabilities.data?.capabilities?.passkeys ? "قابل استفاده" : "غیرفعال"}</Badge></li>
+              <li className="flex items-center justify-between"><span>ضبط نشست</span><Badge variant={capabilities.data?.capabilities?.sessionRecording ? "success" : "outline"}>{capabilities.data?.capabilities?.sessionRecording ? "فعال (سیاستی)" : "غیرفعال"}</Badge></li>
               <li className="flex items-center justify-between"><span>محدودیت جغرافیایی</span><Badge variant="outline">غیرفعال</Badge></li>
               <li className="flex items-center justify-between"><span>محدودیت IP</span><Badge variant="outline">غیرفعال</Badge></li>
             </ul>
             <p className="mt-3 text-[10px] leading-5 text-muted-foreground">
               موارد «غیرفعال» در این نسخه پیاده‌سازی نشده‌اند و در گزارش نهایی به‌عنوان شکاف باز باقی می‌مانند.
+            </p>
+            <p className="mt-1 text-[10px] leading-5 text-muted-foreground">
+              پاسکی اختیاری است و به پشتیبانی مرورگر و دامنه‌ی معتبر (HTTPS) وابسته است؛ ورود با رمز و TOTP همچنان فعال می‌ماند.
             </p>
           </div>
           <div className="rounded-surface border-line border-warning/30 bg-warning/5 p-4">

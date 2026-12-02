@@ -52,11 +52,12 @@ try {
     throw "Base VM name '$BaseVmName' is outside the lab prefix '$VmPrefix'."
   }
 
+  $minimumMemoryGB = if ($Start) { 2.5 } else { 1.0 }
   $report = Get-LabPrereqReport `
     -LabRoot $LabRoot `
     -SwitchName $SwitchName `
     -MinimumFreeDiskGB 15 `
-    -MinimumFreeMemoryGB 2.5 `
+    -MinimumFreeMemoryGB $minimumMemoryGB `
     -RequireWindowsIso:$false
   if (-not $report.Ready) {
     Write-LabReport -Report $report
@@ -71,6 +72,10 @@ try {
   }
   if ($baseVm.State -ne 'Off') {
     throw "Base VM '$BaseVmName' is '$($baseVm.State)'. Shut it down cleanly before cloning."
+  }
+  $cleanOs = Get-VMSnapshot -VMName $BaseVmName -Name 'clean-os' -ErrorAction SilentlyContinue
+  if (-not $cleanOs) {
+    throw "Base VM '$BaseVmName' has no 'clean-os' checkpoint. Install Windows Server evaluation, update it, shut down, and create the clean-os checkpoint first."
   }
   $baseDisks = @(Get-LabVMHardDiskPaths -Name $BaseVmName)
   if ($baseDisks.Count -eq 0) { throw "Base VM '$BaseVmName' has no virtual hard disk." }

@@ -1,5 +1,7 @@
 /** WebSocket protocol shared by the control plane, browser client and host agent. */
 
+import type { IsolationHealth } from "./isolation.js";
+
 export interface AgentLaunchApp {
   id: string;
   name: string;
@@ -38,19 +40,56 @@ export type ServerToAgent =
   | { type: "inventory.request"; requestId: string }
   | { type: "session.input"; sessionId: string; event: InputEvent }
   | { type: "session.quality"; sessionId: string; quality: QualitySettings }
-  | { type: "session.file"; sessionId: string; transferId: string; direction: "upload" | "download"; path: string }
+  | {
+      type: "session.file";
+      sessionId: string;
+      transferId: string;
+      direction: "upload" | "download";
+      /**
+       * Upload: validated destination basename inside the agent-managed
+       * session directory. Download: the absolute host path requested by the
+       * user (the agent enforces allowed directories).
+       */
+      path: string;
+      /**
+       * One-time, HMAC-signed URL path relative to the control-plane origin
+       * (for example `/api/v1/agent/file-transfers/<id>/content?token=...`).
+       * It is never an absolute URL: the agent resolves it against the pinned
+       * control-plane server so a forged Host header cannot redirect it.
+       */
+      url?: string;
+      /** Upload destination basename; mirrors `path` for uploads. */
+      filename?: string;
+      /** Expected SHA-256 for uploads; authoritative for content integrity. */
+      sha256?: string;
+      sizeBytes?: number;
+      /** Explicit user consent to replace an existing file in the session directory. */
+      overwrite?: boolean;
+      /** ISO timestamp; the agent rejects a message whose token window has expired. */
+      expiresAt?: string;
+    }
   | { type: "session.clipboard"; sessionId: string; text: string }
   | { type: "session.clipboard.request"; sessionId: string }
   | { type: "pong"; ts: number };
 
 export type AgentToServer =
-  | { type: "hello"; hostId: string; version: string; capabilities: string[] }
+  | { type: "hello"; hostId: string; version: string; capabilities: string[]; isolation?: IsolationHealth }
   | { type: "pong"; ts: number }
   | { type: "inventory.result"; requestId: string; apps: { name: string; executablePath: string; version: string; publisher: string }[]; scannedAt: string }
   | { type: "session.status"; sessionId: string; status: "launching" | "running" | "disconnected" | "ended" | "failed"; reason?: string; pid?: number; windowTitle?: string }
   | { type: "session.metrics"; sessionId: string; fps: number; encodeMs: number; width: number; height: number; bytesPerSecond: number }
   | { type: "session.clipboard"; sessionId: string; text: string }
-  | { type: "session.file.result"; transferId: string; ok: boolean; path?: string; error?: string }
+  | {
+      type: "session.file.result";
+      transferId: string;
+      ok: boolean;
+      /** Upload: absolute path written inside the session directory. Download: requested path. */
+      path?: string;
+      sha256?: string;
+      sizeBytes?: number;
+      /** Bounded machine-readable failure code; never file content. */
+      error?: string;
+    }
   | { type: "log"; level: "info" | "warn" | "error"; message: string };
 
 export interface InputEvent {

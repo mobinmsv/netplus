@@ -1,0 +1,265 @@
+{
+  "runLabel": "werift",
+  "engine": "werift",
+  "runId": "2026-12-02T19-27-53-204Z",
+  "startedAt": "2026-12-02T19:27:53.205Z",
+  "node": "v22.20.0",
+  "platform": "win32-x64",
+  "samples": {
+    "initial": {
+      "state": "connected",
+      "pcState": "connected",
+      "iceState": "connected",
+      "iceGatheringState": "complete",
+      "dtlsState": "new",
+      "candidateTypes": {
+        "host": 1,
+        "srflx": 1,
+        "prflx": 0,
+        "relay": 0
+      },
+      "selectedPair": null,
+      "transport": {
+        "dtlsState": "new",
+        "iceState": "new",
+        "bytesSent": 0,
+        "bytesReceived": 0,
+        "selectedCandidatePairId": null
+      },
+      "framesDecoded": 0,
+      "framesReceived": 0,
+      "framesPresented": 0,
+      "totalFramesPresented": 0,
+      "fps": 0,
+      "bitrateKbps": 0,
+      "bytesReceived": 0,
+      "packetsLost": 0,
+      "jitterMs": 0,
+      "frameSize": [
+        0,
+        0
+      ],
+      "latency": null,
+      "barcodeDecodes": 0,
+      "barcodeFailures": 0,
+      "dc": {
+        "state": "open",
+        "rttMs": null,
+        "oneWayMs": 2,
+        "messages": 1,
+        "lastSeq": 50
+      },
+      "reconnects": 0,
+      "lastDisconnectReason": null,
+      "engine": null,
+      "errors": [
+        {
+          "at": 1796239676894,
+          "message": "addIceCandidate: InvalidStateError: Failed to execute 'addIceCandidate' on 'RTCPeerConnection': The remote description was null"
+        },
+        {
+          "at": 1796239676895,
+          "message": "addIceCandidate: InvalidStateError: Failed to execute 'addIceCandidate' on 'RTCPeerConnection': The remote description was null"
+        },
+        {
+          "at": 1796239676896,
+          "message": "addIceCandidate: InvalidStateError: Failed to execute 'addIceCandidate' on 'RTCPeerConnection': The remote description was null"
+        },
+        {
+          "at": 1796239677175,
+          "message": "addIceCandidate: InvalidStateError: Failed to execute 'addIceCandidate' on 'RTCPeerConnection': The remote description was null"
+        },
+        {
+          "at": 1796239681785,
+          "message": "addIceCandidate: InvalidStateError: Failed to execute 'addIceCandidate' on 'RTCPeerConnection': The remote description was null"
+        }
+      ]
+    },
+    "after6s": {
+      "state": "connected",
+      "pcState": "connected",
+      "iceState": "connected",
+      "iceGatheringState": "complete",
+      "dtlsState": "connected",
+      "candidateTypes": {
+        "host": 1,
+        "srflx": 1,
+        "prflx": 0,
+        "relay": 0
+      },
+      "selectedPair": {
+        "state": "succeeded",
+        "currentRoundTripTime": 0.035,
+        "availableOutgoingBitrate": null,
+        "bytesReceived": 0,
+        "bytesSent": 0,
+        "localCandidateId": "IN+ff0yzh",
+        "remoteCandidateId": "I8b3esBR1"
+      },
+      "transport": {
+        "dtlsState": "connected",
+        "iceState": "connected",
+        "bytesSent": 9214,
+        "bytesReceived": 13297,
+        "selectedCandidatePairId": "CP6ZPAoBrW_qykWOIAs"
+      },
+      "localCandidate": {
+        "id": "IN+ff0yzh",
+        "candidateType": "prflx",
+        "protocol": "udp",
+        "address": "",
+        "port": 61996,
+        "networkType": "unknown"
+      },
+      "remoteCandidate": {
+        "id": "I8b3esBR1",
+        "candidateType": "host",
+        "protocol": "udp",
+        "address": "2001::14c9:d804:c7e:d670:ccb4:620b",
+        "port": 59937
+      },
+      "framesDecoded": 0,
+      "framesReceived": 0,
+      "framesPresented": 0,
+      "totalFramesPresented": 0,
+      "fps": 0,
+      "bitrateKbps": 0,
+      "bytesReceived": 0,
+      "packetsLost": 0,
+      "jitterMs": 0,
+      "frameSize": [
+        0,
+        0
+      ],
+      "latency": null,
+      "barcodeDecodes": 0,
+      "barcodeFailures": 0,
+      "dc": {
+        "state": "open",
+        "rttMs": 2,
+        "oneWayMs": 1,
+        "messages": 68,
+        "lastSeq": 105
+      },
+      "reconnects": 0,
+      "lastDisconnectReason": null,
+      "engine": null,
+      "errors": [
+        {
+          "at": 1796239676894,
+          "message": "addIceCandidate: InvalidStateError: Failed to execute 'addIceCandidate' on 'RTCPeerConnection': The remote description was null"
+        },
+        {
+          "at": 1796239676895,
+          "message": "addIceCandidate: InvalidStateError: Failed to execute 'addIceCandidate' on 'RTCPeerConnection': The remote description was null"
+        },
+        {
+          "at": 1796239676896,
+          "message": "addIceCandidate: InvalidStateError: Failed to execute 'addIceCandidate' on 'RTCPeerConnection': The remote description was null"
+        },
+        {
+          "at": 1796239677175,
+          "message": "addIceCandidate: InvalidStateError: Failed to execute 'addIceCandidate' on 'RTCPeerConnection': The remote description was null"
+        },
+        {
+          "at": 1796239681785,
+          "message": "addIceCandidate: InvalidStateError: Failed to execute 'addIceCandidate' on 'RTCPeerConnection': The remote description was null"
+        }
+      ]
+    }
+  },
+  "assertions": {
+    "pc-connected": "PASS",
+    "ice-connected": "PASS",
+    "dtls-connected": "PASS",
+    "nominated-udp-pair": "PASS",
+    "data-channel-rtt": "PASS",
+    "node-sent-video": "FAIL: framesWritten=0"
+  },
+  "console": [],
+  "pageErrors": [],
+  "ok": false,
+  "error": "AssertionError [ERR_ASSERTION]: framesWritten=0\n    at file:///D:/Desktop/Codes/Projects/netplus/tools/webrtc-poc/test/e2e.playwright.mjs:238:12\n    at assertOk (file:///D:/Desktop/Codes/Projects/netplus/tools/webrtc-poc/test/e2e.playwright.mjs:197:7)\n    at file:///D:/Desktop/Codes/Projects/netplus/tools/webrtc-poc/test/e2e.playwright.mjs:235:3\n    at process.processTicksAndRejections (node:internal/process/task_queues:105:5)",
+  "health": {
+    "ok": true,
+    "engine": "werift",
+    "versions": {
+      "node": "v22.20.0",
+      "engine": "werift",
+      "wrtc": "0.10.0",
+      "werift": "0.29.3",
+      "ws": "8.23.1"
+    },
+    "stun": {
+      "requests": 0,
+      "responses": 0,
+      "malformed": 0,
+      "firstRequestAt": null,
+      "lastRequestAt": null
+    }
+  },
+  "browserVersion": "159.0.8154.6",
+  "measured": {
+    "elapsedSeconds": 6,
+    "decodedFramesDelta": 0,
+    "measuredFps": 0,
+    "measuredKbps": 0,
+    "latency": null
+  },
+  "serverStats": {
+    "engine": "werift",
+    "versions": {
+      "node": "v22.20.0",
+      "engine": "werift",
+      "wrtc": "0.10.0",
+      "werift": "0.29.3",
+      "ws": "8.23.1"
+    },
+    "stun": {
+      "requests": 2,
+      "responses": 2,
+      "malformed": 0,
+      "firstRequestAt": 1796239676505,
+      "lastRequestAt": 1796239686513
+    },
+    "sessions": [
+      {
+        "id": "ed891a9d-3bd9-4c0a-8a11-b87810991c7c",
+        "createdAt": "2026-12-02T19:27:56.429Z",
+        "candidateTypes": {
+          "host": 1,
+          "srflx": 1,
+          "prflx": 0,
+          "relay": 0
+        },
+        "lastConnectionState": {
+          "kind": "connection",
+          "state": "connected",
+          "at": 1796239682038
+        },
+        "metrics": {
+          "engine": "werift",
+          "framesWritten": 0,
+          "bytesWritten": 0,
+          "dataMessages": 70
+        },
+        "dataChannel": {
+          "received": 70,
+          "sent": 119,
+          "lastRttMs": 2,
+          "lastOneWayMs": 2
+        },
+        "transportStats": {
+          "at": 1796239687493,
+          "outbound": null,
+          "transport": {
+            "dtlsState": "connected",
+            "iceState": "connected",
+            "bytesSent": 0,
+            "bytesReceived": 0
+          }
+        }
+      }
+    ]
+  }
+}

@@ -18,10 +18,13 @@ export interface TestServer {
   orgId: string;
   adminEmail: string;
   adminPassword: string;
+  webauthnRpId: string;
+  webauthnOrigin: string;
+  env: NodeJS.ProcessEnv;
   close: () => Promise<void>;
 }
 
-export async function createTestServer(): Promise<TestServer> {
+export async function createTestServer(extraEnv: NodeJS.ProcessEnv = {}): Promise<TestServer> {
   if (!/_test(?:\?|$)/.test(TEST_DB)) {
     throw new Error(`Refusing to run destructive tests against ${TEST_DB}; database name must end in _test`);
   }
@@ -52,10 +55,20 @@ export async function createTestServer(): Promise<TestServer> {
     SESSION_SECRET: `test-session-secret-${randomUUID()}`,
     LOGIN_RATE_LIMIT_PER_MINUTE: "1000",
     CONTROL_KEY_DIR: keyDir,
+    RECORDING_DIR: join(keyDir, "recordings"),
+    RECORDING_MAX_MB: "256",
+    RECORDING_FPS: "30",
+    FILE_TRANSFER_DIR: join(keyDir, "transfers"),
+    FILE_TRANSFER_MAX_MB: "8",
+    FILE_TRANSFER_SESSION_QUOTA_MB: "32",
+    FILE_TRANSFER_RETENTION_MINUTES: "60",
+    WEBAUTHN_RP_ID: "localhost",
+    WEBAUTHN_ORIGIN: "http://localhost:5173",
     TRUST_PROXY: "false",
     SEED_ADMIN_EMAIL: "admin@netplus.test",
     SEED_ADMIN_PASSWORD: "TestAdmin!2026",
     LOG_LEVEL: "silent",
+    ...extraEnv,
   };
   const db = createDb(TEST_DB);
   const { app, config } = await buildApp({ db, env, runMigrations: true, withStatic: false, logger: false });
@@ -78,6 +91,9 @@ export async function createTestServer(): Promise<TestServer> {
     orgId: seeded.orgId,
     adminEmail: "admin@netplus.test",
     adminPassword: "TestAdmin!2026",
+    webauthnRpId: config.webauthnRpId,
+    webauthnOrigin: config.webauthnOrigins[0]!,
+    env,
     close: async () => {
       await app.close();
       await new Promise((resolve) => setTimeout(resolve, 250));

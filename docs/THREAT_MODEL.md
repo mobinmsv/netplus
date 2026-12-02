@@ -32,7 +32,7 @@ Anonymous internet user, authenticated portal user, administrator, security admi
 
 | Threat | Example | Mitigation | Residual / status |
 |---|---|---|---|
-| Spoofing | Stolen cookie; fake agent; forged launch ticket | HttpOnly cookie, Ed25519 host handshake, signed ticket, key pinning | No WebAuthn; TLS external; agent key file ACL needs installer hardening |
+| Spoofing | Stolen cookie; fake agent; forged launch ticket; stolen credential | HttpOnly cookie, WebAuthn/passkeys with required user verification, Ed25519 host handshake, signed ticket, key pinning | No physical-authenticator acceptance yet; TLS external; agent key file ACL needs installer hardening |
 | Tampering | Modify assignment/app/path; tamper ticket; edit launch message | Server-side authorization, DB constraints, checksummed migrations, signed ticket, fixed admin app definitions | A compromised control plane can sign anything; host integrity/hash pinning missing |
 | Repudiation | Admin denies action; user denies launch | Structured audit with actor/IP/UA/object; session events | No append-only WORM/SIEM export yet |
 | Information disclosure | Cross-user session; logs containing tokens; screen shows other windows; clipboard leak | Owner-bound session tokens; request logging disabled; `npv1` subprotocol + origin check; app-only capture by PID; host-bound clipboard policy; secrets excluded from backup; MFA secret encryption | Already-open session sockets survive logout; app-only capture is not OS isolation; no image/file clipboard policy proof |

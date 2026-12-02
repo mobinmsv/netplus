@@ -1,0 +1,1 @@
+This is FreeRDP version 3.34.2-dev0 (n/a)

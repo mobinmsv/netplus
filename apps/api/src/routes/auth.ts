@@ -17,7 +17,7 @@ import { closeSessionSocketsForAuthSession, closeSessionSocketsForUser } from ".
 
 type LoginInput = z.infer<typeof LoginSchema>;
 
-function setSessionCookies(reply: FastifyReply, config: RuntimeConfig, token: string, csrf: string, expiresAt: Date): void {
+export function setSessionCookies(reply: FastifyReply, config: RuntimeConfig, token: string, csrf: string, expiresAt: Date): void {
   const maxAge = Math.max(1, Math.floor((expiresAt.getTime() - Date.now()) / 1000));
   reply.setCookie(SESSION_COOKIE, token, {
     path: "/",

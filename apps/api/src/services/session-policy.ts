@@ -16,6 +16,7 @@ export async function loadSessionPolicy(db: Db, sessionId: string): Promise<{
   allowedDirectories: string[];
   allowedExtensions: string[];
   fileSizeLimitMb: number;
+  sessionRecording: boolean;
 } | null> {
   const row = await db.query<{
     policy: Record<string, unknown>;
@@ -43,5 +44,6 @@ export async function loadSessionPolicy(db: Db, sessionId: string): Promise<{
     allowedDirectories: Array.isArray(p.allowedDirectories) ? (p.allowedDirectories as string[]) : [],
     allowedExtensions: Array.isArray(p.allowedExtensions) ? (p.allowedExtensions as string[]) : [],
     fileSizeLimitMb: Number(p.fileSizeLimitMb ?? 100),
+    sessionRecording: Boolean(p.sessionRecording ?? false),
   };
 }

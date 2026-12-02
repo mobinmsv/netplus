@@ -1,0 +1,117 @@
+{
+  "phase": "4",
+  "startedAt": "2026-12-02T21:05:00+03:30",
+  "orchestrator": "ds-v4.1-flash",
+  "baseline": {
+    "head": "8002f4f",
+    "releaseSourceCommit": "2816002",
+    "releaseBundle": "release/netplus-0.1.0-pre-28160024899e-20261202T172151Z",
+    "workingTree": "clean"
+  },
+  "wave1": [
+    {
+      "id": "A-ISO",
+      "name": "Windows application isolation",
+      "agent": "general",
+      "scope": [
+        "apps/host-agent/src/isolation*",
+        "apps/host-agent/src/process.ts",
+        "apps/host-agent/src/win32.ts",
+        "apps/api/src/services/isolation*",
+        "tests/unit/isolation*",
+        "tests/windows/isolation*"
+      ],
+      "status": "completed",
+      "sessionID": "ses_dc7dfacc9ffep3vl9MKQTha1IM",
+      "result": "29+13+3 unit tests and 6/6 real-Windows isolation tests passed; restricted token/Job/private desktop/ACL/API-agent fail-closed gate; AppContainer launch/session worker remain lab-gated."
+    },
+    {
+      "id": "B-WEBAUTHN",
+      "name": "WebAuthn / passkeys",
+      "agent": "general",
+      "scope": [
+        "apps/api/src/auth/webauthn*",
+        "apps/api/src/routes/auth.ts",
+        "apps/api/migrations/002_webauthn.sql",
+        "apps/web/src/pages/LoginPage.tsx",
+        "apps/web/src/pages/ProfilePage.tsx",
+        "apps/web/src/lib/auth.tsx",
+        "tests/integration/webauthn*",
+        "tests/e2e/webauthn*"
+      ],
+      "status": "completed",
+      "sessionID": "ses_dc7dfacc8ffetNntjleRFnyWDQ",
+      "result": "9 integration + 5 config unit tests + Chromium virtual-authenticator E2E passed; migration 002; login/profile UI; passkeys capability enabled."
+    },
+    {
+      "id": "C-INSTALLER",
+      "name": "Windows installers and service packaging",
+      "agent": "general",
+      "scope": [
+        "installer/**",
+        "scripts/install/**",
+        "docs/INSTALLER_*",
+        "docs/INSTALLATION_GUIDE_*"
+      ],
+      "status": "running",
+      "sessionID": "ses_dc7dfacc8ffddKjPOen4a1CHQ0"
+    },
+    {
+      "id": "D-LAB",
+      "name": "Windows lab media and VM provisioning",
+      "agent": "windows-lab-agent",
+      "scope": [
+        "scripts/lab/**",
+        "docs/WINDOWS_LAB_STATUS.md"
+      ],
+      "status": "completed",
+      "sessionID": "ses_dc7dfacc7ffeZfh3e0CwQ8POZH",
+      "result": "Official Server 2022 eval ISO verified (5,044,094,976 bytes, SHA-256 3E4FA6D8...25325); NP-LAB-BASE VM created Off (2 vCPU/3GB/50GB VHDX, DVD-first); Windows not installed; RAM start blocker."
+    },
+    {
+      "id": "E-REA",
+      "name": "REA toolchain and TSplus artifact analysis",
+      "agent": "rea-research-agent",
+      "scope": [
+        "research/**"
+      ],
+      "status": "completed",
+      "sessionID": "ses_dc7dfacc6ffee5SFZcRr67IvIM",
+      "result": "REA MCP repaired (207 tools); portable PE analysis of all TSplus bootstrappers with evidence IDs; Ghidra 12.1.4 installed/checksum-verified but rejects managed PE; runtime TSplus analysis still blocked."
+    },
+    {
+      "id": "F-TRANSPORT",
+      "name": "WebRTC PoC and RDP dependency evaluation",
+      "agent": "general",
+      "scope": [
+        "tools/webrtc-poc/**",
+        "tools/freerdp/**",
+        "apps/api/src/transport/**",
+        "research/transports/**",
+        "tests/transport/**"
+      ],
+      "status": "completed",
+      "sessionID": "ses_dc7dfacc4ffeVbDF2YbYHnfgx8",
+      "result": "WebRTC POC PASS (640x360@15: 13.5fps, 769kbps, p50/p95 44/79ms, ICE/DTLS/UDP, reconnect); WebRtcTransport refuses integration; FreeRDP 3.34.2 adapter build-only; 10 tests +1 skipped."
+    }
+  ],
+  "notes": "Agents run in parallel on disjoint paths. No agent commits. The orchestrator integrates, runs the full suite, and rebuilds the release.",
+  "wave2": [
+    {
+      "id": "G-FILE",
+      "name": "Session file transfer",
+      "agent": "general",
+      "sessionID": "ses_dc77e9a8affeiBtZ4MiiXuijoM",
+      "status": "completed",
+      "result": "6 integration + 11 unit + 1 real-Windows filesystem test passed; upload/download, one-time tokens, path confinement, policy denial, audit; UI dialog."
+    },
+    {
+      "id": "H-OIDC",
+      "name": "Generic OIDC SSO",
+      "agent": "general",
+      "sessionID": "ses_dc7715617ffegFUVZq9NLgkWzz",
+      "status": "completed",
+      "result": "9 integration + 7 config unit tests passed against a real loopback mock IdP; migration 004; login SSO UI; SAML/LDAP remain open."
+    }
+  ]
+}

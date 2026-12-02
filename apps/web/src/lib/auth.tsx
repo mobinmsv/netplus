@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { api, type User } from "./api";
+import { loginWithPasskey as beginPasskeyLogin } from "./webauthn";
 
 interface LoginInput {
   identifier: string;
@@ -13,6 +14,7 @@ interface AuthContextValue {
   user: User | null;
   loading: boolean;
   login: (input: LoginInput) => Promise<User>;
+  loginWithPasskey: (identifier?: string) => Promise<User>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
   can: (permission: string) => boolean;
@@ -48,6 +50,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return result.user;
   }, []);
 
+  const loginWithPasskey = React.useCallback(async (identifier?: string) => {
+    const user = await beginPasskeyLogin(identifier);
+    setUser(user);
+    return user;
+  }, []);
+
   const logout = React.useCallback(async () => {
     try {
       await api("/auth/logout", { method: "POST" });
@@ -60,8 +68,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const can = React.useCallback((permission: string) => Boolean(user?.permissions.includes(permission)), [user]);
 
   const value = React.useMemo<AuthContextValue>(
-    () => ({ user, loading, login, logout, refresh, can }),
-    [user, loading, login, logout, refresh, can],
+    () => ({ user, loading, login, loginWithPasskey, logout, refresh, can }),
+    [user, loading, login, loginWithPasskey, logout, refresh, can],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

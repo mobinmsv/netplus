@@ -5,7 +5,7 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 ## Critical / security
 1. **No OS-level application isolation.** Restricted tokens, private desktops, AppLocker/WDAC, NTFS ACL enforcement and adversarial shell-escape testing are missing. App-only capture is privacy/presentation only. `B-05`.
 2. **No multi-user Windows sessions.** The agent runs in one interactive session. Concurrent independent users require RDS/VM isolation and Microsoft licensing. `B-06`.
-3. **No real-host filesystem isolation** or guaranteed safe Open/Save dialog behavior. File transfer/drive redirection is not implemented.
+3. **No real-host filesystem isolation** or guaranteed safe Open/Save dialog behavior. Server-mediated session file transfer is implemented (see `docs/FILE_TRANSFER.md`), but it writes only inside an agent-managed session folder and reads only policy-allowed directories; it is not OS-level per-user file isolation.
 4. **No built-in TLS/certificate manager.** Production must use a reverse proxy and HTTPS/WSS. Cookies are production-`Secure`, but HTTP dev must remain loopback.
 5. **Clipboard is text-only** via a PowerShell bridge; image/file clipboard and full browser E2E tests are pending. Policy is enforced in the control plane and agent, and agent clipboard messages are host-bound.
 6. **No maintained dependency CVE programme or independent penetration test is complete.** `pnpm audit --prod` reported **0 advisories across 183 production dependencies** after the dependency upgrade, and the CycloneDX SBOM lists 119 production components. These are point-in-time results, not a maintained CVE programme. An independent read-only audit report exists at `docs/INDEPENDENT_SECURITY_AUDIT.md`; it is not a penetration test. Treat this build as pre-release.
@@ -16,7 +16,7 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 9. **RDP compatibility is absent.** The verified browser transport is authenticated WebSocket JPEG frames, not RDP.
 10. **WebRTC is absent.** No native media, ICE/STUN/TURN, adaptive codec, hardware encoder or data-channel input.
 11. **Audio output, microphone, multi-monitor, webcam and USB/device redirection are absent.**
-12. **File transfer, drive redirection and malware scanning are absent.**
+12. **Drive redirection and malware scanning are absent.** Server-mediated upload/download to a per-session folder and policy-allowed host directories exists (`docs/FILE_TRANSFER.md`), but there is no virtual drive, no antivirus/DLP/content sniffing and no file preview. Treat transferred files as untrusted.
 13. **Printing is absent.** No virtual printer/PDF pipeline or application print acceptance.
 14. **Touch/mobile is not device-tested.** Pointer events and a text input panel exist; pinch/zoom/IME behavior is not certified.
 15. **Session reconnect depends on the agent process surviving.** No live migration across servers; new-session failover only.
@@ -25,13 +25,13 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 18. **Quality adaptation is basic** (presets, frame skipping, WS backpressure); no formal congestion-control algorithm.
 
 ## Identity / enterprise
-19. **No LDAP/AD/Entra/SAML/OIDC/WebAuthn.** Only local portal users + TOTP.
+19. **SAML/LDAP/AD and vendor-specific OIDC claims are absent.** Generic OpenID Connect Authorization Code + PKCE is implemented and verified against a local mock IdP (`docs/OIDC_SSO.md`), including discovery, JWKS, provisioning, linking, replay and signature rejection. SAML, LDAP/Active Directory, group/role claim mapping, IdP logout and commercial-IdP acceptance are not done. WebAuthn/passkeys are implemented and verified with a Chromium virtual authenticator, but there is no physical-authenticator acceptance, attestation/MDS trust policy, or admin management of other users' passkeys.
 20. **No Windows local account creation/linkage.** Portal identity is separate from the Windows execution identity.
 21. **No email delivery** for invites/reset; admin shows temporary passwords once.
 22. **No IP/geo/trusted-device policies or EDR/firewall integration.**
 23. **Single organization** in practice; multi-tenant UI/onboarding/isolation testing is absent.
 24. **Role management UI is limited**; custom role API exists but the full permission matrix editor is not built.
-25. **No external IdP session integration or SSO.**
+25. **No IdP-initiated login, single logout, back-channel logout or refresh-token policy.** Generic OIDC login exists, but logout remains local and SSO sessions are not propagated to the IdP.
 
 ## Product/ops
 26. **The Electron client is partial.** A sandboxed shell (`apps/electron-client`) exists and the NSIS/portable EXEs were rebuilt after the dependency upgrade, and the final 17:21 release bundle includes the current 20:10 EXEs. Full admin mode, scanner/tray/printing/native multi-window parity and code signing/auto-update are incomplete.
@@ -39,7 +39,7 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 28. **No signed updates/rollback.** Configuration export exists; DB backup/restore scripts and a restore test exist, but encryption at rest, scheduling and retention automation are pending.
 29. **No farm synchronization, gateway redundancy, certificate rotation or live migration.**
 30. **No PDF reports, SMTP/webhook alerts, OpenTelemetry export or long-term retention scheduling.**
-31. **Reference runtime parity is unverified.** No isolated VM/trial execution; the 37.0% figure is verified/tested tracked-scope coverage, not TSplus parity.
+31. **Reference runtime parity is unverified.** No isolated VM/trial execution; the 39.1% figure is verified/tested tracked-scope coverage, not TSplus parity.
 32. **No RDP/TSplus performance baseline.** No performance superiority claim is made.
 33. **UI English copy is partial; accessibility/mobile verification is incomplete.** Playwright portal, Electron source and accessibility/mobile E2Es exist. The axe suite passed 5/1 with 0 serious/critical violations; one mobile color-contrast "incomplete" on `.font-display` was manually checked, and the supplemental admin-route sweep is skipped. No screen-reader or physical-device audit is recorded.
 34. **Maintenance mode** blocks non-super-admin launches, but other operational workflows are not paused.

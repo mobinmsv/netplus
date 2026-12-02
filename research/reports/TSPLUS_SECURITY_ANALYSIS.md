@@ -38,7 +38,7 @@ The following are the security capabilities identified from official product sco
 ## Security analysis constraints
 
 - We did not run the Advanced Security installer or inspect protected implementation internals.
-- REA toolchain verification on 2026-12-02 found the skill and CLI present, but no native analysis provider (Hopper/Ghidra/IDA) and no usable REA MCP connection in the NetPlus session (`Request timed out`). No Advanced Security binary was inspected or executed. See `research/REA_SETUP_REPORT.md`.
+- REA toolchain verification on 2026-12-02: skill v42 and CLI 6.7.0 present; the OpenCode MCP connection was repaired and is connected with 207 tools. Portable static analysis of the Advanced Security bootstrapper found a valid TSplus SAS signature, PE32 .NET/CLI structure, six resources, a requireAdministrator manifest, and installer slide strings for brute-force, known-attacker, time, device, country and encryption topics. Those strings are not observed behavior. Managed CLI metadata was malformed; no decompilation was performed. No native analysis provider (Hopper/Ghidra/IDA) is configured. The Advanced Security product was not installed or executed. See `research/REA_SETUP_REPORT.md` and `research/reports/TSPLUS_ANALYSIS.md`.
 - No offensive exploit payloads or bypass instructions are included.
 - No custom cryptography is used; standard primitives (Ed25519, AES-256-GCM, scrypt, HMAC-SHA1 TOTP, SHA-256) are used through Node's crypto.
 - A real security acceptance test requires an isolated lab; see `.project-state/BLOCKERS.md` B-01/B-05/B-09.

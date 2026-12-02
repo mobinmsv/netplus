@@ -1,0 +1,114 @@
+# Installer Build Evidence (2026-12-03)
+
+This file records what was actually executed for the BUILD ONLY installers.
+It is not a clean-machine acceptance report.
+
+## Tool installation
+
+| Tool | Version | Command |
+|---|---|---|
+| .NET SDK | 8.0.428 | `powershell -File dotnet-install.ps1 -Channel 8.0 -InstallDir .data/installer-tools/dotnet -NoPath` |
+| WiX | 5.0.2 | `dotnet tool install wix --version 5.0.2 --tool-path .data/installer-tools/wix5` |
+| WiX UI extension | 5.0.2 | `wix.exe extension add WixToolset.UI.wixext/5.0.2` |
+| Inno Setup | 7.1.1 | `innosetup-7.1.1-x64.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CURRENTUSER /DIR=.data/installer-tools/inno` |
+| Node.js | 22.20.0 | official `node-v22.20.0-win-x64.zip` (SHA256 matches `SHASUMS256.txt`) |
+| WinSW | 2.14.2 | official `WinSW-x64.exe` |
+| Caddy | 2.11.9 | official `caddy_2.11.9_windows_amd64.zip` |
+
+WiX 7.0.1 was installed first but not used: WiX 7 requires accepting the Open
+Source Maintenance Fee EULA. WiX 5.0.2 is used instead.
+
+## Dependency staging
+
+- `git archive HEAD` extracted manifests and sources into
+  `.data/installer-build/head-hoisted` and `.data/installer-build/source-snapshot`.
+- `pnpm install --prod --frozen-lockfile` ran in the temp workspace with
+  `node-linker=hoisted`, so the packaged `node_modules` contains real files,
+  not pnpm junctions.
+- No changes were made to the live `apps/`, `package.json`, `pnpm-lock.yaml` or
+  `apps/api/migrations`.
+
+## Compiles
+
+- Inno Setup: `installer/windows/NetPlus-Server.iss` compiled successfully with
+  `--define=PayloadDir=... --define=OutputDir=...`. Log:
+  `.data/installer-build/inno-server-build4.log`.
+- WiX: `installer/windows/NetPlus-HostAgent.wxs` compiled successfully with
+  `WixToolset.UI.wixext` and `Codepage=65001`. Log:
+  `.data/installer-build/wix-agent-build3.log`.
+- WiX MSI administrative extraction (`msiexec /a /qn`) succeeded without
+  installing the service; 8,273 files were extracted, including `node.exe`,
+  `host-agent\dist\index.js`, `scripts\configure-host-agent.ps1`,
+  `service\NetPlusHostAgent.exe`, and the native `koffi.node`, sharp and
+  node-screenshots binaries.
+- `wix msi decompile` on the MSI found the `ServiceInstall` and
+  `ServiceControl` rows for `NetPlusHostAgent` (demand start, LocalSystem).
+
+## Runtime checks
+
+- Packaged API run from the hoisted tree:
+  `node dist/index.js` with `PORT=18080`, `DATABASE_URL=...netplus_installer_test`;
+  `GET /health` returned `HTTP/1.1 200 OK`.
+- Bootstrap helper against a disposable PostgreSQL database:
+  `--create-database` (created `netplus_installer_test`),
+  `--migrate` (1 applied), `--seed` (admin created, `must_change_password=true`).
+  The test database was dropped afterwards.
+- `install-server.ps1 -DryRun` against the test database wrote
+  `server/api/.env`, `NetPlusAPI.xml`, `NetPlusTLS.xml` and `Caddyfile` without
+  installing services. The `.env` parsed correctly with dotenv; the session
+  secret and database URL were not printed.
+- Packaged host-agent resolved `koffi`, `sharp`, `node-screenshots`, `ws` and
+  `zod` from the hoisted tree.
+- PowerShell AST parser accepted all six installer scripts.
+
+## Installer install/uninstall test
+
+Because the production server installer requires elevation and would install
+services, a **BUILD TEST** variant was compiled with:
+
+```
+--define=BuildPrivileges=lowest
+--define=BuildDefaultDir=C:\Users\<user>\AppData\Local\NetPlusServerBuildTest4
+--define=BuildCompression=none
+--define=BuildOutputBase=NetPlus-Server-BUILDTEST2
+--define=SkipPostInstall=1
+```
+
+It was run with `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART` into a per-user
+directory. Result: exit 0, all expected files present (server API, web, node,
+Caddy, service wrappers, scripts, notices, host-agent app), Start Menu shortcuts
+created. The uninstaller ran with `/VERYSILENT` and removed the directory and
+Start Menu group; no service was installed. This test used a minimal payload to
+validate the Inno script, not the full 65 MB payload.
+
+## Unsigned status
+
+```
+Get-AuthenticodeSignature installer\windows\NetPlus-Server-Setup-x64.exe
+  Status: NotSigned
+Get-AuthenticodeSignature installer\windows\NetPlus-Host-Agent-x64.msi
+  Status: NotSigned
+```
+
+## Final artifacts verified
+
+| Artifact | Bytes | SHA-256 | Authenticode |
+|---|---:|---|---|
+| `NetPlus-Server-Setup-x64.exe` | 65,508,263 | `01b999da67c8c7d4546899722141ef6623431b2bf4aecfc2d27d64ff9e104521` | NotSigned |
+| `NetPlus-Host-Agent-x64.msi` | 53,237,518 | `56cf645ff410e8216771e19e23009199008e8f273eaf328929f57a19ade05886` | NotSigned |
+
+`sha256sum -c installer/windows/SHA256SUMS` passes for both new installers.
+`installer-manifest.json` also records the existing Electron installers with
+repository-relative paths and hashes. No services were created by this work
+(`Get-Service NetPlus*` returned nothing), and the temporary test installers and
+extraction directories were removed. The build cache under
+`.data/installer-build` remains only as local, gitignored build evidence/cache.
+
+## Not tested
+
+- clean Windows VM install or uninstall;
+- service creation/start/stop under a real elevated install;
+- browser login through the installed HTTPS portal and Caddy trust;
+- PostgreSQL installation (it is a prerequisite, not bundled);
+- upgrade/rollback;
+- signed or timestamped artifacts.

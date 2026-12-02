@@ -1,6 +1,6 @@
 # Current phase
 
-Updated: 2026-12-02 (Asia/Tehran)
+Updated: 2026-12-03 (Asia/Tehran)
 
 ## Phase A — Bootstrap: COMPLETE
 
@@ -18,6 +18,15 @@ Updated: 2026-12-02 (Asia/Tehran)
 - Roles/permissions, users/groups management.
 - Deny-by-default app access, explicit deny priority, schedule evaluation, policy tightening.
 - Automated security tests pass.
+
+## Phase B extension — WebAuthn / passkeys: IMPLEMENTED + VIRTUAL-AUTHENTICATOR VERIFIED
+
+- `@simplewebauthn/server` 14.1.0 + `@simplewebauthn/browser` 14.0.0; additive to password/TOTP/recovery.
+- Migration `002_webauthn.sql`: credentials (credential id, user, COSE public key, counter, transports, AAGUID, device type, backup flag, label, timestamps) and single-use challenge state with HttpOnly binding cookie.
+- RP ID/origin from config; user verification required; atomic counter compare-and-set; cloned/regressed counters rejected; anonymous login ceremonies rate-limited; registration CSRF-protected; audited.
+- Login-page passkey button and profile add/list/remove section (Persian-first, browser-support gated).
+- Evidence: `tests/integration/webauthn.test.ts` 9 passed and `tests/unit/webauthn-config.test.ts` 5 passed (14/14 final subset); `tests/e2e/webauthn.spec.ts` 1 passed with Chromium CDP virtual authenticator. A full-suite run earlier in the same session passed 116 / 1 skipped (including parallel-workstream suites). See `docs/WEBAUTHN.md`.
+- NOT YET: physical hardware/platform-authenticator acceptance, attestation/MDS trust policy, passkey-required policy and admin management of other users' passkeys.
 
 ## Phase C — Application publishing and effective permissions: COMPLETE for core scope
 
@@ -61,7 +70,7 @@ Persian-first RTL, English LTR infrastructure, Lapis/light themes, real API call
 - Sandboxed Electron shell (`contextIsolation`, `sandbox`, no `nodeIntegration`, minimal preload) with a passing source E2E.
 - Unsigned NSIS/portable EXEs were rebuilt at 20:10 after the upgrade and a `win-unpacked` build exists under `apps/electron-client/release`; packaged smoke passed. The final 17:21 release bundle includes the current EXEs. No signing, auto-update, install/uninstall test or host-agent MSI/service.
 - CycloneDX 1.5 SBOM regenerated from the production tree (119 components; lockfile SHA-256 `e4003cc2…`) and license inventory. `pnpm audit --prod` reports 0 advisories / 183 production deps at point-in-time; no maintained CVE programme or independent penetration test.
-- Full suite: 69 Vitest tests (40 unit + 29 integration; 14 files) in the verified 20:28–20:33 run. Playwright: portal pass (19:36), accessibility/axe/mobile 5 passed + 1 skipped (19:40; 0 serious/critical), Electron source shell pass (20:06).
+- Full suite: **174 passed + 1 skipped across 29 files** in the verified 2026-12-03 01:42–01:51 run. Playwright: portal pass, accessibility/axe/mobile 5 passed + 1 skipped (0 serious/critical; supplemental 14-route sweep passed), Electron source shell pass, WebAuthn virtual-authenticator E2E pass.
 - Crypto/build hardening: scrypt N=32768/keylen 64, 80-bit recovery codes, API/agent production source maps disabled, `.env` ACL restricted, agent key DPAPI-protected.
 - Real-host Mode B smoke post-DPAPI: 474×381 frame, 43,431 B, post-input hash changed, root PID reaped; hidden-console launch limitation documented.
 
@@ -79,6 +88,16 @@ Persian-first RTL, English LTR infrastructure, Lapis/light themes, real API call
 - RBAC escalation guards, application-PATCH preservation, schedule re-evaluation/termination, WS control validation and MFA-lockout regressions.
 - Host-agent private key stored at rest (DPAPI); JTI replay store pruning covered; production dependency upgrade re-baselined with 0 advisories.
 - scrypt/recovery-code hardening, TOTP-race fix and source-map disablement; `.env` ACL restricted; Electron security hardening re-verified; accessibility/axe E2E added.
+
+## Phase J — Session file transfer: WORKING VERTICAL SLICE (2026-12-03)
+
+- Server-mediated upload/download for an owned running session: policy/enablement re-evaluation, direction, basename/extension, size ceiling, session quota, active count and rate limits.
+- Raw `application/octet-stream` upload is streamed to a hashed spool with a hard cap; download is read by the agent under `allowedDirectories`/session directory only.
+- One-time HMAC-SHA256 tokens (HKDF-derived from `SESSION_SECRET`) bound to transfer/session/host/direction/expiry; relative URLs pinned to the agent's control-plane origin; replay rejected by an atomic DB state transition.
+- Host agent writes only inside a per-session directory, refuses traversal/symlinks/overwrite without consent, verifies size/hash, and posts downloads to the one-time callback. Agent still fails closed with no transfer root.
+- Session-page VibeFarsi dialog with upload picker/progress, download path/list, policy-disabled state, errors, history and owner-only content fetch.
+- Evidence: `docs/FILE_TRANSFER.md`; integration 6 passed, file-transfer unit tests 12 passed, real Windows filesystem smoke 1 passed.
+- NOT DONE: drive redirection, antivirus/DLP/content sniffing, file preview, resumable transfers, admin transfer browser, cancellation, per-org disk quota, shared spool/HA, real-app file-dialog acceptance.
 
 ## Evidence
 

@@ -1,0 +1,14 @@
+{
+  "runLabel": "wrtc-1280x720-fps30",
+  "engine": "wrtc",
+  "runId": "2026-12-02T20-26-58-950Z",
+  "startedAt": "2026-12-02T20:26:58.950Z",
+  "node": "v22.20.0",
+  "platform": "win32-x64",
+  "samples": {},
+  "assertions": {},
+  "console": [],
+  "pageErrors": [],
+  "ok": false,
+  "error": "Error: server on http://127.0.0.1:8900 did not become healthy\n    at waitForHealth (file:///D:/Desktop/Codes/Projects/netplus/tools/webrtc-poc/test/e2e.playwright.mjs:46:9)\n    at async file:///D:/Desktop/Codes/Projects/netplus/tools/webrtc-poc/test/e2e.playwright.mjs:96:18"
+}

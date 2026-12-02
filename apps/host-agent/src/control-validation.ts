@@ -106,9 +106,18 @@ export const ServerToAgentSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("session.file"),
     sessionId: identifier,
-    transferId: z.string().min(1).max(256),
+    transferId: z.string().min(1).max(128),
     direction: z.enum(["upload", "download"]),
-    path: z.string().max(4096),
+    path: z.string().min(1).max(4096),
+    // Added fields are optional to keep older control planes compatible; the
+    // agent fails closed when a required field for the requested action is
+    // absent. `url` is a relative path on the pinned control-plane origin.
+    url: z.string().min(1).max(8192).optional(),
+    filename: z.string().min(1).max(255).optional(),
+    sha256: z.string().regex(/^[a-fA-F0-9]{64}$/).optional(),
+    sizeBytes: z.number().int().min(0).max(10 * 1024 * 1024 * 1024).optional(),
+    overwrite: z.boolean().optional(),
+    expiresAt: z.string().max(100).optional(),
   }),
   z.object({ type: z.literal("session.clipboard"), sessionId: identifier, text: z.string().max(256 * 1024) }),
   z.object({ type: z.literal("session.clipboard.request"), sessionId: identifier }),

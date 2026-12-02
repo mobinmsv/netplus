@@ -17,6 +17,8 @@ import type { AgentHub } from "../services/agent-hub.js";
 import { getSession, terminateSession } from "../services/sessions.js";
 import { approveTicketUse } from "../services/session-policy.js";
 import { loadSessionPolicy } from "../services/session-policy.js";
+import { applyAgentFileResult } from "../services/file-transfer.js";
+import { recordFrame } from "../services/recording.js";
 import { recordAudit, recordSessionEvent } from "../lib/audit.js";
 import { verifyCompactToken } from "../lib/crypto.js";
 import { registerSessionSocket } from "./session-sockets.js";
@@ -95,7 +97,7 @@ export async function registerGateway(
   deps: { db: Db; config: RuntimeConfig; hub: AgentHub },
 ): Promise<void> {
   const { db, config, hub } = deps;
-  const sessionPolicyCache = new Map<string, { hostId: string; status: string; checkedAt: number }>();
+  const sessionPolicyCache = new Map<string, { hostId: string; status: string; recording: boolean; checkedAt: number }>();
 
   app.get("/ws/agent", { websocket: true }, (socket, req: FastifyRequest) => {
     void (async () => {
@@ -158,10 +160,21 @@ export async function registerGateway(
               if (!cached || Date.now() - cached.checkedAt > 30_000) {
                 const session = await getSession(db, frame.header.sessionId);
                 if (!session) return;
-                cached = { hostId: session.host_id, status: session.status, checkedAt: Date.now() };
+                const policy = await loadSessionPolicy(db, frame.header.sessionId);
+                cached = {
+                  hostId: session.host_id,
+                  status: session.status,
+                  recording: Boolean(policy?.sessionRecording),
+                  checkedAt: Date.now(),
+                };
                 sessionPolicyCache.set(frame.header.sessionId, cached);
               }
               if (cached.hostId !== host.id || !["launching", "running", "disconnected"].includes(cached.status)) return;
+              if (cached.recording) {
+                void recordFrame(config, frame.header, frame.image).catch((error) => {
+                  console.warn("[recording] frame write failed:", (error as Error).message);
+                });
+              }
               hub.sendBinaryToSessionClients(frame.header.sessionId, bytes);
               // Heartbeat at most every five seconds per session.
               if (Date.now() - cached.checkedAt > 5_000) {
@@ -183,7 +196,11 @@ export async function registerGateway(
                 await db.query("UPDATE hosts SET version=$2, capabilities=$3, status=CASE WHEN maintenance THEN 'maintenance' ELSE 'online' END WHERE id=$1", [
                   host.id,
                   message.version,
-                  JSON.stringify({ ...host.capabilities, reported: message.capabilities }),
+                  JSON.stringify({
+                    ...host.capabilities,
+                    reported: message.capabilities,
+                    reportedIsolation: message.isolation ?? null,
+                  }),
                 ]);
                 break;
               }
@@ -258,6 +275,15 @@ export async function registerGateway(
                 if (policy && policy.clipboard !== "disabled" && policy.clipboard !== "write") {
                   hub.sendToSessionClients(message.sessionId, { type: "clipboard", text: message.text });
                 }
+                break;
+              }
+              case "session.file.result": {
+                if (typeof message.transferId !== "string" || typeof message.ok !== "boolean") return;
+                if (message.error !== undefined && (typeof message.error !== "string" || message.error.length > 200)) return;
+                if (message.path !== undefined && typeof message.path !== "string") return;
+                if (message.sha256 !== undefined && typeof message.sha256 !== "string") return;
+                if (message.sizeBytes !== undefined && (!Number.isInteger(message.sizeBytes) || message.sizeBytes < 0)) return;
+                await applyAgentFileResult(db, config, host.id, message);
                 break;
               }
               case "log": {

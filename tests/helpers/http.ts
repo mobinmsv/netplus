@@ -10,6 +10,8 @@ export class TestClient {
   cookie = "";
   csrfCookie = "";
   csrf = "";
+  webauthnCookie = "";
+  oidcCookie = "";
 
   constructor(public readonly baseUrl: string) {}
 
@@ -23,6 +25,12 @@ export class TestClient {
         this.csrf = value ?? "";
         this.csrfCookie = `np_csrf=${value}`;
       }
+      if (name === "np_wa_binding") {
+        this.webauthnCookie = value ? `np_wa_binding=${value}` : "";
+      }
+      if (name === "np_oidc_binding") {
+        this.oidcCookie = value ? `np_oidc_binding=${value}` : "";
+      }
     }
   }
 
@@ -33,7 +41,8 @@ export class TestClient {
     const method = options.method ?? "GET";
     const headers: Record<string, string> = { accept: "application/json", ...(options.headers ?? {}) };
     if (options.body !== undefined) headers["content-type"] = "application/json";
-    if (this.cookie) headers.cookie = [this.cookie, this.csrfCookie].filter(Boolean).join("; ");
+    const cookieHeader = [this.cookie, this.csrfCookie, this.webauthnCookie, this.oidcCookie].filter(Boolean).join("; ");
+    if (cookieHeader) headers.cookie = cookieHeader;
     if (this.csrf && options.csrf !== false && !["GET", "HEAD"].includes(method)) headers["x-csrf-token"] = this.csrf;
     const response = await fetch(`${this.baseUrl}${path}`, {
       method,
@@ -59,6 +68,48 @@ export class TestClient {
 
   async post<T = unknown>(path: string, body: unknown, csrf = true): Promise<ApiResult<T>> {
     return this.request<T>(path, { method: "POST", body, csrf });
+  }
+
+  /** Raw application/octet-stream request (file upload). */
+  async postRaw<T = unknown>(
+    path: string,
+    body: Uint8Array,
+    headers: Record<string, string> = {},
+  ): Promise<ApiResult<T>> {
+    const requestHeaders: Record<string, string> = {
+      accept: "application/json",
+      "content-type": "application/octet-stream",
+      ...headers,
+    };
+    const cookieHeader = [this.cookie, this.csrfCookie].filter(Boolean).join("; ");
+    if (cookieHeader) requestHeaders.cookie = cookieHeader;
+    if (this.csrf) requestHeaders["x-csrf-token"] = this.csrf;
+    const response = await fetch(`${this.baseUrl}${path}`, {
+      method: "POST",
+      headers: requestHeaders,
+      body: Buffer.from(body) as unknown as BodyInit,
+    });
+    this.absorb(response.headers);
+    const text = await response.text();
+    let data: unknown = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = text;
+      }
+    }
+    return { status: response.status, data: data as T, headers: response.headers };
+  }
+
+  /** Fetches binary content without JSON-decoding it. */
+  async getBytes(path: string): Promise<{ status: number; bytes: Buffer; headers: Headers }> {
+    const cookieHeader = [this.cookie, this.csrfCookie].filter(Boolean).join("; ");
+    const response = await fetch(`${this.baseUrl}${path}`, {
+      headers: cookieHeader ? { cookie: cookieHeader } : {},
+    });
+    this.absorb(response.headers);
+    return { status: response.status, bytes: Buffer.from(await response.arrayBuffer()), headers: response.headers };
   }
 
   async patch<T = unknown>(path: string, body: unknown, csrf = true): Promise<ApiResult<T>> {

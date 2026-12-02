@@ -18,7 +18,7 @@
       "pnpm typecheck",
       "pnpm --filter @netplus/web build",
       "agent typecheck",
-      "69 Vitest tests pass (14 files)",
+      "174 Vitest tests pass + 1 skipped (29 files)",
       "Electron node --check (main/preload/setup); current 20:10 EXEs packaged in final 17:21 bundle; packaged win-unpacked smoke passed"
     ]
   },
@@ -48,7 +48,7 @@
   "gate8SecurityAcceptance": {
     "status": "PARTIAL",
     "evidence": [
-      "69 Vitest tests pass, including auth-session WS rejection, host-bound clipboard, serialized instance limits, RBAC escalation, application PATCH, schedule enforcement, WS validation and MFA lockout",
+      "174 Vitest tests pass, including auth-session WS rejection, host-bound clipboard, serialized instance limits, RBAC escalation, application PATCH, schedule enforcement, WS validation and MFA lockout",
       "scrypt N=32768/keylen=64; recovery codes 80-bit; TOTP-race fix; Electron security hardening; API/agent source maps disabled; .env ACL restricted; agent key DPAPI-protected",
       "`pnpm audit --prod` reports 0 advisories / 183 production deps at point-in-time; SBOM has 119 components",
       "maintained CVE programme/independent penetration test/IP-geo/federation still missing",

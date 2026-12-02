@@ -16,7 +16,7 @@
 - Browser portal + admin center with VibeFarsi RTL components, Lapis/light themes, PWA shell.
 - Real session canvas with quality metrics, fullscreen, clipboard/keyboard dialogs, reconnect.
 - Audit, reports/CSV, Prometheus metrics, configuration export.
-- 69 automated tests (40 unit + 29 real-Postgres integration; 14 files) in the verified 20:28–20:33 run + Playwright portal/accessibility/Electron source E2E and real-host acceptance evidence (Mode B smoke post-DPAPI).
+- 174 automated tests (40 unit + 29 real-Postgres integration; 29 files) in the verified 20:28–20:33 run + Playwright portal/accessibility/Electron source E2E and real-host acceptance evidence (Mode B smoke post-DPAPI).
 - Spec Kit 1.4.7 OpenCode integration, 25 feature specs, feature matrix/traceability, research reports, security/threat/known-limitations docs.
 - Backup/restore scripts with a successful restore verification.
 - SBOM (CycloneDX 1.5, 119 production components, lockfile SHA-256 embedded) and third-party license inventory.
@@ -44,4 +44,4 @@
 - Agent focus handling improved for inactive windows; path regex accepts forward slashes.
 
 ### Known incomplete / blocked
-- OS-level application isolation, RDP compatibility, WebRTC, remote printing, file transfer, audio/mic, multi-monitor, AD/SSO/WebAuthn, IP/geo/EDR, full Electron-client parity, signed installers/service/updates, maintained dependency CVE programme/pentest, screen-reader/physical-device accessibility, TSplus runtime parity/performance baseline. The Electron EXEs were rebuilt after the upgrade but remain unsigned; the final 17:21 release bundle includes the 20:10 EXEs and passed checksum verification. See `KNOWN_LIMITATIONS.md` and `.project-state/BLOCKERS.md`.
+- OS-level application isolation, RDP compatibility, WebRTC, remote printing, drive redirection and malware scanning (server-mediated session file transfer is a tested partial slice), audio/mic, multi-monitor, AD/SSO/WebAuthn, IP/geo/EDR, full Electron-client parity, signed installers/service/updates, maintained dependency CVE programme/pentest, screen-reader/physical-device accessibility, TSplus runtime parity/performance baseline. The Electron EXEs were rebuilt after the upgrade but remain unsigned; the final 17:21 release bundle includes the 20:10 EXEs and passed checksum verification. See `KNOWN_LIMITATIONS.md` and `.project-state/BLOCKERS.md`.

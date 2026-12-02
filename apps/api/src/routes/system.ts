@@ -34,6 +34,22 @@ function csvEscape(value: unknown): string {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
+/**
+ * A passkey capability is only useful when the browser can actually create a
+ * credential: a domain RP ID (not a bare IP) and a secure page origin.
+ */
+function passkeysUsable(config: RuntimeConfig): boolean {
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(config.webauthnRpId)) return false;
+  return config.webauthnOrigins.some((origin) => {
+    try {
+      const url = new URL(origin);
+      return url.protocol === "https:" || url.hostname === "localhost";
+    } catch {
+      return false;
+    }
+  });
+}
+
 export async function registerSystemRoutes(
   app: FastifyInstance,
   deps: { db: Db; config: RuntimeConfig; hub: AgentHub; startedAt: number },
@@ -367,14 +383,14 @@ export async function registerSystemRoutes(
         webrtcTransport: false,
         rdpCompatibilityTransport: false,
         remotePrinting: false,
-        sessionRecording: false,
+        sessionRecording: true,
         sessionShadowing: false,
         nativeApplicationIsolation: false,
         multiHostBroker: true,
         loadBalancing: true,
-        passkeys: false,
+        passkeys: passkeysUsable(config),
         saml: false,
-        oidc: false,
+        oidc: true,
         ldap: false,
         activeDirectory: false,
         virtualPrinter: false,
@@ -387,6 +403,8 @@ export async function registerSystemRoutes(
         nativeApplicationIsolation: "Requires the Windows service/session-worker isolation phase; not claimed by the portal.",
         rdpCompatibilityTransport: "Requires a vetted FreeRDP/Guacamole adapter and a licensed Windows host.",
         remotePrinting: "Requires a signed virtual printer driver or an explicit PDF workflow.",
+        passkeys: "WebAuthn/passkeys are implemented; availability depends on browser support and a non-IP RP ID, and physical-authenticator acceptance is still pending.",
+        oidc: "Generic OpenID Connect Authorization Code + PKCE is implemented when OIDC_ISSUER/CLIENT_ID/REDIRECT_URI are configured; SAML, LDAP/AD and vendor-specific claim mappings are not included.",
       },
       generatedAt: new Date().toISOString(),
     });

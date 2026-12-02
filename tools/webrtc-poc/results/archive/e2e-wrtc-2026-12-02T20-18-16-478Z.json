@@ -1,0 +1,33 @@
+{
+  "runLabel": "wrtc-1280x720-fps30-min-assert",
+  "engine": "wrtc",
+  "runId": "2026-12-02T20-18-16-478Z",
+  "startedAt": "2026-12-02T20:18:16.479Z",
+  "node": "v22.20.0",
+  "platform": "win32-x64",
+  "samples": {},
+  "assertions": {},
+  "console": [],
+  "pageErrors": [],
+  "ok": false,
+  "error": "page.waitForFunction: Timeout 30000ms exceeded.\n    at D:\\Desktop\\Codes\\Projects\\netplus\\tools\\webrtc-poc\\test\\e2e.playwright.mjs:132:14",
+  "health": {
+    "ok": true,
+    "engine": "wrtc",
+    "versions": {
+      "node": "v22.20.0",
+      "engine": "wrtc",
+      "wrtc": "0.10.0",
+      "werift": "0.29.3",
+      "ws": "8.23.1"
+    },
+    "stun": {
+      "requests": 0,
+      "responses": 0,
+      "malformed": 0,
+      "firstRequestAt": null,
+      "lastRequestAt": null
+    }
+  },
+  "browserVersion": "159.0.8154.6"
+}

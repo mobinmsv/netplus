@@ -1,23 +1,69 @@
 import WebSocket from "ws";
 import { hostname } from "node:os";
 import { createHash } from "node:crypto";
-import type { AgentLaunchApp, AgentToServer, InputEvent, QualitySettings, ServerToAgent } from "@netplus/shared";
-import { encodeAgentFrame } from "@netplus/shared";
+import { join } from "node:path";
+import {
+  isAllowedFileExtension,
+  validateTransferFilename,
+  type AgentLaunchApp,
+  type AgentToServer,
+  type InputEvent,
+  type QualitySettings,
+  type ServerToAgent,
+} from "@netplus/shared";
+import {
+  encodeAgentFrame,
+  evaluateForegroundInput,
+  isolationHelloCapabilities,
+  type IsolationHealth,
+} from "@netplus/shared";
 import type { AgentConfig } from "./config.js";
 import { signHandshake } from "./config.js";
 import { verifyCompactToken } from "./token.js";
 import { capture, primaryMonitor, refreshWindow, waitForWindow, type CaptureTarget } from "./capture.js";
-import { launchProcess, type LaunchedProcess } from "./process.js";
-import { focusWindow, keyDown, keyUp, mouseButton, setCursor, typeUnicode, wheel, writeClipboardText, readClipboardText } from "./win32.js";
+import { launchProcess, parseArguments } from "./process.js";
+import {
+  IsolationError,
+  launchIsolatedProcess,
+  provisionSessionDirectory,
+} from "./isolation.js";
+import {
+  focusWindow,
+  getForegroundProcessId,
+  getWindowProcessId,
+  keyDown,
+  keyUp,
+  mouseButton,
+  setCursor,
+  typeUnicode,
+  wheel,
+  writeClipboardText,
+  readClipboardText,
+} from "./win32.js";
 import { scanInstalledApplications } from "./inventory.js";
 import { JtiStore } from "./jti-store.js";
 import { clampQuality, parseServerToAgent } from "./control-validation.js";
+import { evaluateAgentIsolationLaunch, evaluateApprovedExecutable } from "./isolation.js";
+import type { IsolationPolicyFile } from "./isolation-policy.js";
+import {
+  FileTransferError,
+  fetchUploadContent,
+  postDownloadContent,
+  readDownloadFile,
+  writeUploadFile,
+} from "./file-transfer.js";
+
+interface SessionProcess {
+  pid: number;
+  terminate: () => Promise<void>;
+  onExit: (listener: (code: number | null) => void) => void;
+}
 
 interface RunningSession {
   id: string;
   app: AgentLaunchApp;
   target: CaptureTarget;
-  process: LaunchedProcess | null;
+  process: SessionProcess | null;
   quality: QualitySettings;
   startedAt: number;
   lastInputAt: number;
@@ -41,6 +87,22 @@ const MAX_BUFFERED = 2 * 1024 * 1024;
 export interface HostAgentOptions {
   /** Durable launch-ticket replay state; defaults to in-memory only for tests. */
   jtiStorePath?: string | null;
+  /** Measured isolation health; absent means "not reported" and fails closed for restricted profiles. */
+  isolationHealth?: IsolationHealth;
+  /** Requested agent isolation policy. Defaults to off so existing tests/legacy dev flows are unchanged. */
+  isolationRequirement?: {
+    mode: "off" | "restricted" | "restricted-desktop";
+    requireFileBoundary: boolean;
+  };
+  /** Approved executable identities; when present a restricted launch must match. */
+  approvedExecutables?: IsolationPolicyFile | null;
+  /** Root for per-session directories when isolation is enabled. */
+  isolationRoot?: string | null;
+  /**
+   * Root for session file-transfer directories. When absent, file transfer is
+   * refused (fail closed); the real agent passes the isolation root by default.
+   */
+  fileTransferRoot?: string | null;
 }
 
 export class HostAgent {
@@ -53,12 +115,24 @@ export class HostAgent {
   private stopped = false;
   private rejectedMessages = 0;
   private lastRejectionLogAt = 0;
+  private rejectedInputs = 0;
+  private lastInputRejectionLogAt = 0;
+  private readonly isolationHealth: IsolationHealth | null;
+  private readonly isolationRequirement: NonNullable<HostAgentOptions["isolationRequirement"]>;
+  private readonly approvedExecutables: IsolationPolicyFile | null;
+  private readonly isolationRoot: string | null;
+  private readonly fileTransferRoot: string | null;
 
   constructor(
     private readonly config: AgentConfig,
     options: HostAgentOptions = {},
   ) {
     this.jtiStore = new JtiStore(options.jtiStorePath ?? null);
+    this.isolationHealth = options.isolationHealth ?? null;
+    this.isolationRequirement = options.isolationRequirement ?? { mode: "off", requireFileBoundary: false };
+    this.approvedExecutables = options.approvedExecutables ?? null;
+    this.isolationRoot = options.isolationRoot ?? null;
+    this.fileTransferRoot = options.fileTransferRoot ?? null;
   }
 
   start(): void {
@@ -98,7 +172,16 @@ export class HostAgent {
         type: "hello",
         hostId: this.config.hostId,
         version: "0.1.0",
-        capabilities: ["window-capture", "desktop-capture", "input", "clipboard-text", "inventory"],
+        capabilities: [
+          "window-capture",
+          "desktop-capture",
+          "input",
+          "clipboard-text",
+          "inventory",
+          "file-transfer",
+          ...(this.isolationHealth ? isolationHelloCapabilities(this.isolationHealth) : []),
+        ],
+        ...(this.isolationHealth ? { isolation: this.isolationHealth } : {}),
       });
       // Processes may have survived a control-plane outage. Tell the server
       // about every session that is still running instead of pretending it
@@ -192,6 +275,16 @@ export class HostAgent {
     console.warn(`[agent] rejected invalid control message (${reason}); total=${this.rejectedMessages}`);
   }
 
+  /** Rate-limited, value-free diagnostic for input refused by isolation checks. */
+  private noteRejectedInput(code: string): void {
+    this.rejectedInputs++;
+    const now = Date.now();
+    if (now - this.lastInputRejectionLogAt < 5000) return;
+    this.lastInputRejectionLogAt = now;
+    console.warn(`[agent] input refused (${code}); total=${this.rejectedInputs}`);
+    this.send({ type: "log", level: "warn", message: `input_refused:${code}` });
+  }
+
   private handleMessage(raw: string): void {
     const parsed = parseServerToAgent(raw);
     if (!parsed.ok) {
@@ -266,10 +359,113 @@ export class HostAgent {
         break;
       }
       case "session.file":
-        this.send({ type: "session.file.result", transferId: message.transferId, ok: false, error: "File transfer is not implemented in this agent build" });
+        void this.handleFileTransfer(message).catch(() => {
+          this.noteRejectedMessage("file_transfer_handler_error");
+          this.send({ type: "session.file.result", transferId: message.transferId, ok: false, error: "FILE_TRANSFER_FAILED" });
+        });
         break;
       default:
         break;
+    }
+  }
+
+  private async handleFileTransfer(message: Extract<ServerToAgent, { type: "session.file" }>): Promise<void> {
+    const fail = (code: string): void => {
+      this.send({ type: "session.file.result", transferId: message.transferId, ok: false, error: code.slice(0, 120) });
+    };
+    const session = this.sessions.get(message.sessionId);
+    if (!session || session.stopped) {
+      fail("FILE_SESSION_UNKNOWN");
+      return;
+    }
+    const policy = session.app.policy;
+    if (policy.fileTransfer !== "both" && policy.fileTransfer !== message.direction) {
+      fail("FILE_TRANSFER_DENIED");
+      return;
+    }
+    if (!this.fileTransferRoot) {
+      fail("FILE_TRANSFER_ROOT_UNCONFIGURED");
+      return;
+    }
+    if (!message.url) {
+      fail("FILE_URL_INVALID");
+      return;
+    }
+    if (message.expiresAt) {
+      const expires = Date.parse(message.expiresAt);
+      if (!Number.isFinite(expires) || Date.now() >= expires) {
+        fail("FILE_TOKEN_EXPIRED");
+        return;
+      }
+    }
+    const maxBytes = Math.max(1, policy.fileSizeLimitMb) * 1024 * 1024;
+    try {
+      if (message.direction === "upload") {
+        if (typeof message.sizeBytes !== "number" || !message.sha256) {
+          fail("FILE_METADATA_REQUIRED");
+          return;
+        }
+        if (message.sizeBytes > maxBytes) {
+          fail("FILE_TOO_LARGE");
+          return;
+        }
+        const name = validateTransferFilename(message.filename ?? message.path);
+        if (!name.ok) {
+          fail(name.code);
+          return;
+        }
+        if (!isAllowedFileExtension(name.filename, policy.allowedExtensions)) {
+          fail("FILE_EXTENSION_DENIED");
+          return;
+        }
+        const fetched = await fetchUploadContent(this.config.server, message.url, maxBytes);
+        if (fetched.sizeBytes !== message.sizeBytes) {
+          fail("FILE_SIZE_MISMATCH");
+          return;
+        }
+        if (fetched.sha256.toLowerCase() !== message.sha256.toLowerCase()) {
+          fail("FILE_HASH_MISMATCH");
+          return;
+        }
+        const written = await writeUploadFile(
+          this.fileTransferRoot,
+          message.sessionId,
+          name.filename,
+          fetched.bytes,
+          message.overwrite === true,
+        );
+        this.send({
+          type: "session.file.result",
+          transferId: message.transferId,
+          ok: true,
+          path: written.path,
+          sha256: written.sha256,
+          sizeBytes: written.sizeBytes,
+        });
+        console.log(`[agent] file upload ${message.transferId} written inside the session directory`);
+        return;
+      }
+
+      const read = await readDownloadFile({
+        requestedPath: message.path,
+        allowedDirectories: policy.allowedDirectories,
+        sessionDirectory: join(this.fileTransferRoot, message.sessionId),
+        allowedExtensions: policy.allowedExtensions,
+        maxBytes,
+      });
+      await postDownloadContent(this.config.server, message.url, read.bytes, read.sha256);
+      this.send({
+        type: "session.file.result",
+        transferId: message.transferId,
+        ok: true,
+        sha256: read.sha256,
+        sizeBytes: read.sizeBytes,
+      });
+      console.log(`[agent] file download ${message.transferId} delivered to the control plane`);
+    } catch (error) {
+      const code = error instanceof FileTransferError ? error.code : "FILE_TRANSFER_FAILED";
+      console.warn(`[agent] file transfer ${message.transferId} failed: ${code}`);
+      fail(code);
     }
   }
 
@@ -314,6 +510,30 @@ export class HostAgent {
       this.failSession(sessionId, "ticket_replay");
       return;
     }
+    if (this.isolationRequirement.mode !== "off") {
+      const isolation = this.isolationHealth
+        ? evaluateAgentIsolationLaunch(this.isolationHealth, app.kind, {
+            requireFileBoundary: this.isolationRequirement.requireFileBoundary,
+          })
+        : {
+            allowed: false,
+            code: "ISOLATION_HOST_UNREPORTED",
+            message: "The agent has no measured isolation health; refusing a restricted launch.",
+          };
+      if (!isolation.allowed) {
+        console.warn(`[agent] isolated launch refused for ${sessionId}: ${isolation.code}`);
+        this.failSession(sessionId, isolation.code);
+        return;
+      }
+      if (app.kind === "application" && (this.approvedExecutables || this.isolationRequirement.requireFileBoundary)) {
+        const approval = evaluateApprovedExecutable(this.approvedExecutables, app.executablePath);
+        if (!approval.allowed) {
+          console.warn(`[agent] executable approval refused for ${sessionId}: ${approval.code}`);
+          this.failSession(sessionId, approval.code);
+          return;
+        }
+      }
+    }
     try {
       if (!this.jtiStore.consume(claims.jti, claims.exp)) {
         this.failSession(sessionId, "ticket_replay");
@@ -328,10 +548,10 @@ export class HostAgent {
     this.send({ type: "session.status", sessionId, status: "launching" });
     try {
       let target: CaptureTarget;
-      let process: LaunchedProcess | null = null;
+      let process: SessionProcess | null = null;
       if (app.kind === "desktop") {
         target = { kind: "desktop", monitor: primaryMonitor() };
-      } else {
+      } else if (this.isolationRequirement.mode === "off") {
         process = launchProcess({
           executablePath: app.executablePath,
           arguments: app.arguments,
@@ -345,6 +565,29 @@ export class HostAgent {
           return;
         }
         target = { kind: "window", window, hwnd: window.id(), pid: process.pid };
+        focusWindow(window.id());
+      } else {
+        if (!this.isolationRoot) {
+          this.failSession(sessionId, "ISOLATION_ROOT_UNCONFIGURED");
+          return;
+        }
+        const sessionDirectory = provisionSessionDirectory(this.isolationRoot, sessionId);
+        const isolated = launchIsolatedProcess({
+          executablePath: app.executablePath,
+          arguments: parseArguments(app.arguments),
+          workingDirectory: app.workingDirectory || sessionDirectory,
+          environment: { ...app.environment, TEMP: sessionDirectory, TMP: sessionDirectory },
+          sessionDirectory,
+          desktopMode: "none",
+        });
+        process = isolated;
+        const window = await waitForWindow(isolated.pid, 20_000, () => this.stopped);
+        if (!window) {
+          await isolated.terminate();
+          this.failSession(sessionId, "no_visible_window");
+          return;
+        }
+        target = { kind: "window", window, hwnd: window.id(), pid: isolated.pid };
         focusWindow(window.id());
       }
       const session: RunningSession = {
@@ -369,7 +612,7 @@ export class HostAgent {
         windowTitle: target.kind === "window" ? target.window.title() : "Desktop",
       };
       this.sessions.set(sessionId, session);
-      process?.child.once("exit", (code) => {
+      process?.onExit((code) => {
         if (session.stopped) return;
         session.stopped = true;
         this.send({ type: "session.status", sessionId, status: "ended", reason: `process_exit_${code ?? "unknown"}` });
@@ -386,7 +629,8 @@ export class HostAgent {
       this.startWatchdog(session, limits);
       this.startCapture(session);
     } catch (error) {
-      this.failSession(sessionId, (error as Error).message.slice(0, 300));
+      const reason = error instanceof IsolationError ? error.code : (error as Error).message.slice(0, 300);
+      this.failSession(sessionId, reason);
       console.warn(`[agent] launch failed for ${sessionId}:`, (error as Error).message);
     }
   }
@@ -482,6 +726,37 @@ export class HostAgent {
     if (!event || typeof event !== "object") return;
     const session = this.sessions.get(sessionId);
     if (!session || session.stopped) return;
+    if (this.isolationRequirement.mode !== "off") {
+      if (!session.process) {
+        this.noteRejectedInput("INPUT_PROCESS_UNKNOWN");
+        return;
+      }
+      const hwnd = session.target.kind === "window" ? session.target.hwnd : 0;
+      const targetPid = hwnd ? getWindowProcessId(hwnd) : null;
+      const decision = evaluateForegroundInput({
+        mode: this.isolationRequirement.mode,
+        expectedPid: session.process.pid,
+        targetPid,
+        foregroundPid: getForegroundProcessId(),
+      });
+      if (!decision.allowed) {
+        // One focus attempt is allowed; if the window still cannot become
+        // foreground the input is dropped instead of being delivered to
+        // whatever window currently has focus.
+        if (hwnd) focusWindow(hwnd);
+        const retry = evaluateForegroundInput({
+          mode: this.isolationRequirement.mode,
+          expectedPid: session.process.pid,
+          targetPid: hwnd ? getWindowProcessId(hwnd) : null,
+          foregroundPid: getForegroundProcessId(),
+          refocused: true,
+        });
+        if (!retry.allowed) {
+          this.noteRejectedInput(retry.code);
+          return;
+        }
+      }
+    }
     session.lastInputAt = Date.now();
     const targetRect =
       session.target.kind === "window"

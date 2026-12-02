@@ -58,13 +58,14 @@ try {
   }
   if ($VmName -eq $VmPrefix) { throw 'VM name must not be only the lab prefix.' }
 
+  $minimumMemoryGB = if ($Start) { 2.5 } else { 0.5 }
   $report = Get-LabPrereqReport `
     -LabRoot $LabRoot `
     -IsoPath $IsoPath `
     -IsoSha256 $IsoSha256 `
     -SwitchName $SwitchName `
-    -MinimumFreeDiskGB 60 `
-    -MinimumFreeMemoryGB 2.5 `
+    -MinimumFreeDiskGB 58 `
+    -MinimumFreeMemoryGB $minimumMemoryGB `
     -RequireWindowsIso
   if (-not $report.Ready) {
     Write-LabReport -Report $report

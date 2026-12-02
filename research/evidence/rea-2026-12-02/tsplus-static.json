@@ -1,0 +1,677 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-02T19:44:20.530Z",
+  "method": "Lawful static analysis only: OS file identity/signature, PE header parsing, REA 6.7.0 portable PE resource inventory, REA managed static metadata (summary), static string extraction. The installers were not executed.",
+  "files": [
+    {
+      "file": "Setup-TSplus.exe",
+      "exists": true,
+      "size": 5228344,
+      "lastWriteUtc": "2026-12-02T08:22:27.8386948Z",
+      "fileVersion": "19.50.0.0",
+      "productVersion": "19.50.0.0",
+      "productName": "Setup",
+      "companyName": "TSplus",
+      "fileDescription": "Setup",
+      "originalFilename": "Setup-TSplus.exe",
+      "internalName": "Setup-TSplus.exe",
+      "legalCopyright": "Copyright c TSplus 2021-2026",
+      "comments": "",
+      "sha256": "B731212FE1151CFFB54489D780DF338874AADCCD98AC5642EAF1A65F4ED47BC7",
+      "sigStatus": "Valid",
+      "sigStatusMessage": "Signature verified.",
+      "signerSubject": "CN=TSplus SAS, O=TSplus SAS, STREET=9 PLACE JACQUES MARETTE, L=Paris, S=Ile-de-France, C=FR, OID.1.3.6.1.4.1.311.60.2.1.3=FR, SERIALNUMBER=534 931 142, OID.2.5.4.15=Private Organization",
+      "signerThumbprint": "9C2B63BA4C31C1E2AE8F81DAC857FEAC38E24EA0",
+      "signerNotBeforeUtc": "2026-05-04T16:35:34.0000000Z",
+      "signerNotAfterUtc": "2027-08-06T16:35:34.0000000Z",
+      "timeStamperSubject": "CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1, O=\"DigiCert, Inc.\", C=US",
+      "timeStamperThumbprint": "51D9ABDA034973D84F4266ACA48248E6B369C439",
+      "isOSBinary": false
+    },
+    {
+      "file": "Setup-TSplus-Security.exe",
+      "exists": true,
+      "size": 3463960,
+      "lastWriteUtc": "2026-12-02T08:22:30.9822977Z",
+      "fileVersion": "7.5.0.0",
+      "productVersion": "7.5.0.0",
+      "productName": "Setup",
+      "companyName": "Remote Access World",
+      "fileDescription": "Setup",
+      "originalFilename": "Setup-TSplus-Security.exe",
+      "internalName": "Setup-TSplus-Security.exe",
+      "legalCopyright": "Copyright c Remote Access World 2021-2026",
+      "comments": "",
+      "sha256": "33E781EB5F1A4EE34E71E888A83EF9D04BD2D4471AE70368F566049E6E524897",
+      "sigStatus": "Valid",
+      "sigStatusMessage": "Signature verified.",
+      "signerSubject": "CN=TSplus SAS, O=TSplus SAS, STREET=9 PLACE JACQUES MARETTE, L=Paris, S=Ile-de-France, C=FR, OID.1.3.6.1.4.1.311.60.2.1.3=FR, SERIALNUMBER=534 931 142, OID.2.5.4.15=Private Organization",
+      "signerThumbprint": "9C2B63BA4C31C1E2AE8F81DAC857FEAC38E24EA0",
+      "signerNotBeforeUtc": "2026-05-04T16:35:34.0000000Z",
+      "signerNotAfterUtc": "2027-08-06T16:35:34.0000000Z",
+      "timeStamperSubject": "CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1, O=\"DigiCert, Inc.\", C=US",
+      "timeStamperThumbprint": "51D9ABDA034973D84F4266ACA48248E6B369C439",
+      "isOSBinary": false
+    },
+    {
+      "file": "Setup-TSplus-2FA.exe",
+      "exists": true,
+      "size": 976,
+      "lastWriteUtc": "2026-12-02T08:22:32.2174617Z",
+      "fileVersion": null,
+      "productVersion": null,
+      "productName": null,
+      "companyName": null,
+      "fileDescription": null,
+      "originalFilename": null,
+      "internalName": null,
+      "legalCopyright": null,
+      "comments": null,
+      "sha256": "59EF226E7FF4D91059C32A281F74CF5350C46D68B07E64EB5DEF33BE221CEBBD",
+      "sigStatus": "UnknownError",
+      "sigStatusMessage": "The form specified for the subject is not one supported or known by the specified trust provider",
+      "signerSubject": null,
+      "signerThumbprint": null,
+      "signerNotBeforeUtc": null,
+      "signerNotAfterUtc": null,
+      "timeStamperSubject": null,
+      "timeStamperThumbprint": null,
+      "isOSBinary": false
+    }
+  ],
+  "peMetadata": [
+    {
+      "file": "Setup-TSplus.exe",
+      "bytes": 5228344,
+      "pe": {
+        "offset": 128,
+        "machine": "0x14c",
+        "machineDec": 332,
+        "sections": 3,
+        "timestampUtc": "2080-07-02T03:04:26.000Z",
+        "optionalHeaderSize": 224,
+        "characteristics": "0x22",
+        "magic": "0x10b",
+        "optionalHeader": "pe32"
+      },
+      "optional": {
+        "linkerVersion": "48.0",
+        "sizeOfCode": 4881408,
+        "entryPoint": "0x4a9b0e",
+        "imageBase": 4194304,
+        "sectionAlignment": 8192,
+        "fileAlignment": 512,
+        "sizeOfImage": 5234688,
+        "sizeOfHeaders": 512,
+        "checksum": "0x50b012",
+        "subsystem": 2,
+        "dllCharacteristics": "0x8560"
+      },
+      "dataDirectories": [
+        {
+          "index": 1,
+          "rva": 4889276,
+          "size": 79
+        },
+        {
+          "index": 2,
+          "rva": 4890624,
+          "size": 332317
+        },
+        {
+          "index": 4,
+          "rva": 5215232,
+          "size": 13112
+        },
+        {
+          "index": 5,
+          "rva": 5226496,
+          "size": 12
+        },
+        {
+          "index": 6,
+          "rva": 4889176,
+          "size": 56
+        },
+        {
+          "index": 12,
+          "rva": 8192,
+          "size": 8
+        },
+        {
+          "index": 14,
+          "rva": 8200,
+          "size": 72
+        }
+      ],
+      "sections": [
+        {
+          "name": ".text",
+          "vsize": 4881172,
+          "va": "0x2000",
+          "rawsize": 4881408,
+          "rawptr": "0x200",
+          "entropy": 7.967,
+          "characteristics": "0x60000020"
+        },
+        {
+          "name": ".rsrc",
+          "vsize": 332317,
+          "va": "0x4aa000",
+          "rawsize": 332800,
+          "rawptr": "0x4a7e00",
+          "entropy": 3.3879,
+          "characteristics": "0x40000040"
+        },
+        {
+          "name": ".reloc",
+          "vsize": 12,
+          "va": "0x4fc000",
+          "rawsize": 512,
+          "rawptr": "0x4f9200",
+          "entropy": 0.1019,
+          "characteristics": "0x42000040"
+        }
+      ],
+      "overlay": {
+        "offset": 5215232,
+        "size": 13112
+      },
+      "imports": [
+        "mscoree.dll"
+      ],
+      "debug": [
+        {
+          "type": 2,
+          "size": 41,
+          "ptr": 4881552,
+          "pdb": "Setup-TSplus.pdb"
+        },
+        {
+          "type": 16,
+          "size": 0,
+          "ptr": 0
+        }
+      ],
+      "rich": {
+        "present": false
+      },
+      "certificateTable": {
+        "offset": 5215232,
+        "size": 13112
+      }
+    },
+    {
+      "file": "Setup-TSplus-Security.exe",
+      "bytes": 3463960,
+      "pe": {
+        "offset": 128,
+        "machine": "0x14c",
+        "machineDec": 332,
+        "sections": 3,
+        "timestampUtc": "2075-03-28T05:33:27.000Z",
+        "optionalHeaderSize": 224,
+        "characteristics": "0x22",
+        "magic": "0x10b",
+        "optionalHeader": "pe32"
+      },
+      "optional": {
+        "linkerVersion": "48.0",
+        "sizeOfCode": 3117056,
+        "entryPoint": "0x2fae1e",
+        "imageBase": 4194304,
+        "sectionAlignment": 8192,
+        "fileAlignment": 512,
+        "sizeOfImage": 3473408,
+        "sizeOfHeaders": 512,
+        "checksum": "0x35c683",
+        "subsystem": 2,
+        "dllCharacteristics": "0x8560"
+      },
+      "dataDirectories": [
+        {
+          "index": 1,
+          "rva": 3124688,
+          "size": 75
+        },
+        {
+          "index": 2,
+          "rva": 3129344,
+          "size": 332385
+        },
+        {
+          "index": 4,
+          "rva": 3450880,
+          "size": 13080
+        },
+        {
+          "index": 5,
+          "rva": 3465216,
+          "size": 12
+        },
+        {
+          "index": 6,
+          "rva": 3124580,
+          "size": 56
+        },
+        {
+          "index": 12,
+          "rva": 8192,
+          "size": 8
+        },
+        {
+          "index": 14,
+          "rva": 8200,
+          "size": 72
+        }
+      ],
+      "sections": [
+        {
+          "name": ".text",
+          "vsize": 3116580,
+          "va": "0x2000",
+          "rawsize": 3117056,
+          "rawptr": "0x200",
+          "entropy": 7.9311,
+          "characteristics": "0x60000020"
+        },
+        {
+          "name": ".rsrc",
+          "vsize": 332385,
+          "va": "0x2fc000",
+          "rawsize": 332800,
+          "rawptr": "0x2f9200",
+          "entropy": 2.9684,
+          "characteristics": "0x40000040"
+        },
+        {
+          "name": ".reloc",
+          "vsize": 12,
+          "va": "0x34e000",
+          "rawsize": 512,
+          "rawptr": "0x34a600",
+          "entropy": 0.1019,
+          "characteristics": "0x42000040"
+        }
+      ],
+      "overlay": {
+        "offset": 3450880,
+        "size": 13080
+      },
+      "imports": [
+        "mscoree.dll"
+      ],
+      "debug": [
+        {
+          "type": 2,
+          "size": 50,
+          "ptr": 3116956,
+          "pdb": "Setup-TSplus-Security.pdb"
+        },
+        {
+          "type": 16,
+          "size": 0,
+          "ptr": 0
+        }
+      ],
+      "rich": {
+        "present": false
+      },
+      "certificateTable": {
+        "offset": 3450880,
+        "size": 13080
+      }
+    },
+    {
+      "file": "Setup-TSplus-2FA.exe",
+      "bytes": 976,
+      "error": "not MZ/PE",
+      "firstBytes": "3c3f786d6c2076657273696f6e3d22312e302220656e636f64696e673d225554"
+    }
+  ],
+  "resources": {
+    "Setup-TSplus": {
+      "evidence_id": "ev_e772f22be34d04b35a2ea8af8e07d14f80f8a36f8d9c8f36d59fc28a37da4149",
+      "operation": "inspect_pe_resources",
+      "artifact": {
+        "path": "D:\\Desktop\\Codes\\Projects\\netplus\\research\\reference-products\\Setup-TSplus.exe",
+        "sha256": "b731212fe1151cffb54489d780df338874aadccd98ac5642eaf1a65f4ed47bc7",
+        "bytes": 5228344
+      },
+      "format": "pe32",
+      "machine": 332,
+      "coverage": {
+        "status": "complete",
+        "examined_entries": 16,
+        "resources": 6
+      },
+      "resources": [
+        {
+          "type": {
+            "kind": "id",
+            "id": 3
+          },
+          "name": {
+            "kind": "id",
+            "id": 1
+          },
+          "language": {
+            "kind": "id",
+            "id": 0
+          },
+          "bytes": 253992,
+          "sha256": "0fd710fa4fb7bffedd19c55f9934c3235b9c848097983a01a5959b45857c6a89"
+        },
+        {
+          "type": {
+            "kind": "id",
+            "id": 3
+          },
+          "name": {
+            "kind": "id",
+            "id": 2
+          },
+          "language": {
+            "kind": "id",
+            "id": 0
+          },
+          "bytes": 64540,
+          "sha256": "880699ae91de1fb2f9844ebb763e36f1ec61d036bf7f01a31ae627ddecc7ae27"
+        },
+        {
+          "type": {
+            "kind": "id",
+            "id": 3
+          },
+          "name": {
+            "kind": "id",
+            "id": 3
+          },
+          "language": {
+            "kind": "id",
+            "id": 0
+          },
+          "bytes": 9640,
+          "sha256": "f2d7b376440f95cc8622ffd4156aa6a102a3f01026ad90d107cced48de844bd0"
+        },
+        {
+          "type": {
+            "kind": "id",
+            "id": 14
+          },
+          "name": {
+            "kind": "id",
+            "id": 32512
+          },
+          "language": {
+            "kind": "id",
+            "id": 0
+          },
+          "bytes": 48,
+          "sha256": "aab4d0eec0efc7b05abe691c54ac83ee64fc5e1fe03ccd8ae0bde17ecd84c898"
+        },
+        {
+          "type": {
+            "kind": "id",
+            "id": 16
+          },
+          "name": {
+            "kind": "id",
+            "id": 1
+          },
+          "language": {
+            "kind": "id",
+            "id": 0
+          },
+          "bytes": 844,
+          "sha256": "f4ecfefb8f53b92e9435ef48d3886506ec06575ee67f10c9bb20e2b8b7df6720"
+        },
+        {
+          "type": {
+            "kind": "id",
+            "id": 24
+          },
+          "name": {
+            "kind": "id",
+            "id": 1
+          },
+          "language": {
+            "kind": "id",
+            "id": 0
+          },
+          "bytes": 2853,
+          "sha256": "b0f343e1c09319470875c30aad34859c7a4a428aed73cf88676f7767ad360b0a"
+        }
+      ],
+      "icon_groups": [
+        {
+          "resource_index": 3,
+          "images": [
+            {
+              "width": 248,
+              "height": 248,
+              "bit_count": 32,
+              "declared_bytes": 253992,
+              "resource_id": 1,
+              "size_matches": true
+            },
+            {
+              "width": 125,
+              "height": 125,
+              "bit_count": 32,
+              "declared_bytes": 64540,
+              "resource_id": 2,
+              "size_matches": true
+            },
+            {
+              "width": 48,
+              "height": 48,
+              "bit_count": 32,
+              "declared_bytes": 9640,
+              "resource_id": 3,
+              "size_matches": true
+            }
+          ]
+        }
+      ],
+      "manifest_sha256": "b0f343e1c09319470875c30aad34859c7a4a428aed73cf88676f7767ad360b0a",
+      "manifest_text": "﻿<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<assembly manifestVersion=\"1.0\" xmlns=\"urn:schemas-microsoft-com:asm.v1\">\n  <assemblyIdentity version=\"1.0.0.0\" name=\"MyApplication.app\"/>\n  <trustInfo xmlns=\"urn:schemas-microsoft-com:asm.v2\">\n    <security>\n      <requestedPrivileges xmlns=\"urn:schemas-microsoft-com:asm.v3\">\n\t\t  <requestedExecutionLevel  level=\"requireAdministrator\" uiAccess=\"false\" />\n      </requestedPrivileges>\n    </security>\n  </trustInfo>\n\n  <compatibility xmlns=\"urn:schemas-microsoft-com:compatibility.v1\">\n    <application>\n      <!-- Liste des versions de Windows pour lesquelles cette application a été testée,\n           et sur lesquelles elle doit fonctionner. Décommentez éléments appropriés,\n           et Windows va automatiquement sélectionner l'environnement le plus compatible. -->\n\n      <!-- Windows Vista -->\n      <supportedOS Id=\"{e2011457-1546-43c5-a5fe-008deee3d3f0}\" />\n\n      <!-- Windows 7 -->\n      <supportedOS Id=\"{35138b9a-5d96-4fbd-8e2d-a2440225f93a}\" />\n\n      <!-- Windows 8 -->\n      <supportedOS Id=\"{4a2f28e3-53b9-4441-ba9c-d69d4a4a6e38}\" />\n\n      <!-- Windows 8.1 -->\n      <supportedOS Id=\"{1f676c76-80e1-4239-95bb-83d0f6d0da78}\" />\n\n      <!-- Windows 10 -->\n      <supportedOS Id=\"{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}\" />\n\n    </application>\n  </compatibility>\n\n  <!-- Indique que l'application prend en charge DPI et qu'elle n'est pas automatiquement mise à l'échelle par Windows à un niveau de\n       DPI plus élevé. Les applications WPF (Windows Presentation Foundation) prennent automatiquement en charge DPI et n'ont pas besoin \n       d'opter pour ce choix. Les applications Windows Forms qui ciblent .NET Framework 4.6 et qui optent pour ce paramètre doivent \n       également affecter la valeur 'true' au paramètre 'EnableWindowsFormsHighDpiAutoResizing' dans leur fichier app.config. \n       \n       Permet à l'application de prendre en charge les chemins longs. Consultez https://docs.microsoft.com/windows/win32/fileio/maximum-file-path-limitation -->\n  <!--\n  <application xmlns=\"urn:schemas-microsoft-com:asm.v3\">\n    <windowsSettings>\n      <dpiAware xmlns=\"http://schemas.microsoft.com/SMI/2005/WindowsSettings\">true</dpiAware>\n      <longPathAware xmlns=\"http://schemas.microsoft.com/SMI/2016/WindowsSettings\">true</longPathAware>\n    </windowsSettings>\n  </application>\n  -->\n\n  <!-- Activer les thèmes pour les contrôles et boîtes de dialogue communes de Windows (Windows XP et version ultérieure) -->\n  <!--\n  <dependency>\n    <dependentAssembly>\n      <assemblyIdentity\n          type=\"win32\"\n          name=\"Microsoft.Windows.Common-Controls\"\n          version=\"6.0.0.0\"\n          processorArchitecture=\"*\"\n          publicKeyToken=\"6595b64144ccf1df\"\n          language=\"*\"\n        />\n    </dependentAssembly>\n  </dependency>\n  -->\n\n</assembly>\n",
+      "limitations": [
+        "Static PE32/PE32+ type/name/language resource inventory; payloads other than RT_GROUP_ICON remain opaque.",
+        "Icon candidates are resource-table relationships. Language fallback, image decoding and actual shell/window loading are not observed.",
+        "Exact shared byte ranges are retained; non-identical overlapping resource structures or payloads are rejected."
+      ]
+    },
+    "Setup-TSplus-Security": {
+      "evidence_id": "ev_3daaf2e3b839bec0f78ce090a3408f322f2fa6e674dafbd6e9830f2aedd36dce",
+      "operation": "inspect_pe_resources",
+      "artifact": {
+        "path": "D:\\Desktop\\Codes\\Projects\\netplus\\research\\reference-products\\Setup-TSplus-Security.exe",
+        "sha256": "33e781eb5f1a4ee34e71e888a83ef9d04bd2d4471ae70368f566049e6e524897",
+        "bytes": 3463960
+      },
+      "format": "pe32",
+      "machine": 332,
+      "coverage": {
+        "status": "complete",
+        "examined_entries": 16,
+        "resources": 6
+      },
+      "resources": [
+        {
+          "type": {
+            "kind": "id",
+            "id": 3
+          },
+          "name": {
+            "kind": "id",
+            "id": 1
+          },
+          "language": {
+            "kind": "id",
+            "id": 0
+          },
+          "bytes": 253992,
+          "sha256": "2aab29aedec1b26a83934b42c864cee372700ccf78b170e9c16cc0b7d1bb8fb3"
+        },
+        {
+          "type": {
+            "kind": "id",
+            "id": 3
+          },
+          "name": {
+            "kind": "id",
+            "id": 2
+          },
+          "language": {
+            "kind": "id",
+            "id": 0
+          },
+          "bytes": 64540,
+          "sha256": "762ab14cd757d1598d678c0807b36af56b198fffa9494a344102e390685eb827"
+        },
+        {
+          "type": {
+            "kind": "id",
+            "id": 3
+          },
+          "name": {
+            "kind": "id",
+            "id": 3
+          },
+          "language": {
+            "kind": "id",
+            "id": 0
+          },
+          "bytes": 9640,
+          "sha256": "90b6016a71b8e95d6e07cb802b512a4e3f9925c5d040a09325f5da007d89650e"
+        },
+        {
+          "type": {
+            "kind": "id",
+            "id": 14
+          },
+          "name": {
+            "kind": "id",
+            "id": 32512
+          },
+          "language": {
+            "kind": "id",
+            "id": 0
+          },
+          "bytes": 48,
+          "sha256": "aab4d0eec0efc7b05abe691c54ac83ee64fc5e1fe03ccd8ae0bde17ecd84c898"
+        },
+        {
+          "type": {
+            "kind": "id",
+            "id": 16
+          },
+          "name": {
+            "kind": "id",
+            "id": 1
+          },
+          "language": {
+            "kind": "id",
+            "id": 0
+          },
+          "bytes": 912,
+          "sha256": "f6d1a2846d05658687b7347d5756d933e79287539622c56adcd6f548a1c52fe4"
+        },
+        {
+          "type": {
+            "kind": "id",
+            "id": 24
+          },
+          "name": {
+            "kind": "id",
+            "id": 1
+          },
+          "language": {
+            "kind": "id",
+            "id": 0
+          },
+          "bytes": 2853,
+          "sha256": "b0f343e1c09319470875c30aad34859c7a4a428aed73cf88676f7767ad360b0a"
+        }
+      ],
+      "icon_groups": [
+        {
+          "resource_index": 3,
+          "images": [
+            {
+              "width": 248,
+              "height": 248,
+              "bit_count": 32,
+              "declared_bytes": 253992,
+              "resource_id": 1,
+              "size_matches": true
+            },
+            {
+              "width": 125,
+              "height": 125,
+              "bit_count": 32,
+              "declared_bytes": 64540,
+              "resource_id": 2,
+              "size_matches": true
+            },
+            {
+              "width": 48,
+              "height": 48,
+              "bit_count": 32,
+              "declared_bytes": 9640,
+              "resource_id": 3,
+              "size_matches": true
+            }
+          ]
+        }
+      ],
+      "manifest_sha256": "b0f343e1c09319470875c30aad34859c7a4a428aed73cf88676f7767ad360b0a",
+      "manifest_text": "﻿<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<assembly manifestVersion=\"1.0\" xmlns=\"urn:schemas-microsoft-com:asm.v1\">\n  <assemblyIdentity version=\"1.0.0.0\" name=\"MyApplication.app\"/>\n  <trustInfo xmlns=\"urn:schemas-microsoft-com:asm.v2\">\n    <security>\n      <requestedPrivileges xmlns=\"urn:schemas-microsoft-com:asm.v3\">\n\t\t  <requestedExecutionLevel  level=\"requireAdministrator\" uiAccess=\"false\" />\n      </requestedPrivileges>\n    </security>\n  </trustInfo>\n\n  <compatibility xmlns=\"urn:schemas-microsoft-com:compatibility.v1\">\n    <application>\n      <!-- Liste des versions de Windows pour lesquelles cette application a été testée,\n           et sur lesquelles elle doit fonctionner. Décommentez éléments appropriés,\n           et Windows va automatiquement sélectionner l'environnement le plus compatible. -->\n\n      <!-- Windows Vista -->\n      <supportedOS Id=\"{e2011457-1546-43c5-a5fe-008deee3d3f0}\" />\n\n      <!-- Windows 7 -->\n      <supportedOS Id=\"{35138b9a-5d96-4fbd-8e2d-a2440225f93a}\" />\n\n      <!-- Windows 8 -->\n      <supportedOS Id=\"{4a2f28e3-53b9-4441-ba9c-d69d4a4a6e38}\" />\n\n      <!-- Windows 8.1 -->\n      <supportedOS Id=\"{1f676c76-80e1-4239-95bb-83d0f6d0da78}\" />\n\n      <!-- Windows 10 -->\n      <supportedOS Id=\"{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}\" />\n\n    </application>\n  </compatibility>\n\n  <!-- Indique que l'application prend en charge DPI et qu'elle n'est pas automatiquement mise à l'échelle par Windows à un niveau de\n       DPI plus élevé. Les applications WPF (Windows Presentation Foundation) prennent automatiquement en charge DPI et n'ont pas besoin \n       d'opter pour ce choix. Les applications Windows Forms qui ciblent .NET Framework 4.6 et qui optent pour ce paramètre doivent \n       également affecter la valeur 'true' au paramètre 'EnableWindowsFormsHighDpiAutoResizing' dans leur fichier app.config. \n       \n       Permet à l'application de prendre en charge les chemins longs. Consultez https://docs.microsoft.com/windows/win32/fileio/maximum-file-path-limitation -->\n  <!--\n  <application xmlns=\"urn:schemas-microsoft-com:asm.v3\">\n    <windowsSettings>\n      <dpiAware xmlns=\"http://schemas.microsoft.com/SMI/2005/WindowsSettings\">true</dpiAware>\n      <longPathAware xmlns=\"http://schemas.microsoft.com/SMI/2016/WindowsSettings\">true</longPathAware>\n    </windowsSettings>\n  </application>\n  -->\n\n  <!-- Activer les thèmes pour les contrôles et boîtes de dialogue communes de Windows (Windows XP et version ultérieure) -->\n  <!--\n  <dependency>\n    <dependentAssembly>\n      <assemblyIdentity\n          type=\"win32\"\n          name=\"Microsoft.Windows.Common-Controls\"\n          version=\"6.0.0.0\"\n          processorArchitecture=\"*\"\n          publicKeyToken=\"6595b64144ccf1df\"\n          language=\"*\"\n        />\n    </dependentAssembly>\n  </dependency>\n  -->\n\n</assembly>\n",
+      "limitations": [
+        "Static PE32/PE32+ type/name/language resource inventory; payloads other than RT_GROUP_ICON remain opaque.",
+        "Icon candidates are resource-table relationships. Language fallback, image decoding and actual shell/window loading are not observed.",
+        "Exact shared byte ranges are retained; non-identical overlapping resource structures or payloads are rejected."
+      ]
+    }
+  },
+  "managedClassification": {
+    "tool": "MCP tools.rea.inspect_managed_artifact (detail: summary)",
+    "SetupTSplus": {
+      "evidence_id": "ev_df49d7f167118ab142fd9f5e9ef027b6cb8ab9faa744c749f5e91de6b42d4a1e",
+      "status": "malformed",
+      "cli_header": {
+        "runtime_version": "2.5",
+        "flags": [
+          "il-only"
+        ],
+        "entry_point": "metadata-token 0x060000f7",
+        "metadata_size": 253612
+      },
+      "issue": "Duplicate metadata stream #GUID at file offset 4627996",
+      "consequence": "assembly/module/reference/resource metadata not admitted by the portable provider; no decompilation attempted"
+    },
+    "SetupTSplusSecurity": {
+      "evidence_id": "ev_3a47e31d0c4989eb5d002eba494d685b2b565b4faca36e03b23c6a065f4544cd",
+      "status": "malformed",
+      "cli_header": {
+        "runtime_version": "2.5",
+        "flags": [
+          "il-only"
+        ],
+        "entry_point": "metadata-token 0x0600012d",
+        "metadata_size": 222332
+      },
+      "issue": "Duplicate metadata stream #GUID at file offset 2894680",
+      "consequence": "assembly/module/reference/resource metadata not admitted by the portable provider; no decompilation attempted"
+    }
+  },
+  "staticStrings": null,
+  "installationTrace": "see runtime-environment.json",
+  "nonClaims": [
+    "No installer execution or runtime observation",
+    "No decompilation or protected-internal inspection",
+    "No parity conclusion from installer strings",
+    "No claim that the malformed CLI metadata proves a specific packer or protection"
+  ]
+}

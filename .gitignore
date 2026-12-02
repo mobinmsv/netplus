@@ -20,6 +20,10 @@ research/reference-products/*
 research/evidence/*.exe
 *.exe
 !tools/**/*.exe
+tools/freerdp/*.exe
+installer/windows/*.msi
+installer/windows/*.wixpdb
+installer/windows/*.exe
 .DS_Store
 Thumbs.db
 .playwright/

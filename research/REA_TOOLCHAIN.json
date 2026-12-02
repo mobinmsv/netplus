@@ -1,22 +1,26 @@
 {
-  "schemaVersion": 1,
-  "generatedAt": "2026-12-02T17:05:28+03:30",
-  "generatedBy": "rea-research-agent",
-  "scope": "Read-only verification of REA skill, CLI, MCP registration/connection, providers and reference-artifact identity. No configuration writes, engine installs, installer execution, licensing bypass, or proprietary-internals inspection.",
-  "overallStatus": "REA skill and CLI present; MCP registration aligned; MCP client connection failed in the NetPlus OpenCode workspace; MCP server works standalone; no native analysis provider; TSplus runtime analysis BLOCKED.",
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T19:51:31Z",
+  "generatedBy": "rea-research-agent (NetPlus subagent)",
+  "scope": "Verification and repair of the installed REA skill/CLI/OpenCode MCP connection, provider diagnostics, REA self-tests on owned/open-source artifacts, and lawful static PE/resource/string analysis of the signed TSplus bootstrappers. No installer execution, engine installation, licensing bypass, decompilation, protected-internal bypass or proprietary code copying.",
+  "overallStatus": "REA skill v42 aligned; rea-agents 6.7.0 installed locally; OpenCode MCP connected and usable with 207 tools; portable static providers usable; Ghidra 12.1.4 + Temurin JDK 21 installed user-local, but the Ghidra Windows provider rejects the managed TSplus PE (managed_target_unsupported); native control analysis timed out at 330 s on this host; IDA/JADX/Kuna unconfigured, Hopper unsupported on Windows; TSplus static metadata/resources/strings analyzed; TSplus runtime behavioral analysis BLOCKED (no isolated Windows VM/media).",
   "host": {
     "platform": "win32 x64",
-    "os": "Microsoft Windows 11 Pro 10.0.22000 (21H2), 64-bit",
-    "ramGB": 7.9,
+    "os": "Microsoft Windows 11 Pro 10.0.22000 (build 22000)",
+    "ramGB": 7.93,
     "node": "22.20.0",
     "npm": "10.9.9",
-    "opencode": "2.2.5"
+    "opencodeCli": "2.2.5",
+    "opencodeMcpClient": "2.3.2",
+    "shell": "Git Bash; PowerShell used for Windows signature/PE checks",
+    "ghidra": "12.1.4 (user-local, checksum-verified)",
+    "jdk": "21.0.13.1+2 (Temurin; user-local)"
   },
   "skill": {
     "id": "reverse-engineer-anything",
     "present": true,
     "loadedInSession": true,
-    "path": "C:\\Users\\mobinrgb\\.agents\\skills\\reverse-engineer-anything",
+    "path": "C:/Users/mobinrgb/.agents/skills/reverse-engineer-anything",
     "installedVersion": "42",
     "expectedVersion": "42",
     "installedToolCount": 207,
@@ -26,16 +30,18 @@
   "cli": {
     "present": true,
     "version": "6.7.0",
-    "invocation": "npx -y rea-agents@6.7.0",
     "onPath": false,
     "globalInstall": false,
-    "installations": {
-      "paths": [
-        "C:\\Users\\mobinrgb\\AppData\\Local\\npm-cache\\_npx\\a1722018f28f9df2\\node_modules\\.bin\\rea",
-        "C:\\Users\\mobinrgb\\AppData\\Local\\npm-cache\\_npx\\a1722018f28f9df2\\node_modules\\.bin\\rea.cmd"
-      ],
-      "state": "multiple"
+    "localInstall": {
+      "path": "C:/Users/mobinrgb/.local/share/rea-mcp/node_modules/rea-agents",
+      "packageCount": 174,
+      "sizeMB": 277,
+      "command": "npm install --prefix C:/Users/mobinrgb/.local/share/rea-mcp --no-audit --no-fund rea-agents@6.7.0"
     },
+    "invocations": [
+      "C:/Program Files/nodejs/node.exe C:/Users/mobinrgb/.local/share/rea-mcp/node_modules/rea-agents/scripts/rea.mjs",
+      "npx -y rea-agents@6.7.0"
+    ],
     "catalog": {
       "cliCommands": 153,
       "mcpTools": 207,
@@ -44,247 +50,385 @@
         "server": "2.3.1",
         "clientTest": "2.3.1",
         "core": "2.3.1"
-      }
+      },
+      "toolsSha256": "af39310c9591bb981893ec0d2188b1bcf6e9cc8ba3ac513d5bbefc8ddcb85639",
+      "promptsSha256": "7152916ab48bd2a9677a5ad9cdbde0a51dc53c113934952ad096e93f5f18aa7e",
+      "combinedSha256": "96d8f6e6ea1b1ba13557216624a3461c738729d53c79b4b0100d1f3a3a32441c"
     },
     "testedCommands": [
       {
-        "command": "npx -y rea-agents@6.7.0 --version",
+        "command": "node <rea>/scripts/rea.mjs --version",
         "exitCode": 0,
         "result": "6.7.0"
       },
       {
-        "command": "npx -y rea-agents@6.7.0 --help",
+        "command": "node <rea>/scripts/rea.mjs doctor --client opencode --json",
         "exitCode": 0,
-        "result": "Command surface printed; the first invocation in this session exceeded a 180-second shell timeout and later completed in the background with exit 0."
+        "result": "healthy=true; environment_healthy=false; OpenCode registration aligned; native providers missing; live_server unknown"
       },
       {
-        "command": "npx -y rea-agents@6.7.0 doctor --client opencode --json",
+        "command": "node <rea>/scripts/rea.mjs capabilities --json",
         "exitCode": 0,
-        "result": "healthy=true; environment_healthy=false; opencode registration aligned; native providers unavailable."
+        "result": "44,347 bytes; provider capability report"
       },
       {
-        "command": "npx -y rea-agents@6.7.0 capabilities --json",
+        "command": "node <rea>/scripts/rea.mjs analyze-javascript-application <owned-app> --json",
         "exitCode": 0,
-        "result": "Provider capability report (44,401 bytes)."
+        "result": "Evidence ev_25cbc65dd8b35bc37cf6d5568818a7158eebcc7618da630b5462e01d9c08542e"
+      },
+      {
+        "command": "node <rea>/scripts/rea.mjs inspect-pe-resources C:/Program Files/Git/usr/bin/ls.exe --json",
+        "exitCode": 0,
+        "result": "Evidence ev_82a7979be881c61b54773ae1a5f63178a63f1f059e4734f021522cb3fdf3e959"
+      },
+      {
+        "command": "node <rea>/scripts/rea.mjs inspect-pe-resources <TSplus bootstrapper> --json",
+        "exitCode": 0,
+        "result": "Evidence ev_e772f22be34d04b35a2ea8af8e07d14f80f8a36f8d9c8f36d59fc28a37da4149 (Remote Access), ev_3daaf2e3b839bec0f78ce090a3408f322f2fa6e674dafbd6e9830f2aedd36dce (Advanced Security)"
       }
     ]
-  },
-  "doctor": {
-    "command": "npx -y rea-agents@6.7.0 doctor --client opencode --json",
-    "exitCode": 0,
-    "healthy": true,
-    "environmentHealthy": false,
-    "scope": {
-      "mode": "explicit",
-      "clients": [
-        "opencode"
-      ],
-      "providers": [],
-      "skill": false,
-      "target": null
-    },
-    "scopeChecks": [
-      {
-        "name": "node",
-        "ok": true,
-        "classification": "healthy",
-        "detail": "22.20.0"
-      },
-      {
-        "name": "registration:opencode",
-        "ok": true,
-        "classification": "healthy",
-        "detail": "C:\\Users\\mobinrgb\\.config\\opencode\\opencode.jsonc"
-      }
-    ],
-    "liveServerState": "unknown",
-    "skillState": "aligned",
-    "opencodeRegistrationState": "aligned",
-    "note": "healthy applies to the explicit client scope; environmentHealthy=false reflects wider failed checks."
   },
   "mcp": {
     "registered": true,
     "client": "opencode",
-    "configPath": "C:\\Users\\mobinrgb\\.config\\opencode\\opencode.jsonc",
+    "configPath": "C:/Users/mobinrgb/.config/opencode/opencode.jsonc",
+    "configBackup": "C:/Users/mobinrgb/.config/opencode/opencode.jsonc.bak-2026-12-02-rea",
     "registrationCommand": [
-      "cmd.exe",
-      "/d",
-      "/c",
-      "npx",
-      "-y",
-      "rea-agents@6.7.0",
+      "C:/Program Files/nodejs/node.exe",
+      "C:/Users/mobinrgb/.local/share/rea-mcp/node_modules/rea-agents/scripts/rea.mjs",
       "mcp"
     ],
     "enabled": true,
     "registrationState": "aligned",
-    "connected": false,
-    "usableInActiveSession": false,
-    "clientConnection": {
-      "status": "failed",
-      "error": "Request timed out",
-      "evidence": "opencode mcp list",
+    "connected": true,
+    "usableInActiveSession": true,
+    "toolCount": 207,
+    "clientStatus": {
+      "command": "opencode mcp list (cwd=D:/Desktop/Codes/Projects/netplus)",
+      "timestampUtc": "2026-12-02T19:48:48Z",
       "observedOutput": [
         "animorio connected",
         "browse connected",
-        "rea failed: Request timed out",
+        "rea connected",
         "vibefarsi connected"
-      ],
-      "exitCode": 0,
-      "exitCodeMeaning": "The CLI exits 0 while reporting the server status; the status line is authoritative.",
-      "toolsExposedInActiveSession": 0,
-      "toolSearchResult": "search({query:'rea'}) returned zero items"
+      ]
     },
-    "standaloneServer": {
-      "status": "operational",
-      "serverInfo": {
-        "name": "rea",
-        "version": "6.7.0"
+    "logEvidence": [
+      {
+        "timestamp": "2026-12-02T19:17:58.259Z",
+        "message": "mcp connected",
+        "server": "rea",
+        "tools": 207,
+        "directory": "C:/Users/mobinrgb"
       },
-      "protocolVersion": "2024-11-05",
-      "toolCount": 207,
-      "sampleToolsPresent": [
-        "open_binary",
-        "inspect_pe_resources",
-        "analyze_javascript_application"
-      ],
-      "initializeMs": 46439,
-      "toolsListMs": 49773
+      {
+        "timestamp": "2026-12-02T19:18:01.084Z",
+        "message": "mcp connected",
+        "server": "rea",
+        "tools": 207,
+        "directory": "D:/Desktop/Codes/Projects/netplus"
+      }
+    ],
+    "serverIdentity": {
+      "package": {
+        "name": "rea-agents",
+        "version": "6.7.0",
+        "rootPath": "C:/Users/mobinrgb/.local/share/rea-mcp/node_modules/rea-agents",
+        "buildCommit": null
+      },
+      "server": {
+        "name": "rea",
+        "version": "6.7.0",
+        "startedAt": "2026-12-02T19:17:57.508Z",
+        "commandPath": "C:/Users/mobinrgb/.local/share/rea-mcp/node_modules/rea-agents/scripts/rea.mjs"
+      },
+      "sdk": {
+        "server": "2.3.1",
+        "clientTest": "2.3.1",
+        "core": "2.3.1"
+      },
+      "negotiatedProtocolVersion": "2025-11-25",
+      "client": {
+        "name": "opencode",
+        "version": "2.3.2"
+      },
+      "skill": {
+        "name": "reverse-engineer-anything",
+        "expectedVersion": "42"
+      },
+      "catalogCounts": {
+        "cliCommands": 153,
+        "mcpTools": 207,
+        "mcpPrompts": 6
+      }
     },
-    "observedLog": {
-      "netplusConnectFailure": "2026-12-02T08:16:43.287Z level=WARN message=\"mcp connect failed\" server=rea status.status=failed status.error=\"Request timed out\" directory=\"D:\\\\Desktop\\\\Codes\\\\Projects\\\\netplus\"",
-      "otherWorkspaceSuccess": "2026-12-02T11:46:25.727Z level=INFO message=\"mcp connected\" server=rea tools=207 directory=\"D:\\\\Desktop\\\\Projects\\\\hutter1\""
+    "timeouts": {
+      "configuredGlobalMs": {
+        "startup": 120000,
+        "catalog": 120000,
+        "execution": 600000
+      },
+      "configuredPerServerMs": 600000,
+      "note": "OpenCode normalizes the per-server integer timeout into startup/catalog/execution objects in its resolved config. Timeout values are milliseconds per the official OpenCode MCP documentation."
     },
     "diagnosis": {
-      "observation": "Standalone MCP initialization measured at ~46 seconds; OpenCode log connection spans were ~36-40 seconds.",
-      "inference": "The npx cold-start latency is consistent with the client 'Request timed out' failure. This is an inference from timing, not a vendor statement.",
-      "remediationApplied": false,
-      "possibleRemediation": [
-        "Pin/preinstall a rea executable on PATH to reduce MCP startup latency.",
-        "Increase the client MCP startup timeout if supported.",
-        "Restart OpenCode, verify opencode mcp list shows rea connected, and verify REA tools appear in the session.",
-        "Re-run doctor --client opencode --json after any authorized change."
-      ]
-    }
+      "rootCause": "The old registration launched npx on every client start. Direct node initialization measured 16.87 s to the first result and 25.13 s to tools/list; npx was slower. OpenCode connect attempts were failing with 'Request timed out' after http.span values of 38,037-48,426 ms, consistent with a startup-latency timeout.",
+      "evidence": [
+        "Direct-node stdio probe: FIRST_RESULT_MS=16870, TOOLS=207, TOTAL_MS=25131",
+        "Earlier npx probe: INITIALIZE_MS=46439, TOOLS_LIST_MS=49773",
+        "Pre-fix OpenCode log: repeated mcp connect failed with http.span 38037-48426 ms",
+        "Post-fix OpenCode log: mcp connected server=rea tools=207 for D:/Desktop/Codes/Projects/netplus"
+      ],
+      "remediationApplied": true,
+      "changes": [
+        "Installed rea-agents@6.7.0 into a stable local prefix outside the repository (not global, not on PATH)",
+        "Changed the OpenCode rea command from cmd.exe/npx to direct node + absolute scripts/rea.mjs",
+        "Set mcp.timeout.startup=120000 ms and catalog=120000 ms; execution=600000 ms",
+        "Set per-server rea timeout=600000 ms",
+        "Reloaded the client; verified rea connected and called REA tools through MCP"
+      ],
+      "configurationModified": true,
+      "backupPath": "C:/Users/mobinrgb/.config/opencode/opencode.jsonc.bak-2026-12-02-rea"
+    },
+    "ghidraProviderExposed": false,
+    "ghidraProviderNote": "The active OpenCode MCP server was not restarted with GHIDRA_INSTALL_DIR/JAVA_HOME. Ghidra was used in one-off CLI runs; the persistent MCP session exposes 207 portable tools but not the Ghidra provider."
   },
   "providers": {
-    "doctorNativeProviders": [
-      {
-        "id": "hopper",
-        "configured": false,
-        "available": false,
-        "reason": "HOPPER_LAUNCHER_PATH is unset; doctor classifies Hopper as missing_analysis_engine."
-      },
+    "enginesInstalled": true,
+    "installAttempted": true,
+    "note": "Ghidra 12.1.4 + Temurin JDK 21 were installed user-local as explicitly requested and checksum-verified. No Hopper, IDA, JADX, Kuna, Binwalk, Unblob or other engine was installed. Ghidra is available but rejects managed PE targets by design.",
+    "nativeCandidates": [
       {
         "id": "ghidra",
-        "configured": false,
-        "available": false,
-        "reason": "GHIDRA_INSTALL_DIR is not set."
+        "status": "available",
+        "code": null,
+        "reason": null,
+        "version": "12.1.4",
+        "installPath": "C:/Users/mobinrgb/.local/share/ghidra/ghidra_12.1.4_PUBLIC",
+        "javaVersion": "21.0.13.1",
+        "managedTargetSupport": false,
+        "note": "Provider configured and available. Windows Ghidra P0 accepts native PE only; managed TSplus PE is rejected with managed_target_unsupported."
+      },
+      {
+        "id": "hopper",
+        "status": "unavailable",
+        "code": "unsupported_host",
+        "reason": "Hopper integration is not supported on win32."
       },
       {
         "id": "ida",
-        "configured": false,
-        "available": false,
-        "reason": "IDA MCP registration is not configured; REA_IDA_MCP_CONFIG is unset."
+        "status": "unavailable",
+        "code": "not_configured",
+        "reason": "REA_IDA_MCP_CONFIG is unset; no upstream IDA MCP registration."
       },
       {
         "id": "jadx",
-        "configured": false,
-        "available": false,
+        "status": "unavailable",
+        "code": "not_configured",
         "reason": "REA_JADX_MCP_JAR is unset; caller-supplied jadx-headless-mcp 0.7.1 JAR required."
       },
       {
         "id": "kuna",
-        "configured": false,
-        "available": false,
+        "status": "unavailable",
+        "code": "not_configured",
         "reason": "REA_KUNA_COMMAND is unset; caller-supplied Kuna executable required."
       }
     ],
-    "capabilitiesReport": [
-      {
-        "id": "native-macos",
-        "name": "macOS native inspection utilities",
-        "operations": 9,
-        "availableOperations": 0,
-        "status": "unsupported_host"
-      },
+    "portable": [
       {
         "id": "rea-artifact-graph",
         "name": "REA safe artifact graph provider",
         "version": "1",
-        "operations": 6,
-        "availableOperations": 5,
+        "availableGroups": 2,
+        "totalGroups": 3,
         "note": "Apple asset catalogs require macOS assetutil."
       },
       {
         "id": "rea-dotnet-static",
         "name": "REA managed static analysis provider",
         "version": "1",
-        "operations": 3,
-        "availableOperations": 3
+        "availableGroups": 3,
+        "totalGroups": 3,
+        "note": "Available, but the TSplus CLI metadata was malformed (duplicate #GUID stream) and was not admitted."
       },
       {
         "id": "sqlite",
         "name": "REA SQLite database inspector",
-        "operations": 1,
-        "availableOperations": 0,
-        "status": "unsupported_version",
-        "note": "Requires Node.js 24.x >=24.15 or 26+ with DatabaseSync.limits; host is Node 22.20.0."
+        "version": null,
+        "availableGroups": 0,
+        "totalGroups": 1,
+        "note": "Requires Node.js 24.x >=24.15 or 26+ with native DatabaseSync.limits; host is Node 22.20.0."
+      },
+      {
+        "id": "native-macos",
+        "name": "macOS native inspection utilities",
+        "version": null,
+        "availableGroups": 0,
+        "totalGroups": 4,
+        "note": "Unsupported on Windows."
       }
     ],
-    "nativeAnalysisAvailable": false,
-    "environmentVariables": {
-      "GHIDRA_INSTALL_DIR": null,
-      "HOPPER_LAUNCHER_PATH": null,
-      "REA_IDA_MCP_CONFIG": null,
-      "REA_JADX_MCP_JAR": null,
-      "REA_KUNA_COMMAND": null,
-      "REA_TSHARK_COMMAND": null,
-      "REA_WABT_BIN_DIRECTORY": null,
-      "REA_SIGROK_COMMAND": null
-    },
-    "executablesNotFound": [
-      "ghidra",
-      "ghidraRun",
-      "analyzeHeadless",
-      "hopper",
-      "rizin",
-      "cutter",
-      "jadx",
-      "apktool",
-      "tshark",
-      "capinfos",
-      "sigrok-cli",
-      "wabt",
-      "wasm2wat",
-      "binwalk",
-      "unblob"
+    "doctorInspections": [
+      {
+        "id": "ghidra",
+        "configured": true,
+        "available": true,
+        "classification": "available",
+        "note": "post-user-local-install; version 12.1.4; managed TSplus PE rejected with managed_target_unsupported"
+      },
+      {
+        "id": "ida",
+        "configured": false,
+        "available": false,
+        "classification": "missing_analysis_engine"
+      },
+      {
+        "id": "jadx",
+        "configured": false,
+        "available": false,
+        "classification": "missing_analysis_engine"
+      },
+      {
+        "id": "kuna",
+        "configured": false,
+        "available": false,
+        "classification": "missing_analysis_engine"
+      }
     ],
-    "executablesFound": {
-      "java": "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath\\java"
+    "doctorEnvironmentHealthy": false,
+    "ghidraInstall": {
+      "version": "12.1.4",
+      "releaseTag": "Ghidra_12.1.4_build",
+      "asset": "ghidra_12.1.4_PUBLIC_20260921.zip",
+      "sizeBytes": 569649598,
+      "sha256": "ddac49f903da9d5bac833e5cc79395098b9c33cfd3279be5f31bd00387d2d4db",
+      "checksumVerified": true,
+      "installPath": "C:/Users/mobinrgb/.local/share/ghidra/ghidra_12.1.4_PUBLIC",
+      "jdk": {
+        "version": "21.0.13.1+2",
+        "vendor": "Eclipse Temurin",
+        "sha256": "bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2",
+        "installPath": "C:/Users/mobinrgb/.local/share/jdk21/jdk-21.0.13.1+2"
+      },
+      "installedAtUtc": "2026-12-02T20:40:41Z",
+      "downloadSeconds": 1182
     }
   },
-  "runtimeAnalysis": {
-    "target": "TSplus Remote Access 19.50 / Advanced Security 7.5",
-    "runtimeBehavioralAnalysis": "BLOCKED",
-    "staticDecompilation": "NOT PERFORMED",
-    "reasons": [
-      "No isolated Windows VM exists; Get-VM returned no rows, host has 7.9 GB RAM and Windows 11 Pro 10.0.22000.",
-      "The TSplus bootstrappers were not executed on this production workstation; no TSplus installation traces were found in the checked locations.",
-      "No native analysis provider (Hopper, Ghidra, IDA, JADX, Kuna) is available.",
-      "The REA MCP connection is not usable in the active NetPlus OpenCode session (Request timed out).",
-      "Proprietary internals were not inspected and no proprietary code/assets were copied."
+  "selftests": {
+    "javascript": {
+      "target": "owned 3-file ES module app (index.js, lib/greeting.js, lib/flags.js)",
+      "targetPathAtRun": "C:/Users/mobinrgb/AppData/Local/Temp/rea-selftest-js",
+      "cliCommand": "node <rea>/scripts/rea.mjs analyze-javascript-application <path> --json",
+      "cliEvidenceId": "ev_25cbc65dd8b35bc37cf6d5568818a7158eebcc7618da630b5462e01d9c08542e",
+      "mcpEvidenceId": "ev_9482fd07854be5e895adfb74f2dc5a707cc03fe1aeaa16818501fc0a9bd31f26",
+      "statistics": {
+        "relevantFiles": 4,
+        "parsedJavascriptFiles": 3,
+        "visitedAstNodes": 94,
+        "findings": 6,
+        "parseFailures": 0
+      }
+    },
+    "peResources": {
+      "target": "C:/Program Files/Git/usr/bin/ls.exe (GNU coreutils, GPL, open source)",
+      "sha256": "b45981580702029cfeeffc8ca69e2a4d1e9c68914009e94c31ffec9cbc544aa5",
+      "bytes": 149479,
+      "cliEvidenceId": "ev_82a7979be881c61b54773ae1a5f63178a63f1f059e4734f021522cb3fdf3e959",
+      "format": "pe32-plus",
+      "machine": 34404,
+      "resourceCount": 1,
+      "resourceTypes": [
+        24
+      ],
+      "coverage": {
+        "status": "complete",
+        "examinedEntries": 3,
+        "resources": 1
+      },
+      "mcpEvidenceId": "ev_776cafc9e3d7c6a0ba098b82c87d5ee10fdcf38a949e7c47a6150f715ee4eaba"
+    },
+    "mcpToolCallsSucceeded": [
+      "tools.rea.binary_session",
+      "tools.rea.analyze_javascript_application",
+      "tools.rea.inspect_managed_artifact",
+      "tools.rea.inspect_pe_resources"
     ],
-    "performed": false,
-    "evidenceIds": [],
-    "claimsAllowed": [
-      "Bootstrapper size, file version, SHA-256 and Authenticode signer/status were verified with operating-system tools.",
-      "The 2FA download is a 976-byte non-installer response and is not valid."
+    "tsplusManagedEvidenceIds": [
+      "ev_df49d7f167118ab142fd9f5e9ef027b6cb8ab9faa744c749f5e91de6b42d4a1e",
+      "ev_3a47e31d0c4989eb5d002eba494d685b2b565b4faca36e03b23c6a065f4544cd"
     ],
-    "claimsNotAllowed": [
-      "TSplus runtime behavior, UI workflow behavior, security-control behavior or performance",
-      "TSplus internal implementation details or decompiled logic",
-      "Parity percentages beyond documentation-based inventory coverage"
-    ]
+    "portableTools": {
+      "method": "Live REA 6.7.0 MCP tools, read-only, no execution",
+      "results": [
+        {
+          "file": "Setup-TSplus.exe",
+          "tool": "inspect_pe_resources",
+          "evidenceId": "ev_3aa08e06d4f61ee64d9b96f6f41fda6c50f11988251b43632bbd9fc3a7eeba3d",
+          "format": "pe32",
+          "resources": 6,
+          "coverage": "complete (16 examined, 6 resources)"
+        },
+        {
+          "file": "Setup-TSplus.exe",
+          "tool": "inspect_go_binary",
+          "evidenceId": "ev_aaf7b406d122f5d6c48a8b6a036eac8fc68fdb87b34554b5ddeba2ad604de0fe",
+          "format": "pe",
+          "architecture": "386",
+          "result": "no Go build-info record found"
+        },
+        {
+          "file": "Setup-TSplus.exe",
+          "tool": "inspect_rust_binary",
+          "evidenceId": "ev_f53bf1896bd41b07c1e3380225505c1611dc53e60ab6b942b3c267836350775a",
+          "format": "pe",
+          "architecture": "386",
+          "result": "no .dep-v0 section found"
+        },
+        {
+          "file": "Setup-TSplus-Security.exe",
+          "tool": "inspect_pe_resources",
+          "evidenceId": "ev_e7a38835213a0e4bdeaa52a8f4399303c6e96f472bebe6f70c9b790953eac01f",
+          "format": "pe32",
+          "resources": 6,
+          "coverage": "complete (16 examined, 6 resources)"
+        },
+        {
+          "file": "Setup-TSplus-Security.exe",
+          "tool": "inspect_go_binary",
+          "evidenceId": "ev_ae925c997fed36a5cafbedb33bfe9115da01088852969ae542ee876231816e84",
+          "format": "pe",
+          "architecture": "386",
+          "result": "no Go build-info record found"
+        },
+        {
+          "file": "Setup-TSplus-Security.exe",
+          "tool": "inspect_rust_binary",
+          "evidenceId": "ev_c97f381efe302f700b11fa818e5e48bd6b8535160dafcd98fed59eb6bd2d58d7",
+          "format": "pe",
+          "architecture": "386",
+          "result": "no .dep-v0 section found"
+        },
+        {
+          "file": "Setup-TSplus-2FA.exe",
+          "tool": "inspect_pe_resources",
+          "errorCode": "invalid_request",
+          "error": "Expected an MZ PE image"
+        },
+        {
+          "file": "Setup-TSplus-2FA.exe",
+          "tool": "inspect_go_binary",
+          "errorCode": "unsupported_target",
+          "error": "Only ELF, PE, and thin Mach-O native images are supported"
+        },
+        {
+          "file": "Setup-TSplus-2FA.exe",
+          "tool": "inspect_rust_binary",
+          "errorCode": "unsupported_target",
+          "error": "Only ELF, PE, and thin Mach-O native images are supported"
+        }
+      ],
+      "note": "No Go or Rust build metadata was found in either valid bootstrapper. This is a bounded negative result, not proof of language or compiler. The 2FA file is an HTML 404 page, not a PE."
+    }
   },
   "referenceArtifacts": [
     {
@@ -293,10 +437,53 @@
       "sizeBytes": 5228344,
       "fileVersion": "19.50.0.0",
       "productName": "Setup",
+      "companyName": "TSplus",
       "sha256": "B731212FE1151CFFB54489D780DF338874AADCCD98AC5642EAF1A65F4ED47BC7",
       "authenticodeStatus": "Valid",
       "signer": "CN=TSplus SAS, O=TSplus SAS, STREET=9 PLACE JACQUES MARETTE, L=Paris, S=Ile-de-France, C=FR, SERIALNUMBER=534 931 142, OID.2.5.4.15=Private Organization",
-      "matchesRecordedEvidence": true,
+      "signerThumbprint": "9C2B63BA4C31C1E2AE8F81DAC857FEAC38E24EA0",
+      "signerNotBeforeUtc": "2026-05-04T16:35:34Z",
+      "signerNotAfterUtc": "2027-08-06T16:35:34Z",
+      "timeStamper": "CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1, O=DigiCert, Inc., C=US",
+      "timeStamperThumbprint": "51D9ABDA034973D84F4266ACA48248E6B369C439",
+      "pe": {
+        "machine": "0x14c",
+        "optionalHeader": "pe32",
+        "sections": 3,
+        "textEntropy": 7.967,
+        "imports": [
+          "mscoree.dll"
+        ],
+        "debugPdb": "Setup-TSplus.pdb",
+        "overlayBytes": 13112,
+        "certificateTableBytes": 13112,
+        "cliRuntimeVersion": "2.5",
+        "cliFlags": [
+          "il-only"
+        ]
+      },
+      "resources": {
+        "evidenceId": "ev_e772f22be34d04b35a2ea8af8e07d14f80f8a36f8d9c8f36d59fc28a37da4149",
+        "count": 6,
+        "types": [
+          "RT_ICON x3",
+          "RT_GROUP_ICON x1",
+          "RT_VERSION x1",
+          "RT_MANIFEST x1"
+        ],
+        "iconSizes": [
+          "248x248",
+          "125x125",
+          "48x48"
+        ],
+        "manifestSha256": "b0f343e1c09319470875c30aad34859c7a4a428aed73cf88676f7767ad360b0a",
+        "manifestRequiresAdministrator": true
+      },
+      "managedClassification": {
+        "status": "malformed",
+        "evidenceId": "ev_df49d7f167118ab142fd9f5e9ef027b6cb8ab9faa744c749f5e91de6b42d4a1e",
+        "issue": "Duplicate metadata stream #GUID at file offset 4627996; assembly metadata not admitted; no decompilation attempted"
+      },
       "executed": false
     },
     {
@@ -305,59 +492,188 @@
       "sizeBytes": 3463960,
       "fileVersion": "7.5.0.0",
       "productName": "Setup",
+      "companyName": "Remote Access World",
       "sha256": "33E781EB5F1A4EE34E71E888A83EF9D04BD2D4471AE70368F566049E6E524897",
       "authenticodeStatus": "Valid",
       "signer": "CN=TSplus SAS, O=TSplus SAS, STREET=9 PLACE JACQUES MARETTE, L=Paris, S=Ile-de-France, C=FR, SERIALNUMBER=534 931 142, OID.2.5.4.15=Private Organization",
-      "matchesRecordedEvidence": true,
+      "signerThumbprint": "9C2B63BA4C31C1E2AE8F81DAC857FEAC38E24EA0",
+      "signerNotBeforeUtc": "2026-05-04T16:35:34Z",
+      "signerNotAfterUtc": "2027-08-06T16:35:34Z",
+      "timeStamper": "CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1, O=DigiCert, Inc., C=US",
+      "timeStamperThumbprint": "51D9ABDA034973D84F4266ACA48248E6B369C439",
+      "pe": {
+        "machine": "0x14c",
+        "optionalHeader": "pe32",
+        "sections": 3,
+        "textEntropy": 7.9311,
+        "imports": [
+          "mscoree.dll"
+        ],
+        "debugPdb": "Setup-TSplus-Security.pdb",
+        "overlayBytes": 13080,
+        "certificateTableBytes": 13080,
+        "cliRuntimeVersion": "2.5",
+        "cliFlags": [
+          "il-only"
+        ]
+      },
+      "resources": {
+        "evidenceId": "ev_3daaf2e3b839bec0f78ce090a3408f322f2fa6e674dafbd6e9830f2aedd36dce",
+        "count": 6,
+        "types": [
+          "RT_ICON x3",
+          "RT_GROUP_ICON x1",
+          "RT_VERSION x1",
+          "RT_MANIFEST x1"
+        ],
+        "iconSizes": [
+          "248x248",
+          "125x125",
+          "48x48"
+        ],
+        "manifestSha256": "b0f343e1c09319470875c30aad34859c7a4a428aed73cf88676f7767ad360b0a",
+        "manifestRequiresAdministrator": true
+      },
+      "managedClassification": {
+        "status": "malformed",
+        "evidenceId": "ev_3a47e31d0c4989eb5d002eba494d685b2b565b4faca36e03b23c6a065f4544cd",
+        "issue": "Duplicate metadata stream #GUID at file offset 2894680; assembly metadata not admitted; no decompilation attempted"
+      },
       "executed": false
     },
     {
       "name": "TSplus Two-Factor Authentication",
       "installer": "Setup-TSplus-2FA.exe",
       "sizeBytes": 976,
-      "fileVersion": "",
+      "fileVersion": null,
       "sha256": "59EF226E7FF4D91059C32A281F74CF5350C46D68B07E64EB5DEF33BE221CEBBD",
       "authenticodeStatus": "UnknownError",
       "status": "DOWNLOAD_FAILED",
-      "note": "Recorded evidence describes a 976-byte non-PE response; Authenticode status UnknownError; must not be executed.",
-      "matchesRecordedEvidence": true,
+      "format": "HTML 404 Apache error page",
+      "observedTitle": "Object not found!",
+      "note": "The URL returned a 976-byte HTML 404 page, not a PE installer. It must not be executed.",
       "executed": false
     }
   ],
-  "installationTrace": {
-    "installDirectories": {
-      "C:\\Program Files\\TSplus": false,
-      "C:\\Program Files (x86)\\TSplus": false,
-      "C:\\ProgramData\\TSplus": false,
-      "C:\\TSplus": false
-    },
-    "uninstallRegistryEntries": [],
-    "tsplusProcesses": [],
-    "tsplusServices": [],
-    "note": "A broad service-name query matched built-in Windows RAS services (RasAuto, RasMan, RemoteAccess), not TSplus.",
-    "vmCheck": {
-      "command": "Get-VM",
-      "exitCode": 0,
-      "rows": 0
+  "staticAnalysis": {
+    "performed": true,
+    "scope": "Signatures/hashes, PE headers/imports/debug directory/reproducible-build marker/overlay, embedded manifest, RT_VERSION metadata, portable PE resource inventory, managed static classification (summary), keyword-filtered ASCII/UTF-16LE strings. No execution, decompilation or protected-internal bypass.",
+    "tools": [
+      "PowerShell Get-FileHash/Get-AuthenticodeSignature/VersionInfo",
+      "Custom Node PE header parser",
+      "REA 6.7.0 inspect-pe-resources",
+      "REA 6.7.0 inspect-managed-artifact (detail summary)",
+      "Custom ASCII/UTF-16LE string scanner"
+    ],
+    "findings": [
+      "Both bootstrappers are PE32 .NET/CLI executables importing mscoree.dll, with 3 sections and high-entropy .text (7.967 / 7.9311).",
+      "Both have 6 resources: RT_ICON x3 (248x248, 125x125, 48x48), RT_GROUP_ICON x1, RT_VERSION x1, RT_MANIFEST x1.",
+      "The embedded manifest is identical in both files and requests requireAdministrator; supportedOS GUIDs cover Windows Vista through Windows 10.",
+      "The certificate table exactly occupies the overlay (13,112 / 13,080 bytes); no additional unsigned appended payload was observed.",
+      "REA's portable managed provider did not admit the CLI metadata: duplicate #GUID stream at offsets 4,627,996 and 2,894,680. Assembly/reference metadata was not recovered; no protection bypass was attempted.",
+      "Static strings reference Setup._7zip.7z.exe/.dll, eight installer language INI files per product, download/update identifiers, license/proxy controls (Security), and Advanced Security installation slides.",
+      "The 2FA download is a 976-byte Apache 404 HTML page, not a PE file."
+    ],
+    "managedMetadataLimitation": "Duplicate #GUID metadata stream prevented portable managed metadata extraction; cause not established and no obfuscation/protection bypass was attempted.",
+    "evidencePaths": [
+      "research/evidence/rea-2026-12-02/tsplus-static.json",
+      "research/evidence/rea-2026-12-02/tsplus-static-strings.json",
+      "research/evidence/rea-2026-12-02/selftests.json",
+      "research/evidence/rea-2026-12-02/runtime-environment.json",
+      "research/evidence/rea-2026-12-02/portable-tools.json",
+      "research/evidence/rea-2026-12-02/ghidra-attempt.json"
+    ],
+    "ghidraAttempt": {
+      "installed": true,
+      "ghidraVersion": "12.1.4",
+      "jdk": "21.0.13.1+2",
+      "providerAvailable": true,
+      "installerRetry": {
+        "target": "D:/Desktop/Codes/Projects/netplus/research/reference-products/Setup-TSplus.exe",
+        "sha256": "b731212fe1151cffb54489d780df338874aadccd98ac5642eaf1a65f4ed47bc7",
+        "command": "node <rea>/scripts/rea.mjs analyze <target> --provider ghidra --format json",
+        "exitCode": 1,
+        "durationSeconds": 36.728,
+        "errorCode": "capability_unavailable",
+        "errorCategory": "unsupported_provider",
+        "selectionReason": "target_unsupported",
+        "rejectionCode": "managed_target_unsupported",
+        "rejectionReason": "Windows Ghidra P0 accepts native PE applications and DLLs; managed or unclassified PE targets are unsupported.",
+        "evidenceId": null,
+        "binaryOverviewProduced": false
+      },
+      "nativeControl": [
+        {
+          "target": "C:/Program Files/Git/usr/bin/ls.exe",
+          "sha256": "b45981580702029cfeeffc8ca69e2a4d1e9c68914009e94c31ffec9cbc544aa5",
+          "errorCode": "provider_timeout",
+          "timeoutMs": 330000,
+          "durationSeconds": 347.28
+        },
+        {
+          "target": "C:/Program Files/Git/usr/bin/true.exe",
+          "sha256": "e3ce235425032cc3e1262f46b414b1b88f971724104916690f24e25c4663d474",
+          "errorCode": "provider_timeout",
+          "timeoutMs": 330000,
+          "durationSeconds": 391.552
+        }
+      ],
+      "conclusion": "Ghidra is configured and available, but the TSplus managed PE is rejected by design; no open_binary/binary_overview/decompilation was produced. Native control analysis started and imported the PE, but timed out at 330 s on this host.",
+      "evidencePath": "research/evidence/rea-2026-12-02/ghidra-attempt.json"
     }
   },
+  "runtimeAnalysis": {
+    "status": "BLOCKED",
+    "performed": false,
+    "reasons": [
+      "No isolated Windows VM or Windows installation media is available.",
+      "Get-VM returned zero rows; the Hyper-V VM directory does not exist; only an unrelated Arch Linux ISO was found.",
+      "The Windows Sandbox binary is absent.",
+      "The signed bootstrappers were not executed on this production workstation.",
+      "No TSplus install directories, uninstall entries, processes, services or scheduled tasks were found.",
+      "Prefetch was not readable without elevation; no prefetch-based execution claim is made."
+    ],
+    "environment": {
+      "os": "Microsoft Windows 11 Pro 10.0.22000",
+      "ramGB": 7.93,
+      "hypervServices": "vmms and vmcompute running; zero VMs",
+      "mediaFound": [
+        "D:/Downloads/archlinux-2026.08.01-x86_64.iso (unrelated; not Windows)"
+      ],
+      "windowsSandboxBinary": false
+    },
+    "claimsAllowed": [
+      "File size, version, SHA-256, Authenticode status/signer/thumbprint/timestamp",
+      "PE header/resource/manifest/static string metadata",
+      "The 2FA URL returned a 404 HTML page"
+    ],
+    "claimsNotAllowed": [
+      "TSplus runtime behavior, UI workflow, security-control behavior or performance",
+      "TSplus internal implementation or decompiled logic",
+      "Parity percentages beyond documentation/static inventory coverage"
+    ]
+  },
   "safety": {
-    "configurationModified": false,
-    "reaSetupRun": false,
-    "enginesInstalled": false,
+    "configurationModified": true,
+    "configurationScope": "OpenCode global config (backup created) and a local npm package prefix outside the repository",
+    "enginesInstalled": true,
     "globalNpmInstall": false,
     "tsplusInstallerExecuted": false,
     "licensingOrActivationBypassed": false,
     "protectedInternalsInspected": false,
     "proprietaryCodeOrAssetsCopied": false,
-    "runtimeCapturePerformed": false
+    "runtimeCapturePerformed": false,
+    "engineScope": "Ghidra 12.1.4 + Temurin JDK 21 installed user-local (Apache-2.0 / GPLv2+CE); no other analysis engines installed"
   },
   "limitations": [
-    "doctor 'healthy=true' applies to the explicitly selected client registration scope; environment_healthy=false reflects wider failed checks, including missing analysis engines and unconfigured registrations for other clients.",
-    "doctor cannot prove that the active client session is connected; opencode mcp list and the session tool catalog were used for that check.",
-    "opencode mcp list may report cached status; the absence of REA tools in the session corroborates the failed state.",
-    "The npx startup timing diagnosis is an inference from observed timings, not a vendor guarantee.",
-    "capabilities --json does not list unconfigured native providers; doctor is authoritative for their absence.",
-    "No REA analysis was run against the TSplus bootstrappers, so their internal implementation type and behavior remain unverified."
+    "doctor live_server.state is 'unknown'; binary_session was used to inspect the live server identity.",
+    "opencode mcp list must be run from the project directory; from /tmp it reported 'No MCP servers configured'.",
+    "The pre-fix timing diagnosis is an inference from observed timings, not a vendor statement.",
+    "Managed CLI metadata was malformed for both installers; no cause is asserted.",
+    "String/resource presence is installer metadata, not runtime behavior evidence.",
+    "No runtime TSplus analysis was performed; .project-state/BLOCKERS.md B-01 remains in force.",
+    "Ghidra 12.1.4 is installed and available, but its Windows provider rejects managed PE targets; no decompilation of the TSplus bootstrappers was possible.",
+    "Native Ghidra control analysis of GPL ls.exe/true.exe started but exceeded the 330 s startup deadline on this host; no completed native Evidence was produced.",
+    "A late binary_session refresh timed out at 20 s while probing inspect_apktool_client/windows_path_lookup; a direct inspect_pe_resources call still succeeded, so the MCP connection remained usable."
   ]
 }

@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-02T19:46:18.673Z",
+  "status": "BLOCKED",
+  "reason": "No isolated Windows VM or Windows installation media is available. The signed TSplus bootstrappers were not executed on this production workstation.",
+  "host": {
+    "checkedAtUtc": "2026-12-02T19:35:27.4524048Z",
+    "os": "Microsoft Windows 11 Pro",
+    "version": "10.0.22000",
+    "build": "22000",
+    "ramGB": 7.93,
+    "hypervServices": [
+      {
+        "Name": "vmcompute",
+        "Status": 4,
+        "StartType": 3
+      },
+      {
+        "Name": "vmms",
+        "Status": 4,
+        "StartType": 2
+      }
+    ],
+    "vms": [],
+    "vmsError": null,
+    "installDirs": [
+      {
+        "path": "C:\\Program Files\\TSplus",
+        "exists": false
+      },
+      {
+        "path": "C:\\Program Files (x86)\\TSplus",
+        "exists": false
+      },
+      {
+        "path": "C:\\ProgramData\\TSplus",
+        "exists": false
+      },
+      {
+        "path": "C:\\TSplus",
+        "exists": false
+      }
+    ],
+    "uninstallEntries": [],
+    "processes": [],
+    "services": [],
+    "prefetchReadable": false,
+    "prefetch": [],
+    "scheduledTasks": []
+  },
+  "vmMedia": {
+    "sandboxBinary": false,
+    "hyperVVmDir": {
+      "path": "C:\\ProgramData\\Microsoft\\Windows\\Hyper-V\\Virtual Machines",
+      "exists": false,
+      "count": 0
+    },
+    "media": [
+      {
+        "FullName": "D:\\Downloads\\archlinux-2026.08.01-x86_64.iso",
+        "Length": 1597014016,
+        "LastWriteTimeUtc": "/Date(1788189316557)/"
+      }
+    ],
+    "mediaCount": 1
+  },
+  "twoFactorDownload": {
+    "file": "Setup-TSplus-2FA.exe",
+    "bytes": 976,
+    "sha256": "59EF226E7FF4D91059C32A281F74CF5350C46D68B07E64EB5DEF33BE221CEBBD",
+    "authenticode": "UnknownError",
+    "format": "HTML 404 error page from dl-files.com Apache server",
+    "observedFirstLine": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+    "observedTitle": "Object not found!",
+    "httpStatusInBody": "404"
+  },
+  "installationTraces": {
+    "installDirsPresent": false,
+    "uninstallEntries": 0,
+    "processes": 0,
+    "services": 0,
+    "scheduledTasks": 0,
+    "prefetchReadable": false,
+    "prefetchTsplusEntries": 0,
+    "note": "Prefetch directory was not readable without elevation; absence of prefetch evidence is not asserted."
+  },
+  "nonClaims": [
+    "No TSplus runtime behavior, UI workflow, security behavior or performance was observed",
+    "No installer was executed",
+    "No trial/licensing restriction was bypassed",
+    "No decompilation or protected-internal inspection was performed"
+  ]
+}

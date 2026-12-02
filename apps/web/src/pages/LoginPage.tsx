@@ -1,21 +1,24 @@
 import * as React from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, KeyRound, Loader2, LockKeyhole, ShieldCheck, Terminal, UserRound } from "lucide-react";
+import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Building2, Fingerprint, KeyRound, Loader2, LockKeyhole, ShieldCheck, Terminal, UserRound } from "lucide-react";
 import { Badge, Button, Field, Input } from "@netplus/ui";
 import { ApiError, get } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { readableForeground } from "../lib/format";
 import { useI18n } from "../lib/i18n";
-import type { Branding } from "../lib/types";
+import type { Branding, OidcStatus } from "../lib/types";
+import { passkeyErrorMessage, passkeysSupported } from "../lib/webauthn";
 
 type MfaMode = "totp" | "recovery";
 
 export function LoginPage() {
-  const { user, login } = useAuth();
+  const { user, login, loginWithPasskey } = useAuth();
   const { t, locale, setLocale } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
   const [branding, setBranding] = React.useState<Branding | null>(null);
+  const [sso, setSso] = React.useState<OidcStatus | null>(null);
   const [identifier, setIdentifier] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [totp, setTotp] = React.useState("");
@@ -23,19 +26,54 @@ export function LoginPage() {
   const [mfaRequired, setMfaRequired] = React.useState(false);
   const [mfaMode, setMfaMode] = React.useState<MfaMode>("totp");
   const [error, setError] = React.useState<string | null>(null);
+  const [ssoError, setSsoError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [passkeyBusy, setPasskeyBusy] = React.useState(false);
+  const [passkeySupported] = React.useState(() => passkeysSupported());
 
   React.useEffect(() => {
     get<{ branding: Branding }>("/public/branding")
       .then((result) => setBranding(result.branding))
       .catch(() => undefined);
+    get<OidcStatus>("/auth/oidc/status")
+      .then(setSso)
+      .catch(() => undefined);
   }, []);
+
+  const oidcErrorCode = searchParams.get("oidc_error");
+  React.useEffect(() => {
+    if (!oidcErrorCode) {
+      setSsoError(null);
+      return;
+    }
+    const known = [
+      "OIDC_NOT_CONFIGURED",
+      "OIDC_UNAVAILABLE",
+      "OIDC_CALLBACK_INVALID",
+      "OIDC_TRANSACTION_INVALID",
+      "OIDC_EXCHANGE_FAILED",
+      "OIDC_EMAIL_UNVERIFIED",
+      "OIDC_PROVISIONING_DISABLED",
+      "OIDC_ACCOUNT_NOT_LINKED",
+      "OIDC_DEFAULT_ROLE_INVALID",
+      "ACCOUNT_DISABLED",
+      "ACCOUNT_LOCKED",
+    ];
+    const key = known.includes(oidcErrorCode) ? oidcErrorCode : "GENERIC";
+    setSsoError(t(`login.ssoError.${key}`, t("login.ssoError.GENERIC")));
+  }, [oidcErrorCode, t]);
 
   if (user) {
     const target = (location.state as { from?: string } | null)?.from;
     if (user.mustChangePassword) return <Navigate to="/profile" replace />;
     return <Navigate to={target ?? (user.permissions.length ? "/admin" : "/")} replace />;
   }
+
+  const finishLogin = (loggedIn: { mustChangePassword: boolean; permissions: string[] }) => {
+    if (loggedIn.mustChangePassword) navigate("/profile", { replace: true });
+    else if (loggedIn.permissions.length) navigate((location.state as { from?: string } | null)?.from ?? "/admin", { replace: true });
+    else navigate("/", { replace: true });
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -47,9 +85,7 @@ export function LoginPage() {
         password,
         ...(mfaRequired ? (mfaMode === "totp" ? { totp } : { recoveryCode: recovery }) : {}),
       });
-      if (loggedIn.mustChangePassword) navigate("/profile", { replace: true });
-      else if (loggedIn.permissions.length) navigate((location.state as { from?: string } | null)?.from ?? "/admin", { replace: true });
-      else navigate("/", { replace: true });
+      finishLogin(loggedIn);
     } catch (err) {
       if (err instanceof ApiError && err.code === "MFA_REQUIRED") {
         setMfaRequired(true);
@@ -61,6 +97,25 @@ export function LoginPage() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const submitPasskey = async () => {
+    setPasskeyBusy(true);
+    setError(null);
+    try {
+      finishLogin(await loginWithPasskey(identifier.trim() || undefined));
+    } catch (err) {
+      setError(passkeyErrorMessage(err, t("login.error")));
+    } finally {
+      setPasskeyBusy(false);
+    }
+  };
+
+  const startSso = () => {
+    if (!sso?.startUrl) return;
+    const from = (location.state as { from?: string } | null)?.from;
+    const target = from ? `${sso.startUrl}?returnTo=${encodeURIComponent(from)}` : sso.startUrl;
+    window.location.assign(target);
   };
 
   return (
@@ -137,6 +192,28 @@ export function LoginPage() {
             <h1 className="text-2xl font-semibold">{t("login.title")}</h1>
             <p className="mt-1 text-sm text-muted-foreground">{t("login.subtitle")}</p>
           </div>
+
+          {sso?.configured && (
+            <div className="mb-5 space-y-3">
+              <Button type="button" variant="outline" size="lg" className="w-full" onClick={startSso}>
+                <Building2 />
+                {t("login.sso")}
+                {sso.providerName ? <span className="text-muted-foreground">({sso.providerName})</span> : null}
+              </Button>
+              <p className="text-center text-[11px] leading-5 text-muted-foreground">{t("login.ssoHint")}</p>
+              <div className="flex items-center gap-3 text-[11px] text-muted-foreground" aria-hidden="true">
+                <span className="h-px flex-1 bg-border" />
+                <span>{t("login.orPassword")}</span>
+                <span className="h-px flex-1 bg-border" />
+              </div>
+            </div>
+          )}
+
+          {ssoError && (
+            <p role="alert" className="mb-4 rounded-control border-line border-destructive/40 bg-destructive/10 px-3 py-2 text-xs leading-6 text-destructive">
+              {ssoError}
+            </p>
+          )}
 
           <form onSubmit={submit} className="space-y-4" noValidate aria-busy={busy}>
             <Field label={t("login.identifier")} htmlFor="identifier">
@@ -228,6 +305,31 @@ export function LoginPage() {
               >
                 {mfaMode === "totp" ? t("login.useRecovery") : t("login.useTotp")}
               </button>
+            )}
+
+            {passkeySupported && (
+              <div className="space-y-3 border-t border-border pt-4">
+                <div className="flex items-center gap-3 text-[11px] text-muted-foreground" aria-hidden="true">
+                  <span className="h-px flex-1 bg-border" />
+                  <span>{t("login.or")}</span>
+                  <span className="h-px flex-1 bg-border" />
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  size="lg"
+                  onClick={() => void submitPasskey()}
+                  disabled={busy || passkeyBusy}
+                  aria-describedby="passkey-login-hint"
+                >
+                  {passkeyBusy ? <Loader2 className="animate-spin" /> : <Fingerprint />}
+                  {t("login.passkey")}
+                </Button>
+                <p id="passkey-login-hint" className="text-center text-[11px] leading-5 text-muted-foreground">
+                  {t("login.passkeyHint")}
+                </p>
+              </div>
             )}
           </form>
 

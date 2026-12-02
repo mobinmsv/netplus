@@ -1,6 +1,6 @@
 # Next executable action
 
-Updated: 2026-12-02
+Updated: 2026-12-03
 
 1. **Release bundle built and verified** — the final 17:21 bundle includes the current 20:10 Electron EXEs, 119-component SBOM and 0-advisory audit. Keep release docs/hashes in sync after any further source change; remaining release work is signing, host-agent MSI/service and installer testing.
 2. **Real-host hardening pass complete; verify the live-admin path** — Job Object natural-exit cleanup fixed with a regression test, opt-in `tests/windows/real-agent-smoke.test.ts` passes in Mode A (disposable API/DB) and Mode B (existing DEMO-HOST), private key now DPAPI/AES-GCM protected with plaintext migration, launch-ticket JTIs persisted (fail-closed), and A-03 malformed control messages are runtime-validated with regression tests. Mode B was rerun against the live dev API with the admin credential after DPAPI migration (PASS). Remaining: decide how to purge/reuse smoke hosts (`sessions.host_id` is ON DELETE RESTRICT).
@@ -13,5 +13,7 @@ Updated: 2026-12-02
 9. **Performance evidence** — measure WebSocket frame transport locally (input-to-display proxy, FPS, bandwidth, CPU) and document that no RDP/TSplus baseline is claimed until the isolated VM exists.
 10. **Identity federation** — OIDC/LDAP design and implementation only after local core hardening.
 11. **Advanced isolation spike** — only inside an authorized Windows VM / dedicated host, never on this production workstation.
+12. **WebAuthn follow-up** — passkeys are implemented and verified with a Chromium CDP virtual authenticator (`docs/WEBAUTHN.md`); remaining work is physical hardware/platform-authenticator acceptance, attestation/MDS trust policy, optional "passkey required" policy, admin visibility/revocation of other users' passkeys, and conditional-UI autofill.
+13. **Session file transfer (partial)** — upload/download is implemented and tested end-to-end at API/protocol level (`docs/FILE_TRANSFER.md`), with one-time HMAC URLs, policy enforcement, agent path confinement and a VibeFarsi session dialog. Next: malware/DLP scanning, drive redirection/virtual drive, preview, cancellation, resumable transfers, admin transfer history, per-org disk quota, shared spool/HA and a real-application file-dialog acceptance test.
 
 Do not start RDP/WebRTC/printing by writing UI labels. Those require the native dependencies and acceptance evidence listed in `BLOCKERS.md`.

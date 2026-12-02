@@ -1,4 +1,4 @@
-import { createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, sign } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import WebSocket from "ws";
 import { encodeAgentFrame, type AgentToServer, type ServerToAgent } from "@netplus/shared";
 import { verifyCompactToken } from "../../apps/api/src/lib/crypto.js";
@@ -9,6 +9,25 @@ export interface FakeLaunch {
   app: { id: string; name: string; kind: string; executablePath: string };
   ticket: string;
   claims: Record<string, unknown>;
+}
+
+export interface FakeFileRequest {
+  sessionId: string;
+  transferId: string;
+  direction: "upload" | "download";
+  path: string;
+  url?: string;
+  filename?: string;
+  sha256?: string;
+  sizeBytes?: number;
+  overwrite?: boolean;
+}
+
+export interface FakeUpload {
+  transferId: string;
+  filename: string;
+  bytes: Buffer;
+  sha256: string;
 }
 
 /**
@@ -25,9 +44,13 @@ export class FakeAgent {
   private readonly socket: WebSocket;
   readonly launches: FakeLaunch[] = [];
   readonly terminations: { sessionId: string; reason: string }[] = [];
+  readonly fileRequests: FakeFileRequest[] = [];
+  readonly fileUploads: FakeUpload[] = [];
+  private readonly downloadFiles = new Map<string, Buffer>();
   private readonly launchWaiters: ((launch: FakeLaunch) => void)[] = [];
+  private readonly fileWaiters: ((request: FakeFileRequest) => void)[] = [];
 
-  private constructor(hostId: string, controlPublicKey: string, privateKeyPem: string, publicKeyPem: string, socket: WebSocket) {
+  private constructor(hostId: string, controlPublicKey: string, privateKeyPem: string, publicKeyPem: string, socket: WebSocket, private readonly baseUrl: string) {
     this.hostId = hostId;
     this.controlPublicKey = controlPublicKey;
     this.privateKeyPem = privateKeyPem;
@@ -51,12 +74,12 @@ export class FakeAgent {
         os: "Windows Test",
         version: "0.1.0",
         publicKeyPem,
-        capabilities: { capture: ["window", "desktop"], codecs: ["jpeg"], maxFps: 60, input: true, clipboard: true, fileTransfer: false },
+        capabilities: { capture: ["window", "desktop"], codecs: ["jpeg"], maxFps: 60, input: true, clipboard: true, fileTransfer: true },
       }),
     });
     const enrollment = (await enrollResponse.json()) as { hostId: string; controlPublicKey: string; error?: { message?: string } };
     if (!enrollResponse.ok) throw new Error(`enroll failed: ${JSON.stringify(enrollment)}`);
-    const agent = new FakeAgent(enrollment.hostId, enrollment.controlPublicKey, privateKeyPem, publicKeyPem, null as unknown as WebSocket);
+    const agent = new FakeAgent(enrollment.hostId, enrollment.controlPublicKey, privateKeyPem, publicKeyPem, null as unknown as WebSocket, baseUrl);
     await agent.connect(baseUrl);
     return agent;
   }
@@ -114,6 +137,83 @@ export class FakeAgent {
           scannedAt: new Date().toISOString(),
         }),
       );
+    } else if (message.type === "session.file") {
+      const request: FakeFileRequest = {
+        sessionId: message.sessionId,
+        transferId: message.transferId,
+        direction: message.direction,
+        path: message.path,
+        url: message.url,
+        filename: message.filename,
+        sha256: message.sha256,
+        sizeBytes: message.sizeBytes,
+        overwrite: message.overwrite,
+      };
+      this.fileRequests.push(request);
+      for (const waiter of this.fileWaiters.splice(0)) waiter(request);
+      void this.handleFileRequest(request);
+    }
+  }
+
+  /** Provides the bytes a fake download request should return for an exact path. */
+  setDownloadFile(path: string, bytes: Uint8Array): void {
+    this.downloadFiles.set(path, Buffer.from(bytes));
+  }
+
+  private async handleFileRequest(request: FakeFileRequest): Promise<void> {
+    try {
+      if (!request.url) throw new Error("missing_url");
+      const target = new URL(request.url, this.baseUrl);
+      if (request.direction === "upload") {
+        const response = await fetch(target);
+        if (!response.ok) throw new Error(`fetch_${response.status}`);
+        const bytes = Buffer.from(await response.arrayBuffer());
+        const sha256 = createHash("sha256").update(bytes).digest("hex");
+        this.fileUploads.push({
+          transferId: request.transferId,
+          filename: request.filename ?? request.path,
+          bytes,
+          sha256,
+        });
+        this.socket.send(
+          JSON.stringify({
+            type: "session.file.result",
+            transferId: request.transferId,
+            ok: true,
+            path: request.filename ?? request.path,
+            sha256,
+            sizeBytes: bytes.byteLength,
+          } satisfies AgentToServer),
+        );
+        return;
+      }
+      const bytes = this.downloadFiles.get(request.path);
+      if (!bytes) throw new Error("fake_file_not_found");
+      const sha256 = createHash("sha256").update(bytes).digest("hex");
+      const response = await fetch(target, {
+        method: "POST",
+        headers: { "content-type": "application/octet-stream", "x-file-sha256": sha256 },
+        body: Buffer.from(bytes) as unknown as BodyInit,
+      });
+      if (!response.ok) throw new Error(`post_${response.status}`);
+      this.socket.send(
+        JSON.stringify({
+          type: "session.file.result",
+          transferId: request.transferId,
+          ok: true,
+          sha256,
+          sizeBytes: bytes.byteLength,
+        } satisfies AgentToServer),
+      );
+    } catch (error) {
+      this.socket.send(
+        JSON.stringify({
+          type: "session.file.result",
+          transferId: request.transferId,
+          ok: false,
+          error: error instanceof Error ? error.message.slice(0, 80) : "fake_transfer_failed",
+        } satisfies AgentToServer),
+      );
     }
   }
 
@@ -125,6 +225,18 @@ export class FakeAgent {
       this.launchWaiters.push((launch) => {
         clearTimeout(timer);
         resolve(launch);
+      });
+    });
+  }
+
+  waitForFileRequest(timeoutMs = 5000, index = 0): Promise<FakeFileRequest> {
+    const existing = this.fileRequests[index];
+    if (existing) return Promise.resolve(existing);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("file request did not arrive")), timeoutMs);
+      this.fileWaiters.push((request) => {
+        clearTimeout(timer);
+        resolve(request);
       });
     });
   }

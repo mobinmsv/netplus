@@ -1782,5 +1782,11 @@
       "blocker": "B-01",
       "notes": "Inventory coverage only; runtime analysis blocked"
     }
-  ]
+  ],
+  "staticArtifactSupplement": {
+    "path": "research/reference-features.json",
+    "updatedAt": "2026-12-02T19:46:54.869Z",
+    "count": 8,
+    "note": "Installer-level static findings; not runtime-verified and not part of the 127-row matrix mirror."
+  }
 }

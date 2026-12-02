@@ -1,0 +1,32 @@
+{
+  "runLabel": "wrtc",
+  "engine": "wrtc",
+  "runId": "2026-12-02T19-17-42-802Z",
+  "startedAt": "2026-12-02T19:17:42.804Z",
+  "node": "v22.20.0",
+  "platform": "win32-x64",
+  "samples": {},
+  "assertions": {},
+  "console": [],
+  "pageErrors": [],
+  "ok": false,
+  "error": "browserType.launch: Executable doesn't exist at C:\\Users\\mobinrgb\\AppData\\Local\\ms-playwright\\chromium_headless_shell-1255\\chrome-headless-shell-win64\\chrome-headless-shell.exe\n╔════════════════════════════════════════════════════════════╗\n║ Looks like Playwright was just installed or updated.       ║\n║ Please run the following command to download new browsers: ║\n║                                                            ║\n║     npx playwright install                                 ║\n║                                                            ║\n║ <3 Playwright Team                                         ║\n╚════════════════════════════════════════════════════════════╝\n    at D:\\Desktop\\Codes\\Projects\\netplus\\tools\\webrtc-poc\\test\\e2e.playwright.mjs:99:28",
+  "health": {
+    "ok": true,
+    "engine": "wrtc",
+    "versions": {
+      "node": "v22.20.0",
+      "engine": "wrtc",
+      "wrtc": "0.10.0",
+      "werift": "0.29.3",
+      "ws": "8.23.1"
+    },
+    "stun": {
+      "requests": 0,
+      "responses": 0,
+      "malformed": 0,
+      "firstRequestAt": null,
+      "lastRequestAt": null
+    }
+  }
+}

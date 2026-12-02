@@ -6,15 +6,15 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 
 ## Summary
 
-- BLOCKED: **33**
-- DISCOVERED: **4**
+- BLOCKED: **31**
+- DISCOVERED: **3**
 - IMPLEMENTED: **33**
-- IN_PROGRESS: **9**
+- IN_PROGRESS: **10**
 - NOT_APPLICABLE: **1**
-- TESTED: **27**
+- TESTED: **30**
 - VERIFIED: **20**
-- Total tracked features: **127**
-- Verified or tested: **47** (37.0% of tracked scope)
+- Total tracked features: **128**
+- Verified or tested: **50** (39.1% of tracked scope)
 
 ## Matrix
 
@@ -32,8 +32,8 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 | AUTH-006 | CSRF protection for cookie sessions | TSplus Remote Access | P1 | **TESTED** | 002-identity-authentication | Missing CSRF header rejected |
 | AUTH-007 | Immediate session revocation | TSplus Remote Access | P1 | **TESTED** | 002-identity-authentication | Suspended user's cookie becomes invalid; password reset revokes |
 | AUTH-008 | Windows local account integration | TSplus Remote Access | P1 | **DISCOVERED** | 002-identity-authentication | docs.tsplus.net/tsplus (TSplus creates local users)<br>⚠ Portal identities are separate from Windows execution identities |
-| AUTH-009 | Active Directory / LDAP / Entra ID / SAML / OIDC SSO | TSplus Remote Access | P1 | **BLOCKED** | 002-identity-authentication | docs.tsplus.net/tsplus/enable-windows-integrated-auth; web-portal-with-sso<br>⚠ No IdP/domain test environment; not implemented |
-| AUTH-010 | WebAuthn / passkeys | TSplus Advanced Security | P1 | **DISCOVERED** | 015-advanced-security | —<br>⚠ Not implemented |
+| AUTH-009 | Active Directory / LDAP / Entra ID / SAML / OIDC SSO | TSplus Remote Access | P1 | **IN_PROGRESS** | 002-identity-authentication | docs/OIDC_SSO.md; 7 unit + 10 integration OIDC tests against a real local mock IdP<br>⚠ OIDC only; no SAML, LDAP/AD, group-claim role mapping, IdP-initiated/SLO or commercial-IdP acceptance |
+| AUTH-010 | WebAuthn / passkeys | TSplus Advanced Security | P1 | **TESTED** | 015-advanced-security | 7 integration tests + Chromium CDP virtual-authenticator E2E<br>⚠ Physical authenticator and account-recovery UX not tested |
 | AUTH-011 | Helpdesk/security/auditor roles | TSplus Remote Access | P1 | **IMPLEMENTED** | 003-users-groups-rbac | Seeded roles and permission checks exist; delegated administrators cannot grant permissions beyond their own<br>⚠ Custom role management UI limited |
 | AUTH-012 | Per-organization tenant isolation | TSplus Remote Access | P1 | **IMPLEMENTED** | 003-users-groups-rbac | All control-plane queries are org-scoped<br>⚠ No multi-tenant onboarding UI; single seeded org |
 | PUB-001 | Application publishing via AdminTool (Apps) | TSplus Remote Access | P1 | **TESTED** | 004-application-publishing | docs.tsplus.net/tsplus/application-publishing<br>⚠ No signed app package format; path based |
@@ -78,7 +78,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 | SES-005 | Administrator session termination | TSplus Remote Access | P1 | **TESTED** | 007-session-broker | Admin termination sends terminate to agent and ends DB session<br>⚠ Shadowing not available |
 | SES-006 | Session messaging | TSplus Remote Access | P1 | **IMPLEMENTED** | 007-session-broker | Message delivered to connected browser, audited<br>⚠ Not E2E tested |
 | SES-007 | Session shadowing with consent/notification | TSplus Remote Access | P1 | **BLOCKED** | 015-advanced-security | docs.tsplus.net/tsplus (Sessions)<br>⚠ Not implemented; no hidden monitoring |
-| SES-008 | Session recording | TSplus Remote Access | P1 | **BLOCKED** | 015-advanced-security | —<br>⚠ Not implemented |
+| SES-008 | Session recording | TSplus Remote Access | P1 | **TESTED** | 015-advanced-security | tests/integration/recording.test.ts<br>⚠ Evidence-rate only; no shadowing; local storage/retention |
 | SES-009 | Idle/max duration sweeper | TSplus Remote Access | P1 | **VERIFIED** | 007-session-broker | Real session ended on idle timeout<br>⚠ 30s sweep granularity |
 | SES-010 | Sticky sessions / new-session failover | TSplus Remote Access | P1 | **IN_PROGRESS** | 017-server-farm | —<br>⚠ No gateway failover or live migration; reconnect only |
 | TR-001 | Authenticated WebSocket JPEG/WebP frame transport | TSplus Remote Access | P1 | **VERIFIED** | 009-webrtc-transport | Real frames rendered in Chrome<br>⚠ Not RDP/WebRTC; proxy adds Node hop |
@@ -137,6 +137,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 | REF-007 | Secured folder sharing / client-side file open | TSplus Remote Access | P1 | **BLOCKED** | 013-file-redirection | — |
 | REF-008 | Webcam bridge / audio redirection | TSplus Remote Access | P1 | **BLOCKED** | 013-file-redirection | — |
 | REF-009 | Farm/gateway/load balancing/logon ticket | TSplus Remote Access | P1 | **IN_PROGRESS** | 016-gateway;017-server-farm | docs.tsplus.net/tsplus/farm-overview<br>⚠ Host registry/least-load selection; no gateway redundancy/farm sync |
+| FILE-001 | Server-mediated session file transfer (upload/download) with policy enforcement | TSplus Remote Access | P1 | **TESTED** | 004-application-publishing | 6 integration + 12 unit + 1 real-Windows filesystem smoke<br>⚠ No drive redirection, malware/DLP scanning, resume/cancel, admin browser or shared spool |
 | REF-010 | HTML5 clipboard/file transfer/audio | TSplus Remote Access | P1 | **IN_PROGRESS** | 008-rdp-transport;013-file-redirection | —<br>⚠ Clipboard text only; no audio/file transfer |
 | REF-011 | AD SSO / SAML portal / Web Credentials | TSplus Remote Access | P1 | **BLOCKED** | 002-identity-authentication | — |
 | REF-012 | Session audit CSV journal | TSplus Remote Access | P1 | **IMPLEMENTED** | 018-monitoring | —<br>⚠ On-demand CSV, not daily scheduled journal |

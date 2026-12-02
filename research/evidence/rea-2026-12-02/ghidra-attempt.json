@@ -1,0 +1,133 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-02T21:02:00Z",
+  "scope": "User-local Ghidra 12.1.4 + Temurin JDK 21 install and one-off CLI retry against the signed TSplus bootstrappers. No installer execution.",
+  "install": {
+    "ghidra": {
+      "version": "12.1.4",
+      "releaseTag": "Ghidra_12.1.4_build",
+      "releasePublished": "2026-09-21T17:38:59Z",
+      "asset": "ghidra_12.1.4_PUBLIC_20260921.zip",
+      "url": "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.1.4_build/ghidra_12.1.4_PUBLIC_20260921.zip",
+      "sizeBytes": 569649598,
+      "sha256Published": "ddac49f903da9d5bac833e5cc79395098b9c33cfd3279be5f31bd00387d2d4db",
+      "sha256Observed": "ddac49f903da9d5bac833e5cc79395098b9c33cfd3279be5f31bd00387d2d4db",
+      "checksumVerified": true,
+      "downloadSeconds": 894,
+      "installPath": "C:/Users/mobinrgb/.local/share/ghidra/ghidra_12.1.4_PUBLIC",
+      "analyzeHeadless": "C:/Users/mobinrgb/.local/share/ghidra/ghidra_12.1.4_PUBLIC/support/analyzeHeadless.bat",
+      "license": "Apache-2.0"
+    },
+    "jdk": {
+      "version": "21.0.13.1+2",
+      "vendor": "Eclipse Temurin",
+      "asset": "OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip",
+      "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip",
+      "sizeBytes": 205447663,
+      "sha256Published": "bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2",
+      "sha256Observed": "bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2",
+      "checksumVerified": true,
+      "downloadSeconds": 288,
+      "installPath": "C:/Users/mobinrgb/.local/share/jdk21/jdk-21.0.13.1+2"
+    },
+    "totalInstallSeconds": 1361,
+    "installedAtUtc": "2026-12-02T20:40:41Z"
+  },
+  "provider": {
+    "oneOffEnv": {
+      "GHIDRA_INSTALL_DIR": "C:/Users/mobinrgb/.local/share/ghidra/ghidra_12.1.4_PUBLIC",
+      "JAVA_HOME": "C:/Users/mobinrgb/.local/share/jdk21/jdk-21.0.13.1+2",
+      "unset": [
+        "JDK_JAVA_OPTIONS",
+        "JAVA_TOOL_OPTIONS",
+        "_JAVA_OPTIONS"
+      ]
+    },
+    "doctor": {
+      "configured": true,
+      "available": true,
+      "providerVersion": "12.1.4",
+      "javaVersion": "21.0.13.1",
+      "checks": "configuration, platform, architecture, installation, version, headless, native_decompiler, java, native_authority all ok"
+    },
+    "capabilitiesBeforeUnset": {
+      "status": "unavailable",
+      "code": "runtime_unavailable",
+      "reason": "Java probe timed out because the host injects JDK_JAVA_OPTIONS/JAVA_TOOL_OPTIONS/_JAVA_OPTIONS, producing a large property banner."
+    },
+    "capabilitiesAfterUnset": {
+      "status": "available",
+      "javaVersion": "21.0.13.1",
+      "javaProbeFailure": null
+    },
+    "mode": "one-off CLI with GHIDRA_INSTALL_DIR/JAVA_HOME set in the child environment",
+    "persistentOpenCodeMcpHasGhidraEnv": false,
+    "persistentMcpNote": "The already-running OpenCode MCP server was not restarted with GHIDRA_INSTALL_DIR/JAVA_HOME, so the persistent MCP session does not expose the Ghidra provider. The installer retry and provider checks were one-off CLI runs."
+  },
+  "installerRetry": {
+    "target": "D:/Desktop/Codes/Projects/netplus/research/reference-products/Setup-TSplus.exe",
+    "sha256": "b731212fe1151cffb54489d780df338874aadccd98ac5642eaf1a65f4ed47bc7",
+    "command": "node <rea>/scripts/rea.mjs analyze <target> --provider ghidra --format json",
+    "exitCode": 1,
+    "durationSeconds": 36.728,
+    "errorCode": "capability_unavailable",
+    "errorCategory": "unsupported_provider",
+    "selectionReason": "target_unsupported",
+    "rejection": {
+      "providerId": "ghidra",
+      "code": "managed_target_unsupported",
+      "reason": "Windows Ghidra P0 accepts native PE applications and DLLs; managed or unclassified PE targets are unsupported.",
+      "diagnostics": {
+        "hostPlatform": "win32",
+        "targetFormat": "pe",
+        "architecture": "x86",
+        "managed": true
+      }
+    },
+    "evidenceId": null,
+    "binaryOverview": "not produced",
+    "note": "The Ghidra provider is configured and available, but the TSplus bootstrapper is a managed .NET PE and is rejected by design. No decompilation or native analysis of the installer was performed."
+  },
+  "nativeControl": {
+    "targets": [
+      {
+        "path": "C:/Program Files/Git/usr/bin/ls.exe",
+        "sha256": "b45981580702029cfeeffc8ca69e2a4d1e9c68914009e94c31ffec9cbc544aa5",
+        "exitCode": 1,
+        "errorCode": "provider_timeout",
+        "timeoutMs": 330000,
+        "durationSeconds": 347.28,
+        "stage": "Ghidra imported the PE and started analysis, then exceeded the 330 s startup deadline"
+      },
+      {
+        "path": "C:/Program Files/Git/usr/bin/true.exe",
+        "sha256": "e3ce235425032cc3e1262f46b414b1b88f971724104916690f24e25c4663d474",
+        "exitCode": 1,
+        "errorCode": "provider_timeout",
+        "timeoutMs": 330000,
+        "durationSeconds": 391.552,
+        "stage": "Ghidra headless startup completed in ~31 s; PE import and analysis did not finish within the 330 s deadline"
+      }
+    ],
+    "evidenceId": null,
+    "note": "The provider launches and imports native PE targets, but neither control finished within the default 330 s startup deadline on this 2-core/4-thread host. Raising REA_GHIDRA_STARTUP_TIMEOUT_MS or disabling expensive analyzers was not attempted beyond this point."
+  },
+  "conclusion": "Ghidra 12.1.4 and JDK 21 are installed user-local and checksum-verified; the provider is available. The TSplus managed PE is rejected with managed_target_unsupported, so open_binary/binary_overview and decompilation are not available for it. Native control analysis started but timed out at 330 s on this host; no completed native analysis Evidence was produced.",
+  "commands": [
+    "npm-free curl download of the official Ghidra 12.1.4 zip and Temurin JDK 21 zip; sha256sum -c verified",
+    "unzip to C:/Users/mobinrgb/.local/share/ghidra and C:/Users/mobinrgb/.local/share/jdk21",
+    "GHIDRA_INSTALL_DIR=... JAVA_HOME=... node <rea>/scripts/rea.mjs doctor --client opencode --json",
+    "GHIDRA_INSTALL_DIR=... JAVA_HOME=... node <rea>/scripts/rea.mjs capabilities --json",
+    "GHIDRA_INSTALL_DIR=... JAVA_HOME=... node <rea>/scripts/rea.mjs analyze <Setup-TSplus.exe> --provider ghidra --format json",
+    "GHIDRA_INSTALL_DIR=... JAVA_HOME=... node <rea>/scripts/rea.mjs analyze <ls.exe> --provider ghidra --format json",
+    "GHIDRA_INSTALL_DIR=... JAVA_HOME=... node <rea>/scripts/rea.mjs analyze <true.exe> --provider ghidra --format json"
+  ],
+  "rawEvidence": [
+    "research/evidence/rea-2026-12-02/ghidra/doctor-ghidra.json",
+    "research/evidence/rea-2026-12-02/ghidra/capabilities-ghidra.json",
+    "research/evidence/rea-2026-12-02/ghidra/environment.txt",
+    "research/evidence/rea-2026-12-02/ghidra/analyze-tsplus-ra-error.json",
+    "research/evidence/rea-2026-12-02/ghidra/analyze-ls-error.json",
+    "research/evidence/rea-2026-12-02/ghidra/analyze-true-error.json"
+  ]
+}

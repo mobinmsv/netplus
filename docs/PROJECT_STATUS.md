@@ -8,13 +8,13 @@ Reference baseline: TSplus Remote Access v19.50 + Advanced Security 7.5 (documen
 
 ## One-paragraph summary
 
-A real control plane, portal, admin center, Windows host agent and sandboxed Electron shell now exist and are wired end-to-end. A user can log in through a browser, see only assigned applications, launch a real Windows application on a registered host, see live JPEG frames, and control it with mouse and keyboard. Authorization is server-side and deny-by-default; launches use signed short-lived tickets and the tightened effective assignment policy; sessions are auditable and revocable. The Windows implementation runs in the current interactive session and does **not** yet provide OS-level application isolation, RDP/WebRTC transports, printing, file transfer, signed installers, a Windows service/session worker or full Electron-client parity. Unsigned NSIS/portable Electron EXEs rebuilt after the upgrade, the final 17:21 release bundle that includes those EXEs, and a CycloneDX SBOM exist as partial deliverables. Those gaps are explicitly blocked and listed below.
+A real control plane, portal, admin center, Windows host agent and sandboxed Electron shell now exist and are wired end-to-end. A user can log in through a browser, see only assigned applications, launch a real Windows application on a registered host, see live JPEG frames, and control it with mouse and keyboard. Authorization is server-side and deny-by-default; launches use signed short-lived tickets and the tightened effective assignment policy; sessions are auditable and revocable. Server-mediated session file transfer (upload/download with one-time URLs, policy enforcement and agent path confinement) is implemented and tested. The Windows implementation runs in the current interactive session and does **not** yet provide OS-level application isolation, RDP/WebRTC transports, printing, drive redirection, signed installers, a Windows service/session worker or full Electron-client parity. Unsigned NSIS/portable Electron EXEs rebuilt after the upgrade, the final 17:21 release bundle that includes those EXEs, and a CycloneDX SBOM exist as partial deliverables. Those gaps are explicitly blocked and listed below.
 
 ## Verified working (with evidence)
 
 | Area | Evidence |
 |---|---|
-| Password/TOTP/lockout/CSRF/session revocation | 69 automated tests; `tests/integration/auth-security.test.ts` (MFA lockout included); scrypt N=32768/keylen 64; recovery codes 80-bit |
+| Password/TOTP/lockout/CSRF/session revocation | 174 automated tests; `tests/integration/auth-security.test.ts` (MFA lockout included); scrypt N=32768/keylen 64; recovery codes 80-bit |
 | Build/secret hardening | API/agent production source maps disabled; `.env` ACL restricted to Administrators + current user; agent private key DPAPI-protected (no PEM); TOTP-race fix; Electron security hardening re-verified |
 | Deny-by-default app access, explicit deny, schedule, policy tightening | `tests/unit/access.test.ts` (14 tests); effective assignment policy verified at launch |
 | USER_A/B/C API scenario + live revocation + cross-user denial | `tests/integration/acceptance.test.ts` (8 tests) |
@@ -30,20 +30,20 @@ A real control plane, portal, admin center, Windows host agent and sandboxed Ele
 
 ## Test summary
 
-- Automated: **69 passing** (40 unit + 29 integration, 14 files) after the dependency upgrade; verified full run 2026-12-02 20:28–20:33.
+- Automated: **174 passed + 1 skipped across 29 files** after Phase 4 isolation, WebAuthn, OIDC, file-transfer and recording work; verified full run 2026-12-03 01:42–01:51.
 - Browser E2E: portal **1 passed at 19:36**; accessibility/mobile **5 passed, 1 skipped at 19:40** with 0 serious/critical axe violations; Electron source shell **1 passed at 20:06** after the dependency upgrade. The packaged `win-unpacked` Electron app passed the smoke with the current unsigned EXEs; the final 17:21 bundle includes them.
 - Real Windows host: manual/scripted evidence, not CI. Mode B smoke after the DPAPI migration passed (474×381 frame, 43,431 B, post-input hash changed, root PID reaped); see `docs/WINDOWS_ACCEPTANCE_EVIDENCE.md` and `docs/WINDOWS_REAL_AGENT_TEST.md`.
 - Reference runtime parity: **not measured**; no isolated VM/trial execution.
-- Feature matrix: 127 tracked features — 20 VERIFIED, 27 TESTED, 33 IMPLEMENTED, 9 IN_PROGRESS, 33 BLOCKED, 4 DISCOVERED, 1 NOT_APPLICABLE. Verified/tested = 37.0% of tracked scope. This is **not** a TSplus parity percentage.
+- Feature matrix: 128 tracked features — 20 VERIFIED, 30 TESTED, 33 IMPLEMENTED, 10 IN_PROGRESS, 31 BLOCKED, 3 DISCOVERED, 1 NOT_APPLICABLE. Verified/tested = 39.1% of tracked scope. This is **not** a TSplus parity percentage.
 
 ## What is not complete
 
 - OS-level application isolation and filesystem/shell/child-process enforcement (critical).
 - RDP compatibility transport; native WebRTC transport; audio/microphone/multi-monitor.
 - Remote printing and virtual printer.
-- File transfer, drive/device redirection, malware scanning.
+- Drive/device redirection, malware scanning, file preview, admin transfer history and shared spool/HA. Server-mediated session file transfer is implemented and tested but is not drive redirection or an OS file boundary (`docs/FILE_TRANSFER.md`).
 - Full Electron-client parity (admin/native multi-window/printing), code signing/auto-update, host-agent MSI and Windows service/session worker. The sandboxed shell and unsigned installers are partial only.
-- LDAP/AD/Entra/OIDC/SAML/WebAuthn.
+- LDAP/AD/SAML and vendor-specific OIDC/Entra claim mapping. Generic OIDC Authorization Code + PKCE is implemented and tested against a local mock IdP; WebAuthn/passkeys are implemented and virtual-authenticator tested. Physical-authenticator acceptance and attestation trust policy remain.
 - IP/geo/trusted-device policies, EDR/firewall integrations, session shadowing/recording.
 - Full farm/gateway redundancy and live-session migration.
 - Maintained dependency CVE programme and independent penetration test, and screen-reader/physical-device accessibility testing (the supplemental 14-route axe sweep passed). `pnpm audit --prod` reports 0 advisories at this point-in-time, but the SBOM/license inventory and one-off audit are not a maintained vulnerability programme or a pentest.

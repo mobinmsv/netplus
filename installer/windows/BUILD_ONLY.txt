@@ -1,0 +1,23 @@
+NETPLUS SERVER — BUILD ONLY / UNSIGNED
+====================================
+
+This installer is a pre-release build artifact.
+
+- It is NOT code-signed. Windows SmartScreen and enterprise policy will warn.
+- It was compiled on a development workstation and has NOT been tested on a
+  clean Windows machine.
+- It requires an existing PostgreSQL 14+ server. PostgreSQL is not bundled.
+- HTTPS mode uses the bundled Caddy reverse proxy. The default certificate is
+  Caddy's internal CA: traffic is encrypted, but browsers will not trust it
+  until its root certificate is installed.
+- HTTP mode is explicitly insecure. It runs the API in development mode
+  because the application refuses to disable secure cookies in production.
+- The Windows services run as LocalSystem by default. A dedicated low-privilege
+  service account is not configured by this build.
+- No upgrade, rollback, repair-on-clean-machine, or uninstall-on-clean-machine
+  test has been performed.
+
+Use this only in a controlled evaluation environment. Do not present it as a
+signed or production-ready release.
+
+See notices\THIRD_PARTY_NOTICES.txt and the main repository documentation.

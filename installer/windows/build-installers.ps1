@@ -1,0 +1,305 @@
+#requires -Version 5.1
+<#
+.SYNOPSIS
+  Build the NetPlus Windows installers from the current release bundle.
+
+.DESCRIPTION
+  This script does not modify application source, package.json, pnpm-lock.yaml
+  or database migrations. It:
+
+  * extracts the HEAD workspace manifests and a HEAD source snapshot;
+  * installs production dependencies from the frozen lockfile into a temp
+    workspace (never into the live workspace);
+  * stages the existing release bundle, portable Node.js, Caddy and WinSW;
+  * bundles installer-only bootstrap/enrollment helpers with esbuild;
+  * compiles NetPlus-Server-Setup-x64.exe with Inno Setup;
+  * compiles NetPlus-Host-Agent-x64.msi with WiX;
+  * writes SHA256SUMS and installer-manifest.json.
+
+  Nothing is signed. The script never installs a service or changes the
+  firewall. The installers are BUILD ONLY and must be tested on a disposable
+  Windows VM before use.
+
+.PARAMETER ReleaseDir
+  Release bundle directory. Defaults to the newest release\netplus-* folder.
+
+.PARAMETER ReuseDeps
+  Reuse the temp hoisted workspace at .data\installer-build\head-hoisted
+  instead of reinstalling production dependencies.
+
+.PARAMETER SkipCompile
+  Stage everything but do not run Inno Setup or WiX.
+#>
+[CmdletBinding()]
+param(
+  [string]$ReleaseDir = '',
+  [string]$ToolsDir = '',
+  [string]$WorkDir = '',
+  [string]$OutputDir = '',
+  [switch]$ReuseDeps,
+  [switch]$SkipCompile
+)
+
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+$RepoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+if ([string]::IsNullOrWhiteSpace($ToolsDir)) { $ToolsDir = Join-Path $RepoRoot '.data\installer-tools' }
+if ([string]::IsNullOrWhiteSpace($WorkDir)) { $WorkDir = Join-Path $RepoRoot '.data\installer-build' }
+if ([string]::IsNullOrWhiteSpace($OutputDir)) { $OutputDir = $PSScriptRoot }
+$StageDir = Join-Path $WorkDir 'staging'
+$HeadWorkspace = Join-Path $WorkDir 'head-hoisted'
+$SourceSnapshot = Join-Path $WorkDir 'source-snapshot'
+
+function Write-Step { param([string]$Message) Write-Host ''; Write-Host "==> $Message" -ForegroundColor Cyan }
+function Require-File { param([string]$Path, [string]$Label) if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "$Label not found: $Path" } }
+function Require-Dir { param([string]$Path, [string]$Label) if (-not (Test-Path -LiteralPath $Path -PathType Container)) { throw "$Label not found: $Path" } }
+function Get-Sha256 { param([string]$Path) return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
+
+$Inno = Join-Path $ToolsDir 'inno\ISCC.exe'
+$Dotnet = Join-Path $ToolsDir 'dotnet\dotnet.exe'
+$Wix = Join-Path $ToolsDir 'wix5\wix.exe'
+$WixExt = Join-Path $ToolsDir '.wix\extensions\WixToolset.UI.wixext\5.0.2\wixext5\WixToolset.UI.wixext.dll'
+$NodeZip = Join-Path $ToolsDir 'downloads\node-v22.20.0-win-x64.zip'
+$CaddyDir = Join-Path $ToolsDir 'caddy'
+$WinSW = Join-Path $ToolsDir 'downloads\WinSW-x64.exe'
+$Esbuild = Join-Path $RepoRoot 'node_modules\.pnpm\@esbuild+win32-x64@0.27.7\node_modules\@esbuild\win32-x64\esbuild.exe'
+if (-not (Test-Path -LiteralPath $Esbuild)) {
+  $candidate = Get-ChildItem -Path (Join-Path $RepoRoot 'node_modules\.pnpm') -Filter 'esbuild.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($candidate) { $Esbuild = $candidate.FullName }
+}
+
+if ([string]::IsNullOrWhiteSpace($ReleaseDir)) {
+  $latest = Get-ChildItem -LiteralPath (Join-Path $RepoRoot 'release') -Directory -Filter 'netplus-*' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  if (-not $latest) { throw 'No release bundle found. Run scripts/release/build-release.ps1 first.' }
+  $ReleaseDir = $latest.FullName
+} elseif (-not [System.IO.Path]::IsPathRooted($ReleaseDir)) {
+  $ReleaseDir = Join-Path $RepoRoot $ReleaseDir
+}
+$ReleaseDir = (Resolve-Path -LiteralPath $ReleaseDir).Path
+$ReleaseArtifacts = Join-Path $ReleaseDir 'artifacts'
+
+Write-Step 'Checking tools and release bundle'
+foreach ($pair in @(
+  @($Inno, 'Inno Setup ISCC.exe'),
+  @($Dotnet, '.NET SDK dotnet.exe'),
+  @($Wix, 'WiX wix.exe'),
+  @($WixExt, 'WiX UI extension'),
+  @($NodeZip, 'Node.js portable zip'),
+  @((Join-Path $CaddyDir 'caddy.exe'), 'Caddy'),
+  @($WinSW, 'WinSW'),
+  @($Esbuild, 'esbuild')
+)) { Require-File $pair[0] $pair[1] }
+Require-File (Join-Path $ReleaseArtifacts 'api\dist\index.js') 'Release API bundle'
+Require-File (Join-Path $ReleaseArtifacts 'api\migrations\001_init.sql') 'Release migrations'
+Require-File (Join-Path $ReleaseArtifacts 'web\dist\index.html') 'Release web bundle'
+Require-File (Join-Path $ReleaseArtifacts 'host-agent\dist\index.js') 'Release host-agent bundle'
+
+$nodeVersion = '22.20.0'
+$innoVersion = (Get-Item -LiteralPath $Inno).VersionInfo.ProductVersion
+if ([string]::IsNullOrWhiteSpace($innoVersion) -or $innoVersion -eq "0.0.0.0") { $innoVersion = "7.1.1" }
+$wixVersion = (& $Wix --version 2>$null)
+$dotnetVersion = (& $Dotnet --version 2>$null)
+Write-Host "Inno Setup: $innoVersion"
+Write-Host "WiX: $wixVersion"
+Write-Host ".NET SDK: $dotnetVersion"
+Write-Host "Release: $ReleaseDir"
+
+Write-Step 'Preparing HEAD workspace and dependency tree'
+if (-not $ReuseDeps -or -not (Test-Path -LiteralPath (Join-Path $HeadWorkspace 'node_modules\fastify'))) {
+  if (Test-Path -LiteralPath $HeadWorkspace) { Remove-Item -LiteralPath $HeadWorkspace -Recurse -Force }
+  New-Item -ItemType Directory -Path $HeadWorkspace -Force | Out-Null
+  $manifestPaths = @(
+    'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml',
+    'apps/api/package.json', 'apps/host-agent/package.json', 'apps/web/package.json',
+    'apps/electron-client/package.json', 'packages/shared/package.json', 'packages/ui/package.json'
+  )
+  $manifestZip = Join-Path $WorkDir 'head-manifests.zip'
+  & git -C $RepoRoot archive --format=zip -o $manifestZip HEAD @manifestPaths
+  if ($LASTEXITCODE -ne 0) { throw 'git archive failed while preparing the temp workspace' }
+  Expand-Archive -LiteralPath $manifestZip -DestinationPath $HeadWorkspace -Force
+  Remove-Item -LiteralPath $manifestZip -Force -ErrorAction SilentlyContinue
+  # A hoisted node_modules is required: pnpm's default isolated layout uses
+  # junctions that Inno/WiX would dereference into a tree Node cannot resolve.
+  [System.IO.File]::WriteAllText((Join-Path $HeadWorkspace '.npmrc'), "node-linker=hoisted`n", $script:Utf8NoBom)
+  Push-Location $HeadWorkspace
+  try {
+    & pnpm install --prod --frozen-lockfile --filter '@netplus/api'
+    if ($LASTEXITCODE -ne 0) { throw 'pnpm install for @netplus/api failed' }
+    & pnpm install --prod --frozen-lockfile --filter '@netplus/host-agent'
+    if ($LASTEXITCODE -ne 0) { throw 'pnpm install for @netplus/host-agent failed' }
+  } finally { Pop-Location }
+} else {
+  Write-Host 'Reusing existing temp dependency tree.'
+}
+
+Write-Step 'Extracting HEAD source snapshot for installer helpers'
+if (Test-Path -LiteralPath $SourceSnapshot) { Remove-Item -LiteralPath $SourceSnapshot -Recurse -Force }
+New-Item -ItemType Directory -Path $SourceSnapshot -Force | Out-Null
+$sourceZip = Join-Path $WorkDir 'source-snapshot.zip'
+& git -C $RepoRoot archive --format=zip -o $sourceZip HEAD apps/api/src packages/shared/src packages/shared/package.json apps/host-agent/src apps/host-agent/package.json
+if ($LASTEXITCODE -ne 0) { throw 'git archive failed while preparing the source snapshot' }
+Expand-Archive -LiteralPath $sourceZip -DestinationPath $SourceSnapshot -Force
+Remove-Item -LiteralPath $sourceZip -Force -ErrorAction SilentlyContinue
+Copy-Item -LiteralPath (Join-Path $RepoRoot 'installer\windows\src\bootstrap.ts') -Destination (Join-Path $SourceSnapshot 'bootstrap.ts')
+Copy-Item -LiteralPath (Join-Path $RepoRoot 'installer\windows\src\enroll-agent.ts') -Destination (Join-Path $SourceSnapshot 'enroll-agent.ts')
+New-Item -ItemType Directory -Path (Join-Path $SourceSnapshot 'migrations') -Force | Out-Null
+Copy-Item -Path (Join-Path $ReleaseArtifacts 'api\migrations\*.sql') -Destination (Join-Path $SourceSnapshot 'migrations')
+
+Write-Step 'Bundling installer-only helpers with esbuild'
+Push-Location $SourceSnapshot
+try {
+  & $Esbuild bootstrap.ts --bundle --platform=node --format=esm --target=node22 --outfile=bootstrap.js --external:pg --external:zod --external:dotenv "--alias:@netplus/shared=./packages/shared/src/index.ts"
+  if ($LASTEXITCODE -ne 0) { throw 'esbuild bootstrap helper failed' }
+  & $Esbuild enroll-agent.ts --bundle --platform=node --format=esm --target=node22 --outfile=enroll-agent.js --external:koffi "--alias:@netplus/shared=./packages/shared/src/index.ts"
+  if ($LASTEXITCODE -ne 0) { throw 'esbuild enrollment helper failed' }
+} finally { Pop-Location }
+
+Write-Step 'Staging payload'
+if (Test-Path -LiteralPath $StageDir) { Remove-Item -LiteralPath $StageDir -Recurse -Force }
+$serverStage = Join-Path $StageDir 'server'
+$agentStage = Join-Path $StageDir 'host-agent'
+$dirs = @(
+  'server\api\dist', 'server\api\migrations', 'server\web\dist', 'server\runtime\node', 'server\caddy',
+  'server\service', 'server\scripts', 'server\notices',
+  'host-agent\app\dist', 'host-agent\runtime\node', 'host-agent\service', 'host-agent\scripts', 'host-agent\notices'
+)
+foreach ($dir in $dirs) { New-Item -ItemType Directory -Path (Join-Path $StageDir $dir) -Force | Out-Null }
+
+Copy-Item -LiteralPath (Join-Path $ReleaseArtifacts 'api\dist\index.js') -Destination (Join-Path $serverStage 'api\dist')
+Copy-Item -Path (Join-Path $ReleaseArtifacts 'api\migrations\*.sql') -Destination (Join-Path $serverStage 'api\migrations')
+Copy-Item -LiteralPath (Join-Path $ReleaseArtifacts 'api\package.json') -Destination (Join-Path $serverStage 'api')
+Copy-Item -LiteralPath (Join-Path $ReleaseArtifacts 'host-agent\package.json') -Destination (Join-Path $agentStage 'app')
+Copy-Item -LiteralPath (Join-Path $ReleaseArtifacts 'host-agent\dist\index.js') -Destination (Join-Path $agentStage 'app\dist')
+Copy-Item -LiteralPath (Join-Path $SourceSnapshot 'bootstrap.js') -Destination (Join-Path $serverStage 'api\dist')
+Copy-Item -LiteralPath (Join-Path $SourceSnapshot 'enroll-agent.js') -Destination (Join-Path $agentStage 'app')
+Copy-Item -Path (Join-Path $ReleaseArtifacts 'web\dist\*') -Destination (Join-Path $serverStage 'web\dist') -Recurse
+
+New-Item -ItemType Junction -Path (Join-Path $serverStage 'node_modules') -Target (Join-Path $HeadWorkspace 'node_modules') | Out-Null
+New-Item -ItemType Junction -Path (Join-Path $agentStage 'node_modules') -Target (Join-Path $HeadWorkspace 'node_modules') | Out-Null
+
+$nodeExtract = Join-Path $WorkDir 'node-extract'
+if (Test-Path -LiteralPath $nodeExtract) { Remove-Item -LiteralPath $nodeExtract -Recurse -Force }
+Expand-Archive -LiteralPath $NodeZip -DestinationPath $nodeExtract -Force
+$nodeRoot = Join-Path $nodeExtract 'node-v22.20.0-win-x64'
+Copy-Item -LiteralPath (Join-Path $nodeRoot 'node.exe') -Destination (Join-Path $serverStage 'runtime\node')
+Copy-Item -LiteralPath (Join-Path $nodeRoot 'LICENSE') -Destination (Join-Path $serverStage 'runtime\node')
+Copy-Item -LiteralPath (Join-Path $nodeRoot 'README.md') -Destination (Join-Path $serverStage 'runtime\node')
+Copy-Item -Path (Join-Path $serverStage 'runtime\node\*') -Destination (Join-Path $agentStage 'runtime\node') -Recurse
+
+Copy-Item -LiteralPath (Join-Path $CaddyDir 'caddy.exe') -Destination (Join-Path $serverStage 'caddy')
+Copy-Item -LiteralPath (Join-Path $CaddyDir 'LICENSE') -Destination (Join-Path $serverStage 'caddy')
+Copy-Item -LiteralPath (Join-Path $CaddyDir 'README.md') -Destination (Join-Path $serverStage 'caddy')
+Copy-Item -LiteralPath $WinSW -Destination (Join-Path $serverStage 'service\NetPlusAPI.exe')
+Copy-Item -LiteralPath $WinSW -Destination (Join-Path $serverStage 'service\NetPlusTLS.exe')
+Copy-Item -LiteralPath $WinSW -Destination (Join-Path $agentStage 'service\NetPlusHostAgent.exe')
+Copy-Item -Path (Join-Path $RepoRoot 'installer\windows\scripts\*.ps1') -Destination (Join-Path $serverStage 'scripts')
+Copy-Item -Path (Join-Path $RepoRoot 'installer\windows\scripts\*.ps1') -Destination (Join-Path $agentStage 'scripts')
+Copy-Item -LiteralPath (Join-Path $RepoRoot 'installer\windows\BUILD_ONLY.txt') -Destination (Join-Path $serverStage 'notices')
+Copy-Item -LiteralPath (Join-Path $RepoRoot 'installer\windows\BUILD_ONLY.txt') -Destination (Join-Path $agentStage 'notices')
+Copy-Item -LiteralPath (Join-Path $RepoRoot 'installer\windows\THIRD_PARTY_NOTICES.txt') -Destination (Join-Path $serverStage 'notices')
+Copy-Item -LiteralPath (Join-Path $RepoRoot 'installer\windows\THIRD_PARTY_NOTICES.txt') -Destination (Join-Path $agentStage 'notices')
+Copy-Item -LiteralPath (Join-Path $RepoRoot 'installer\windows\assets\WinSW-LICENSE.txt') -Destination (Join-Path $serverStage 'notices')
+Copy-Item -LiteralPath (Join-Path $RepoRoot 'installer\windows\assets\WinSW-LICENSE.txt') -Destination (Join-Path $agentStage 'notices')
+
+if (-not $SkipCompile) {
+  Write-Step 'Compiling NetPlus-Server-Setup-x64.exe (Inno Setup)'
+  & $Inno "--define=PayloadDir=$StageDir" "--define=OutputDir=$OutputDir" (Join-Path $PSScriptRoot 'NetPlus-Server.iss')
+  if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed' }
+
+  Write-Step 'Compiling NetPlus-Host-Agent-x64.msi (WiX)'
+  $env:DOTNET_ROOT = Split-Path $Dotnet -Parent
+  & $Wix build (Join-Path $PSScriptRoot 'NetPlus-HostAgent.wxs') -ext $WixExt -d "PayloadDir=$agentStage" -o (Join-Path $OutputDir 'NetPlus-Host-Agent-x64.msi')
+  if ($LASTEXITCODE -ne 0) { throw 'WiX compilation failed' }
+}
+
+Write-Step 'Writing SHA256SUMS and installer-manifest.json'
+$artifacts = @(
+  @{ Name = 'NetPlus-Server-Setup-x64.exe'; Path = (Join-Path $OutputDir 'NetPlus-Server-Setup-x64.exe'); Kind = 'server-inno-exe' },
+  @{ Name = 'NetPlus-Host-Agent-x64.msi'; Path = (Join-Path $OutputDir 'NetPlus-Host-Agent-x64.msi'); Kind = 'host-agent-wix-msi' }
+)
+$electronDir = Join-Path $ReleaseArtifacts 'electron'
+foreach ($name in @('NetPlus-Client-Setup-x64.exe', 'NetPlus-Client-Portable-x64.exe')) {
+  $path = Join-Path $electronDir $name
+  if (Test-Path -LiteralPath $path) { $artifacts += @{ Name = $name; Path = $path; Kind = 'electron-existing' } }
+}
+$hashLines = @()
+$artifactRecords = @()
+foreach ($artifact in $artifacts) {
+  if (-not (Test-Path -LiteralPath $artifact.Path -PathType Leaf)) { continue }
+  $hash = Get-Sha256 $artifact.Path
+  $size = (Get-Item -LiteralPath $artifact.Path).Length
+  $fullPath = [System.IO.Path]::GetFullPath($artifact.Path)
+  $outputFull = [System.IO.Path]::GetFullPath($OutputDir).TrimEnd('\')
+  $isLocal = $fullPath.StartsWith($outputFull + '\', [System.StringComparison]::OrdinalIgnoreCase)
+  if ($isLocal) { $hashLines += ($hash + '  ' + $artifact.Name) }
+  $location = $artifact.Name
+  if (-not $isLocal -and $fullPath.StartsWith($RepoRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+    $location = $fullPath.Substring($RepoRoot.Length).TrimStart('\').Replace('\', '/')
+  }
+  $artifactRecords += [ordered]@{
+    file      = $artifact.Name
+    location  = $location
+    kind      = $artifact.Kind
+    sizeBytes = $size
+    sha256    = $hash
+    signed    = $false
+    status    = 'UNSIGNED/BUILD_ONLY'
+  }
+}
+[System.IO.File]::WriteAllText((Join-Path $OutputDir 'SHA256SUMS'), (($hashLines -join "`n") + "`n"), $script:Utf8NoBom)
+
+$manifest = [ordered]@{
+  schemaVersion = 1
+  generatedAtUtc = [DateTime]::UtcNow.ToString('o')
+  product        = 'NetPlus'
+  version        = '0.1.0'
+  releaseType    = 'pre-release'
+  buildOnly      = $true
+  signed         = $false
+  sourceRelease  = (Split-Path $ReleaseDir -Leaf)
+  tools          = [ordered]@{
+    innoSetup     = $innoVersion
+    wix           = $wixVersion
+    dotnetSdk     = $dotnetVersion
+    nodeRuntime   = $nodeVersion
+    caddy         = '2.11.9'
+    winsw         = '2.14.2'
+  }
+  artifacts      = $artifactRecords
+  tested         = @(
+    'installer source parsed with PowerShell AST parser',
+    'bootstrap helper built with esbuild and tested against a disposable PostgreSQL database (create, migrate, seed)',
+    'packaged API started from the hoisted node_modules tree and returned HTTP 200 on /health',
+    'Inno Setup compilation',
+    'WiX compilation',
+    'host-agent MSI administratively extracted without installing a service (8273 files)',
+    'BUILDONLY Inno variant installed and uninstalled silently into a per-user temp directory (no services)',
+    'install-server.ps1 -DryRun wrote .env, WinSW XML and Caddyfile against a disposable database without installing services'
+  )
+  notTested      = @(
+    'clean Windows VM install',
+    'service start/stop on a clean machine',
+    'HTTPS certificate trust and browser login',
+    'PostgreSQL server installation (not bundled)',
+    'upgrade and rollback',
+    'code signing'
+  )
+  blockers       = @(
+    'Unsigned: no Authenticode certificate.',
+    'PostgreSQL 14+ is a prerequisite and is not bundled.',
+    'Host agent MSI installs files and service; enrollment is a post-install step requiring a one-time token.',
+    'No clean-machine install or service lifecycle test was performed.',
+    'HTTP mode is insecure and runs the API in development mode.'
+  )
+}
+$manifestJson = $manifest | ConvertTo-Json -Depth 10
+[System.IO.File]::WriteAllText((Join-Path $OutputDir 'installer-manifest.json'), $manifestJson + [Environment]::NewLine, $script:Utf8NoBom)
+
+Write-Host ''
+Write-Host 'Installer build complete.' -ForegroundColor Green
+foreach ($record in $artifactRecords) {
+  Write-Host ("  {0}  {1} bytes  sha256={2}" -f $record.file, $record.sizeBytes, $record.sha256)
+}
+Write-Host "  SHA256SUMS: $(Join-Path $OutputDir 'SHA256SUMS')"
+Write-Host "  Manifest:   $(Join-Path $OutputDir 'installer-manifest.json')"

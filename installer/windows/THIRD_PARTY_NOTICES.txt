@@ -1,0 +1,36 @@
+NETPLUS WINDOWS INSTALLERS — THIRD-PARTY COMPONENTS
+====================================================
+
+This file is informational, not legal advice. The application's own dependency
+inventory is in docs/THIRD_PARTY_LICENSES.md and docs/DEPENDENCY_INVENTORY.md.
+
+1. Node.js 22.20.0 (portable runtime)
+   Project: https://nodejs.org/
+   License: MIT and the bundled third-party licenses in LICENSE.
+   The complete Node.js LICENSE file is installed next to node.exe.
+   Redistributed unmodified as node.exe.
+
+2. Caddy 2.11.9 (TLS termination, server installer only)
+   Project: https://caddyserver.com/
+   Source:  https://github.com/caddyserver/caddy
+   License: Apache License 2.0.
+   The complete Caddy LICENSE and README are installed in the caddy directory.
+
+3. WinSW 2.14.2 (Windows service wrapper)
+   Project: https://github.com/winsw/winsw
+   License: MIT.
+   WinSW is copied as NetPlusAPI.exe, NetPlusTLS.exe and NetPlusHostAgent.exe.
+   The MIT license text is in notices\WinSW-LICENSE.txt.
+
+4. PostgreSQL client library (pg) and the NetPlus production Node.js
+   dependencies are covered by the repository's dependency inventory. They are
+   installed as-is from the pnpm lockfile.
+
+5. Build tools (not redistributed as part of the installed application)
+   - Inno Setup 7.1.1 — https://jrsoftware.org/isinfo.php
+   - WiX Toolset 5.0.2 — https://wixtoolset.org/
+   - .NET SDK 8.0.428 — https://dotnet.microsoft.com/
+   - esbuild 0.27.7 — https://esbuild.github.io/
+
+No component in this bundle is signed by NetPlus. The installers themselves are
+unsigned. Verify SHA256SUMS before use.

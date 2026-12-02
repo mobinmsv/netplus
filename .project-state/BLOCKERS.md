@@ -7,12 +7,15 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 ## External / environmental blockers
 
 ### B-01 — TSplus runtime behavioral analysis and isolated Windows lab
-- Only the official signed **bootstrappers** were downloaded:
+- Only the official signed **TSplus bootstrappers** were downloaded (Ghidra 12.1.4 + JDK 21 were separately installed user-local for static analysis):
   - TSplus Remote Access `Setup-TSplus.exe` v19.50.0.0, SHA-256 `B731212FE1151CFFB54489D780DF338874AADCCD98AC5642EAF1A65F4ED47BC7`
   - TSplus Advanced Security `Setup-TSplus-Security.exe` v7.5.0.0, SHA-256 `33E781EB5F1A4EE34E71E888A83EF9D04BD2D4471AE70368F566049E6E524897`
 - Both Authenticode signatures verify as `Valid`, signer `CN=TSplus SAS`.
-- **No isolated Windows VM/ISO is available.** Hyper-V is present but no VM exists, and this machine has 8 GB RAM. Running the trial on the user's production workstation was not authorized.
-- Consequence: feature inventory is documentation/evidence-based only. Runtime parity baseline, actual TSplus workflow screenshots, and performance comparison are **BLOCKED**. Do not claim parity percentages beyond "inventory coverage."
+- **Media resolved:** the official Windows Server 2022 Evaluation ISO is downloaded and verified at `D:\NetPlusLab\media\SERVER_EVAL_x64FRE_en-us.iso` (5,044,094,976 bytes, SHA-256 `3E4FA6D8...25325`).
+- **VM created:** `NP-LAB-BASE` exists (Gen2, 2 vCPU, 3 GB dynamic, 50 GB VHDX, DVD-first) and is **Off**. It has never booted; no Windows install and no `clean-os` checkpoint.
+- **Start blocker:** free RAM is 1.9-2.4 GB, below the 2.5 GB floor. Disk headroom is marginal (~57.7 GiB). Host-level feature/firewall changes still require elevation (error 740); VM management itself works under the Hyper-V Administrators token.
+- Consequence: feature inventory and static REA evidence exist, but runtime TSplus workflow screenshots and the comparative performance baseline remain **BLOCKED** until the VM is started/installed. Do not claim parity percentages beyond "inventory coverage."
+- **2026-12-02 update (REA):** the OpenCode REA MCP connection was repaired (connected, 207 tools) and lawful static analysis was performed: hashes/Authenticode, PE headers, six resources per bootstrapper, embedded manifest (`requireAdministrator`), managed CLI classification, and filtered installer strings. REA portable managed provider did not admit the CLI metadata (duplicate `#GUID` stream); no decompilation or protection bypass was attempted. Ghidra 12.1.4 + Temurin JDK 21 were installed user-local and checksum-verified; Ghidra is available for native PE but rejects the managed TSplus PE with managed_target_unsupported. Native GPL controls timed out at 330 s. No decompilation was produced. Runtime behavior remains **BLOCKED** for the reasons above. The 2FA URL returned a 976-byte Apache 404 HTML page, not a PE. Evidence: `research/evidence/rea-2026-12-02/`, `research/REA_EXECUTION_LOG.md`, `research/reports/TSPLUS_RUNTIME_BEHAVIOR.md`.
 
 ### B-02 — RDP compatibility transport
 - Requires a vetted, maintained browser-to-RDP adapter (FreeRDP/Guacamole-class), a licensed Windows RDS/host environment, and a real session test.
@@ -45,10 +48,12 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 - Full Electron admin/native multi-window/printing parity and code signing require a signing certificate and more implementation; do not treat the shell as client parity.
 
 ### B-08 — Identity federation
-- LDAP, AD, Entra ID, OIDC, SAML, WebAuthn/passkeys are not implemented. No IdP/domain test environment is available.
+- LDAP, AD, Entra ID, OIDC and SAML are not implemented. No IdP/domain test environment is available.
+- WebAuthn/passkeys are now implemented (server, DB migration `002_webauthn.sql`, browser UI, 9 integration tests, Chromium CDP virtual-authenticator E2E). Remaining: a physical authenticator test and an attestation/MDS trust policy. See `docs/WEBAUTHN.md`.
 
 ### B-09 — Advanced security product parity
-- IP/geo policies, trusted devices, EDR/ransomware integrations, firewall orchestration, signed update verification, WebAuthn and security monitoring parity are not implemented. The security center reports real implemented controls and lists missing ones explicitly.
+- IP/geo policies, trusted devices, EDR/ransomware integrations, firewall orchestration, signed update verification and security monitoring parity are not implemented. The security center reports real implemented controls and lists missing ones explicitly.
+- WebAuthn/passkeys are implemented as a standalone identity control (`docs/WEBAUTHN.md`); they are not yet integrated with trusted-device/IP policy, and physical-authenticator acceptance is pending.
 
 ### B-10 — TLS termination / certificates
 - The API speaks HTTP locally and is designed to sit behind a TLS reverse proxy (IIS/Apache/nginx/Caddy). No built-in certificate manager is included. WSS requires the proxy/server TLS configuration.
@@ -58,7 +63,8 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 - Not implemented; no hidden monitoring. Only explicit session events, admin termination and user-visible messages exist.
 
 ### B-12 — File transfer / drive redirection
-- Protocol, authorization, content scanning, transfer audit and filesystem sandbox are not implemented. The policy schema exists for future assignment but transfer UI/API is absent; do not advertise it.
+- **Partial (2026-12-03):** server-mediated upload/download is implemented for a running session: API policy enforcement, one-time HMAC URLs, agent path confinement under the per-session folder and `allowedDirectories`, hash/size checks, audit and the session-page dialog. Evidence: `docs/FILE_TRANSFER.md`, `tests/integration/file-transfer.test.ts` (6 passed), host-agent unit tests and a real Windows filesystem smoke.
+- **Still absent:** drive redirection, virtual drive letters, antivirus/DLP/content scanning, file preview, resumable transfers, admin transfer browser, cancellation, per-org disk quota, shared spool/HA, and real-application file-dialog acceptance. Do not advertise drive redirection or safe Open/Save behavior.
 
 ### B-13 — Audio/microphone/multi-monitor
 - Audio output, microphone redirection, multi-monitor and WebRTC media are not implemented.

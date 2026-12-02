@@ -1,0 +1,81 @@
+{
+    "schemaVersion":  1,
+    "generatedAtUtc":  "2026-12-02T22:12:47.7963321Z",
+    "product":  "NetPlus",
+    "version":  "0.1.0",
+    "releaseType":  "pre-release",
+    "buildOnly":  true,
+    "signed":  false,
+    "sourceRelease":  "netplus-0.1.0-pre-28160024899e-20261202T172151Z",
+    "tools":  {
+                  "innoSetup":  "7.1.1",
+                  "wix":  "5.0.2+aa65968c",
+                  "dotnetSdk":  "8.0.428",
+                  "nodeRuntime":  "22.20.0",
+                  "caddy":  "2.11.9",
+                  "winsw":  "2.14.2"
+              },
+    "artifacts":  [
+                      {
+                          "file":  "NetPlus-Server-Setup-x64.exe",
+                          "location":  "NetPlus-Server-Setup-x64.exe",
+                          "kind":  "server-inno-exe",
+                          "sizeBytes":  65508263,
+                          "sha256":  "01b999da67c8c7d4546899722141ef6623431b2bf4aecfc2d27d64ff9e104521",
+                          "signed":  false,
+                          "status":  "UNSIGNED/BUILD_ONLY"
+                      },
+                      {
+                          "file":  "NetPlus-Host-Agent-x64.msi",
+                          "location":  "NetPlus-Host-Agent-x64.msi",
+                          "kind":  "host-agent-wix-msi",
+                          "sizeBytes":  53237518,
+                          "sha256":  "56cf645ff410e8216771e19e23009199008e8f273eaf328929f57a19ade05886",
+                          "signed":  false,
+                          "status":  "UNSIGNED/BUILD_ONLY"
+                      },
+                      {
+                          "file":  "NetPlus-Client-Setup-x64.exe",
+                          "location":  "release/netplus-0.1.0-pre-28160024899e-20261202T172151Z/artifacts/electron/NetPlus-Client-Setup-x64.exe",
+                          "kind":  "electron-existing",
+                          "sizeBytes":  115308037,
+                          "sha256":  "d5dc3356148e2e5ac2ef949adb4309b9868330cf735fada24f37f921778b1f25",
+                          "signed":  false,
+                          "status":  "UNSIGNED/BUILD_ONLY"
+                      },
+                      {
+                          "file":  "NetPlus-Client-Portable-x64.exe",
+                          "location":  "release/netplus-0.1.0-pre-28160024899e-20261202T172151Z/artifacts/electron/NetPlus-Client-Portable-x64.exe",
+                          "kind":  "electron-existing",
+                          "sizeBytes":  115094793,
+                          "sha256":  "5abdadc614f946ce3d9f32c7d730155a90dc6c6e9abb714bd962801c08094e7e",
+                          "signed":  false,
+                          "status":  "UNSIGNED/BUILD_ONLY"
+                      }
+                  ],
+    "tested":  [
+                   "installer source parsed with PowerShell AST parser",
+                   "bootstrap helper built with esbuild and tested against a disposable PostgreSQL database (create, migrate, seed)",
+                   "packaged API started from the hoisted node_modules tree and returned HTTP 200 on /health",
+                   "Inno Setup compilation",
+                   "WiX compilation",
+                   "host-agent MSI administratively extracted without installing a service (8273 files)",
+                   "BUILDONLY Inno variant installed and uninstalled silently into a per-user temp directory (no services)",
+                   "install-server.ps1 -DryRun wrote .env, WinSW XML and Caddyfile against a disposable database without installing services"
+               ],
+    "notTested":  [
+                      "clean Windows VM install",
+                      "service start/stop on a clean machine",
+                      "HTTPS certificate trust and browser login",
+                      "PostgreSQL server installation (not bundled)",
+                      "upgrade and rollback",
+                      "code signing"
+                  ],
+    "blockers":  [
+                     "Unsigned: no Authenticode certificate.",
+                     "PostgreSQL 14+ is a prerequisite and is not bundled.",
+                     "Host agent MSI installs files and service; enrollment is a post-install step requiring a one-time token.",
+                     "No clean-machine install or service lifecycle test was performed.",
+                     "HTTP mode is insecure and runs the API in development mode."
+                 ]
+}

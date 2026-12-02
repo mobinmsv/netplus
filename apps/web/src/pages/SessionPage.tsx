@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Clipboard,
   Expand,
+  Files,
   Gauge,
   Keyboard,
   Loader2,
@@ -17,6 +18,7 @@ import { Badge, Button, Dialog, Select, Separator, cn, useToast } from "@netplus
 import { decodeAgentFrame, type ClientToServer, type ServerToClient } from "@netplus/shared";
 import { ApiError, del, formatBytes, post, wsUrl } from "../lib/api";
 import { useI18n } from "../lib/i18n";
+import { SessionFilesDialog } from "../components/SessionFilesDialog";
 
 type ConnectionStatus = "connecting" | "connected" | "reconnecting" | "disconnected" | "ended" | "error";
 
@@ -85,6 +87,7 @@ export function SessionPage() {
   const [notice, setNotice] = React.useState<string | null>(null);
   const [keyboardOpen, setKeyboardOpen] = React.useState(false);
   const [keyboardActive, setKeyboardActive] = React.useState(false);
+  const [filesOpen, setFilesOpen] = React.useState(false);
   const [transport, setTransport] = React.useState("websocket-frames");
 
   const send = React.useCallback((message: ClientToServer) => {
@@ -418,6 +421,9 @@ export function SessionPage() {
         <Button variant="ghost" size="icon" onClick={() => setClipboardOpen(true)} aria-label="کلیپ‌بورد">
           <Clipboard className="size-4" />
         </Button>
+        <Button variant="ghost" size="icon" onClick={() => setFilesOpen(true)} aria-label="انتقال فایل">
+          <Files className="size-4" />
+        </Button>
         <Button
           id="session-keyboard-toggle"
           variant="ghost"
@@ -582,6 +588,8 @@ export function SessionPage() {
           {clipboardText || "متنی از نشست دریافت نشده است."}
         </pre>
       </Dialog>
+
+      <SessionFilesDialog open={filesOpen} onOpenChange={setFilesOpen} sessionId={id} />
 
       <footer className="hidden shrink-0 items-center justify-between border-t border-border bg-card/70 px-4 py-1.5 text-[10px] text-muted-foreground sm:flex">
         <span className="flex items-center gap-2">

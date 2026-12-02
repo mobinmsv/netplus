@@ -40,7 +40,7 @@ pnpm --filter @netplus/host-agent start -- --server http://127.0.0.1:8080 --toke
 
 ## Not complete
 
-Critical: OS-level application/filesystem/shell isolation. Also RDP compatibility, WebRTC, printing, file transfer, audio/mic, multi-monitor, AD/Entra/SAML/OIDC/WebAuthn, IP/geo/EDR, Electron, signed installers/service/updates, farm HA, TSplus runtime parity and performance comparison. See `docs/KNOWN_LIMITATIONS.md`.
+Critical: OS-level application/filesystem/shell isolation. Also RDP compatibility, WebRTC, printing, drive redirection (server-mediated session file transfer is implemented as a tested partial slice, not drive redirection or malware scanning), audio/mic, multi-monitor, AD/Entra/SAML/OIDC/WebAuthn, IP/geo/EDR, Electron, signed installers/service/updates, farm HA, TSplus runtime parity and performance comparison. See `docs/KNOWN_LIMITATIONS.md`.
 
 ## Documentation
 

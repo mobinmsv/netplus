@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-02T20:45:00+03:30",
+  "updatedAt": "2026-12-03T00:00:00+03:30",
   "tasks": [
     {
       "id": "T-001",
@@ -259,6 +259,38 @@
         "Vitest 69/69 at 20:28–20:33; portal E2E pass 19:36; accessibility axe/mobile 5 passed + 1 skipped 19:40; Electron source E2E pass 20:06",
         "scrypt N=32768/keylen 64, 80-bit recovery codes, API/agent source maps disabled, .env ACL restricted, agent key DPAPI-protected",
         "Mode B real-host smoke: 474x381 frame, 43431 B, post-input hash changed, root PID reaped"
+      ]
+    },
+    {
+      "id": "T-025",
+      "featureId": "AUTH-010",
+      "spec": "specs/015-advanced-security/spec.md",
+      "priority": "P1",
+      "status": "IN_PROGRESS",
+      "title": "WebAuthn / passkeys: registration, passwordless login, credential management",
+      "blocker": "Physical authenticator acceptance and attestation/MDS trust policy remain; see docs/WEBAUTHN.md",
+      "evidence": [
+        "apps/api/migrations/002_webauthn.sql (webauthn_credentials, webauthn_challenges)",
+        "@simplewebauthn/server 14.1.0 + @simplewebauthn/browser 14.0.0",
+        "tests/integration/webauthn.test.ts: 9 passed (admin capability, attestation/assertion, replay, counter regression, CSRF, ownership, TOTP preservation, disabled account)",
+        "tests/unit/webauthn-config.test.ts: 5 passed (RP ID/origin derivation and validation)",
+        "tests/e2e/webauthn.spec.ts: 1 passed with Chromium CDP virtual authenticator (add passkey, passkey-only login, remove)",
+        "docs/WEBAUTHN.md: config, migration/rollback, residuals"
+      ]
+    },
+    {
+      "id": "T-026",
+      "featureId": "FILE-001",
+      "spec": "specs/004-application-publishing/spec.md",
+      "priority": "P1",
+      "status": "IN_PROGRESS",
+      "title": "Server-mediated session file transfer (upload/download) with policy enforcement and one-time tokens",
+      "blocker": "Drive redirection, malware scanning, preview, resumable transfers, admin broken-transfer UI and shared spool/HA remain",
+      "evidence": [
+        "docs/FILE_TRANSFER.md",
+        "tests/integration/file-transfer.test.ts: 6 passed (upload/download happy path, policy denial, traversal/extension/size, token replay, cross-user 404)",
+        "tests/unit/agent-file-transfer.test.ts + file-transfer-token.test.ts + file-transfer-validation.test.ts: 12 passed",
+        "tests/windows/file-transfer.test.ts: opt-in real Windows filesystem smoke passed"
       ]
     }
   ]

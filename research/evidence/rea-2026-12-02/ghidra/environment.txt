@@ -1,0 +1,17 @@
+started=2026-12-02T20:44:31Z
+GHIDRA_INSTALL_DIR=C:/Users/mobinrgb/.local/share/ghidra/ghidra_12.1.4_PUBLIC
+JAVA_HOME=C:/Users/mobinrgb/.local/share/jdk21/jdk-21.0.13.1+2
+JDK_JAVA_OPTIONS=<unset>
+JAVA_TOOL_OPTIONS=<unset>
+_JAVA_OPTIONS=<unset>
+openjdk version "21.0.13.1" 2026-11-17 LTS
+OpenJDK Runtime Environment Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS)
+OpenJDK 64-Bit Server VM Temurin-21.0.13.1+2 (build 21.0.13.1+2-LTS, mixed mode, sharing)
+
+real	0m0.761s
+user	0m0.000s
+sys	0m0.031s
+-rw-r--r-- 1 khattesabz 197121 2930 Sep 21 16:38 C:/Users/mobinrgb/.local/share/ghidra/ghidra_12.1.4_PUBLIC/support/analyzeHeadless.bat
+doctor_exit=0
+capabilities_exit=0
+done=2026-12-02T20:45:42Z

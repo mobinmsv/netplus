@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NetPlus WebRTC POC — Node ⇄ Chromium</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b1020;
+        --panel: #131a2e;
+        --line: #24304d;
+        --text: #e8ecf7;
+        --muted: #93a0bd;
+        --good: #3ddc97;
+        --warn: #ffb454;
+        --bad: #ff6b6b;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: radial-gradient(1200px 600px at 20% -10%, #17213d 0%, var(--bg) 60%);
+        color: var(--text);
+        font: 14px/1.5 "Segoe UI", system-ui, sans-serif;
+        min-height: 100vh;
+        padding: 24px;
+      }
+      h1 { font-size: 18px; margin: 0 0 4px; letter-spacing: 0.2px; }
+      .sub { color: var(--muted); margin-bottom: 20px; }
+      .layout { display: grid; grid-template-columns: minmax(320px, 1.4fr) minmax(300px, 1fr); gap: 18px; }
+      .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+      video { width: 100%; border-radius: 10px; background: #000; aspect-ratio: 16 / 9; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+      .metric { border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: #0e1527; }
+      .metric .k { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; }
+      .metric .v { font-variant-numeric: tabular-nums; font-size: 16px; margin-top: 2px; }
+      .ok { color: var(--good); }
+      .warn { color: var(--warn); }
+      .bad { color: var(--bad); }
+      table { width: 100%; border-collapse: collapse; font-size: 12px; }
+      td { padding: 3px 0; border-bottom: 1px dashed #1e2740; }
+      td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+      ol { margin: 0; padding-inline-start: 18px; font-size: 12px; color: var(--muted); max-height: 220px; overflow: auto; }
+      code { color: #b9c6e6; }
+    </style>
+  </head>
+  <body>
+    <h1>NetPlus WebRTC POC — real RTCPeerConnection, Node ⇄ Chromium</h1>
+    <div class="sub">
+      Node generates a live I420 test pattern, libwebrtc encodes it, Chromium decodes it. The barcode strip
+      carries a 16-bit millisecond timestamp and is decoded from the received pixels to measure real latency.
+    </div>
+
+    <div class="layout">
+      <div class="card">
+        <video id="video" autoplay playsinline muted></video>
+        <div class="grid" style="margin-top: 12px">
+          <div class="metric"><div class="k">Connection</div><div class="v" id="m-state">—</div></div>
+          <div class="metric"><div class="k">ICE</div><div class="v" id="m-ice">—</div></div>
+          <div class="metric"><div class="k">DTLS</div><div class="v" id="m-dtls">—</div></div>
+          <div class="metric"><div class="k">FPS (presented)</div><div class="v" id="m-fps">—</div></div>
+          <div class="metric"><div class="k">Video bitrate</div><div class="v" id="m-kbps">—</div></div>
+          <div class="metric"><div class="k">Frames decoded</div><div class="v" id="m-frames">—</div></div>
+          <div class="metric"><div class="k">Glass latency p50</div><div class="v" id="m-lat">—</div></div>
+          <div class="metric"><div class="k">Data-channel RTT</div><div class="v" id="m-rtt">—</div></div>
+          <div class="metric"><div class="k">STUN srflx</div><div class="v" id="m-stun">—</div></div>
+          <div class="metric"><div class="k">Reconnects</div><div class="v" id="m-recon">0</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <table id="details"></table>
+        <h2 style="font-size: 13px; margin: 16px 0 6px; color: var(--muted)">Event log</h2>
+        <ol id="log"></ol>
+      </div>
+    </div>
+
+    <script type="module" src="/client.js"></script>
+  </body>
+</html>

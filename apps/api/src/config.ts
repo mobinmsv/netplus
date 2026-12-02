@@ -36,7 +36,54 @@ const EnvSchema = z.object({
   SEED_ADMIN_PASSWORD: z.string().default(""),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
   METRICS_TOKEN: z.string().min(16).max(200).optional(),
+  RECORDING_DIR: z.string().default(".data/recordings"),
+  RECORDING_MAX_MB: z.coerce.number().int().min(64).max(1_000_000).default(2048),
+  RECORDING_FPS: z.coerce.number().int().min(1).max(30).default(2),
+  // Session file transfer spool. Bytes are held only while a transfer is
+  // pending; PostgreSQL stores metadata/audit, never file content.
+  FILE_TRANSFER_DIR: z.string().default(".data/file-transfers"),
+  FILE_TRANSFER_MAX_MB: z.coerce.number().int().min(1).max(10240).default(256),
+  FILE_TRANSFER_SESSION_QUOTA_MB: z.coerce.number().int().min(1).max(102400).default(1024),
+  FILE_TRANSFER_RETENTION_MINUTES: z.coerce.number().int().min(5).max(10080).default(60),
   COOKIE_SECURE: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === "true")),
+  // WebAuthn relying party. WEBAUTHN_ORIGIN is a comma-separated allow-list of
+  // page origins; it defaults to PUBLIC_ORIGIN. The RP ID must be a registrable
+  // domain suffix of every listed origin. Browsers need a domain (localhost is
+  // allowed); a bare IP origin works only in synthetic test harnesses.
+  WEBAUTHN_RP_ID: z.string().trim().min(1).max(253).optional(),
+  WEBAUTHN_RP_NAME: z.string().trim().min(1).max(100).default("NetPlus"),
+  WEBAUTHN_ORIGIN: z.string().optional(),
+  WEBAUTHN_CHALLENGE_TTL_SECONDS: z.coerce.number().int().min(30).max(600).default(120),
+  // Generic OpenID Connect SSO (Authorization Code + PKCE). Issuer, client id
+  // and redirect URI must be supplied together; a partial configuration aborts
+  // startup rather than silently disabling or half-enabling federation.
+  OIDC_ISSUER: z.string().trim().max(2048).optional(),
+  OIDC_CLIENT_ID: z.string().trim().min(1).max(255).optional(),
+  // Optional: omitted means a public client that authenticates with PKCE only.
+  OIDC_CLIENT_SECRET: z.string().min(1).max(4096).optional(),
+  OIDC_REDIRECT_URI: z.string().trim().max(2048).optional(),
+  OIDC_SCOPES: z.string().trim().max(1000).default("openid email profile"),
+  OIDC_AUTO_PROVISION: z.enum(["true", "false"]).default("false"),
+  OIDC_AUTO_LINK_BY_VERIFIED_EMAIL: z.enum(["true", "false"]).default("false"),
+  OIDC_DEFAULT_ROLE: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9][a-z0-9_-]{0,63}$/i, "OIDC_DEFAULT_ROLE must be a role key")
+    .default("user"),
+  OIDC_PROVIDER_NAME: z.string().trim().min(1).max(80).default("SSO"),
+  OIDC_TRANSACTION_TTL_SECONDS: z.coerce.number().int().min(60).max(1800).default(600),
+  // Isolation is fail-closed in production: a host must report measured
+  // restricted isolation and a verified per-session file boundary. Tests and
+  // local development default off so the synthetic fake agent keeps working.
+  REQUIRE_APP_ISOLATION: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === "true")),
+  ISOLATION_PROFILE: z.enum(["off", "restricted", "restricted-desktop"]).default("restricted"),
+  ISOLATION_REQUIRE_FILE_BOUNDARY: z
     .string()
     .optional()
     .transform((v) => (v === undefined ? undefined : v === "true")),
@@ -48,7 +95,36 @@ export type AppConfig = z.infer<typeof EnvSchema> & {
   sessionTtlMs: number;
   keyDir: string;
   secureCookies: boolean;
+  recordingDir: string;
+  recordingMaxMb: number;
+  recordingFps: number;
+  fileTransferDir: string;
+  fileTransferMaxMb: number;
+  fileTransferSessionQuotaMb: number;
+  fileTransferRetentionMinutes: number;
+  webauthnRpId: string;
+  webauthnRpName: string;
+  webauthnOrigins: string[];
+  webauthnChallengeTtlMs: number;
+  oidc: OidcClientConfig | null;
+  isolationRequired: boolean;
+  isolationProfile: "off" | "restricted" | "restricted-desktop";
+  isolationRequireFileBoundary: boolean;
 };
+
+/** Resolved, validated OIDC client settings. Never contains user tokens. */
+export interface OidcClientConfig {
+  issuer: string;
+  clientId: string;
+  clientSecret: string | null;
+  redirectUri: string;
+  scopes: string[];
+  autoProvision: boolean;
+  autoLinkByEmail: boolean;
+  defaultRole: string;
+  providerName: string;
+  transactionTtlMs: number;
+}
 
 export interface ControlKeys {
   privateKeyPem: string;
@@ -58,12 +134,136 @@ export interface ControlKeys {
 /** Configuration after asynchronous key material has been loaded. */
 export type RuntimeConfig = AppConfig & { controlKeys: ControlKeys };
 
+function parseWebAuthnOrigin(raw: string): string {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error(`Invalid WebAuthn origin: ${raw}`);
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    throw new Error(`WebAuthn origin must use http(s): ${raw}`);
+  }
+  return url.origin;
+}
+
+function resolveWebAuthn(value: z.infer<typeof EnvSchema>): Pick<
+  AppConfig,
+  "webauthnRpId" | "webauthnRpName" | "webauthnOrigins" | "webauthnChallengeTtlMs"
+> {
+  const origins = [
+    ...new Set(
+      (value.WEBAUTHN_ORIGIN ?? value.PUBLIC_ORIGIN)
+        .split(",")
+        .map((origin) => origin.trim())
+        .filter(Boolean)
+        .map(parseWebAuthnOrigin),
+    ),
+  ];
+  if (origins.length === 0) throw new Error("WEBAUTHN_ORIGIN must list at least one page origin");
+  const rpId = (value.WEBAUTHN_RP_ID ?? new URL(origins[0]!).hostname).toLowerCase();
+  if (!/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(rpId) || rpId.includes("..")) {
+    throw new Error(`WEBAUTHN_RP_ID is not a valid domain: ${rpId}`);
+  }
+  for (const origin of origins) {
+    const url = new URL(origin);
+    if (url.hostname !== rpId && !url.hostname.endsWith(`.${rpId}`)) {
+      throw new Error(`WebAuthn origin ${origin} is outside RP ID ${rpId}`);
+    }
+    // Browsers only expose WebAuthn on secure contexts. Loopback is the one
+    // conventional development exception; production must be HTTPS.
+    if (value.NODE_ENV === "production" && url.protocol !== "https:" && url.hostname !== "localhost") {
+      throw new Error(`WebAuthn origin must use HTTPS in production: ${origin}`);
+    }
+  }
+  return {
+    webauthnRpId: rpId,
+    webauthnRpName: value.WEBAUTHN_RP_NAME,
+    webauthnOrigins: origins,
+    webauthnChallengeTtlMs: value.WEBAUTHN_CHALLENGE_TTL_SECONDS * 1000,
+  };
+}
+
+function isLoopbackHost(hostname: string): boolean {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1" || hostname === "[::1]";
+}
+
+function parseOidcUrl(raw: string, label: string, production: boolean): URL {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error(`${label} is not a valid absolute URL`);
+  }
+  if (url.username || url.password) throw new Error(`${label} must not contain user information`);
+  if (url.hash) throw new Error(`${label} must not contain a fragment`);
+  const https = url.protocol === "https:";
+  // A loopback HTTP IdP is a development/test convenience only. In production,
+  // a local process could impersonate it, so HTTPS is mandatory there.
+  const loopbackHttp = url.protocol === "http:" && isLoopbackHost(url.hostname) && !production;
+  if (!https && !loopbackHttp) {
+    throw new Error(`${label} must use HTTPS (plain HTTP is allowed only on loopback outside production)`);
+  }
+  return url;
+}
+
+/**
+ * OIDC is opt-in. No OIDC variables means disabled; a partial set is a
+ * misconfiguration and aborts startup (fail closed). Redirect and issuer URLs
+ * are validated once here so request data can never choose the redirect target.
+ */
+function resolveOidc(value: z.infer<typeof EnvSchema>): OidcClientConfig | null {
+  const issuerRaw = value.OIDC_ISSUER?.trim() ?? "";
+  const clientId = value.OIDC_CLIENT_ID?.trim() ?? "";
+  const secretRaw = value.OIDC_CLIENT_SECRET?.trim() ?? "";
+  const redirectRaw = value.OIDC_REDIRECT_URI?.trim() ?? "";
+  if (!issuerRaw && !clientId && !secretRaw && !redirectRaw) return null;
+  if (!issuerRaw || !clientId || !redirectRaw) {
+    throw new Error("OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_REDIRECT_URI must be set together (or all left unset)");
+  }
+  const issuerUrl = parseOidcUrl(issuerRaw, "OIDC_ISSUER", value.NODE_ENV === "production");
+  if (issuerUrl.search) throw new Error("OIDC_ISSUER must not contain a query string");
+  const redirectUrl = parseOidcUrl(redirectRaw, "OIDC_REDIRECT_URI", value.NODE_ENV === "production");
+  if (redirectUrl.search) throw new Error("OIDC_REDIRECT_URI must not contain a query string; state is added at runtime");
+  if (redirectUrl.pathname === "/" || redirectUrl.pathname === "") {
+    throw new Error("OIDC_REDIRECT_URI must point at the OIDC callback path, not the portal root");
+  }
+
+  const scopes = [
+    ...new Set(
+      value.OIDC_SCOPES.split(/\s+/)
+        .map((scope) => scope.trim())
+        .filter(Boolean),
+    ),
+  ];
+  if (scopes.length === 0 || scopes.length > 20) throw new Error("OIDC_SCOPES must list between 1 and 20 scopes");
+  for (const scope of scopes) {
+    if (!/^[A-Za-z0-9._:-]{1,100}$/.test(scope)) throw new Error(`OIDC_SCOPES contains an invalid scope: ${scope}`);
+  }
+  if (!scopes.includes("openid")) scopes.unshift("openid");
+
+  return {
+    issuer: issuerUrl.toString(),
+    clientId,
+    clientSecret: secretRaw || null,
+    redirectUri: redirectUrl.toString(),
+    scopes,
+    autoProvision: value.OIDC_AUTO_PROVISION === "true",
+    autoLinkByEmail: value.OIDC_AUTO_LINK_BY_VERIFIED_EMAIL === "true",
+    defaultRole: value.OIDC_DEFAULT_ROLE,
+    providerName: value.OIDC_PROVIDER_NAME,
+    transactionTtlMs: value.OIDC_TRANSACTION_TTL_SECONDS * 1000,
+  };
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = EnvSchema.safeParse(env);
   if (!parsed.success) {
     throw new Error(`Invalid environment configuration: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
   }
   const value = parsed.data;
+  const webauthn = resolveWebAuthn(value);
+  const oidc = resolveOidc(value);
   if (value.NODE_ENV === "production" && /change[-_ ]?me|development|example|replace[-_ ]?with/i.test(value.SESSION_SECRET)) {
     throw new Error("SESSION_SECRET must be a real random secret in production (no development/example placeholder)");
   }
@@ -77,5 +277,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     sessionTtlMs: value.SESSION_TTL_HOURS * 60 * 60 * 1000,
     keyDir: resolve(value.CONTROL_KEY_DIR),
     secureCookies: value.COOKIE_SECURE ?? value.NODE_ENV === "production",
+    recordingDir: resolve(value.RECORDING_DIR),
+    recordingMaxMb: value.RECORDING_MAX_MB,
+    recordingFps: value.RECORDING_FPS,
+    fileTransferDir: resolve(value.FILE_TRANSFER_DIR),
+    fileTransferMaxMb: value.FILE_TRANSFER_MAX_MB,
+    fileTransferSessionQuotaMb: value.FILE_TRANSFER_SESSION_QUOTA_MB,
+    fileTransferRetentionMinutes: value.FILE_TRANSFER_RETENTION_MINUTES,
+    ...webauthn,
+    oidc,
+    isolationRequired: value.REQUIRE_APP_ISOLATION ?? value.NODE_ENV === "production",
+    isolationProfile: value.ISOLATION_PROFILE,
+    isolationRequireFileBoundary: value.ISOLATION_REQUIRE_FILE_BOUNDARY ?? true,
   };
 }

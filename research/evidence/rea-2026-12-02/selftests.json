@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-02T19:46:18.667Z",
+  "mcp": {
+    "registered": true,
+    "client": "opencode",
+    "status": "connected",
+    "statusEvidence": "opencode mcp list -> ✓ rea connected (run from D:/Desktop/Codes/Projects/netplus)",
+    "toolCount": 207,
+    "configPath": "C:/Users/mobinrgb/.config/opencode/opencode.jsonc",
+    "command": [
+      "C:/Program Files/nodejs/node.exe",
+      "C:/Users/mobinrgb/.local/share/rea-mcp/node_modules/rea-agents/scripts/rea.mjs",
+      "mcp"
+    ],
+    "backup": "C:/Users/mobinrgb/.config/opencode/opencode.jsonc.bak-2026-12-02-rea",
+    "timeout": {
+      "startup": 120000,
+      "catalog": 120000,
+      "execution": 600000,
+      "perServer": 600000
+    }
+  },
+  "serverIdentity": {
+    "package": {
+      "name": "rea-agents",
+      "version": "6.7.0",
+      "root_path": "C:\\Users\\mobinrgb\\.local\\share\\rea-mcp\\node_modules\\rea-agents",
+      "build_commit": null
+    },
+    "server": {
+      "name": "rea",
+      "version": "6.7.0",
+      "started_at": "2026-12-02T19:37:10.967Z",
+      "command_path": "C:\\Users\\mobinrgb\\.local\\share\\rea-mcp\\node_modules\\rea-agents\\scripts\\rea.mjs"
+    },
+    "sdk": {
+      "server": "2.3.1",
+      "client_test": "2.3.1",
+      "core": "2.3.1"
+    },
+    "negotiated_protocol_version": null,
+    "client": null,
+    "skill": {
+      "name": "reverse-engineer-anything",
+      "expected_version": "42"
+    },
+    "catalog": {
+      "counts": {
+        "cli_commands": 153,
+        "mcp_tools": 207,
+        "mcp_prompts": 6
+      },
+      "digests": {
+        "tools_sha256": "af39310c9591bb981893ec0d2188b1bcf6e9cc8ba3ac513d5bbefc8ddcb85639",
+        "prompts_sha256": "7152916ab48bd2a9677a5ad9cdbde0a51dc53c113934952ad096e93f5f18aa7e",
+        "combined_sha256": "96d8f6e6ea1b1ba13557216624a3461c738729d53c79b4b0100d1f3a3a32441c"
+      }
+    },
+    "protocol_features": {
+      "progress": true,
+      "cancellation": true,
+      "elicitation": false
+    },
+    "alignment": {
+      "state": "unknown",
+      "reasons": [],
+      "remediation": "Supply expected package, catalog, or registration identity to compare the live server."
+    }
+  },
+  "liveMcpClient": {
+    "name": "opencode",
+    "version": "2.3.2",
+    "negotiatedProtocolVersion": "2025-11-25",
+    "source": "tools.rea.binary_session result.server_identity"
+  },
+  "javascriptSelftest": {
+    "target": "owned 3-file ES module app (index.js, lib/greeting.js, lib/flags.js)",
+    "targetPathAtRun": "C:/Users/mobinrgb/AppData/Local/Temp/rea-selftest-js",
+    "cliCommand": "node <rea>/scripts/rea.mjs analyze-javascript-application <path> --json",
+    "cliEvidenceId": "ev_25cbc65dd8b35bc37cf6d5568818a7158eebcc7618da630b5462e01d9c08542e",
+    "mcpEvidenceId": "ev_9482fd07854be5e895adfb74f2dc5a707cc03fe1aeaa16818501fc0a9bd31f26",
+    "limitations": [
+      "CommonJS and ESM binding relationships were recovered from inert syntax and resolved only within the inventoried artifact container.",
+      "JavaScript and HTML were parsed as inert text; bundle bootstrap code was never executed.",
+      "Static imports, entrypoints, workers, endpoints, and storage relationships do not prove runtime execution.",
+      "Static paths and relationships may remain unresolved when expressions are dynamic or obfuscated."
+    ]
+  },
+  "peSelftest": {
+    "target": "C:/Program Files/Git/usr/bin/ls.exe (GNU coreutils, GPL, open source)",
+    "sha256": "b45981580702029cfeeffc8ca69e2a4d1e9c68914009e94c31ffec9cbc544aa5",
+    "bytes": 149479,
+    "cliCommand": "node <rea>/scripts/rea.mjs inspect-pe-resources <path> --json",
+    "cliEvidenceId": "ev_82a7979be881c61b54773ae1a5f63178a63f1f059e4734f021522cb3fdf3e959",
+    "format": "pe32-plus",
+    "machine": 34404,
+    "resourceCount": 1,
+    "resourceTypes": [
+      24
+    ],
+    "coverage": {
+      "status": "complete",
+      "examined_entries": 3,
+      "resources": 1
+    },
+    "limitations": [
+      "Static PE32/PE32+ type/name/language resource inventory; payloads other than RT_GROUP_ICON remain opaque.",
+      "Icon candidates are resource-table relationships. Language fallback, image decoding and actual shell/window loading are not observed.",
+      "Exact shared byte ranges are retained; non-identical overlapping resource structures or payloads are rejected."
+    ],
+    "mcpEvidenceId": "ev_776cafc9e3d7c6a0ba098b82c87d5ee10fdcf38a949e7c47a6150f715ee4eaba"
+  },
+  "tsplusManagedEvidenceIds": [
+    "ev_df49d7f167118ab142fd9f5e9ef027b6cb8ab9faa744c749f5e91de6b42d4a1e",
+    "ev_3a47e31d0c4989eb5d002eba494d685b2b565b4faca36e03b23c6a065f4544cd"
+  ],
+  "limitations": [
+    "The temporary self-test source tree is not committed; it is a synthetic owned artifact.",
+    "MCP tool calls executed inside the OpenCode session; CLI calls were run separately and their Evidence IDs differ.",
+    "No native decompiler was used; PE resource inspection is portable metadata only."
+  ],
+  "mcpToolCallsSucceeded": [
+    "tools.rea.binary_session",
+    "tools.rea.analyze_javascript_application",
+    "tools.rea.inspect_managed_artifact",
+    "tools.rea.inspect_pe_resources"
+  ]
+}

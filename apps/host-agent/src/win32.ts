@@ -36,6 +36,7 @@ const SendInput = user32.func("uint32 __stdcall SendInput(uint32 cInputs, INPUT 
 const SetCursorPos = user32.func("bool __stdcall SetCursorPos(int X, int Y)");
 const SetForegroundWindow = user32.func("bool __stdcall SetForegroundWindow(uintptr_t hWnd)");
 const GetForegroundWindow = user32.func("uintptr_t __stdcall GetForegroundWindow()");
+const GetWindowThreadProcessId = user32.func("uint32 __stdcall GetWindowThreadProcessId(uintptr_t hWnd, _Out_ uint32 *lpdwProcessId)");
 const mouseEvent = user32.func("void __stdcall mouse_event(uint32 dwFlags, uint32 dx, uint32 dy, uint32 dwData, uint64 dwExtraInfo)");
 
 const INPUT_KEYBOARD = 1;
@@ -255,6 +256,32 @@ export function isWindowFocused(hwnd: number): boolean {
     return asNumber(GetForegroundWindow()) === hwnd;
   } catch {
     return false;
+  }
+}
+
+function processIdForWindow(hwnd: number): number | null {
+  try {
+    const pid = [0];
+    GetWindowThreadProcessId(hwnd, pid);
+    const value = Number(pid[0]);
+    return Number.isInteger(value) && value > 0 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Returns the owning process id for a window, or null if it cannot be read. */
+export function getWindowProcessId(hwnd: number): number | null {
+  return processIdForWindow(hwnd);
+}
+
+/** Returns the process id owning the current foreground window, or null. */
+export function getForegroundProcessId(): number | null {
+  try {
+    const hwnd = asNumber(GetForegroundWindow());
+    return hwnd ? processIdForWindow(hwnd) : null;
+  } catch {
+    return null;
   }
 }
 

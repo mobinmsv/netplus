@@ -30,6 +30,11 @@ export interface CliOptions {
   forceEnroll: boolean;
   allowHttp: boolean;
   help: boolean;
+  isolation: "off" | "restricted" | "restricted-desktop";
+  isolationRoot?: string;
+  isolationPolicy?: string;
+  writeIsolationPolicy?: string;
+  allowAclOnlyIsolation: boolean;
 }
 
 export function parseCli(argv: string[]): CliOptions {
@@ -38,7 +43,16 @@ export function parseCli(argv: string[]): CliOptions {
     forceEnroll: false,
     allowHttp: false,
     help: false,
+    isolation: "restricted",
+    allowAclOnlyIsolation: false,
   };
+  const isolationFromEnv = process.env.NETPLUS_AGENT_ISOLATION;
+  if (isolationFromEnv === "off" || isolationFromEnv === "restricted" || isolationFromEnv === "restricted-desktop") {
+    options.isolation = isolationFromEnv;
+  }
+  if (process.env.NETPLUS_AGENT_ISOLATION_POLICY) {
+    options.isolationPolicy = resolve(process.env.NETPLUS_AGENT_ISOLATION_POLICY);
+  }
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     const next = () => {
@@ -60,6 +74,21 @@ export function parseCli(argv: string[]): CliOptions {
         break;
       case "--config":
         options.configPath = resolve(next());
+        break;
+      case "--isolation":
+        options.isolation = parseIsolationArg(next());
+        break;
+      case "--isolation-root":
+        options.isolationRoot = resolve(next());
+        break;
+      case "--isolation-policy":
+        options.isolationPolicy = resolve(next());
+        break;
+      case "--write-isolation-policy":
+        options.writeIsolationPolicy = resolve(next());
+        break;
+      case "--allow-acl-only-isolation":
+        options.allowAclOnlyIsolation = true;
         break;
       case "--force-enroll":
         options.forceEnroll = true;
@@ -89,6 +118,14 @@ Options:
   --token <token>       One-time enrollment token created by an administrator
   --name <name>         Display name for this host (default: OS hostname)
   --config <path>       Agent config path (default: .data/agent.json or NETPLUS_AGENT_CONFIG)
+  --isolation <mode>    off | restricted | restricted-desktop (default: restricted)
+  --isolation-root <p>  Root for per-session directories (default: <config dir>/isolation)
+  --isolation-policy <p>
+                        Approved-executable policy JSON (default: <isolation root>/approved-executables.json)
+  --write-isolation-policy <dir>
+                        Validate the policy and write AppLocker/WDAC review documents, then exit
+  --allow-acl-only-isolation
+                        Lab-only: accept ACL-only file isolation instead of an AppContainer boundary
   --force-enroll        Enroll again even if a config already exists
   --allow-http          Permit non-local plain HTTP (development only; never for the public internet)
   --help                Show this help
@@ -98,7 +135,18 @@ On Windows the private key is protected with the current user's DPAPI credential
 other platforms (development only) it is encrypted with AES-256-GCM and a separate key
 file. The agent never accepts executable paths from a browser. It launches only
 applications included in a signed, short-lived launch ticket from the control plane.
+
+Isolation is fail-closed. "restricted" requires a measured restricted token, Job Object,
+session-directory ACL and foreground ownership validation. An AppContainer file boundary
+is required for production restricted launches; until that adapter is runtime-verified,
+set --allow-acl-only-isolation only in a lab, or use --isolation off explicitly for a
+non-isolated demo session.
 `;
+
+function parseIsolationArg(value: string): CliOptions["isolation"] {
+  if (value === "off" || value === "restricted" || value === "restricted-desktop") return value;
+  throw new Error(`Invalid --isolation value: ${value} (expected off, restricted or restricted-desktop)`);
+}
 
 export function normalizeServer(input: string): string {
   const url = new URL(input);
@@ -187,7 +235,7 @@ export async function enroll(options: CliOptions): Promise<AgentConfig> {
         maxFps: 60,
         input: true,
         clipboard: true,
-        fileTransfer: false,
+        fileTransfer: true,
       },
     }),
     signal: AbortSignal.timeout(20_000),

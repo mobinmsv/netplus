@@ -1,0 +1,21 @@
+{
+  "name": "@netplus/webrtc-poc",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Isolated WebRTC proof-of-concept: Node <-> Chromium real RTCPeerConnection over localhost. NOT part of the pnpm workspace; install with `npm install --prefix tools/webrtc-poc`.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "server": "node src/server.mjs",
+    "test": "node --test test/transport.node.test.mjs",
+    "test:e2e": "node test/e2e.playwright.mjs"
+  },
+  "dependencies": {
+    "@playwright/test": "^1.65.2",
+    "@roamhq/wrtc": "^0.10.0",
+    "werift": "^0.29.3",
+    "ws": "^8.23.1"
+  }
+}

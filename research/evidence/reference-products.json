@@ -14,7 +14,52 @@
       "signer": "CN=TSplus SAS, O=TSplus SAS, STREET=9 PLACE JACQUES MARETTE, L=Paris, S=Ile-de-France, C=FR, SERIALNUMBER=534 931 142, OID.2.5.4.15=Private Organization",
       "sha256": "B731212FE1151CFFB54489D780DF338874AADCCD98AC5642EAF1A65F4ED47BC7",
       "notes": "Small bootstrapper; references documented latest v19.50 release 2026-09-22. Not installed.",
-      "trialLimitationsFromOfficialFaq": "15 days, maximum 5 users, fully featured"
+      "trialLimitationsFromOfficialFaq": "15 days, maximum 5 users, fully featured",
+      "signerThumbprint": "9C2B63BA4C31C1E2AE8F81DAC857FEAC38E24EA0",
+      "signerNotBeforeUtc": "2026-05-04T16:35:34Z",
+      "signerNotAfterUtc": "2027-08-06T16:35:34Z",
+      "timeStamper": "CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1, O=DigiCert, Inc., C=US",
+      "timeStamperThumbprint": "51D9ABDA034973D84F4266ACA48248E6B369C439",
+      "pe": {
+        "machine": "0x14c",
+        "optionalHeader": "pe32",
+        "sections": 3,
+        "imports": [
+          "mscoree.dll"
+        ],
+        "cliRuntimeVersion": "2.5",
+        "cliFlags": [
+          "il-only"
+        ],
+        "textEntropy": 7.967,
+        "debugPdb": "Setup-TSplus.pdb",
+        "overlayBytes": 13112,
+        "certificateTableBytes": 13112
+      },
+      "resources": {
+        "count": 6,
+        "types": [
+          "RT_ICON x3",
+          "RT_GROUP_ICON x1",
+          "RT_VERSION x1",
+          "RT_MANIFEST x1"
+        ],
+        "iconSizes": [
+          "248x248",
+          "125x125",
+          "48x48"
+        ],
+        "manifestSha256": "b0f343e1c09319470875c30aad34859c7a4a428aed73cf88676f7767ad360b0a",
+        "manifestRequiresAdministrator": true
+      },
+      "managedMetadata": {
+        "status": "malformed",
+        "issue": "duplicate metadata stream #GUID",
+        "note": "REA portable provider did not admit assembly metadata; no decompilation or bypass attempted",
+        "evidenceId": "ev_df49d7f167118ab142fd9f5e9ef027b6cb8ab9faa744c749f5e91de6b42d4a1e",
+        "fileOffset": 4627996
+      },
+      "resourceEvidenceId": "ev_e772f22be34d04b35a2ea8af8e07d14f80f8a36f8d9c8f36d59fc28a37da4149"
     },
     {
       "name": "TSplus Advanced Security",
@@ -27,7 +72,52 @@
       "signer": "CN=TSplus SAS, O=TSplus SAS, STREET=9 PLACE JACQUES MARETTE, L=Paris, S=Ile-de-France, C=FR, SERIALNUMBER=534 931 142, OID.2.5.4.15=Private Organization",
       "sha256": "33E781EB5F1A4EE34E71E888A83EF9D04BD2D4471AE70368F566049E6E524897",
       "notes": "Trial bootstrapper; not installed.",
-      "trialLimitationsFromOfficialFaq": "15 days, separate trial from Remote Access"
+      "trialLimitationsFromOfficialFaq": "15 days, separate trial from Remote Access",
+      "signerThumbprint": "9C2B63BA4C31C1E2AE8F81DAC857FEAC38E24EA0",
+      "signerNotBeforeUtc": "2026-05-04T16:35:34Z",
+      "signerNotAfterUtc": "2027-08-06T16:35:34Z",
+      "timeStamper": "CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1, O=DigiCert, Inc., C=US",
+      "timeStamperThumbprint": "51D9ABDA034973D84F4266ACA48248E6B369C439",
+      "pe": {
+        "machine": "0x14c",
+        "optionalHeader": "pe32",
+        "sections": 3,
+        "imports": [
+          "mscoree.dll"
+        ],
+        "cliRuntimeVersion": "2.5",
+        "cliFlags": [
+          "il-only"
+        ],
+        "textEntropy": 7.9311,
+        "debugPdb": "Setup-TSplus-Security.pdb",
+        "overlayBytes": 13080,
+        "certificateTableBytes": 13080
+      },
+      "resources": {
+        "count": 6,
+        "types": [
+          "RT_ICON x3",
+          "RT_GROUP_ICON x1",
+          "RT_VERSION x1",
+          "RT_MANIFEST x1"
+        ],
+        "iconSizes": [
+          "248x248",
+          "125x125",
+          "48x48"
+        ],
+        "manifestSha256": "b0f343e1c09319470875c30aad34859c7a4a428aed73cf88676f7767ad360b0a",
+        "manifestRequiresAdministrator": true
+      },
+      "managedMetadata": {
+        "status": "malformed",
+        "issue": "duplicate metadata stream #GUID",
+        "note": "REA portable provider did not admit assembly metadata; no decompilation or bypass attempted",
+        "evidenceId": "ev_3a47e31d0c4989eb5d002eba494d685b2b565b4faca36e03b23c6a065f4544cd",
+        "fileOffset": 2894680
+      },
+      "resourceEvidenceId": "ev_3daaf2e3b839bec0f78ce090a3408f322f2fa6e674dafbd6e9830f2aedd36dce"
     },
     {
       "name": "TSplus Two-Factor Authentication",
@@ -38,7 +128,11 @@
       "authenticodeStatus": "UnknownError",
       "sha256": "59EF226E7FF4D91059C32A281F74CF5350C46D68B07E64EB5DEF33BE221CEBBD",
       "notes": "URL did not return the 2FA installer; 976-byte non-PE response. Do not execute. Official 2FA product page must be re-checked before any future analysis.",
-      "status": "DOWNLOAD_FAILED"
+      "status": "DOWNLOAD_FAILED",
+      "format": "HTML 404 error page",
+      "observedTitle": "Object not found!",
+      "observedServer": "Apache at dl-files.com",
+      "note": "The URL returned a 976-byte HTML 404 page, not a PE installer. Do not execute. Official 2FA download URL must be re-checked."
     }
   ],
   "documentation": {
@@ -49,12 +143,43 @@
   },
   "runtimeAnalysis": {
     "status": "BLOCKED",
-    "reason": "No isolated Windows VM/ISO. Hyper-V present but no VM exists, 8 GB RAM. Running proprietary trial installers on the production workstation is not authorized.",
-    "requiredEnvironment": "Authorized Hyper-V/VMware Windows Server 2022/2025 snapshot with 5-user trial, isolated virtual network, synthetic users/groups/data."
+    "reason": "No isolated Windows VM or Windows installation media. Get-VM returned zero rows; the Hyper-V VM directory does not exist; Windows Sandbox binary is absent; only an unrelated Arch Linux ISO was found; host has 7.93 GB RAM. Running proprietary trial installers on the production workstation is not authorized.",
+    "requiredEnvironment": "Authorized Hyper-V/VMware Windows Server 2022/2025 snapshot with 5-user trial, isolated virtual network, synthetic users/groups/data.",
+    "checkedAt": "2026-12-02T19:35:27Z",
+    "evidence": "research/evidence/rea-2026-12-02/runtime-environment.json",
+    "installersExecuted": false
   },
   "checks": {
     "sha256": "PowerShell Get-FileHash",
     "signature": "PowerShell Get-AuthenticodeSignature",
-    "version": "PowerShell FileVersionInfo"
+    "version": "PowerShell FileVersionInfo",
+    "peMetadata": "custom Node PE header parser",
+    "resources": "REA 6.7.0 inspect-pe-resources",
+    "manifest": "PE resource extraction (RT_MANIFEST)",
+    "staticStrings": "ASCII/UTF-16LE keyword scan",
+    "managedMetadata": "REA 6.7.0 inspect-managed-artifact (MCP, detail summary)"
+  },
+  "verifiedAt": "2026-12-02T19:30:00Z",
+  "verifiedBy": "rea-research-agent (PowerShell Get-FileHash/Get-AuthenticodeSignature/VersionInfo; REA 6.7.0 inspect-pe-resources)",
+  "staticVerification": {
+    "at": "2026-12-02T19:30:00Z",
+    "method": "lawful static analysis only",
+    "installersExecuted": false,
+    "managedMetadataNote": "Both .NET bootstrappers returned malformed CLI metadata (duplicate #GUID); no decompilation or protection bypass."
+  },
+  "staticAnalysis": {
+    "ghidra": {
+      "version": "12.1.4",
+      "providerAvailable": true,
+      "managedTargetRejected": true,
+      "rejectionCode": "managed_target_unsupported",
+      "evidence": "research/evidence/rea-2026-12-02/ghidra-attempt.json"
+    },
+    "portableTools": {
+      "peResources": true,
+      "goBinary": true,
+      "rustBinary": true,
+      "evidence": "research/evidence/rea-2026-12-02/portable-tools.json"
+    }
   }
 }
