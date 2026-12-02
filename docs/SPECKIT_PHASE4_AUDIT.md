@@ -7,16 +7,18 @@
 
 ## 1. Verdict
 
-**Installed Spec Kit integration: REAL. Artifact template conformance: PARTIAL (improved for nine groups).**
+**Installed Spec Kit integration: REAL. Artifact template conformance: PARTIAL (nine groups fully retrofitted; six groups received concise Phase 4 cross-reference updates).**
 
 - The Spec Kit 1.4.7 OpenCode integration is still installed: `specify 1.4.7.dev0`, `specify check` reports the CLI ready and `opencode (available)`.
 - All 25 feature groups still have `spec.md`, `plan.md` and `tasks.md`.
 - Phase 4 work was added to existing feature groups rather than creating look-alike feature directories.
 - The matrix is mechanically consistent: 128 rows, all spec references resolve, all blocker IDs resolve, JSON/CSV/master-inventory parity is exact.
-- No status was upgraded to `VERIFIED` or `TESTED` in this pass. Existing `TESTED` rows gained missing evidence fields/counts; `ENF-004/005/006`, `HOST-009/010` remain `BLOCKED`.
+- No matrix row was upgraded to `VERIFIED` or `TESTED` in this pass. Existing `TESTED` rows gained missing evidence fields/counts; `ENF-004/005/006`, `HOST-009/010` remain `BLOCKED`.
 - Two partially built capabilities moved from `BLOCKED` to `IN_PROGRESS`: `REF-006` (server-mediated file transfer exists; drive redirection does not) and `REF-018` (unsigned installers built; signed updates/clean-VM acceptance do not exist).
 - The matrix now has a status legend and a dynamic `generatedAt`; the generator no longer hard-codes 2026-12-02.
 - The master inventory was synchronized: 128 rows, with `FILE-001` added and stale `AUTH-009`/`AUTH-010`/`SES-008` statuses corrected.
+- Phase 4 cross-reference updates were added to `008` (build-only FreeRDP adapter), `009` (WebRTC lab POC), `010`/`012` (portal/axe/file/recording evidence), `020` (installer/update boundary) and `025` (128-row counts); `013` is consistent.
+- Nine historical groups remain on the documented lightweight profile: `003`, `007`, `014`, `016`, `017`, `018`, `019`, `022`, `023`.
 
 **Honest headline:** Phase 4 substantially improves the *traceability* of what exists. It does not make the product complete. The critical gaps remain visible: OS isolation (B-05), signed/clean-VM installers (B-07), SAML/LDAP/commercial IdP (B-08), Advanced Security parity (B-09), shadowing (B-11) and drive redirection/malware scanning (B-12).
 
@@ -27,7 +29,7 @@
 | Spec Kit version | `specify --version` | `specify 1.4.7.dev0` |
 | Spec Kit tool check | `specify check` | `Specify CLI is ready to use!`; `opencode (available)` |
 | Generator syntax | `python -m py_compile scripts/docs/generate_matrix.py` | PASS |
-| Matrix regeneration | `python scripts/docs/generate_matrix.py` | `generated 128 rows, statuses={'VERIFIED': 20, 'BLOCKED': 29, 'TESTED': 30, 'IMPLEMENTED': 33, 'DISCOVERED': 3, 'IN_PROGRESS': 12, 'NOT_APPLICABLE': 1}, verified/tested=39.1%` |
+| Matrix regeneration | `python scripts/docs/generate_matrix.py` | `generated 128 rows, statuses={'VERIFIED': 20, 'BLOCKED': 29, 'TESTED': 30, 'IMPLEMENTED': 33, 'DISCOVERED': 3, 'IN_PROGRESS': 12, 'NOT_APPLICABLE': 1}, verified/tested=39.1%`; committed snapshot `2026-12-03T02:11:52+03:30`; source rows unchanged in this pass |
 | Spec artifact inventory | directory scan of `specs/*` | 25 groups; 0 missing `spec.md`/`plan.md`/`tasks.md` |
 | Matrix spec references | Python scan of `docs/FEATURE_MATRIX.json` | 128 rows; 0 unresolved spec directories |
 | Blocker references | Python scan of all `blocker` fields | 0 unresolved IDs; B-01…B-13 all exist |
@@ -54,8 +56,14 @@ The following existing groups were extended with Spec Kit-shaped sections (user 
 | `015-advanced-security` | WebAuthn cross-reference; opt-in session recording with retention/audit; blocked Advanced Security parity | WebAuthn and recording tested; IP/geo/EDR/firewall/signed updates blocked |
 | `021-installers` | Inno Setup server EXE, WiX host-agent MSI, build/dry-run/bootstrap evidence, unsigned disclosure | Partial — unsigned build only; signing/clean-VM blocked |
 | `024-production-hardening` | Phase 4 surface hardening (WebAuthn/OIDC/file/recording), installer secret handling, security assurance gaps | Partial; signed installers/pentest/HA/CVE programme blocked |
+| `008-rdp-transport` | Build-only FreeRDP adapter + gateway/design; no browser delivery | Browser RDP **BLOCKED** |
+| `009-webrtc-transport` | Chromium<->Node WebRTC POC; transport refuses to start | Native WebRTC **BLOCKED** |
+| `010-web-client` | Portal/axe E2E, session file dialog, quality evidence | Live-session/file-dialog E2E pending |
+| `012-admin-center` | Recording list/playback, Electron source shell, axe evidence | Live admin/Electron parity pending |
+| `020-update-system` | Cross-reference to unsigned `021` build; no update system | **BLOCKED** |
+| `025-reference-parity-validation` | 128-row counts and mechanical checks | Runtime parity **BLOCKED** |
 
-`specs/README.md` now describes the lightweight profile, the Phase 4 retrofit and the groups that still use the old format.
+`specs/README.md` now describes the lightweight profile, the Phase 4 retrofit and the groups that still use the old format. `013-file-redirection/plan.md` was also aligned with its already-updated spec/tasks.
 
 Concurrent Phase 4 finalization also updated `008-rdp-transport`, `009-webrtc-transport`, `010-web-client`, `012-admin-center`, `020-update-system` and `025-reference-parity-validation` status/evidence text, and added `013-file-redirection/plan.md`. Those changes are present in the current specs; this audit verified that the corresponding matrix rows remain conservative (RDP/WebRTC/update remain blocked).
 
@@ -73,7 +81,7 @@ Concurrent Phase 4 finalization also updated `008-rdp-transport`, `009-webrtc-tr
 - `REF-010`: corrected the stale “no file transfer” limitation.
 - `REF-018`: `BLOCKED` → `IN_PROGRESS`; unsigned installers exist, signed updates/rollback/clean-VM acceptance do not.
 
-**Summary before → after:** total 128 → 128; VERIFIED 20 → 20; TESTED 30 → 30; IMPLEMENTED 33 → 33; DISCOVERED 3 → 3; NOT_APPLICABLE 1 → 1; BLOCKED 31 → 29; IN_PROGRESS 10 → 12; verified-or-tested 39.1% → 39.1%. No new VERIFIED/TESTED completion claim was created.
+**Summary before → after:** total 128 → 128; VERIFIED 20 → 20; TESTED 30 → 30; IMPLEMENTED 33 → 33; DISCOVERED 3 → 3; NOT_APPLICABLE 1 → 1; BLOCKED 31 → 29; IN_PROGRESS 10 → 12; verified-or-tested 39.1% → 39.1%. No new VERIFIED/TESTED matrix completion claim was created.
 
 ### 3.3 Master inventory
 
@@ -150,7 +158,7 @@ Concurrent Phase 4 finalization also updated `008-rdp-transport`, `009-webrtc-tr
 
 1. **No `.specify/feature.json`.** The installed `/speckit.plan` and `/speckit.tasks` workflow still cannot locate an active feature; the retrofits were written against the installed template shapes, not generated by the installed commands.
 2. **No Phase 0/1 design artifacts.** The retrofitted groups do not have `research.md`, `data-model.md`, `contracts/`, `quickstart.md` or `checklists/requirements.md`.
-3. **Fifteen groups remain lightweight.** `003`, `007`, `008`, `009`, `010`, `012`, `014`, `016`, `017`, `018`, `019`, `020`, `022`, `023` and `025` still use the short generated format. Ten groups now use template-shaped sections: `001` (pre-existing), `002`, `004`, `005`, `006`, `011`, `013`, `015`, `021` and `024`.
+3. **Nine groups remain lightweight.** `003`, `007`, `014`, `016`, `017`, `018`, `019`, `022` and `023` still use the short generated format. Six groups received concise Phase 4 cross-reference updates: `008`, `009`, `010`, `012`, `020` and `025`. Ten use template-shaped sections: `001` (pre-existing), `002`, `004`, `005`, `006`, `011`, `013`, `015`, `021` and `024`.
 4. **Task checkboxes are only meaningful for the touched groups.** The other groups' tasks remain generic.
 5. **No CI audit gate.** There is no script that fails when a spec directory loses an artifact, a matrix spec reference breaks, a blocker is unresolved, a CSV row diverges, or a `VERIFIED`/`TESTED` row lacks evidence.
 6. **The legacy spec generator is still dangerous.** `scripts/docs/generate_specs.py` still contains stale Phase 2/3 text (e.g. “OIDC and WebAuthn are not implemented”, “No Electron app or packaging exists yet”, “backup/restore test still pending”). Rerunning it would overwrite the corrected specs. Do not run it until its source strings are updated or it is retired.
@@ -163,13 +171,36 @@ Concurrent Phase 4 finalization also updated `008-rdp-transport`, `009-webrtc-tr
 1. **Reconcile stale blocker/status documents with the Phase 4 evidence.**
    - `.project-state/BLOCKERS.md` B-08 says OIDC is not implemented (it is, against a mock IdP); B-11 says recording is not implemented (it is, opt-in); B-07 says the host agent runs from TSX and no MSI exists (an unsigned MSI exists; signing/clean-VM acceptance does not); B-12 describes the old state.
    - `docs/BLOCKER_RESOLUTION_MATRIX.md` B-08a says 7 WebAuthn integration tests (the test file has 9); B-12’s class is stale.
-   - Some `docs/PROJECT_STATUS.md`/release wording still lags the matrix on installers and the 174/29 test baseline.
    - These do not change the matrix, but readers see contradictory status.
 2. **Do not rerun `scripts/docs/generate_specs.py`.** It would overwrite the Phase 4 specs with stale boilerplate. Either update/deprecate it or add a guard.
+### 6.1 Master backlog dispositions
+
+`research/feature-inventory/features.json` mirrors the 128 matrix rows exactly, so ID-level completeness is proven; it does not prove completeness of the prose backlog. Capabilities in `research/reports/TSPLUS_FEATURE_INVENTORY.md` without individual rows are dispositioned here (no new row/status invented):
+
+| Prose capability | Disposition | Gap |
+|---|---|---|
+| Password expiration | Grouped under `AUTH-003` | No dedicated row or implementation evidence |
+| Client generator/parameters, icon customization, RDP file signing | Grouped under `008`/`021` | No RDP-file signing or generator acceptance |
+| URL autologon | Missing | No row; not implemented |
+| Multiple NICs | Missing | No row; not implemented |
+| Mutual TLS | Missing | No row; not implemented (TLS is external, B-10) |
+| AppControl.ini / application sync across farm | Grouped under `017`/`REF-009` | Farm sync remains missing |
+| Windows Store app publishing | Grouped under `PUB-001`/`PUB-011` | Not packaged as a Store app |
+| Print permissions/job limits/PDF-XPS | Blocked under `014`/`REF-005` | All printing remains missing (B-04) |
+| Mobile apps / phone-to-session | Grouped under `010`/`REF-013` | PWA only; native mobile/QR missing |
+| FIPS/salted MAC options | Missing | No row/evidence |
+| Update LTS/release channels | Blocked under `020`/`SEC-012` | Missing |
+| OpenSSL update history / XSS fixes | Grouped under `024`/`SEC-009`/`SEC-011` | Point-in-time audit, not a maintained programme |
+| 2FA product integration | Grouped under `AUTH-004` | TOTP only; no vendor integration |
+| Advanced Security IP/geo/trusted-device/EDR/firewall | Blocked under `015`/`REF-014` | All parity items missing (B-09) |
+| Session audit CSV | `018`/`REF-012` | Implemented on demand; no test link (P0) |
+
+A future pass should add dedicated rows or a machine-readable `disposition` field.
+
 ### P1 — traceability/template conformance
 
 4. **Create `.specify/feature.json`** if the installed plan/tasks workflow is to be used, or document permanently that the project uses manual template-shaped authoring.
-5. **Retrofit the remaining 16 groups** or formally declare the lightweight profile for them; today the README implies a uniform artifact set that does not exist.
+5. **Keep the lightweight profile explicit.** Nine groups remain lightweight and six are Phase 4 cross-references; do not imply that every group has a full template retrofit.
 6. **Add a CI audit script** for: 25 groups × 3 files; spec-reference resolution; blocker resolution; JSON/CSV/inventory parity; evidence presence on `VERIFIED`/`TESTED`; `BLOCKED` rows with a blocker or an explicit environmental note.
 7. **Normalize evidence paths.** Some rows still use bare test basenames; prefer repo-relative paths so an automated gate can verify them.
 8. **Resolve the `generatedAt`/source-hash question.** The timestamp is now dynamic, but the generated files still do not embed a source revision/hash.
@@ -228,7 +259,7 @@ Audit:
 - `docs/SPECKIT_PHASE4_AUDIT.md` (this file)
 - `docs/SPECKIT_AUDIT.md` (Phase 4 follow-up note)
 
-No application source under `apps/` or `packages/` was modified.
+No application source under `apps/` or `packages/` was modified. The matrix was regenerated once; generator source rows were not changed in this pass because the tool denied edits. `REF-012`/`AUTH-012` evidence-link weaknesses and the stale adjacent documents remain open P0 items.
 
 ## 9. Residual uncertainty
 
