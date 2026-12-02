@@ -31,7 +31,7 @@ Captured: 2026-12-02
 | VibeFarsi MCP | reachable + configured | official remote MCP added to the OpenCode config; design rules/components/theme fetched |
 | REA | MCP `rea-agents@6.7.0` configured (`opencode mcp list`: rea failed, request timed out) + `reverse-engineer-anything` skill; no `rea` CLI | runtime TSplus analysis blocked by no isolated VM |
 | Playwright | 1.65.2 (@playwright/test); Chromium 1234 + headless shell downloaded | Portal E2E passed 19:36; Electron source E2E passed 20:06 after the dependency upgrade; accessibility/axe/mobile 5 passed + 1 skipped at 19:40 (0 serious/critical). Config uses system Chrome channel; Electron spec is skipped unless `E2E_ELECTRON=1` and must not run concurrently with the full suite. |
-| Electron | 45.6.0 + electron-builder 26.0.12 installed in `apps/electron-client` | sandboxed source shell; unsigned NSIS + portable EXEs were rebuilt at 20:10 after the dependency upgrade and exist under `apps/electron-client/release`; the final 17:10 UTC release bundle includes them. Packaged smoke passed; no install/uninstall test. |
+| Electron | 45.6.0 + electron-builder 26.0.12 installed in `apps/electron-client` | sandboxed source shell; unsigned NSIS + portable EXEs were rebuilt at 20:10 after the dependency upgrade and exist under `apps/electron-client/release`; the final 17:21 UTC release bundle includes them. Packaged smoke passed; no install/uninstall test. |
 
 ## Database
 

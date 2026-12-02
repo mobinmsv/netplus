@@ -34,7 +34,7 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 25. **No external IdP session integration or SSO.**
 
 ## Product/ops
-26. **The Electron client is partial.** A sandboxed shell (`apps/electron-client`) exists and the NSIS/portable EXEs were rebuilt after the dependency upgrade, and the final 17:10 release bundle includes the current 20:10 EXEs. Full admin mode, scanner/tray/printing/native multi-window parity and code signing/auto-update are incomplete.
+26. **The Electron client is partial.** A sandboxed shell (`apps/electron-client`) exists and the NSIS/portable EXEs were rebuilt after the dependency upgrade, and the final 17:21 release bundle includes the current 20:10 EXEs. Full admin mode, scanner/tray/printing/native multi-window parity and code signing/auto-update are incomplete.
 27. **No signed installers or Windows service/session worker.** The Electron NSIS/portable EXEs are unsigned; the final release bundle still needs to be rebuilt with the current EXEs. The host agent still runs via Node/TSX in development and has no MSI/service package.
 28. **No signed updates/rollback.** Configuration export exists; DB backup/restore scripts and a restore test exist, but encryption at rest, scheduling and retention automation are pending.
 29. **No farm synchronization, gateway redundancy, certificate rotation or live migration.**

@@ -19,7 +19,7 @@
       "pnpm --filter @netplus/web build",
       "agent typecheck",
       "69 Vitest tests pass (14 files)",
-      "Electron node --check (main/preload/setup); current 20:10 EXEs packaged in final 17:10 bundle; packaged win-unpacked smoke passed"
+      "Electron node --check (main/preload/setup); current 20:10 EXEs packaged in final 17:21 bundle; packaged win-unpacked smoke passed"
     ]
   },
   "gate5RealBrowserRemoteAccess": {
@@ -81,7 +81,7 @@
     "status": "PARTIAL",
     "evidence": [
       "backup/restore verified into throwaway DB",
-      "current Electron NSIS/portable EXEs are unsigned; the final 17:10 release bundle includes the 20:10 EXEs; packaged smoke passed; signing/installer matrix remain",
+      "current Electron NSIS/portable EXEs are unsigned; the final 17:21 release bundle includes the 20:10 EXEs; packaged smoke passed; signing/installer matrix remain",
       "signed installers/uninstall tests/host-agent MSI still missing"
     ],
     "blocker": "B-07"

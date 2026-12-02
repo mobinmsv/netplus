@@ -14,7 +14,7 @@ NetPlus is an independently implemented browser remote-access/application-delive
 - Session broker, load-aware host routing, revocation, timeout sweeper, admin termination.
 - Windows agent: real process launch, Job Object cleanup, app-only window capture, JPEG WSS frames, mouse/keyboard, text clipboard, inventory, reconnect.
 - Persian-first VibeFarsi portal/admin, Lapis/light themes, PWA, session canvas, reports, audit, metrics.
-- Sandboxed Electron shell + unsigned NSIS/portable EXEs rebuilt after the dependency upgrade; source E2E passed, and the final 17:10 release bundle includes the current 20:10 EXEs; the packaged smoke passed (not signed, not full client parity).
+- Sandboxed Electron shell + unsigned NSIS/portable EXEs rebuilt after the dependency upgrade; source E2E passed, and the final 17:21 release bundle includes the current 20:10 EXEs; the packaged smoke passed (not signed, not full client parity).
 - CycloneDX SBOM (119 production components, lockfile SHA-256 embedded) and license inventory; `pnpm audit --prod` reported 0 advisories across 183 production dependencies at this point-in-time. No maintained CVE programme or pentest.
 - 69 automated tests (40 unit, 29 real-Postgres integration; 14 files). Playwright E2E: portal passed at 19:36, accessibility/axe 5 passed + 1 skipped at 19:40; supplemental 14-route sweep passed separately (0 serious/critical), Electron source shell passed at 20:06.
 - Real-host acceptance evidence: Character Map frames + input; second user/app; Mode B smoke post-DPAPI passed (474×381, 43,431 B, post-input hash changed, root PID reaped).
@@ -43,4 +43,4 @@ See `INSTALLATION_GUIDE_EN.md`, `INSTALLATION_GUIDE_FA.md`, `WINDOWS_ACCEPTANCE_
 
 ## Unresolved limitations
 
-All high-risk items are in `KNOWN_LIMITATIONS.md` and `SECURITY_FINDINGS.md`; external blockers are in `.project-state/BLOCKERS.md`. There is no signed installer (the unsigned Electron NSIS/portable EXEs were rebuilt after the upgrade, and the final 17:10 bundle includes them), no OS isolation, no RDP/WebRTC, no printing/file transfer, no maintained CVE programme/pentest and no runtime TSplus parity evidence. The correct final status is INCOMPLETE — BLOCKED, not "complete".
+All high-risk items are in `KNOWN_LIMITATIONS.md` and `SECURITY_FINDINGS.md`; external blockers are in `.project-state/BLOCKERS.md`. There is no signed installer (the unsigned Electron NSIS/portable EXEs were rebuilt after the upgrade, and the final 17:21 bundle includes them), no OS isolation, no RDP/WebRTC, no printing/file transfer, no maintained CVE programme/pentest and no runtime TSplus parity evidence. The correct final status is INCOMPLETE — BLOCKED, not "complete".

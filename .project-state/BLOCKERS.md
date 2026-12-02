@@ -40,7 +40,7 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 - The current agent runs in one interactive session. It can launch multiple application windows, but it does not create multiple isolated Windows users.
 
 ### B-07 — Electron clients and installers
-- A sandboxed Electron source shell exists (`apps/electron-client`) with a passing source E2E and unsigned NSIS/portable EXEs rebuilt after the dependency upgrade. The final 17:10 release bundle includes the current 20:10 EXEs, but the packages are Authenticode `NotSigned`; no install/uninstall/upgrade test or auto-update path exists.
+- A sandboxed Electron source shell exists (`apps/electron-client`) with a passing source E2E and unsigned NSIS/portable EXEs rebuilt after the dependency upgrade. The final 17:21 release bundle includes the current 20:10 EXEs, but the packages are Authenticode `NotSigned`; no install/uninstall/upgrade test or auto-update path exists.
 - No signed Windows host-agent MSI exists. Host agent currently runs from Node/TSX in development; Windows service/session-worker packaging and a signed installer are not produced.
 - Full Electron admin/native multi-window/printing parity and code signing require a signing certificate and more implementation; do not treat the shell as client parity.
 

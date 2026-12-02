@@ -8,7 +8,7 @@ Reference baseline: TSplus Remote Access v19.50 + Advanced Security 7.5 (documen
 
 ## One-paragraph summary
 
-A real control plane, portal, admin center, Windows host agent and sandboxed Electron shell now exist and are wired end-to-end. A user can log in through a browser, see only assigned applications, launch a real Windows application on a registered host, see live JPEG frames, and control it with mouse and keyboard. Authorization is server-side and deny-by-default; launches use signed short-lived tickets and the tightened effective assignment policy; sessions are auditable and revocable. The Windows implementation runs in the current interactive session and does **not** yet provide OS-level application isolation, RDP/WebRTC transports, printing, file transfer, signed installers, a Windows service/session worker or full Electron-client parity. Unsigned NSIS/portable Electron EXEs rebuilt after the upgrade, the final 17:10 release bundle that includes those EXEs, and a CycloneDX SBOM exist as partial deliverables. Those gaps are explicitly blocked and listed below.
+A real control plane, portal, admin center, Windows host agent and sandboxed Electron shell now exist and are wired end-to-end. A user can log in through a browser, see only assigned applications, launch a real Windows application on a registered host, see live JPEG frames, and control it with mouse and keyboard. Authorization is server-side and deny-by-default; launches use signed short-lived tickets and the tightened effective assignment policy; sessions are auditable and revocable. The Windows implementation runs in the current interactive session and does **not** yet provide OS-level application isolation, RDP/WebRTC transports, printing, file transfer, signed installers, a Windows service/session worker or full Electron-client parity. Unsigned NSIS/portable Electron EXEs rebuilt after the upgrade, the final 17:21 release bundle that includes those EXEs, and a CycloneDX SBOM exist as partial deliverables. Those gaps are explicitly blocked and listed below.
 
 ## Verified working (with evidence)
 
@@ -19,7 +19,7 @@ A real control plane, portal, admin center, Windows host agent and sandboxed Ele
 | Deny-by-default app access, explicit deny, schedule, policy tightening | `tests/unit/access.test.ts` (14 tests); effective assignment policy verified at launch |
 | USER_A/B/C API scenario + live revocation + cross-user denial | `tests/integration/acceptance.test.ts` (8 tests) |
 | Session security hardening | auth-session-bound WS tokens rejected after logout (`acceptance.test.ts`); host-bound clipboard (`host-binding.test.ts`); serialized instance limits (`instance-limit.test.ts`); RBAC escalation, application PATCH, schedule, WS validation and MFA-lockout regressions |
-| Sandboxed Electron shell + unsigned Windows packaging | `apps/electron-client` (contextIsolation, sandbox, no nodeIntegration); source E2E passed; `NetPlus-Client-Setup-x64.exe` / `NetPlus-Client-Portable-x64.exe` rebuilt after the upgrade, Authenticode `NotSigned`; the final 17:10 release bundle includes the rebuilt EXEs. |
+| Sandboxed Electron shell + unsigned Windows packaging | `apps/electron-client` (contextIsolation, sandbox, no nodeIntegration); source E2E passed; `NetPlus-Client-Setup-x64.exe` / `NetPlus-Client-Portable-x64.exe` rebuilt after the upgrade, Authenticode `NotSigned`; the final 17:21 release bundle includes the rebuilt EXEs. |
 | Supply-chain inventory | `docs/SBOM.json` (CycloneDX 1.5, 119 production components, lockfile SHA-256 `e4003cc2…`); `pnpm audit --prod` reported 0 advisories across 183 production deps at point-in-time. No maintained CVE programme/pentest. |
 | Signed host enrollment and agent handshake | real enrollment; test fake agent verifies ticket |
 | Real app-only capture | live Character Map frames in Chrome (`docs/evidence/`) |
@@ -31,7 +31,7 @@ A real control plane, portal, admin center, Windows host agent and sandboxed Ele
 ## Test summary
 
 - Automated: **69 passing** (40 unit + 29 integration, 14 files) after the dependency upgrade; verified full run 2026-12-02 20:28–20:33.
-- Browser E2E: portal **1 passed at 19:36**; accessibility/mobile **5 passed, 1 skipped at 19:40** with 0 serious/critical axe violations; Electron source shell **1 passed at 20:06** after the dependency upgrade. The packaged `win-unpacked` Electron app passed the smoke with the current unsigned EXEs; the final 17:10 bundle includes them.
+- Browser E2E: portal **1 passed at 19:36**; accessibility/mobile **5 passed, 1 skipped at 19:40** with 0 serious/critical axe violations; Electron source shell **1 passed at 20:06** after the dependency upgrade. The packaged `win-unpacked` Electron app passed the smoke with the current unsigned EXEs; the final 17:21 bundle includes them.
 - Real Windows host: manual/scripted evidence, not CI. Mode B smoke after the DPAPI migration passed (474×381 frame, 43,431 B, post-input hash changed, root PID reaped); see `docs/WINDOWS_ACCEPTANCE_EVIDENCE.md` and `docs/WINDOWS_REAL_AGENT_TEST.md`.
 - Reference runtime parity: **not measured**; no isolated VM/trial execution.
 - Feature matrix: 127 tracked features — 20 VERIFIED, 27 TESTED, 33 IMPLEMENTED, 9 IN_PROGRESS, 33 BLOCKED, 4 DISCOVERED, 1 NOT_APPLICABLE. Verified/tested = 37.0% of tracked scope. This is **not** a TSplus parity percentage.
@@ -51,11 +51,11 @@ A real control plane, portal, admin center, Windows host agent and sandboxed Ele
 
 ## Quality gates
 
-See `.project-state/QUALITY_GATES.json`. Current: core build PASS; browser remote access PASS; authorization PARTIAL (OS isolation blocked); host agent PARTIAL (Mode B smoke pass; service/installer missing); security PARTIAL (point-in-time audit clean, no maintained CVE programme/pentest); UI PARTIAL (axe E2E pass, screen-reader/device pending); installers PARTIAL (current EXEs unsigned; final 17:10 bundle includes them; signed host MSI/service missing); parity BLOCKED.
+See `.project-state/QUALITY_GATES.json`. Current: core build PASS; browser remote access PASS; authorization PARTIAL (OS isolation blocked); host agent PARTIAL (Mode B smoke pass; service/installer missing); security PARTIAL (point-in-time audit clean, no maintained CVE programme/pentest); UI PARTIAL (axe E2E pass, screen-reader/device pending); installers PARTIAL (current EXEs unsigned; final 17:21 bundle includes them; signed host MSI/service missing); parity BLOCKED.
 
 ## Next executable actions
 
-1. Final 17:10 release bundle built and checksum-verified; keep release docs in sync and clear the remaining signing/installer blockers.
+1. Final 17:21 release bundle built and checksum-verified; keep release docs in sync and clear the remaining signing/installer blockers.
 2. Real-host acceptance evidence consolidation; Mode B is verified, so run the remaining Mode A/live-admin and USER_A/B/C checks.
 3. Maintained dependency CVE scanning in CI; independent penetration test.
 4. Electron code signing/auto-update and host-agent MSI/service (blocked by certificate/lab).

@@ -1,10 +1,10 @@
 # Release checklist — NetPlus 0.1.0 pre-release
 
-> **CURRENT VERDICT: NOT APPROVED FOR A STABLE RELEASE.** A verifiable pre-release bundle exists, but clean-source reproducibility, code signing, host-agent/MSI service packaging, installer testing, OS isolation, a maintained vulnerability programme and an independent penetration test are not complete.
+> **CURRENT VERDICT: NOT APPROVED FOR A STABLE RELEASE.** A verifiable pre-release bundle exists, but code signing, host-agent/MSI service packaging, installer testing, OS isolation, a maintained vulnerability programme and an independent penetration test are not complete.
 
-**Candidate:** `netplus-0.1.0-pre-af5f9e30708f-20261202T171036Z`  
-**Bundle:** `release/netplus-0.1.0-pre-af5f9e30708f-20261202T171036Z`  
-**Packaging completed (UTC):** 2026-12-02T17:10:36Z  
+**Candidate:** `netplus-0.1.0-pre-28160024899e-20261202T172151Z`  
+**Bundle:** `release/netplus-0.1.0-pre-28160024899e-20261202T172151Z`  
+**Packaging completed (UTC):** 2026-12-02T17:21:51Z  
 **Detailed evidence:** `docs/RELEASE_ARTIFACTS.md` and the bundle's `manifest.json`.
 
 ## 1. Packaging gates verified
@@ -14,7 +14,7 @@
 - [x] Web output packaged (index, hashed JS/CSS, fonts, PWA manifest, service worker, offline page).
 - [x] Host-agent output packaged (`artifacts/host-agent/dist/index.js`, 70,276 bytes, no source map).
 - [x] Current Electron NSIS/portable artifacts packaged and newer than the Electron source.
-- [x] Versioned bundle created under `release/`; stale 16:16 bundle removed.
+- [x] Versioned bundle created under `release/`; stale 17:10/16:16 bundles removed.
 - [x] Manifest includes git state, build times, versions, hashes, signing, SBOM, audit and blockers.
 - [x] SHA-256 checksums generated and verified: 33/33 OK, `sha256sum -c` exit 0.
 - [x] CycloneDX SBOM regenerated during packaging: 119 production components; embedded lockfile SHA-256 matches the packaged lockfile.
@@ -38,13 +38,13 @@ The bundle is not a self-contained runtime: Node dependencies are not vendored; 
 
 | # | Gate | Status | Evidence | Required to clear |
 |---:|---|---|---|---|
-| 1 | Clean source / reproducible commit | **BLOCKED** | Dirty tree, 157 status entries, `af5f9e3-dirty`; bundle not reproducible from the commit alone. | Commit/tag exact source, rebuild from clean checkout, verify `dirty:false` and compare hashes. |
+| 1 | Clean source / reproducible commit | **PASS** | Clean tree at commit `2816002`; manifest `dirty:false`, 0 status entries; deterministic SBOM. | Tag/sign the commit for a formal release and compare a clean rebuild hash. |
 | 2 | Code signing / timestamping | **BLOCKED** | Both EXEs `NotSigned`; no certificate or `signtool.exe`. | Sign and timestamp both binaries in a controlled job; verify `Status=Valid`; record signer/time. |
 | 3 | Host-agent installer / Windows service | **BLOCKED** | No host-agent MSI/EXE/service artifact; bundle has dist + package.json only. | Produce signed agent installer or service/session-worker package; test install/upgrade/uninstall, account and ACLs. |
 | 4 | MSI/service installer | **BLOCKED** | No MSI/service package; WiX/.NET SDK absent. Electron NSIS is not an MSI. | Produce signed packages with service accounts, recovery, ACLs, rollback and clean-VM tests. |
 | 5 | Installer test matrix | **BLOCKED** | No clean-VM install/uninstall/upgrade evidence. | Test NSIS and portable artifacts on a clean Windows 11 VM; record evidence. |
 | 6 | Full-suite reproducibility | **PASS (20:28–20:33)** | 69/69 across 14 files. | Attach this output to the rebuilt bundle. |
-| 7 | Stable release approval | **BLOCKED** | Pre-release, unsigned, dirty tree, missing agent/MSI service installer, installer matrix open, no OS isolation, no maintained CVE programme/pentest, no signed updates. | Clear gates 1–6 and `docs/KNOWN_LIMITATIONS.md`; obtain security/QA/product sign-off. |
+| 7 | Stable release approval | **BLOCKED** | Pre-release, unsigned, missing agent/MSI service installer, installer matrix open, no OS isolation, no maintained CVE programme/pentest, no signed updates. | Clear gates 1–6 and `docs/KNOWN_LIMITATIONS.md`; obtain security/QA/product sign-off. |
 
 ### Installer-specific status
 
@@ -61,7 +61,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release/build-releas
 ```
 
 ```bash
-cd "D:/Desktop/Codes/Projects/netplus/release/netplus-0.1.0-pre-af5f9e30708f-20261202T171036Z"
+cd "D:/Desktop/Codes/Projects/netplus/release/netplus-0.1.0-pre-28160024899e-20261202T172151Z"
 sha256sum -c checksums.sha256
 ```
 
@@ -88,4 +88,4 @@ node scripts/release/generate-sbom.mjs
 pnpm --filter @netplus/electron-client dist:win
 ```
 
-Current expected source checks: dirty tree; `af5f9e3-dirty`; `git check-ignore -v scripts/release/build-release.ps1` returns no match; `git ls-files scripts/release` is empty until staged.
+Current expected source checks: clean tree at `2816002`; `git check-ignore -v scripts/release/build-release.ps1` returns no match; the release workflow is tracked.

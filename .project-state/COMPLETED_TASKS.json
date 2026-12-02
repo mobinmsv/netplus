@@ -113,7 +113,7 @@
     "T-010 RDP",
     "T-011 printing",
     "T-012 file transfer",
-    "T-013 Electron (sandboxed shell + unsigned packaging; final 17:10 bundle includes 20:10 EXEs; signing/native parity pending)",
+    "T-013 Electron (sandboxed shell + unsigned packaging; final 17:21 bundle includes 20:10 EXEs; signing/native parity pending)",
     "T-014 federation",
     "T-015 full performance comparison",
     "T-016 TSplus runtime analysis",
