@@ -40,7 +40,7 @@ A real control plane, portal, admin center, Windows host agent and sandboxed Ele
 - Browser E2E: portal **1 passed at 19:36**; accessibility/mobile **5 passed, 1 skipped at 19:40** with 0 serious/critical axe violations; Electron source shell **1 passed at 20:06** after the dependency upgrade. The packaged `win-unpacked` Electron app passed the smoke with the current unsigned EXEs; the final final Phase 4 bundle includes them.
 - Real Windows host: manual/scripted evidence, not CI. Mode B smoke after the DPAPI migration passed (474×381 frame, 43,431 B, post-input hash changed, root PID reaped); see `docs/WINDOWS_ACCEPTANCE_EVIDENCE.md` and `docs/WINDOWS_REAL_AGENT_TEST.md`.
 - Reference runtime parity: **not measured**; no isolated VM/trial execution.
-- Feature matrix: 128 tracked features — 20 VERIFIED, 30 TESTED, 33 IMPLEMENTED, 10 IN_PROGRESS, 31 BLOCKED, 3 DISCOVERED, 1 NOT_APPLICABLE. Verified/tested = 39.1% of tracked scope. This is **not** a TSplus parity percentage.
+- Feature matrix: 128 tracked features — 20 VERIFIED, 30 TESTED, 33 IMPLEMENTED, 12 IN_PROGRESS, 29 BLOCKED, 3 DISCOVERED, 1 NOT_APPLICABLE. Verified/tested = 39.1% of tracked scope. This is **not** a TSplus parity percentage.
 
 ## What is not complete
 

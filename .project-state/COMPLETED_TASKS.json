@@ -14,7 +14,7 @@
       "taskId": "T-002",
       "completedAt": "2026-12-02",
       "evidence": [
-        "69 automated tests + portal/accessibility/Electron source E2E passed (40 unit, 29 integration; 14 files; E2E 19:36-20:06)",
+        "174 automated tests + 1 skipped (29 files) + portal/accessibility/Electron/WebAuthn E2E passed",
         "tests/integration/auth-security.test.ts"
       ]
     },
