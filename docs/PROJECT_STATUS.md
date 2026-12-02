@@ -16,7 +16,7 @@ A real control plane, portal, admin center, Windows host agent and sandboxed Ele
 |---|---|
 | Password/TOTP/lockout/CSRF/session revocation | 69 automated tests; `tests/integration/auth-security.test.ts` (MFA lockout included); scrypt N=32768/keylen 64; recovery codes 80-bit |
 | Build/secret hardening | API/agent production source maps disabled; `.env` ACL restricted to Administrators + current user; agent private key DPAPI-protected (no PEM); TOTP-race fix; Electron security hardening re-verified |
-| Deny-by-default app access, explicit deny, schedule, policy tightening | `tests/unit/access.test.ts` (13 tests); effective assignment policy verified at launch |
+| Deny-by-default app access, explicit deny, schedule, policy tightening | `tests/unit/access.test.ts` (14 tests); effective assignment policy verified at launch |
 | USER_A/B/C API scenario + live revocation + cross-user denial | `tests/integration/acceptance.test.ts` (8 tests) |
 | Session security hardening | auth-session-bound WS tokens rejected after logout (`acceptance.test.ts`); host-bound clipboard (`host-binding.test.ts`); serialized instance limits (`instance-limit.test.ts`); RBAC escalation, application PATCH, schedule, WS validation and MFA-lockout regressions |
 | Sandboxed Electron shell + unsigned Windows packaging | `apps/electron-client` (contextIsolation, sandbox, no nodeIntegration); source E2E passed; `NetPlus-Client-Setup-x64.exe` / `NetPlus-Client-Portable-x64.exe` rebuilt after the upgrade, Authenticode `NotSigned`; the final 17:10 release bundle includes the rebuilt EXEs. |

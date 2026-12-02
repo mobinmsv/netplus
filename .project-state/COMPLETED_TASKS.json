@@ -22,7 +22,7 @@
       "taskId": "T-003",
       "completedAt": "2026-12-02",
       "evidence": [
-        "tests/unit/access.test.ts (13)",
+        "tests/unit/access.test.ts (14)",
         "tests/integration/acceptance.test.ts (8)",
         "real SQL-backed API"
       ]
