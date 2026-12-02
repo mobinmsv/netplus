@@ -36,3 +36,7 @@ Imports were rewritten from `@/` to `@ui/`; no component-suite dependency is add
 | textarea | `packages\ui\src\components\ui\textarea.tsx` |
 
 Raw provenance, including byte counts: `research/evidence/vibefarsi-components.json`.
+
+## MCP configuration
+
+The official remote VibeFarsi MCP is now present in the OpenCode configuration as `vibefarsi` (`https://vibefarsi.ir/mcp`). Components were fetched with `get_design_rules`, `get_theme`, `search_registry`, `get_component` and `scaffold_page`. The registry remains copy-paste source, not a runtime UI-kit dependency.

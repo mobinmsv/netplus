@@ -28,7 +28,7 @@ ws 8.18.3, koffi 3.4.0, node-screenshots 0.2.8 (win32-x64-msvc native), sharp 0.
 Zod 4.1.13; React 19.2/lucide-react for vendored VibeFarsi components. VibeFarsi source provenance is in `docs/UI_COMPONENT_INVENTORY.md`; it is not an additional npm UI-kit dependency.
 
 ## Dev/test
-Vitest 3.2.4, tsx 4.21.0, tsup 8.5.1, TypeScript 5.9.3, @types/*, Prettier 3.7.4, ws types. Playwright/Electron are not installed yet.
+Vitest 3.2.4, @playwright/test (Chrome channel), tsx 4.21.0, tsup 8.5.1, TypeScript 5.9.3, @types/*, Prettier 3.7.4, ws types. Electron is not installed yet.
 
 ## Supply-chain notes
 - Lockfile committed (pnpm).

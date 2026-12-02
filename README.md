@@ -32,7 +32,7 @@ pnpm --filter @netplus/host-agent start -- --server http://127.0.0.1:8080 --toke
 
 ## Verified
 
-- 44 automated tests passing (27 unit, 17 real-PostgreSQL/HTTP/WS integration).
+- 44 automated tests passing (27 unit, 17 real-PostgreSQL/HTTP/WS integration) plus 1 Chrome Playwright portal E2E.
 - Real Windows 11 host: Character Map launched, captured, displayed in Chrome; mouse + keyboard delivered; second user launched a separate app; assignment revocation ended the live session.
 - Signed host enrollment/handshake, Ed25519 launch tickets, deny-by-default access, TOTP, CSRF, lockout, audit, reports, Prometheus metrics.
 - Backup/restore cycle verified into a throwaway database.

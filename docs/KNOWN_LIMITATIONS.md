@@ -41,7 +41,7 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 30. **No PDF reports, SMTP/webhook alerts, OpenTelemetry export or long-term retention scheduling.**
 31. **Reference runtime parity is unverified.** No isolated VM/trial execution; the 37.0% figure is verified/tested tracked-scope coverage, not TSplus parity.
 32. **No RDP/TSplus performance baseline.** No performance superiority claim is made.
-33. **UI English copy is partial; accessibility/mobile/Playwright tests are incomplete.**
+33. **UI English copy is partial; accessibility/mobile tests are incomplete.** A basic Chrome Playwright portal E2E exists (`tests/e2e/portal.spec.ts`), but no axe/mobile/session E2E.
 34. **Maintenance mode** blocks non-super-admin launches, but other operational workflows are not paused.
 35. **Host key rotation/re-enrollment** requires manual `--force-enroll`; no automatic rotation.
 36. **Rate limiting is per-instance/in-memory** for the login route's plugin and DB-backed lockout; no distributed limiter.

@@ -5,7 +5,7 @@ Graphify is installed (`graphifyy v0.9.124`) and was used to build a local code 
 ## Current graph
 
 - Command: `graphify extract . --code-only --out .` (AST only; docs/images skipped, no LLM/API key needed).
-- Result: **1,303 nodes / 3,537–3,635 edges**, 67 communities.
+- Result: **1,307 nodes / 3,542 edges**, 73 communities.
 - Report: `graphify-out/GRAPH_REPORT.md`.
 - Query:
 ```powershell

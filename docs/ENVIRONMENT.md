@@ -28,8 +28,9 @@ Captured: 2026-12-02
 | Docker | 29.8.2 | daemon **not running**; not required |
 | .NET | runtime 6.0.36 only; **no SDK** | host agent is Node-based; no C# build |
 | Spec Kit | 1.4.7.dev0 | initialized with `--integration opencode` |
-| VibeFarsi MCP | reachable | official MCP used at https://vibefarsi.ir/mcp |
-| Playwright | not installed yet | UI validated manually via browse tool |
+| VibeFarsi MCP | reachable + configured | official remote MCP added to the OpenCode config; design rules/components/theme fetched |
+| REA skill | installed | `reverse-engineer-anything` skill loaded; runtime TSplus analysis blocked by no isolated VM |
+| Playwright | installed (@playwright/test, Chrome channel) | 1 portal E2E passed; no browser download needed |
 | Electron | not installed yet | client not built |
 
 ## Database

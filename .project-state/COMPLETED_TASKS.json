@@ -14,7 +14,7 @@
       "taskId": "T-002",
       "completedAt": "2026-12-02",
       "evidence": [
-        "44 automated tests passed (27 unit, 17 integration)",
+        "44 automated tests + 1 Playwright Chrome E2E passed (27 unit, 17 integration)",
         "tests/integration/auth-security.test.ts"
       ]
     },

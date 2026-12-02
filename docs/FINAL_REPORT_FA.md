@@ -23,9 +23,9 @@
 
 ## اعداد
 
-- ۴۳ تست خودکار موفق (۲۷ unit، ۱۶ integration با PostgreSQL واقعی).
-- ۱۲۷ قابلیت ردیابی‌شده: ۲۰ VERIFIED، ۲۶ TESTED، ۳۳ IMPLEMENTED، ۷ IN_PROGRESS، ۳۶ BLOCKED، ۴ DISCOVERED، ۱ N/A.
-- **۳۶٫۲٪** = درصد قابلیت‌های ردیابی‌شده‌ای که evidence معتبر دارند؛ **این عدد «پاریتی با TSplus» نیست.**
+- ۴۴ تست خودکار موفق (۲۷ unit، ۱۷ integration با PostgreSQL واقعی) + ۱ تست E2E مرورگر Chrome.
+- ۱۲۷ قابلیت ردیابی‌شده: ۲۰ VERIFIED، ۲۷ TESTED، ۳۳ IMPLEMENTED، ۷ IN_PROGRESS، ۳۵ BLOCKED، ۴ DISCOVERED، ۱ N/A.
+- **۳۷٫۰٪** = درصد قابلیت‌های ردیابی‌شده‌ای که evidence معتبر دارند؛ **این عدد «پاریتی با TSplus» نیست.**
 - بنچمارک محلی WebSocket: ۱۵٫۳۵ FPS، ۶۶۹ KB/s، RTT p95 = 2.3ms؛ بدون مقایسه‌ی RDP/TSplus. **هیچ ادعای برتری عملکردی نمی‌شود.**
 - مرجع: TSplus Remote Access 19.50.0.0 (docs v19) و Advanced Security 7.5.0.0؛ فقط bootstrapper امضاشده بررسی شد، trial اجرا نشد (بدون VM ایزوله).
 

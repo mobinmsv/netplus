@@ -37,7 +37,11 @@
 
 No proprietary code, binaries, assets, branding or implementation internals. The analysis is behavioral/documentation-only. No trial restriction, activation, licensing or OS protection was bypassed. Installers are excluded from Git.
 
-## 5. Limits and next step
+## 5. REA status
+
+The REA `reverse-engineer-anything` skill is installed and was loaded. Runtime behavioral analysis is blocked because no isolated Windows VM/ISO exists; no REA decompilation of TSplus binaries was performed. Installer identity was established with Authenticode/SHA-256 metadata. This is lawful, authorized interoperability research, not code copying.
+
+## 6. Limits and next step
 
 Runtime discovery (UI sections, configuration defaults, response to policy, error behavior, performance, Windows compatibility) is **BLOCKED** because no isolated VM is available. The next authorized step is a Windows Server 2022/2025 Hyper-V snapshot with 5 synthetic users and a 5-user trial, then execute the test matrix in `research/reports/TSPLUS_WORKFLOWS.md`.
 

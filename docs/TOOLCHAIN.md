@@ -26,6 +26,7 @@ pnpm typecheck
 pnpm test
 pnpm --filter @netplus/web build
 pnpm --filter @netplus/host-agent build
+E2E_ADMIN_PASSWORD=<seeded-admin-password> pnpm exec playwright test
 ```
 
 `tests/integration` resets the public schema of `netplus_test`; the helper refuses non-`_test` names.
@@ -57,4 +58,4 @@ Migrations: `apps/api/migrations/*.sql`. Start migration: `pnpm --filter @netplu
 - Docker daemon is not running; no container tests were performed.
 - No .NET SDK; host agent is Node/TS on Windows.
 - No signing certificate; builds are development/unsigned.
-- Electron/Playwright are not installed yet.
+- Electron is not installed yet. Playwright is installed and uses the system Chrome channel for the portal E2E.

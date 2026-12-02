@@ -20,9 +20,13 @@ Duration    ~29 s
 | `tests/integration/acceptance.test.ts` | 8 | real Postgres+HTTP+WS: USER_A/B/C, signed tickets, frames, revocation, CSRF, inventory |
 | `tests/integration/auth-security.test.ts` | 9 | cookie flags, no secret leakage, lockout, SQLi login, TOTP replay, suspension revocation, RBAC, CSRF, logout revocation |
 
+## Browser E2E
+
+`E2E_ADMIN_PASSWORD=... pnpm exec playwright test` — **1 passed** (Chrome, headless). The test logs in as an admin via the API, creates a unique user/application/assignment, logs into the portal in a real browser, asserts the assigned tile is visible and that the admin control is absent, then cleans up. It requires a seeded running API; it is not yet wired into CI.
+
 ## Real Windows host evidence (manual/scripted)
 
-Not part of the 43-test CI count; documented in `docs/WINDOWS_ACCEPTANCE_EVIDENCE.md`:
+Not part of the 44-test automated suite; documented in `docs/WINDOWS_ACCEPTANCE_EVIDENCE.md`:
 
 - Real agent enrolled and connected over signed WS.
 - Real Character Map window launched, captured and rendered in Chrome.
