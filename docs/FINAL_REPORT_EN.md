@@ -18,7 +18,7 @@ NetPlus is an independently implemented browser remote-access/application-delive
 - CycloneDX SBOM (119 production components, lockfile SHA-256 embedded) and license inventory; `pnpm audit --prod` reported 0 advisories across 183 production dependencies at this point-in-time. No maintained CVE programme or pentest.
 - 69 automated tests (40 unit, 29 real-Postgres integration; 14 files). Playwright E2E: portal passed at 19:36, accessibility/axe 5 passed + 1 skipped at 19:40; supplemental 14-route sweep passed separately (0 serious/critical), Electron source shell passed at 20:06.
 - Real-host acceptance evidence: Character Map frames + input; second user/app; Mode B smoke post-DPAPI passed (474×381, 43,431 B, post-input hash changed, root PID reaped).
-- Crypto/build hardening: scrypt N=32768/keylen 64, 80-bit recovery codes, API/agent source maps disabled, `.env` ACL restricted, agent key DPAPI-protected.
+- Crypto/build hardening: scrypt N=32768/keylen 64, 80-bit recovery codes, TOTP-race fix, Electron security hardening, API/agent source maps disabled, `.env` ACL restricted, agent key DPAPI-protected.
 
 ## Not complete
 

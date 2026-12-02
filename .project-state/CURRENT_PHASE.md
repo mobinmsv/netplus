@@ -78,7 +78,7 @@ Persian-first RTL, English LTR infrastructure, Lapis/light themes, real API call
 - Per-user/application instance-limit check is serialized with a PostgreSQL advisory lock; concurrent test passes.
 - RBAC escalation guards, application-PATCH preservation, schedule re-evaluation/termination, WS control validation and MFA-lockout regressions.
 - Host-agent private key stored at rest (DPAPI); JTI replay store pruning covered; production dependency upgrade re-baselined with 0 advisories.
-- scrypt/recovery-code hardening and source-map disablement; `.env` ACL restricted; accessibility/axe E2E added.
+- scrypt/recovery-code hardening, TOTP-race fix and source-map disablement; `.env` ACL restricted; Electron security hardening re-verified; accessibility/axe E2E added.
 
 ## Evidence
 
