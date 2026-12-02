@@ -1,7 +1,7 @@
 # NetPlus / نت پلاس — RemoteAccess Enterprise
 
 **Build classification: ALPHA / INTERNAL EVALUATION — unsigned, not installed on a clean machine, NOT STABLE.**  
-Version: `0.1.0-pre` · Date: 2026-12-03 · Source: Phase 4 integration commit `8753b6a` · Final bundle: recorded after installer rebuild.
+Version: `0.1.0-pre` · Date: 2026-12-03 · Source: Phase 4 integration commit `8753b6a`; final clean bundle built from `9779352`: `release/netplus-0.1.0-pre-977935288be5-20261202T231602Z` (43 files, 351,027,348 B, 42/42 checksums, UNSIGNED).
 
 This report only marks work as done where real code, tests or evidence exist. Full OS isolation, product WebRTC, browser RDP, printing/audio, SAML/LDAP, clean-machine installation and code signing remain incomplete.
 
@@ -25,8 +25,8 @@ This report only marks work as done where real code, tests or evidence exist. Fu
 - 6 integration + 12 unit + 1 real-Windows filesystem test. Not drive redirection and not malware scanning.
 
 ### Installers
-- `installer/windows/NetPlus-Server-Setup-x64.exe` — 65,508,263 B, SHA-256 `01b999da67c8c7d4546899722141ef6623431b2bf4aecfc2d27d64ff9e104521`.
-- `installer/windows/NetPlus-Host-Agent-x64.msi` — 53,237,518 B, SHA-256 `56cf645ff410e8216771e19e23009199008e8f273eaf328929f57a19ade05886`.
+- `installer/windows/NetPlus-Server-Setup-x64.exe` — 65,555,862 B, SHA-256 `2d1a279b75553de9d1de00e93cda4538f23c4e911e19f06f4b6960b59f496ea0`.
+- `installer/windows/NetPlus-Host-Agent-x64.msi` — 53,249,806 B, SHA-256 `379d00961559394ff50bf8a5eb55f372a56180f9f22f571e71de312a8dba23db`.
 - Both **NotSigned/BUILD_ONLY**. Tested: build, MSI administrative extraction (8,273 files), dry-run migration/config, BUILDONLY per-user install/uninstall. Not tested: elevated service install, HTTPS login, clean VM, upgrade/rollback. PostgreSQL is a prerequisite and is not bundled.
 - `release/NetPlus-Docker-Deployment.zip` is BUILD_ONLY; the Docker daemon was not run.
 

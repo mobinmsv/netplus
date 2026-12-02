@@ -1,58 +1,52 @@
-# Release checklist — NetPlus 0.1.0 pre-release
+# Release checklist — NetPlus 0.1.0-pre (Phase 4)
 
-> **CURRENT VERDICT: NOT APPROVED FOR A STABLE RELEASE.** A verifiable pre-release bundle exists, but code signing, host-agent/MSI service packaging, installer testing, OS isolation, a maintained vulnerability programme and an independent penetration test are not complete.
+> **VERDICT: NOT APPROVED FOR STABLE.** A clean, checksum-verified ALPHA bundle exists. Code signing, clean-VM installer acceptance, verified OS isolation and the remaining product features are incomplete.
 
-**Candidate:** `netplus-0.1.0-pre-28160024899e-20261202T172151Z`  
-**Bundle:** `release/netplus-0.1.0-pre-28160024899e-20261202T172151Z`  
-**Packaging completed (UTC):** 2026-12-02T17:21:51Z  
-**Detailed evidence:** `docs/RELEASE_ARTIFACTS.md` and the bundle's `manifest.json`.
+**Candidate:** `netplus-0.1.0-pre-977935288be5-20261202T231602Z`  
+**Bundle:** `release/netplus-0.1.0-pre-977935288be5-20261202T231602Z`  
+**Packaging completed (UTC):** 2026-12-02T23:16:02Z  
+**Evidence:** `docs/RELEASE_ARTIFACTS.md`, bundle `manifest.json`.
 
-## 1. Packaging gates verified
+## 1. Verified gates
 
-- [x] `pnpm build` succeeds for API, web and host-agent; outputs are non-empty.
-- [x] API output packaged (`artifacts/api/dist/index.js`, 199,029 bytes, no source map).
-- [x] Web output packaged (index, hashed JS/CSS, fonts, PWA manifest, service worker, offline page).
-- [x] Host-agent output packaged (`artifacts/host-agent/dist/index.js`, 70,276 bytes, no source map).
-- [x] Current Electron NSIS/portable artifacts packaged and newer than the Electron source.
-- [x] Versioned bundle created under `release/`; stale 17:10/16:16 bundles removed.
-- [x] Manifest includes git state, build times, versions, hashes, signing, SBOM, audit and blockers.
-- [x] SHA-256 checksums generated and verified: 33/33 OK, `sha256sum -c` exit 0.
-- [x] CycloneDX SBOM regenerated during packaging: 147 production components; embedded lockfile SHA-256 matches the packaged lockfile.
-- [x] License/dependency inventory copied to `evidence/licenses/`.
-- [x] `pnpm audit --prod --json`: exit 0, **0 advisories across 183 production dependencies**.
-- [x] Unsigned status explicit: both EXEs `NotSigned`, `signing.status=UNSIGNED`, `UNSIGNED-NOTICE.txt`.
-- [x] No signing, certificate installation, dependency auto-fix, or stable-release claim.
-- [x] Release workflow trackable (`git check-ignore` no longer matches `scripts/release/`).
+- [x] `pnpm build` succeeds (API/web/host-agent).
+- [x] API, web, host-agent and Electron artifacts packaged.
+- [x] Server EXE and host-agent MSI packaged; installer manifest/SHA256SUMS included.
+- [x] Docker deployment ZIP packaged (BUILD_ONLY).
+- [x] Clean tree at commit `9779352`, `dirty:false`, 0 status entries.
+- [x] 43 files, 351,027,348 bytes; `sha256sum -c` 42/42 OK.
+- [x] CycloneDX SBOM: 147 components; lockfile hash matches; deterministic timestamp check passes.
+- [x] `pnpm audit --prod`: 0 advisories / 211 production deps (point-in-time).
+- [x] Unsigned status explicit for all Windows binaries; no signing performed.
+- [x] `pnpm test`: 174 passed + 1 skipped, 29 files at 2026-12-03 01:42–01:51.
+- [x] Playwright: portal, accessibility/axe, Electron and WebAuthn virtual authenticator passed.
+- [x] Windows real: isolation 6/6, file-transfer filesystem 1/1, Mode A/B smoke passed.
+- [x] Installer dry-run/bootstrap/admin/migration and MSI administrative extraction tested; BUILDONLY per-user install/uninstall tested.
 
-The bundle is not a self-contained runtime: Node dependencies are not vendored; `pnpm install --frozen-lockfile` or an equivalent deployment step is required. The host agent is a Node dist output, not a Windows installer/service.
+## 2. Blocking gates
 
-## 2. Test checkpoint
+| Gate | Status | Evidence | Required |
+|---|---|---|---|
+| Code signing | **BLOCKED** | Server EXE, host MSI, Electron EXEs all `NotSigned`; no certificate. | Real Authenticode certificate + timestamp; verify `Valid`. |
+| Clean-machine install | **BLOCKED** | No elevated service install, HTTPS login, clean-VM install/upgrade/rollback/uninstall. | Test on disposable Windows server/client VMs. |
+| OS isolation acceptance | **BLOCKED** | 6/6 Win32 primitives pass; AppContainer launch, per-desktop worker and adversarial filesystem/shell tests missing. | Implement AppContainer/worker; test restricted identities and escapes. |
+| Browser RDP / WebRTC | **BLOCKED** | FreeRDP adapter build-only; WebRTC POC verified but not integrated (no encoder/RTP bridge/TURN/auth). | Real browser RDP gateway/RDS host; media bridge, TURN/TLS, security acceptance. |
+| Printing/audio/device redirection | **BLOCKED** | Not implemented. | Drivers/PDF pipeline, audio/mic, multi-monitor, drive redirection tests. |
+| Federation | **BLOCKED** | Generic OIDC mock-IdP tested; SAML/LDAP/AD/Entra and commercial IdP not. | Real IdP/domain tests. |
+| Stable release | **BLOCKED** | All above + no maintained CVE programme/external pentest. | Clear gates and obtain security/QA/product sign-off. |
 
-- **69/69 Vitest tests across 14 files passed at 2026-12-02 20:28–20:33** after the dependency upgrade, scrypt/recovery hardening, TOTP-race fix and advisory-lock test-DB change.
-- Playwright: portal 1 passed (19:36); accessibility/axe 5 passed + 1 skipped (19:40, 0 serious/critical); Electron source shell 1 passed (20:06).
-- Real Windows Mode B smoke after DPAPI migration: PASS (474×381 frame, 43,431 B, post-input hash changed, root PID reaped).
-- The packaging workflow does not re-run the suite. The bundle's `evidence/TEST_REPORT.md` snapshot must be refreshed from the current report when repackaging.
-- An earlier concurrent-suite run flaked before the advisory-lock/hook-timeout changes; the current 69/69 run is green.
+## 3. Installer artifacts
 
-## 3. Blocking gates — do not ship as stable
+| Artifact | Bytes | SHA-256 | Status |
+|---|---:|---|---|
+| `NetPlus-Server-Setup-x64.exe` | 65,555,862 | `2d1a279b75553de9d1de00e93cda4538f23c4e911e19f06f4b6960b59f496ea0` | NotSigned/BUILD_ONLY |
+| `NetPlus-Host-Agent-x64.msi` | 53,249,806 | `379d00961559394ff50bf8a5eb55f372a56180f9f22f571e71de312a8dba23db` | NotSigned/BUILD_ONLY |
+| Electron Setup | 115,308,037 | `d5dc3356148e2e5ac2ef949adb4309b9868330cf735fada24f37f921778b1f25` | NotSigned |
+| Electron Portable | 115,094,793 | `5abdadc614f946ce3d9f32c7d730155a90dc6c6e9abb714bd962801c08094e7e` | NotSigned |
 
-| # | Gate | Status | Evidence | Required to clear |
-|---:|---|---|---|---|
-| 1 | Clean source / reproducible commit | **PASS** | Clean tree at commit `2816002`; manifest `dirty:false`, 0 status entries; deterministic SBOM. | Tag/sign the commit for a formal release and compare a clean rebuild hash. |
-| 2 | Code signing / timestamping | **BLOCKED** | Both EXEs `NotSigned`; no certificate or `signtool.exe`. | Sign and timestamp both binaries in a controlled job; verify `Status=Valid`; record signer/time. |
-| 3 | Host-agent installer / Windows service | **BLOCKED** | No host-agent MSI/EXE/service artifact; bundle has dist + package.json only. | Produce signed agent installer or service/session-worker package; test install/upgrade/uninstall, account and ACLs. |
-| 4 | MSI/service installer | **BLOCKED** | No MSI/service package; WiX/.NET SDK absent. Electron NSIS is not an MSI. | Produce signed packages with service accounts, recovery, ACLs, rollback and clean-VM tests. |
-| 5 | Installer test matrix | **BLOCKED** | No clean-VM install/uninstall/upgrade evidence. | Test NSIS and portable artifacts on a clean Windows 11 VM; record evidence. |
-| 6 | Full-suite reproducibility | **PASS (20:28–20:33)** | 69/69 across 14 files. | Attach this output to the rebuilt bundle. |
-| 7 | Stable release approval | **BLOCKED** | Pre-release, unsigned, missing agent/MSI service installer, installer matrix open, no OS isolation, no maintained CVE programme/pentest, no signed updates. | Clear gates 1–6 and `docs/KNOWN_LIMITATIONS.md`; obtain security/QA/product sign-off. |
+PostgreSQL 14+ is not bundled; host-agent enrollment is a post-install step; services default to LocalSystem; Docker package is BUILD_ONLY.
 
-### Installer-specific status
-
-- Electron NSIS: present, unsigned, 115,308,037 bytes, SHA-256 `d5dc3356148e2e5ac2ef949adb4309b9868330cf735fada24f37f921778b1f25`.
-- Electron portable: present, unsigned, 115,094,793 bytes, SHA-256 `5abdadc614f946ce3d9f32c7d730155a90dc6c6e9abb714bd962801c08094e7e`.
-- Host-agent installer: absent. MSI package: absent. Windows service/session worker: absent. Update feed: absent.
-
-## 4. Reproduction and verification
+## 4. Reproduce
 
 ```powershell
 cd D:\Desktop\Codes\Projects\netplus
@@ -61,31 +55,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release/build-releas
 ```
 
 ```bash
-cd "D:/Desktop/Codes/Projects/netplus/release/netplus-0.1.0-pre-28160024899e-20261202T172151Z"
+cd "D:/Desktop/Codes/Projects/netplus/release/netplus-0.1.0-pre-977935288be5-20261202T231602Z"
 sha256sum -c checksums.sha256
 ```
-
-Expected: 33 `OK` lines, exit 0.
-
-```powershell
-Get-AuthenticodeSignature `
-  .\artifacts\electron\NetPlus-Client-Setup-x64.exe, `
-  .\artifacts\electron\NetPlus-Client-Portable-x64.exe |
-  Format-List Path, Status, StatusMessage, SignerCertificate
-```
-
-Expected: `NotSigned` for both. Never describe this as signed.
-
-```powershell
-$m = Get-Content .\manifest.json -Raw | ConvertFrom-Json
-$m.releaseId; $m.build.git; $m.signing; $m.sbom; $m.audit; $m.blockers
-```
-
-```bash
-pnpm test
-pnpm audit --prod --json
-node scripts/release/generate-sbom.mjs
-pnpm --filter @netplus/electron-client dist:win
-```
-
-Current expected source checks: clean tree at `2816002`; `git check-ignore -v scripts/release/build-release.ps1` returns no match; the release workflow is tracked.

@@ -37,7 +37,7 @@ This is **not** a claim of 37.0% runtime parity with TSplus. It is a conservativ
 - Farm synchronization/gateway failover/logon-ticket parity and live migration.
 - AD/Entra/SAML/OIDC/AD SSO and Windows integrated authentication.
 - Advanced Security IP/geo/trusted-device/ransomware/firewall capabilities.
-- Full Electron/native client parity, signed installers/updates, PWA store/mobile apps parity. A sandboxed Electron shell and unsigned NSIS/portable EXEs exist (rebuilt after the upgrade); the final 17:21 bundle includes the current 20:10 EXEs. Signing, auto-update, native multi-window/printing and the host-agent MSI/service are incomplete.
+- Full Electron/native client parity, signed installers/updates, PWA store/mobile apps parity. A sandboxed Electron shell and unsigned NSIS/portable EXEs exist (rebuilt after the upgrade); the final final Phase 4 bundle includes the current 20:10 EXEs. Signing, auto-update, native multi-window/printing and the host-agent MSI/service are incomplete.
 - Real multi-user Windows session support with licensing.
 - OS-level application isolation and filesystem/shell enforcement.
 - A maintained dependency CVE programme and independent penetration test; current `pnpm audit --prod` is a clean point-in-time result only.

@@ -1,7 +1,7 @@
 # نت پلاس / NetPlus — RemoteAccess Enterprise
 
 **طبقه‌بندی این ساخت: ALPHA / INTERNAL EVALUATION — امضانشده، نصب‌نشده روی ماشین تمیز، NOT STABLE**  
-نسخه: `0.1.0-pre` · تاریخ: ۲۰۲۶-۱۲-۰۳ · منبع: commit `8753b6a` (پس ازWave 4) · بسته‌ی نهایی: پس از بازسازی نصب‌کننده‌ها ثبت می‌شود.
+نسخه: `0.1.0-pre` · تاریخ: ۲۰۲۶-۱۲-۰۳ · منبع: commit `8753b6a`؛ بسته‌ی نهاییِ تمیز از commit `9779352`: `release/netplus-0.1.0-pre-977935288be5-20261202T231602Z` (۴۳ فایل، ۳۵۱٬۰۲۷٬۳۴۸ بایت، ۴۲/۴۲ checksum، امضانشده).
 
 > این سند فقط چیزهایی را «انجام‌شده» می‌نامد که کد و/test/شاهد واقعی دارند. جداسازی کامل OS، WebRTC محصولی، RDP مرورگری، چاپ، صدا، SAML/LDAP، نصب تمیز و امضای کد هنوز کامل نیستند.
 
@@ -25,8 +25,8 @@
 - تست: ۶ integration + ۱۲ unit + ۱ real Windows filesystem. **Drive redirection/malware scan نیست.**
 
 ### نصب‌کننده‌ها
-- `installer/windows/NetPlus-Server-Setup-x64.exe` — 65,508,263 بایت، SHA-256 `01b999da67c8c7d4546899722141ef6623431b2bf4aecfc2d27d64ff9e104521`، Inno Setup 7.1.1.
-- `installer/windows/NetPlus-Host-Agent-x64.msi` — 53,237,518 بایت، SHA-256 `56cf645ff410e8216771e19e23009199008e8f273eaf328929f57a19ade05886`، WiX 5.0.2.
+- `installer/windows/NetPlus-Server-Setup-x64.exe` — 65,555,862 بایت، SHA-256 `2d1a279b75553de9d1de00e93cda4538f23c4e911e19f06f4b6960b59f496ea0`، Inno Setup 7.1.1.
+- `installer/windows/NetPlus-Host-Agent-x64.msi` — 53,249,806 بایت، SHA-256 `379d00961559394ff50bf8a5eb55f372a56180f9f22f571e71de312a8dba23db`، WiX 5.0.2.
 - هر دو **NotSigned / BUILD_ONLY**. Server: wizard، Node portable، API/web، Caddy، WinSW، migration/seed، service، shortcut، repair/uninstall. Host MSI: WinSW service، enrollment post-install.
 - تست‌شده: build، MSI administrative extraction (8,273 فایل)، dry-run migration/config، BUILDONLY per-user install/uninstall. **تست‌نشده:** نصب با elevation/سرویس، HTTPS login، clean VM، upgrade/rollback، PostgreSQL (پیش‌نیاز است و bundle نشده).
 - Docker package: `release/NetPlus-Docker-Deployment.zip` — BUILD_ONLY؛ Docker daemon در این هاست اجرا نشد.

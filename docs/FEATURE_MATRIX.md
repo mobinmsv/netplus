@@ -4,7 +4,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 
 > **Important:** runtime TSplus analysis is blocked by the absence of an isolated VM. `VERIFIED`/`TESTED` below describe **our** evidence. `verifiedOrTestedPercent` is not a claim of runtime parity with TSplus.
 
-Generated at: **2026-12-03T02:11:52+03:30**.
+Generated at: **2026-12-03T02:50:06+03:30**.
 
 ## Status legend
 
@@ -127,7 +127,7 @@ Generated at: **2026-12-03T02:11:52+03:30**.
 | SEC-010 | Structured audit/security events | TSplus Remote Access | P1 | **TESTED** | 018-monitoring | Denied launches, logins, mutations audited<br>⚠ No SIEM/webhook export yet |
 | SEC-011 | SQL injection / IDOR / auth bypass tests | TSplus Remote Access | P1 | **TESTED** | 024-production-hardening | SQLi login rejected; cross-user session denied; CSRF enforced<br>⚠ No full penetration test |
 | SEC-012 | Signed update verification | TSplus Remote Access | P1 | **BLOCKED** | 020-update-system | —<br>⚠ Not implemented |
-| SEC-013 | SBOM and dependency security scan | TSplus Remote Access | P1 | **IN_PROGRESS** | 024-production-hardening | CycloneDX 1.5 SBOM (147 production components, lockfile SHA-256 embedded) + license inventory; pnpm audit --prod reports 0 advisories / 183 production deps at point-in-time<br>⚠ Point-in-time only; no maintained CI CVE programme or independent penetration test |
+| SEC-013 | SBOM and dependency security scan | TSplus Remote Access | P1 | **IN_PROGRESS** | 024-production-hardening | CycloneDX 1.5 SBOM (119 production components, lockfile SHA-256 embedded) + license inventory; pnpm audit --prod reports 0 advisories / 183 production deps at point-in-time<br>⚠ Point-in-time only; no maintained CI CVE programme or independent penetration test |
 | SEC-014 | 2FA web portal parity | TSplus Two-Factor Authentication | P1 | **TESTED** | 002-identity-authentication | docs.tsplus.net/tsplus/twofactorauthentication<br>⚠ No SMS/email provider; no AD password change integration |
 | OPS-001 | Health endpoint and agent count | TSplus Remote Access | P1 | **IMPLEMENTED** | 018-monitoring | Live DB + hub health |
 | OPS-002 | Prometheus metrics | TSplus Remote Access | P1 | **IMPLEMENTED** | 018-monitoring | Live counts emitted<br>⚠ No OpenTelemetry |

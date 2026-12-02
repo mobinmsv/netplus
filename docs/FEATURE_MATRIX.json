@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T02:11:52+03:30",
+  "generatedAt": "2026-12-03T02:50:06+03:30",
   "referenceProduct": "TSplus Remote Access",
   "referenceVersion": "19.50.0.0 (docs v19)",
   "securityReference": "TSplus Advanced Security 7.5.0.0",
@@ -1017,7 +1017,7 @@
       "integrationTest": "",
       "e2eTest": "",
       "securityTest": "",
-      "acceptance": "Unsigned host-agent MSI built (53,237,518 B, SHA-256 56cf645f...); not signed, not clean-VM installed, not service-start tested",
+      "acceptance": "Unsigned host-agent MSI built (53,249,806 B, SHA-256 379d0096...); not signed, not clean-VM installed, not service-start tested",
       "limitations": "No Authenticode signing/timestamping, clean-VM install/upgrade/repair/uninstall or service start/stop acceptance",
       "blocker": "B-07",
       "parity": "Unsigned build only"

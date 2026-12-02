@@ -14,7 +14,7 @@
 - **Authorized session recording** (opt-in throttled frames, retention, admin playback/download, audit).
 - **Real WebRTC POC:** Node `@roamhq/wrtc` ↔ Chromium, ICE/STUN/DTLS/UDP, VP8 track, data channel, reconnect; 640×360@15 measured 13.5 fps, 769 kbps, p50/p95 44/79 ms. Not product-integrated; `WebRtcTransport` refuses.
 - **RDP dependency/adapter:** FreeRDP 3.34.2 process-isolated adapter (build-only; no browser gateway/RDS acceptance).
-- **Unsigned Windows installers:** `NetPlus-Server-Setup-x64.exe` (65,508,263 B, SHA-256 `01b999da…`) and `NetPlus-Host-Agent-x64.msi` (53,237,518 B, SHA-256 `56cf645f…`). BUILD_ONLY; clean-VM/service/signing tests not done.
+- **Unsigned Windows installers:** `NetPlus-Server-Setup-x64.exe` (65,555,862 B, SHA-256 `2d1a279b…`) and `NetPlus-Host-Agent-x64.msi` (53,249,806 B, SHA-256 `379d0096…`). BUILD_ONLY; clean-VM/service/signing tests not done.
 - Windows Server 2022 Evaluation ISO verified and `NP-LAB-BASE` VM created Off; Windows install blocked by free RAM.
 - Persian-first VibeFarsi portal/admin, live session canvas, audit, reports, metrics, PWA.
 - Graphify snapshot: 2,341 nodes / 6,078 edges / 123 communities.

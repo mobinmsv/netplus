@@ -140,8 +140,8 @@ Concurrent Phase 4 finalization also updated `008-rdp-transport`, `009-webrtc-tr
 ### Installers
 
 - `installer/windows/README.md`, `BUILD_EVIDENCE.md`, `SHA256SUMS`, `installer-manifest.json`.
-- Server EXE: 65,508,263 B, SHA-256 `01b999da67c8c7d4546899722141ef6623431b2bf4aecfc2d27d64ff9e104521`, Authenticode `NotSigned`.
-- Host MSI: 53,237,518 B, SHA-256 `56cf645ff410e8216771e19e23009199008e8f273eaf328929f57a19ade05886`, Authenticode `NotSigned`.
+- Server EXE: 65,555,862 B, SHA-256 `2d1a279b75553de9d1de00e93cda4538f23c4e911e19f06f4b6960b59f496ea0`, Authenticode `NotSigned`.
+- Host MSI: 53,249,806 B, SHA-256 `379d00961559394ff50bf8a5eb55f372a56180f9f22f571e71de312a8dba23db`, Authenticode `NotSigned`.
 - Build/dry-run evidence: Inno/WiX compiles, `sha256sum -c`, MSI administrative extraction (8,273 files), disposable-DB bootstrap, packaged API `/health` 200, `install-server.ps1 -DryRun`, PowerShell AST parse, BUILD TEST install/uninstall.
 
 **Non-claim:** no clean Windows VM install, no service start/stop, no HTTPS browser login, no upgrade/rollback, no Authenticode signing.

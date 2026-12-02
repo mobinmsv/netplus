@@ -68,7 +68,7 @@ Persian-first RTL, English LTR infrastructure, Lapis/light themes, real API call
 ## Phase I — Desktop shell + supply chain: PARTIAL
 
 - Sandboxed Electron shell (`contextIsolation`, `sandbox`, no `nodeIntegration`, minimal preload) with a passing source E2E.
-- Unsigned NSIS/portable EXEs were rebuilt at 20:10 after the upgrade and a `win-unpacked` build exists under `apps/electron-client/release`; packaged smoke passed. The final 17:21 release bundle includes the current EXEs. No signing, auto-update, install/uninstall test or host-agent MSI/service.
+- Unsigned NSIS/portable EXEs were rebuilt at 20:10 after the upgrade and a `win-unpacked` build exists under `apps/electron-client/release`; packaged smoke passed. The final final Phase 4 bundle includes the current EXEs. No signing, auto-update, install/uninstall test or host-agent MSI/service.
 - CycloneDX 1.5 SBOM regenerated from the production tree (147 components; lockfile SHA-256 `555efe24…`) and license inventory. `pnpm audit --prod` reports 0 advisories / 183 production deps at point-in-time; no maintained CVE programme or independent penetration test.
 - Full suite: **174 passed + 1 skipped across 29 files** in the verified 2026-12-03 01:42–01:51 run. Playwright: portal pass, accessibility/axe/mobile 5 passed + 1 skipped (0 serious/critical; supplemental 14-route sweep passed), Electron source shell pass, WebAuthn virtual-authenticator E2E pass.
 - Crypto/build hardening: scrypt N=32768/keylen 64, 80-bit recovery codes, API/agent production source maps disabled, `.env` ACL restricted, agent key DPAPI-protected.

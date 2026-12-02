@@ -1,6 +1,6 @@
 # Multi-agent execution report — Phase 4
 
-Baseline: HEAD `8002f4f`, clean tree. Release source commit `2816002`, bundle `release/netplus-0.1.0-pre-28160024899e-20261202T172151Z`.
+Baseline: HEAD `8002f4f`, clean tree. Release source commit `2816002`, bundle `release/netplus-0.1.0-pre-977935288be5-20261202T231602Z`.
 
 This report records actual OpenCode subagent invocations. A row is only marked complete when the agent returned a result and its files/tests were verified by the orchestrator.
 

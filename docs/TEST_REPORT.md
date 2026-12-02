@@ -66,7 +66,7 @@ A focused run after the final path/sweeper hardening:
 
 `E2E_ELECTRON=1 pnpm exec playwright test tests/e2e/electron.spec.ts` — **1 Electron client test passed at 20:06** after the dependency upgrade. It launches the sandboxed Electron app, verifies the minimal preload exposes no `require`/`process`, saves a local server profile and opens the portal login window. The E2E timeout is now 90s and it must not be run concurrently with the full Vitest suite.
 
-`powershell -File scripts/dev/electron-packaged-smoke.ps1` — **pass** on the packaged bundle: the `win-unpacked` app started, stayed alive and exposed the `NetPlus · Server setup` window. The NSIS/portable EXEs were rebuilt at 20:10 after the upgrade (Authenticode `NotSigned`); the final 17:21 bundle includes them and the packaged smoke passed.
+`powershell -File scripts/dev/electron-packaged-smoke.ps1` — **pass** on the packaged bundle: the `win-unpacked` app started, stayed alive and exposed the `NetPlus · Server setup` window. The NSIS/portable EXEs were rebuilt at 20:10 after the upgrade (Authenticode `NotSigned`); the final final Phase 4 bundle includes them and the packaged smoke passed.
 
 ## Real Windows host evidence (manual/scripted)
 
@@ -97,7 +97,7 @@ Opt-in Windows tests are separate from the 174-test default suite; the following
 - Backup/restore: `scripts/test/backup-restore.ps1` — pass; restored users=4, applications=3, audit=73, schema_migrations=1 into `netplus_restore_test`, then dropped the test DB.
 - Static-frame dedup benchmark: 51 KB/s / ~1.18 FPS keyframe cadence vs 669 KB/s / 15.35 FPS before dedup (loopback, static screen; active workload not measured).
 - Electron source syntax: `node --check src/main.mjs`, `node --check src/preload.cjs`, `node --check src/setup.js` — pass. The package `check` script uses `&&`, which fails when pnpm's global `script-shell` is PowerShell 5.1; use `cmd.exe` or run the checks separately (see `docs/TOOLCHAIN.md`).
-- Electron packaging: `electron-builder --win nsis portable` produced `NetPlus-Client-Setup-x64.exe` and `NetPlus-Client-Portable-x64.exe` (≈110 MB each) plus an unpacked app. The EXEs were rebuilt at 20:10 after the upgrade and remain unsigned; the final 17:21 release bundle includes them; the packaged smoke passed. No install/uninstall/upgrade test was run.
+- Electron packaging: `electron-builder --win nsis portable` produced `NetPlus-Client-Setup-x64.exe` and `NetPlus-Client-Portable-x64.exe` (≈110 MB each) plus an unpacked app. The EXEs were rebuilt at 20:10 after the upgrade and remain unsigned; the final final Phase 4 bundle includes them; the packaged smoke passed. No install/uninstall/upgrade test was run.
 
 ## Verification provenance
 

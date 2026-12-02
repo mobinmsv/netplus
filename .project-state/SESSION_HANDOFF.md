@@ -36,11 +36,11 @@ Date: 2026-12-02 (Asia/Tehran)
 
 ## Current final state (2026-12-02)
 
-- 174 Vitest tests (174 passed + 1 skipped; 29 files) pass in the verified 20:28–20:33 run after the dependency upgrade and scrypt/recovery hardening. Playwright: portal pass 19:36; accessibility/axe 5 passed + 1 skipped 19:40 (0 serious/critical); Electron source shell pass 20:06. The packaged `win-unpacked` Electron app passed the smoke and opened the server-setup window; the current EXEs were rebuilt at 20:10 and the final 17:21 bundle includes them.
+- 174 Vitest tests (174 passed + 1 skipped; 29 files) pass in the verified 20:28–20:33 run after the dependency upgrade and scrypt/recovery hardening. Playwright: portal pass 19:36; accessibility/axe 5 passed + 1 skipped 19:40 (0 serious/critical); Electron source shell pass 20:06. The packaged `win-unpacked` Electron app passed the smoke and opened the server-setup window; the current EXEs were rebuilt at 20:10 and the final final Phase 4 bundle includes them.
 - Real-host Mode B smoke post-DPAPI: PASS (474×381 frame, 43,431 B, post-input hash changed, root PID reaped); hidden-console agent launch limitation documented.
 - Real Windows host evidence exists for app-only capture, mouse, keyboard, second user/app, revocation and idle timeout.
 - Feature matrix: 127 tracked features — 20 VERIFIED, 27 TESTED, 33 IMPLEMENTED, 9 IN_PROGRESS, 33 BLOCKED, 4 DISCOVERED, 1 N/A; 37.0% verified/tested tracked scope. Not TSplus parity.
-- Electron: sandboxed shell + unsigned NSIS/portable EXEs (`apps/electron-client/release`) rebuilt after the upgrade; the final 17:21 release bundle includes the current 20:10 EXEs. Signing/auto-update/admin/native parity and host-agent MSI/service remain incomplete.
+- Electron: sandboxed shell + unsigned NSIS/portable EXEs (`apps/electron-client/release`) rebuilt after the upgrade; the final final Phase 4 bundle includes the current 20:10 EXEs. Signing/auto-update/admin/native parity and host-agent MSI/service remain incomplete.
 - SBOM (147 production components) and license inventory exist; point-in-time `pnpm audit --prod` is clean (0/183), but a maintained CVE programme and independent pentest remain missing.
 - Crypto/build hardening: scrypt N=32768/keylen 64, 80-bit recovery codes, API/agent source maps disabled, `.env` ACL restricted to Administrators + current user, agent key DPAPI-protected.
 - Graphify code-only graph: 1,594 nodes / 4,197 edges / 93 communities (`docs/CODE_GRAPH.md`; navigation aid, not security evidence).
