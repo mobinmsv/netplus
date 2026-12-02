@@ -46,7 +46,7 @@ A real control plane, portal, admin center, Windows host agent and sandboxed Ele
 - LDAP/AD/Entra/OIDC/SAML/WebAuthn.
 - IP/geo/trusted-device policies, EDR/firewall integrations, session shadowing/recording.
 - Full farm/gateway redundancy and live-session migration.
-- Maintained dependency CVE programme and independent penetration test, screen-reader/physical-device accessibility testing, and the skipped supplemental admin-route axe sweep. `pnpm audit --prod` reports 0 advisories at this point-in-time, but the SBOM/license inventory and one-off audit are not a maintained vulnerability programme or a pentest.
+- Maintained dependency CVE programme and independent penetration test, and screen-reader/physical-device accessibility testing (the supplemental 14-route axe sweep passed). `pnpm audit --prod` reports 0 advisories at this point-in-time, but the SBOM/license inventory and one-off audit are not a maintained vulnerability programme or a pentest.
 - TSplus runtime behavioral analysis and performance baseline (no isolated VM).
 
 ## Quality gates
@@ -56,10 +56,10 @@ See `.project-state/QUALITY_GATES.json`. Current: core build PASS; browser remot
 ## Next executable actions
 
 1. Final 17:21 release bundle built and checksum-verified; keep release docs in sync and clear the remaining signing/installer blockers.
-2. Real-host acceptance evidence consolidation; Mode B is verified, so run the remaining Mode A/live-admin and USER_A/B/C checks.
+2. Real-host acceptance evidence consolidation; Mode A (disposable API) and Mode B (live dev admin) smoke runs passed, so keep the evidence index current.
 3. Maintained dependency CVE scanning in CI; independent penetration test.
 4. Electron code signing/auto-update and host-agent MSI/service (blocked by certificate/lab).
-5. Live-session/admin-route, screen-reader and supplemental accessibility coverage; matrix/spec maintenance.
+5. Screen-reader/physical-device accessibility, live-session E2E and matrix/spec maintenance.
 6. Only in an isolated authorized VM: TSplus trial runtime analysis, RDP/WebRTC/printing/isolation work.
 
 See `.project-state/NEXT_ACTION.md` and `.project-state/BLOCKERS.md`.
