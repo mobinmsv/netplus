@@ -122,7 +122,7 @@ graphify query "Where is session authorization enforced?" --budget 2200
 graphify god-nodes --top 12
 ```
 
-Current snapshot: 1,594 nodes / 4,197 edges / 93 communities. See `docs/CODE_GRAPH.md`. The graph is a navigation aid, not security evidence.
+Current snapshot: 2,341 nodes / 6,078 edges / 123 communities. See `docs/CODE_GRAPH.md`. The graph is a navigation aid, not security evidence.
 
 ## Persistent state
 

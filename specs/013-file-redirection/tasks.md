@@ -1,11 +1,27 @@
 # Tasks: File and Device Redirection
 
-Spec: `specs/013-file-redirection/spec.md`
+**Input:** `specs/013-file-redirection/spec.md`
 
-- [ ] Obtain the authorized external environment/dependency listed in the spec and blockers.
-- [ ] Implement the real vertical slice.
-- [ ] Add positive/negative/security tests.
-- [ ] Collect real acceptance evidence.
-- [ ] Update traceability and documentation.
+**Note:** The server-mediated upload/download slice is implemented and tested under `004-application-publishing` (`FILE-001`). It is not drive/device redirection.
 
-Attachment evidence belongs in `.project-state/COMPLETED_TASKS.json` and `docs/`.
+## Phase 1: Server-mediated transfer (cross-reference)
+
+- [x] T013-01 [P] Cross-reference the tested file-transfer slice in `docs/FILE_TRANSFER.md`.
+- [x] T013-02 [P] Trace upload/download in `docs/FEATURE_MATRIX.json` as `FILE-001` (spec `004-application-publishing`).
+- [x] T013-03 [P] Keep `REF-006` as IN_PROGRESS with the "not drive redirection" limitation.
+- [ ] T013-04 [P] Move/duplicate the file-transfer specification into this group if the project decides redirection should own it; currently `004` owns the policy-facing slice.
+
+## Phase 2: Drive/device redirection (BLOCKED)
+
+- [ ] T013-05 Drive redirection / virtual drive letters.
+- [ ] T013-06 Real Open/Save dialog integration.
+- [ ] T013-07 Audio output/microphone redirection.
+- [ ] T013-08 Smart card/USB/printer redirection where supported.
+- [ ] T013-09 Clipboard image/file payloads (text is implemented).
+- [ ] T013-10 Malware/DLP/content scanning and file preview.
+- [ ] T013-11 Resumable/parallel transfers and cancellation UI.
+- [ ] T013-12 Shared spool/HA and per-org storage quota.
+
+## Evidence rule
+
+The checked cross-reference tasks point to real tests/documents. None of the redirection tasks may be checked without real device/driver/OS acceptance.

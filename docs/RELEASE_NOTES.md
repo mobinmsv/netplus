@@ -1,48 +1,50 @@
-# Release notes — 0.1.0-pre
+# Release notes — 0.1.0-pre (Phase 4)
 
-**Release type:** development pre-release, source plus unsigned Electron NSIS/portable EXEs rebuilt after the dependency upgrade (no signed installers; the final 17:21 bundle includes the current 20:10 EXEs).  
-**Date:** 2026-12-02.
+**Release type:** ALPHA / internal evaluation, source plus unsigned Windows installers. **No signed release; no stable-release claim.**  
+**Date:** 2026-12-03.
 
 ## Highlights
 
-- Real browser → Windows application session with signed authorization.
-- Real Windows host agent: app launch, app-only capture, mouse/keyboard, inventory, reconnect.
+- Real browser → Windows application session with signed, server-authoritative authorization.
+- Real Windows host agent: launch, app-only capture, mouse/keyboard, file transfer, inventory, reconnect.
 - Deny-by-default application publishing with users/groups, explicit deny, schedules and policy tightening.
-- Persian-first VibeFarsi portal/admin, live session canvas, audit, reports, metrics.
-- Sandboxed Electron shell + unsigned NSIS/portable EXEs rebuilt after the dependency upgrade; source E2E passed. The packaged smoke passed on the current unsigned EXEs; the final 17:21 bundle includes them. Signing/auto-update/full native parity remain incomplete.
-- Hardened session path: effective assignment policy, auth-session-bound WS tokens, host-bound clipboard, serialized instance limits, RBAC escalation guards, PATCH safety, schedule re-evaluation, WS validation, MFA lockout and TOTP-race fix.
-- Electron security hardening re-verified (contextIsolation, sandbox, no nodeIntegration, minimal preload); source E2E passed after the upgrade.
-- Crypto/build hardening: scrypt N=32768/keylen 64, 80-bit recovery codes, API/agent production source maps disabled, `.env` ACL restricted, agent key DPAPI-protected.
-- Graphify snapshot rebuilt: 1,594 nodes / 4,197 edges / 93 communities.
-- Production dependency upgrade (Fastify 5.12.8, React Router 7.18.7, ws 8.23.1, zod 4.6.7 and related plugins); `pnpm audit --prod` = 0 advisories / 183 production deps at point-in-time.
-
-## Compatibility
-
-- Verified: Windows 11 Pro build 22000, Chrome, classic Win32 app (Character Map).
-- Not verified: Windows Server/RDS, Edge/Firefox/Safari, mobile/touch, .NET/WPF/Office/Electron apps, single-instance apps.
-
-## Installation
-
-Source setup: see `docs/INSTALLATION_GUIDE_EN.md` / `INSTALLATION_GUIDE_FA.md`. No MSI/service package yet.
-
-## Security notice
-
-This is **not** production-hardened. Do not expose it publicly. Missing: OS isolation, built-in TLS/cert manager, WAF/HA, signed updates, independent pen-test. Read `SECURITY_FINDINGS.md` and `KNOWN_LIMITATIONS.md`.
-
-## Breaking changes
-
-None (initial pre-release). API is versioned `/api/v1`; DB migrations are checksummed.
+- **WebAuthn/passkeys** and **generic OIDC SSO** with real tests (virtual authenticator / local mock IdP).
+- **Windows isolation primitives and fail-closed gate:** restricted token, Job Object, private desktop, protected session DACL, approved-executable/AppLocker/WDAC documents; 6/6 real-Windows primitive tests. AppContainer launch and per-desktop worker remain lab-gated.
+- **Server-mediated session file transfer** with policy enforcement, one-time HMAC URLs, agent path confinement and audit; 6 integration + 12 unit + 1 real-Windows filesystem test.
+- **Authorized session recording** (opt-in throttled frames, retention, admin playback/download, audit).
+- **Real WebRTC POC:** Node `@roamhq/wrtc` ↔ Chromium, ICE/STUN/DTLS/UDP, VP8 track, data channel, reconnect; 640×360@15 measured 13.5 fps, 769 kbps, p50/p95 44/79 ms. Not product-integrated; `WebRtcTransport` refuses.
+- **RDP dependency/adapter:** FreeRDP 3.34.2 process-isolated adapter (build-only; no browser gateway/RDS acceptance).
+- **Unsigned Windows installers:** `NetPlus-Server-Setup-x64.exe` (65,508,263 B, SHA-256 `01b999da…`) and `NetPlus-Host-Agent-x64.msi` (53,237,518 B, SHA-256 `56cf645f…`). BUILD_ONLY; clean-VM/service/signing tests not done.
+- Windows Server 2022 Evaluation ISO verified and `NP-LAB-BASE` VM created Off; Windows install blocked by free RAM.
+- Persian-first VibeFarsi portal/admin, live session canvas, audit, reports, metrics, PWA.
+- Graphify snapshot: 2,341 nodes / 6,078 edges / 123 communities.
+- Dependencies upgraded; `pnpm audit --prod` = 0 advisories / 183 production deps at point-in-time.
 
 ## Verification
 
-- 174 automated tests passing (40 unit + 29 integration; 29 files) in the verified 20:28–20:33 run after the dependency upgrade and scrypt/recovery hardening.
-- Playwright: portal passed at 19:36; accessibility/axe 5 passed + 1 skipped at 19:40 (0 serious/critical); Electron source shell passed at 20:06 after the upgrade.
-- Electron NSIS/portable EXEs exist (Authenticode `NotSigned`) and were rebuilt after the upgrade; the final 17:21 release bundle includes the current EXEs and the packaged smoke passed.
-- CycloneDX SBOM (119 production components, lockfile SHA-256 embedded) and license inventory exist; `pnpm audit --prod` reports 0 advisories / 183 production deps at point-in-time. No maintained CVE programme or independent pentest.
-- Real host acceptance evidence in `docs/WINDOWS_ACCEPTANCE_EVIDENCE.md`.
-- Backup restore test verified (users/apps/audit/migrations).
-- Web build passes; API/web/agent typecheck passes.
+- **174 passed + 1 skipped, 29 files** at 2026-12-03 01:42–01:51.
+- Playwright: portal 1, accessibility/axe 5+1 skipped (supplemental 14-route sweep passed), Electron 1, WebAuthn virtual authenticator 1.
+- Real host: isolation 6/6, file-transfer filesystem 1/1, Mode A/B smoke passed.
+- API/web/host-agent typecheck and web production build pass.
+- SBOM CycloneDX 1.5, 119 production components; no maintained CVE programme or independent pentest.
+
+## Compatibility
+
+- Verified: Windows 11 Pro build 22000, Chrome, classic Win32 app (Character Map), Node 22.
+- Not verified: Windows Server/RDS, clean VM install, Edge/Firefox/Safari, mobile/touch, .NET/WPF/Office/Electron apps, single-instance apps, physical authenticators.
+
+## Installation
+
+Unsigned BUILD_ONLY installers are in `installer/windows/` with `SHA256SUMS` and `installer-manifest.json`. PostgreSQL 14+ is a prerequisite and is not bundled. Docker deployment package is BUILD_ONLY. See `INSTALLATION_GUIDE_EN.md` / `INSTALLATION_GUIDE_FA.md`.
+
+## Security notice
+
+This is **not** production-hardened. Do not expose it publicly. Missing: verified AppContainer/session-worker isolation, browser RDP/WebRTC integration, printing/audio/device redirection, SAML/LDAP, code signing/auto-update, clean-machine acceptance, independent pentest. Read `SECURITY_FINDINGS.md`, `KNOWN_LIMITATIONS.md`, `docs/INDEPENDENT_SECURITY_AUDIT.md`.
+
+## Breaking changes
+
+None (initial pre-release). API is versioned `/api/v1`; DB migrations are checksummed and additive (`002_webauthn`, `003_file_transfers_host`, `004_oidc`).
 
 ## Next
 
-Rebuild and re-test the release bundle against the upgraded lockfile/SBOM, then Electron signing/auto-update and full native parity, host-agent MSI/service, maintained dependency CVE scanning/pentest, isolation, backup automation, accessibility/E2E, and only then RDP/WebRTC/printing/file transfer under isolated-lab acceptance.
+Rebuild installers from the final clean bundle, then signing/auto-update, clean-VM service/install/upgrade tests, AppContainer/session-worker isolation, browser RDP and WebRTC media integration, printing/audio, SAML/LDAP, maintained CVE scanning and external pentest.

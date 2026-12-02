@@ -5,7 +5,7 @@ Graphify is installed (`graphifyy v0.9.124`) and was used to build a local code 
 ## Current graph
 
 - Command: `graphify extract . --code-only --out .` (AST only; docs/images skipped, no LLM/API key needed), then `graphify update .` / `graphify cluster-only . --no-viz --no-label`.
-- Result (2026-12-02, HEAD `af5f9e3` + dirty working tree): **1,594 nodes / 4,197 edges**, 93 communities, 98% EXTRACTED / 2% INFERRED.
+- Result (2026-12-02, HEAD `af5f9e3` + dirty working tree): **2,341 nodes / 6,078 edges**, 123 communities, 98% EXTRACTED / 2% INFERRED.
 - Report: `graphify-out/GRAPH_REPORT.md`.
 - Security audit: `docs/CODE_GRAPH_AUDIT.md` (launch authorization, browser session tokens, host-agent trust boundary, duplication/coupling, cycles/dead ends).
 - Query:

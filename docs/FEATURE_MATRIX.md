@@ -4,12 +4,24 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 
 > **Important:** runtime TSplus analysis is blocked by the absence of an isolated VM. `VERIFIED`/`TESTED` below describe **our** evidence. `verifiedOrTestedPercent` is not a claim of runtime parity with TSplus.
 
+Generated at: **2026-12-03T02:11:52+03:30**.
+
+## Status legend
+
+- **VERIFIED** — real-host or manual acceptance evidence exists (screenshot, recording, scripted report).
+- **TESTED** — an automated unit/integration/E2E test covers the row; it does not imply production readiness.
+- **IMPLEMENTED** — code exists but no dedicated test or acceptance evidence is linked.
+- **IN_PROGRESS** — code exists and part of the requirement/acceptance is still missing or unverified.
+- **BLOCKED** — required implementation or acceptance cannot be completed in this environment, or a critical part is missing; code may exist partially.
+- **DISCOVERED** — backlog item with no implementation.
+- **NOT_APPLICABLE** — out of scope by design.
+
 ## Summary
 
-- BLOCKED: **31**
+- BLOCKED: **29**
 - DISCOVERED: **3**
 - IMPLEMENTED: **33**
-- IN_PROGRESS: **10**
+- IN_PROGRESS: **12**
 - NOT_APPLICABLE: **1**
 - TESTED: **30**
 - VERIFIED: **20**
@@ -32,8 +44,8 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 | AUTH-006 | CSRF protection for cookie sessions | TSplus Remote Access | P1 | **TESTED** | 002-identity-authentication | Missing CSRF header rejected |
 | AUTH-007 | Immediate session revocation | TSplus Remote Access | P1 | **TESTED** | 002-identity-authentication | Suspended user's cookie becomes invalid; password reset revokes |
 | AUTH-008 | Windows local account integration | TSplus Remote Access | P1 | **DISCOVERED** | 002-identity-authentication | docs.tsplus.net/tsplus (TSplus creates local users)<br>⚠ Portal identities are separate from Windows execution identities |
-| AUTH-009 | Active Directory / LDAP / Entra ID / SAML / OIDC SSO | TSplus Remote Access | P1 | **IN_PROGRESS** | 002-identity-authentication | docs/OIDC_SSO.md; 7 unit + 10 integration OIDC tests against a real local mock IdP<br>⚠ OIDC only; no SAML, LDAP/AD, group-claim role mapping, IdP-initiated/SLO or commercial-IdP acceptance |
-| AUTH-010 | WebAuthn / passkeys | TSplus Advanced Security | P1 | **TESTED** | 015-advanced-security | 7 integration tests + Chromium CDP virtual-authenticator E2E<br>⚠ Physical authenticator and account-recovery UX not tested |
+| AUTH-009 | Active Directory / LDAP / Entra ID / SAML / OIDC SSO | TSplus Remote Access | P1 | **IN_PROGRESS** | 002-identity-authentication | docs.tsplus.net/tsplus/enable-windows-integrated-auth; web-portal-with-sso; docs/OIDC_SSO.md<br>⚠ OIDC only; no SAML, LDAP/AD, Entra-specific claim mapping, group/role claim mapping, IdP-initiated/SLO or commercial-IdP acceptance |
+| AUTH-010 | WebAuthn / passkeys | TSplus Advanced Security | P1 | **TESTED** | 002-identity-authentication;015-advanced-security | 9 integration + 5 unit with real ES256 soft authenticator + 1 CDP virtual-authenticator E2E; docs/WEBAUTHN.md<br>⚠ Physical authenticator/platform passkey, attestation/MDS trust policy, conditional UI and admin revocation of other users' passkeys not tested |
 | AUTH-011 | Helpdesk/security/auditor roles | TSplus Remote Access | P1 | **IMPLEMENTED** | 003-users-groups-rbac | Seeded roles and permission checks exist; delegated administrators cannot grant permissions beyond their own<br>⚠ Custom role management UI limited |
 | AUTH-012 | Per-organization tenant isolation | TSplus Remote Access | P1 | **IMPLEMENTED** | 003-users-groups-rbac | All control-plane queries are org-scoped<br>⚠ No multi-tenant onboarding UI; single seeded org |
 | PUB-001 | Application publishing via AdminTool (Apps) | TSplus Remote Access | P1 | **TESTED** | 004-application-publishing | docs.tsplus.net/tsplus/application-publishing<br>⚠ No signed app package format; path based |
@@ -53,9 +65,9 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 | ENF-001 | Server-side launch authorization (defense in depth) | TSplus Remote Access | P1 | **TESTED** | 005-application-isolation | Direct API and modified client cannot bypass assignment; launch uses the tightened effective decision policy (assignment overrides), not the base app policy |
 | ENF-002 | Signed short-lived one-time launch authorization | TSplus Remote Access | P1 | **TESTED** | 005-application-isolation | Ticket bound to user/session/app/host and expiry; JTI replay rejected; replay store has pruning tests<br>⚠ In-memory/process-local replay state; no cross-instance shared store claimed |
 | ENF-003 | Host agent verifies ticket and pinned control key | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Real host launched only after valid signed ticket<br>⚠ No formal key rotation flow |
-| ENF-004 | OS-level restricted session/desktop/shell isolation | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | —<br>⚠ Critical gap; app-only capture is not isolation |
-| ENF-005 | AppLocker/WDAC child-process and executable control | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | —<br>⚠ Policy fields exist but are not OS-enforced |
-| ENF-006 | NTFS ACL / filesystem restrictions and Open/Save dialog safety | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | —<br>⚠ Not implemented |
+| ENF-004 | OS-level restricted session/desktop/shell isolation | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | docs/WINDOWS_ISOLATION_IMPLEMENTATION.md; tests/windows/isolation.test.ts (6 passed); tests/unit/isolation-policy.test.ts (29 passed)<br>⚠ Critical gap: AppContainer launch adapter, per-desktop session worker and real restricted-user/RDS adversarial test are missing; app-only capture is not isolation |
+| ENF-005 | AppLocker/WDAC child-process and executable control | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | docs/WINDOWS_ISOLATION_IMPLEMENTATION.md; tests/unit/isolation-policy-generation.test.ts (13 passed)<br>⚠ Policy generation only; no machine enforcement, deployment, signing or effective-policy readback |
+| ENF-006 | NTFS ACL / filesystem restrictions and Open/Save dialog safety | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | docs/WINDOWS_ISOLATION_IMPLEMENTATION.md; tests/windows/isolation.test.ts (6 passed)<br>⚠ ACL-only boundary does not isolate the same Windows user; AppContainer/alternate identity and Open/Save dialog authorization are missing |
 | ENF-007 | Job Object process-tree lifecycle cleanup | TSplus Remote Access | P1 | **IMPLEMENTED** | 006-windows-host-agent | Job Object kill-on-close plus taskkill fallback<br>⚠ Job object is not a security boundary; real forced-exit test pending |
 | ENF-008 | Application-only capture does not show unrelated windows | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Real capture filtered to launched PID window<br>⚠ A child process with its own window is not included; complex apps may be incompatible |
 | ENF-009 | Multi-user independent Windows sessions with RDS licensing | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | —<br>⚠ No RDS/VM lab; no licensing bypass |
@@ -68,8 +80,8 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 | HOST-006 | Mouse/keyboard/touch input delivery | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Mouse toggled Advanced view; keyboard inserted a character into a real app<br>⚠ No IME/composition perfect handling; mobile touch not device-tested |
 | HOST-007 | Text clipboard redirection policy | TSplus Remote Access | P1 | **IMPLEMENTED** | 006-windows-host-agent | Read/write paths implemented and policy-checked; agent clipboard messages are accepted only from the session's owning host<br>⚠ PowerShell clipboard bridge; no image/file clipboard; full browser clipboard E2E pending |
 | HOST-008 | Installed-application inventory | TSplus Remote Access | P1 | **TESTED** | 006-windows-host-agent | Registry scan returns verified executable paths<br>⚠ Real scan not run in automated test; UWP apps incomplete |
-| HOST-009 | Windows service + per-user session worker | TSplus Remote Access | P1 | **BLOCKED** | 006-windows-host-agent | —<br>⚠ Agent runs as a Node process |
-| HOST-010 | Signed host installer/repair/uninstall | TSplus Remote Access | P1 | **BLOCKED** | 021-installers | —<br>⚠ No installer/signing |
+| HOST-009 | Windows service + per-user session worker | TSplus Remote Access | P1 | **BLOCKED** | 006-windows-host-agent | installer/windows/README.md; installer/windows/BUILD_EVIDENCE.md<br>⚠ Service packaging only; no clean-VM service install/start/stop/enroll test; agent still runs as one interactive user; no per-user session worker |
+| HOST-010 | Signed host installer/repair/uninstall | TSplus Remote Access | P1 | **BLOCKED** | 021-installers | installer/windows/README.md; installer/windows/SHA256SUMS; installer/windows/BUILD_EVIDENCE.md<br>⚠ No Authenticode signing/timestamping, clean-VM install/upgrade/repair/uninstall or service start/stop acceptance |
 | HOST-011 | Agent heartbeat/last-seen health | TSplus Remote Access | P1 | **IMPLEMENTED** | 006-windows-host-agent | Ping/pong and last_seen updates<br>⚠ No alert thresholds yet |
 | SES-001 | Session creation and hosting | TSplus Remote Access | P1 | **TESTED** | 007-session-broker | docs.tsplus.net/tsplus (Sessions/Farm)<br>⚠ Single control-plane instance |
 | SES-002 | Least-load host selection and weights | TSplus Remote Access | P1 | **TESTED** | 007-session-broker | Sessions/weight ratio, maintenance, pinned host<br>⚠ Only one real host tested |
@@ -78,7 +90,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 | SES-005 | Administrator session termination | TSplus Remote Access | P1 | **TESTED** | 007-session-broker | Admin termination sends terminate to agent and ends DB session<br>⚠ Shadowing not available |
 | SES-006 | Session messaging | TSplus Remote Access | P1 | **IMPLEMENTED** | 007-session-broker | Message delivered to connected browser, audited<br>⚠ Not E2E tested |
 | SES-007 | Session shadowing with consent/notification | TSplus Remote Access | P1 | **BLOCKED** | 015-advanced-security | docs.tsplus.net/tsplus (Sessions)<br>⚠ Not implemented; no hidden monitoring |
-| SES-008 | Session recording | TSplus Remote Access | P1 | **TESTED** | 015-advanced-security | tests/integration/recording.test.ts<br>⚠ Evidence-rate only; no shadowing; local storage/retention |
+| SES-008 | Session recording | TSplus Remote Access | P1 | **TESTED** | 015-advanced-security | docs/SESSION_RECORDING.md; tests/integration/recording.test.ts (1 passed)<br>⚠ Evidence-rate only; admin UI E2E not automated; no shadowing; local storage/retention; privacy/consent is deployment responsibility |
 | SES-009 | Idle/max duration sweeper | TSplus Remote Access | P1 | **VERIFIED** | 007-session-broker | Real session ended on idle timeout<br>⚠ 30s sweep granularity |
 | SES-010 | Sticky sessions / new-session failover | TSplus Remote Access | P1 | **IN_PROGRESS** | 017-server-farm | —<br>⚠ No gateway failover or live migration; reconnect only |
 | TR-001 | Authenticated WebSocket JPEG/WebP frame transport | TSplus Remote Access | P1 | **VERIFIED** | 009-webrtc-transport | Real frames rendered in Chrome<br>⚠ Not RDP/WebRTC; proxy adds Node hop |
@@ -133,12 +145,12 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 | COMP-003 | Win32 applications (.NET/WPF/Office/Electron apps) | TSplus Remote Access | P1 | **IN_PROGRESS** | 023-compatibility | Classic Win32 Character Map verified<br>⚠ Office/.NET/WPF/Electron/single-instance matrix incomplete |
 | COMP-004 | Windows Server/RDS compatibility | TSplus Remote Access | P1 | **BLOCKED** | 023-compatibility | —<br>⚠ No Server/RDS test environment |
 | REF-005 | Universal/virtual printer | TSplus Remote Access | P1 | **BLOCKED** | 014-printing | docs.tsplus.net/tsplus/universal-printer |
-| REF-006 | File transfer | TSplus Remote Access | P1 | **BLOCKED** | 013-file-redirection | docs.tsplus.net/tsplus/file-transfer |
+| REF-006 | File transfer | TSplus Remote Access | P1 | **IN_PROGRESS** | 013-file-redirection | docs.tsplus.net/tsplus/file-transfer; docs/FILE_TRANSFER.md<br>⚠ Not drive redirection; no virtual drive/drive letters, malware/DLP, preview, resume/cancel or shared spool |
 | REF-007 | Secured folder sharing / client-side file open | TSplus Remote Access | P1 | **BLOCKED** | 013-file-redirection | — |
 | REF-008 | Webcam bridge / audio redirection | TSplus Remote Access | P1 | **BLOCKED** | 013-file-redirection | — |
 | REF-009 | Farm/gateway/load balancing/logon ticket | TSplus Remote Access | P1 | **IN_PROGRESS** | 016-gateway;017-server-farm | docs.tsplus.net/tsplus/farm-overview<br>⚠ Host registry/least-load selection; no gateway redundancy/farm sync |
-| FILE-001 | Server-mediated session file transfer (upload/download) with policy enforcement | TSplus Remote Access | P1 | **TESTED** | 004-application-publishing | 6 integration + 12 unit + 1 real-Windows filesystem smoke<br>⚠ No drive redirection, malware/DLP scanning, resume/cancel, admin browser or shared spool |
-| REF-010 | HTML5 clipboard/file transfer/audio | TSplus Remote Access | P1 | **IN_PROGRESS** | 008-rdp-transport;013-file-redirection | —<br>⚠ Clipboard text only; no audio/file transfer |
+| FILE-001 | Server-mediated session file transfer (upload/download) with policy enforcement | TSplus Remote Access | P1 | **TESTED** | 004-application-publishing | docs/FILE_TRANSFER.md; 6 integration + 12 unit + 1 real-Windows filesystem smoke<br>⚠ No drive redirection, malware/DLP/content scanning, file preview, resumable/cancel, admin transfer browser, per-org quota, shared spool/HA or real-application file-dialog acceptance |
+| REF-010 | HTML5 clipboard/file transfer/audio | TSplus Remote Access | P1 | **IN_PROGRESS** | 008-rdp-transport;013-file-redirection | —<br>⚠ Text clipboard and server-mediated session file transfer exist; no audio redirection, drive redirection or full HTML5 parity |
 | REF-011 | AD SSO / SAML portal / Web Credentials | TSplus Remote Access | P1 | **BLOCKED** | 002-identity-authentication | — |
 | REF-012 | Session audit CSV journal | TSplus Remote Access | P1 | **IMPLEMENTED** | 018-monitoring | —<br>⚠ On-demand CSV, not daily scheduled journal |
 | REF-013 | Phone-to-session / mobile app / web app | TSplus Remote Access | P1 | **IN_PROGRESS** | 010-web-client | —<br>⚠ PWA only; no native mobile app/QR flow |
@@ -146,5 +158,5 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 | REF-015 | Remote support and server monitoring products | TSplus Remote Access | P1 | **NOT_APPLICABLE** | 025-reference-parity-validation | —<br>⚠ Separate products by design; only integration research remains |
 | REF-016 | Multi-user concurrent Windows sessions / RDS licensing parity | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | — |
 | REF-017 | Electron client/admin equivalents | TSplus Remote Access | P1 | **IN_PROGRESS** | 011-electron-client | sandboxed Electron shell (contextIsolation, sandbox, no nodeIntegration) + source E2E; unsigned NSIS/portable built<br>⚠ Code signing, auto-update/rollback, full admin/native multi-window/printing parity and host-agent MSI/service still incomplete |
-| REF-018 | Installers / signed updates / rollback | TSplus Remote Access | P1 | **BLOCKED** | 020-update-system;021-installers | — |
+| REF-018 | Installers / signed updates / rollback | TSplus Remote Access | P1 | **IN_PROGRESS** | 020-update-system;021-installers | installer/windows/README.md; installer/windows/BUILD_EVIDENCE.md; installer/windows/SHA256SUMS<br>⚠ Unsigned; no clean-VM install, service start/stop, upgrade/rollback, auto-update or Authenticode acceptance |
 | REF-019 | Full parity audit against reference product | TSplus Remote Access | P1 | **BLOCKED** | 025-reference-parity-validation | —<br>⚠ Inventory coverage only; runtime analysis blocked |

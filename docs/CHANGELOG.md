@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.1.0-pre] — 2026-12-02
+## [0.1.0-pre] — 2026-12-03
 
 ### Added
 - pnpm monorepo (API, web, host agent, shared, UI).
@@ -16,12 +16,21 @@
 - Browser portal + admin center with VibeFarsi RTL components, Lapis/light themes, PWA shell.
 - Real session canvas with quality metrics, fullscreen, clipboard/keyboard dialogs, reconnect.
 - Audit, reports/CSV, Prometheus metrics, configuration export.
-- 174 automated tests (40 unit + 29 real-Postgres integration; 29 files) in the verified 20:28–20:33 run + Playwright portal/accessibility/Electron source E2E and real-host acceptance evidence (Mode B smoke post-DPAPI).
+- 174 automated tests + 1 skipped (29 files) in the verified 2026-12-03 01:42–01:51 run + Playwright portal/accessibility/Electron source E2E and real-host acceptance evidence (Mode B smoke post-DPAPI).
 - Spec Kit 1.4.7 OpenCode integration, 25 feature specs, feature matrix/traceability, research reports, security/threat/known-limitations docs.
 - Backup/restore scripts with a successful restore verification.
 - SBOM (CycloneDX 1.5, 119 production components, lockfile SHA-256 embedded) and third-party license inventory.
 - Production dependency upgrade (Fastify 5.12.8, @fastify/static 11.0.0, @fastify/websocket 11.3.8, @fastify/cookie 11.1.5, @fastify/cors 11.4.3, @fastify/helmet 13.2.0, @fastify/rate-limit 11.3.0, ws 8.23.1, zod 4.6.7, react-router-dom 7.18.7); `pnpm audit --prod` = 0 advisories / 183 production deps at point-in-time.
 - Sandboxed Electron shell (`contextIsolation`, `sandbox`, no `nodeIntegration`) with source E2E; unsigned NSIS/portable EXEs and packaged `win-unpacked` smoke.
+- WebAuthn/passkey registration and login with real attestation/assertion, challenge replay protection and counter CAS; migration 002; virtual-authenticator E2E.
+- Generic OIDC SSO (Authorization Code + PKCE, discovery/JWKS, state/nonce, verified-email provisioning/linking); migration 004; mock-IdP integration tests.
+- Authorized session recording with retention, admin playback/download and audit.
+- Server-mediated session file transfer with one-time HMAC URLs, policy re-evaluation, agent path confinement and audit; migration 003.
+- Windows isolation primitives (restricted token, Job Object, private desktop, protected DACL, approved-executable/AppLocker/WDAC generation) with a server/agent fail-closed gate; 6/6 real-Windows primitive tests.
+- Unsigned server EXE and host-agent MSI (BUILD_ONLY), installer manifest/SHA256SUMS, dry-run migration/config and BUILDONLY install/uninstall evidence.
+- Real WebRTC POC (ICE/STUN/DTLS/UDP, VP8, data channel, reconnect) and FreeRDP 3.34.2 process-isolated adapter (build-only).
+- Official Windows Server 2022 Evaluation ISO verified; Hyper-V `NP-LAB-BASE` VM created Off (Windows install blocked by RAM).
+- Docker Compose deployment package (BUILD_ONLY).
 
 ### Security / performance
 - WebSocket session token now travels in the `npv1.<token>` subprotocol, not the URL query; gateway rejects URL tokens and enforces same-origin/PUBLIC_ORIGIN.

@@ -19,7 +19,13 @@ A real control plane, portal, admin center, Windows host agent and sandboxed Ele
 | Deny-by-default app access, explicit deny, schedule, policy tightening | `tests/unit/access.test.ts` (14 tests); effective assignment policy verified at launch |
 | USER_A/B/C API scenario + live revocation + cross-user denial | `tests/integration/acceptance.test.ts` (8 tests) |
 | Session security hardening | auth-session-bound WS tokens rejected after logout (`acceptance.test.ts`); host-bound clipboard (`host-binding.test.ts`); serialized instance limits (`instance-limit.test.ts`); RBAC escalation, application PATCH, schedule, WS validation and MFA-lockout regressions |
-| Sandboxed Electron shell + unsigned Windows packaging | `apps/electron-client` (contextIsolation, sandbox, no nodeIntegration); source E2E passed; `NetPlus-Client-Setup-x64.exe` / `NetPlus-Client-Portable-x64.exe` rebuilt after the upgrade, Authenticode `NotSigned`; the final 17:21 release bundle includes the rebuilt EXEs. |
+| Sandboxed Electron shell + unsigned Windows packaging | `apps/electron-client` (contextIsolation, sandbox, no nodeIntegration); source E2E passed; `NetPlus-Client-Setup-x64.exe` / `NetPlus-Client-Portable-x64.exe` Authenticode `NotSigned`. |
+| Windows installers (BUILD_ONLY) | Server EXE 65,508,263 B sha256 `01b999da…`; host-agent MSI 53,237,518 B sha256 `56cf645f…`; installer manifest/SHA256SUMS; dry-run migration/config and BUILDONLY install/uninstall tested; no clean-VM/service/signing test. |
+| WebAuthn/passkeys | 9 integration + 5 config tests and Chromium CDP virtual-authenticator E2E; migration 002; passkey-only login and removal; physical device pending. |
+| Generic OIDC SSO | 10 integration + 7 config tests against a real loopback mock IdP; migration 004; verified-email linking/provisioning and unlink safety; SAML/LDAP/commercial IdP pending. |
+| Session file transfer | 6 integration + 12 unit + 1 real-Windows filesystem test; one-time HMAC URLs, policy intersection, agent path confinement, audit; not drive redirection/malware scanning. |
+| Authorized session recording | opt-in throttled frames, retention, admin list/download, audit; integration test. |
+| Windows isolation primitives + fail-closed gate | 29+13+3 unit and 6/6 real-Windows tests; restricted token, Job, private desktop, protected DACL, AppLocker/WDAC documents; AppContainer launch/session worker remain lab-gated. |
 | Supply-chain inventory | `docs/SBOM.json` (CycloneDX 1.5, 119 production components, lockfile SHA-256 `e4003cc2…`); `pnpm audit --prod` reported 0 advisories across 183 production deps at point-in-time. No maintained CVE programme/pentest. |
 | Signed host enrollment and agent handshake | real enrollment; test fake agent verifies ticket |
 | Real app-only capture | live Character Map frames in Chrome (`docs/evidence/`) |
@@ -42,20 +48,20 @@ A real control plane, portal, admin center, Windows host agent and sandboxed Ele
 - RDP compatibility transport; native WebRTC transport; audio/microphone/multi-monitor.
 - Remote printing and virtual printer.
 - Drive/device redirection, malware scanning, file preview, admin transfer history and shared spool/HA. Server-mediated session file transfer is implemented and tested but is not drive redirection or an OS file boundary (`docs/FILE_TRANSFER.md`).
-- Full Electron-client parity (admin/native multi-window/printing), code signing/auto-update, host-agent MSI and Windows service/session worker. The sandboxed shell and unsigned installers are partial only.
+- Full Electron-client parity, code signing/auto-update, clean-VM service/install/upgrade tests. An unsigned server EXE and host-agent MSI exist as BUILD_ONLY; the host-agent session-worker architecture remains incomplete.
 - LDAP/AD/SAML and vendor-specific OIDC/Entra claim mapping. Generic OIDC Authorization Code + PKCE is implemented and tested against a local mock IdP; WebAuthn/passkeys are implemented and virtual-authenticator tested. Physical-authenticator acceptance and attestation trust policy remain.
-- IP/geo/trusted-device policies, EDR/firewall integrations, session shadowing/recording.
+- IP/geo/trusted-device policies, EDR/firewall integrations, session shadowing (recording is implemented).
 - Full farm/gateway redundancy and live-session migration.
 - Maintained dependency CVE programme and independent penetration test, and screen-reader/physical-device accessibility testing (the supplemental 14-route axe sweep passed). `pnpm audit --prod` reports 0 advisories at this point-in-time, but the SBOM/license inventory and one-off audit are not a maintained vulnerability programme or a pentest.
 - TSplus runtime behavioral analysis and performance baseline (no isolated VM).
 
 ## Quality gates
 
-See `.project-state/QUALITY_GATES.json`. Current: core build PASS; browser remote access PASS; authorization PARTIAL (OS isolation blocked); host agent PARTIAL (Mode B smoke pass; service/installer missing); security PARTIAL (point-in-time audit clean, no maintained CVE programme/pentest); UI PARTIAL (axe E2E pass, screen-reader/device pending); installers PARTIAL (current EXEs unsigned; final 17:21 bundle includes them; signed host MSI/service missing); parity BLOCKED.
+See `.project-state/QUALITY_GATES.json`. Current: core build PASS; browser remote access PASS; authorization PARTIAL (OS isolation blocked); host agent PARTIAL (Mode B smoke pass; service/installer missing); security PARTIAL (point-in-time audit clean, no maintained CVE programme/pentest); UI PARTIAL (axe E2E pass, screen-reader/device pending); installers PARTIAL (unsigned server EXE + host-agent MSI built, dry-run/BUILDONLY tested; clean-VM/service/signing missing); parity BLOCKED.
 
 ## Next executable actions
 
-1. Final 17:21 release bundle built and checksum-verified; keep release docs in sync and clear the remaining signing/installer blockers.
+1. Rebuild final Phase 4 bundle from the clean commit with the rebuilt installers; keep release docs/hashes in sync and clear the remaining signing/clean-VM blockers.
 2. Real-host acceptance evidence consolidation; Mode A (disposable API) and Mode B (live dev admin) smoke runs passed, so keep the evidence index current.
 3. Maintained dependency CVE scanning in CI; independent penetration test.
 4. Electron code signing/auto-update and host-agent MSI/service (blocked by certificate/lab).

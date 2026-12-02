@@ -1,5 +1,7 @@
 # Spec Kit and Traceability Audit
 
+> **Phase 4 follow-up (2026-12-03):** This audit describes the earlier 127-row snapshot. Phase 4 WebAuthn, OIDC, file-transfer, recording, isolation and installer work is covered in [`SPECKIT_PHASE4_AUDIT.md`](SPECKIT_PHASE4_AUDIT.md). Some findings below (Electron status, SBOM, Playwright, backup/restore, installer MSI) have since been reconciled; treat this document as historical baseline unless the Phase 4 audit says otherwise.
+
 **Date:** 2026-12-02 (Asia/Tehran)  
 **Auditor:** `speckit-agent` subagent  
 **Scope:** installed Spec Kit integration, all 25 feature groups, `docs/FEATURE_MATRIX.json`, `docs/REQUIREMENTS_TRACEABILITY.csv`, `.project-state/`, and completion/evidence claims.  

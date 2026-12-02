@@ -1,46 +1,65 @@
-# Final report (English summary)
+# NetPlus / نت پلاس — RemoteAccess Enterprise
 
-**Status: INCOMPLETE — BLOCKED.** Version 0.1.0-pre. Date: 2026-12-02.
+**Build classification: ALPHA / INTERNAL EVALUATION — unsigned, not installed on a clean machine, NOT STABLE.**  
+Version: `0.1.0-pre` · Date: 2026-12-03 · Source: Phase 4 integration commit `8753b6a` · Final bundle: recorded after installer rebuild.
 
-NetPlus is an independently implemented browser remote-access/application-delivery platform. The current build contains a real control plane, PostgreSQL schema, secure identity/authorization, a real Windows host agent, a live browser session canvas, and an admin/portal UI. It is **not** a finished TSplus replacement.
+This report only marks work as done where real code, tests or evidence exist. Full OS isolation, product WebRTC, browser RDP, printing/audio, SAML/LDAP, clean-machine installation and code signing remain incomplete.
 
-## Built and evidenced
+## Added in this execution
 
-- Fastify/PostgreSQL control plane with checksummed migrations and seed.
-- Password + TOTP MFA + recovery codes, scrypt, lockout, CSRF, immediate session revocation.
-- RBAC, users/groups/roles, deny-by-default app access, explicit deny, schedules, policy tightening.
-- App publishing and user/group assignments, effective preview, inventory discovery.
-- Ed25519 host enrollment/signed handshake/pinned key, one-time signed launch tickets.
-- Session broker, load-aware host routing, revocation, timeout sweeper, admin termination.
-- Windows agent: real process launch, Job Object cleanup, app-only window capture, JPEG WSS frames, mouse/keyboard, text clipboard, inventory, reconnect.
-- Persian-first VibeFarsi portal/admin, Lapis/light themes, PWA, session canvas, reports, audit, metrics.
-- Sandboxed Electron shell + unsigned NSIS/portable EXEs rebuilt after the dependency upgrade; source E2E passed, and the final 17:21 release bundle includes the current 20:10 EXEs; the packaged smoke passed (not signed, not full client parity).
-- CycloneDX SBOM (119 production components, lockfile SHA-256 embedded) and license inventory; `pnpm audit --prod` reported 0 advisories across 183 production dependencies at this point-in-time. No maintained CVE programme or pentest.
-- 174 automated tests (40 unit, 29 real-Postgres integration; 29 files). Playwright E2E: portal passed at 19:36, accessibility/axe 5 passed + 1 skipped at 19:40; supplemental 14-route sweep passed separately (0 serious/critical), Electron source shell passed at 20:06.
-- Real-host acceptance evidence: Character Map frames + input; second user/app; Mode B smoke post-DPAPI passed (474×381, 43,431 B, post-input hash changed, root PID reaped).
-- Crypto/build hardening: scrypt N=32768/keylen 64, 80-bit recovery codes, TOTP-race fix, Electron security hardening, API/agent source maps disabled, `.env` ACL restricted, agent key DPAPI-protected.
+### Identity and security
+- **WebAuthn/passkeys**: real attestation/assertion verification, single-use challenges, counter CAS, CSRF/rate limiting, removal, Persian UI, migration `002_webauthn.sql`; 9 integration + 5 config tests and a Chromium CDP virtual-authenticator E2E. Physical devices and attestation trust policy are not tested.
+- **Generic OIDC SSO**: Authorization Code + PKCE, discovery/JWKS, state/nonce, encrypted PKCE verifier, issuer/audience/expiry/signature validation, verified-email provisioning/linking, last-method unlink protection, migration `004_oidc.sql`; 10 integration tests against a real loopback mock IdP + 7 config tests. SAML/LDAP/Entra claim mapping and a commercial IdP are not tested.
+- **Authorized session recording**: opt-in throttled frames, retention, admin list/download, audit; integration test.
+- Prior security gaps fixed: effective assignment policy at launch, auth-session-bound WS tokens/revocation, host-bound clipboard, transactional instance limits, RBAC escalation guards, default-free PATCH, schedule enforcement, MFA lockout/TOTP race, scrypt N=32768, 80-bit recovery codes, CSP/no-store/source-map/CSV/ACL hardening.
 
-## Not complete
+### Windows isolation
+- `apps/host-agent/src/isolation.ts`: restricted token (Administrators removed), Job Object (kill-on-close/process-memory/UI limits), private desktop, protected session DACL, suspended `CreateProcessAsUserW` → Job → resume, foreground ownership checks.
+- AppLocker/WDAC and approved-executable documents are generated/validated, **not deployed**.
+- Server and agent fail closed when a restricted profile is required but health is absent/unhealthy; production defaults to requiring isolation.
+- 29 + 13 + 3 unit tests and **6/6 real-Windows tests** (token, Job, private desktop, DACL, child-process denial, process-tree cleanup).
+- Remaining: AppContainer launch adapter, per-desktop session worker for interactive capture/input, real adversarial RDS acceptance. ACL-only is explicitly refused by the production gate.
 
-OS-level application/filesystem/shell isolation (critical), RDP compatibility, WebRTC, remote printing, file/device redirection, audio/microphone/multi-monitor, AD/LDAP/Entra/SAML/OIDC/WebAuthn, IP/geo/trusted-device/EDR/firewall, full Electron-client parity, signed installers/service/updates, screen-reader/physical-device accessibility, farm sync/gateway HA, TSplus runtime parity and comparative performance.
+### File transfer
+- Server-mediated upload/download with policy re-evaluation, launch/current policy intersection, size/extension/directory limits, streaming spool, SHA-256, one-time HMAC URL bound to transfer/session/host/direction/expiry, agent real-path containment and symlink rejection, Persian UI, audit.
+- 6 integration + 12 unit + 1 real-Windows filesystem test. Not drive redirection and not malware scanning.
 
-## Numbers
+### Installers
+- `installer/windows/NetPlus-Server-Setup-x64.exe` — 65,508,263 B, SHA-256 `01b999da67c8c7d4546899722141ef6623431b2bf4aecfc2d27d64ff9e104521`.
+- `installer/windows/NetPlus-Host-Agent-x64.msi` — 53,237,518 B, SHA-256 `56cf645ff410e8216771e19e23009199008e8f273eaf328929f57a19ade05886`.
+- Both **NotSigned/BUILD_ONLY**. Tested: build, MSI administrative extraction (8,273 files), dry-run migration/config, BUILDONLY per-user install/uninstall. Not tested: elevated service install, HTTPS login, clean VM, upgrade/rollback. PostgreSQL is a prerequisite and is not bundled.
+- `release/NetPlus-Docker-Deployment.zip` is BUILD_ONLY; the Docker daemon was not run.
 
-- Reference: TSplus Remote Access 19.50.0.0/docs v19 and Advanced Security 7.5.0.0. Signed bootstrappers verified; **trial not installed** (no isolated VM).
-- Feature matrix: 128 tracked features — 20 VERIFIED, 30 TESTED, 33 IMPLEMENTED, 10 IN_PROGRESS, 31 BLOCKED, 3 DISCOVERED, 1 N/A. Verified+tested = 50/128 = **39.1% of tracked scope**, not runtime parity.
-- Dependency audit: fastify 5.12.8, @fastify/static 11.0.0, @fastify/websocket 11.3.8, ws 8.23.1, zod 4.6.7, react-router-dom 7.18.7 and related upgrades; `pnpm audit --prod` = 0 advisories / 183 production deps at point-in-time.
-- Graphify code-only snapshot: 1,594 nodes / 4,197 edges / 93 communities (navigation aid, not security evidence).
-- Local WebSocket frame benchmark: 15.35 FPS, 669 KB/s, p95 frame interval 85ms, WS RTT p95 2.3ms on loopback; no RDP/TSplus comparison; no superiority claim.
-- Backup restore verified: users=4, apps=3, audit=73, migrations=1.
+### Transport
+- **WebRTC POC verified**: Node 22 + `@roamhq/wrtc` 0.10 ↔ Chromium, ICE/STUN/DTLS/UDP, VP8 track, data channel, reconnect. 640×360@15: **13.5 fps, 769 kbps, p50/p95 44/79 ms**. Not productized: agent encoder/RTP bridge, TURN/TLS, media authorization and security review are missing; `WebRtcTransport.start()` refuses.
+- **RDP**: FreeRDP 3.34.2 Windows build and process-isolated adapter (stdin password, blocked args, no argv leak). No browser gateway/RDS acceptance; build-only.
 
-## Architecture
+### Lab and REA
+- Official Windows Server 2022 Evaluation ISO: 5,044,094,976 B, SHA-256 `3E4FA6D8…25325`.
+- `NP-LAB-BASE` VM created **Off** (Gen2, 2 vCPU, 3 GB dynamic, 50 GB VHDX, DVD-first); Windows not booted/installed. Free RAM (1.9–2.4 GB) and marginal disk are the blockers.
+- REA MCP repaired (207 tools). Portable static analysis produced evidence for all three TSplus bootstrappers; Ghidra 12.1.4 + JDK 21 installed and verified, but rejects the managed TSplus PE. TSplus runtime behavior remains blocked until the VM boots.
 
-Browser SPA/PWA → TLS reverse proxy → Fastify control plane ↔ PostgreSQL / WSS gateway ↔ Windows agent → approved app/desktop. Launch is re-authorized server-side; the agent verifies a signed short-lived ticket bound to host/session/app/user; frames and normalized input travel over authenticated WS. App-only capture filters by the launched PID but is **not** an OS isolation boundary.
+## Evidence
 
-## Operation
+- `pnpm test`: **174 passed + 1 skipped, 29 files** at 2026-12-03 01:42–01:51.
+- Playwright: portal 1, accessibility 5+1 skipped (supplemental 14-route sweep passed separately), Electron 1, WebAuthn virtual authenticator 1.
+- Windows real: isolation 6/6, file-transfer filesystem 1/1, Mode A/B host smoke passed.
+- `pnpm typecheck`: API/web/host-agent passed. Web production build passed.
+- `pnpm audit --prod`: **0 advisories / 183 production deps** at this point; no maintained CVE programme or independent pentest.
+- SBOM: CycloneDX 1.5, 119 components.
 
-See `INSTALLATION_GUIDE_EN.md`, `INSTALLATION_GUIDE_FA.md`, `WINDOWS_ACCEPTANCE_EVIDENCE.md`, `API_DOCUMENTATION.md`. Do not publicly expose the current build; provide TLS at a reverse proxy and complete the hardening/isolation gates first.
+## Feature matrix
 
-## Unresolved limitations
+**128 tracked features: 20 VERIFIED, 30 TESTED, 33 IMPLEMENTED, 12 IN_PROGRESS, 29 BLOCKED, 3 DISCOVERED, 1 N/A. Verified/tested = 50/128 = 39.1% of tracked scope — not TSplus parity.** Reference runtime analysis is not complete.
 
-All high-risk items are in `KNOWN_LIMITATIONS.md` and `SECURITY_FINDINGS.md`; external blockers are in `.project-state/BLOCKERS.md`. There is no signed installer (the unsigned Electron NSIS/portable EXEs were rebuilt after the upgrade, and the final 17:21 bundle includes them), no OS isolation, no RDP/WebRTC, no printing, no drive redirection or malware scanning (server-mediated session file transfer is a tested partial slice), no maintained CVE programme/pentest and no runtime TSplus parity evidence. The correct final status is INCOMPLETE — BLOCKED, not "complete".
+## Agents
+
+Nine actual OpenCode subagent invocations (session IDs in `.project-state/AGENT_EXECUTIONS.json` and `docs/MULTI_AGENT_EXECUTION_REPORT.md`): isolation, WebAuthn, installers, Windows lab, REA, WebRTC/RDP, file transfer, OIDC and Spec Kit. No subagent claim is recorded without its session ID and verified files/tests.
+
+## Open requirements
+
+AppContainer/per-desktop worker and adversarial acceptance; browser RDP and RDS host; WebRTC integration/TURN/security; printing, audio/microphone, multi-monitor, drive redirection; SAML/LDAP/AD/Entra and commercial IdP; physical WebAuthn; Authenticode signing, clean-VM install/upgrade/uninstall, PostgreSQL bundling, non-SYSTEM service account; TSplus runtime parity/benchmark and RDS CALs; maintained CVE scanning, external pentest, screen-reader/physical-device accessibility.
+
+## Warning
+
+This is an ALPHA/internal evaluation build. Do not expose it publicly, use it for multiple real users, or process sensitive data until TLS, verified OS isolation, clean installation and signing are complete.
