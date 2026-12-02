@@ -12,6 +12,7 @@ import {
   Gauge,
   Globe2,
   KeyRound,
+  KeySquare,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -203,6 +204,7 @@ const ADMIN_GROUPS = [
       { to: "/admin", labelKey: "nav.overview", icon: LayoutDashboard, end: true, permission: "users.read" },
       { to: "/admin/users", labelKey: "nav.users", icon: Users, permission: "users.read" },
       { to: "/admin/groups", labelKey: "nav.groups", icon: UsersRound, permission: "users.read" },
+      { to: "/admin/roles", labelKey: "nav.roles", icon: KeySquare, permission: "users.read" },
     ],
   },
   {

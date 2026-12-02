@@ -113,6 +113,33 @@ describe("authentication and session security", () => {
     expect((result.data as { error?: { code?: string } }).error?.code).toBe("CSRF_INVALID");
   });
 
+  it("enforces custom role permissions and prevents deleting an assigned role", async () => {
+    const roleResult = await admin.post<{ id: string }>("/api/v1/admin/roles", {
+      key: `sessions_reader_${Date.now()}`,
+      name: "Sessions Reader Test",
+      description: "integration test role",
+      permissions: ["sessions.read", "applications.read"],
+    });
+    expect(roleResult.status).toBe(201);
+    const email = "role.reader@test.local";
+    const userId = await createUserViaAdmin(admin, {
+      email,
+      displayName: "Role Reader",
+      roleId: roleResult.data.id,
+      password: PASSWORD,
+    });
+    const reader = new TestClient(server.baseUrl);
+    expect((await reader.login(email, PASSWORD)).status).toBe(200);
+    expect((await reader.get("/api/v1/admin/sessions")).status).toBe(200);
+    expect((await reader.get("/api/v1/admin/users")).status).toBe(403);
+    const blockedDelete = await admin.delete(`/api/v1/admin/roles/${roleResult.data.id}`);
+    expect(blockedDelete.status).toBe(409);
+    const reassigned = await admin.patch(`/api/v1/admin/users/${userId}`, { roleId: userRoleId });
+    expect(reassigned.status).toBe(200);
+    const deleted = await admin.delete(`/api/v1/admin/roles/${roleResult.data.id}`);
+    expect(deleted.status).toBe(200);
+  });
+
   it("rejects a revoked session immediately", async () => {
     const client = new TestClient(server.baseUrl);
     expect((await client.login(server.adminEmail, server.adminPassword)).status).toBe(200);

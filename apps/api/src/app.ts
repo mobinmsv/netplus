@@ -165,7 +165,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
   const webDist = fileURLToPath(new URL("../../web/dist", import.meta.url));
   const withStatic = options.withStatic ?? true;
   if (withStatic && existsSync(resolve(webDist, "index.html"))) {
-    await app.register(fastifyStatic, { root: webDist, prefix: "/", wildcard: false, index: ["index.html"] });
+    await app.register(fastifyStatic, { root: webDist, prefix: "/", wildcard: true });
     app.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith("/api/") || req.url.startsWith("/ws/") || req.url === "/health" || req.url === "/metrics") {
         return reply.code(404).send({ error: { code: "NOT_FOUND", message: "مسیر یافت نشد", requestId: req.id } });

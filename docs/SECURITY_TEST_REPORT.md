@@ -5,7 +5,7 @@ Scope: implemented controls in the current build. This is **not** a penetration 
 
 ## Automated tests executed
 
-`pnpm exec vitest run` → 43 passed.
+`pnpm exec vitest run` → 44 passed.
 
 | Control / attack | Test | Result |
 |---|---|---|

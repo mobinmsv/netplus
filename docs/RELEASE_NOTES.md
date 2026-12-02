@@ -29,7 +29,7 @@ None (initial pre-release). API is versioned `/api/v1`; DB migrations are checks
 
 ## Verification
 
-- 43 automated tests passing.
+- 44 automated tests passing.
 - Real host acceptance evidence in `docs/WINDOWS_ACCEPTANCE_EVIDENCE.md`.
 - Backup restore test verified (users/apps/audit/migrations).
 - Web build passes; API/web/agent typecheck passes.

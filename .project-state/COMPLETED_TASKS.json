@@ -3,17 +3,29 @@
     {
       "taskId": "T-001",
       "completedAt": "2026-12-02",
-      "evidence": ["pnpm install", "pnpm typecheck", "pnpm --filter @netplus/web build", "apps/api migrations applied"]
+      "evidence": [
+        "pnpm install",
+        "pnpm typecheck",
+        "pnpm --filter @netplus/web build",
+        "apps/api migrations applied"
+      ]
     },
     {
       "taskId": "T-002",
       "completedAt": "2026-12-02",
-      "evidence": ["43 automated tests passed (27 unit, 16 integration)", "tests/integration/auth-security.test.ts"]
+      "evidence": [
+        "44 automated tests passed (27 unit, 17 integration)",
+        "tests/integration/auth-security.test.ts"
+      ]
     },
     {
       "taskId": "T-003",
       "completedAt": "2026-12-02",
-      "evidence": ["tests/unit/access.test.ts (13)", "tests/integration/acceptance.test.ts (8)", "real SQL-backed API"]
+      "evidence": [
+        "tests/unit/access.test.ts (13)",
+        "tests/integration/acceptance.test.ts (8)",
+        "real SQL-backed API"
+      ]
     },
     {
       "taskId": "T-004",
@@ -30,12 +42,43 @@
     {
       "taskId": "T-005",
       "completedAt": "2026-12-02",
-      "evidence": ["tests/integration/acceptance.test.ts", "tests/unit/broker.test.ts", "live session revocation observed"]
+      "evidence": [
+        "tests/integration/acceptance.test.ts",
+        "tests/unit/broker.test.ts",
+        "live session revocation observed"
+      ]
     },
     {
       "taskId": "T-006",
       "completedAt": "2026-12-02",
-      "evidence": ["pnpm --filter @netplus/web build", "manual browse screenshots of login/portal/admin/session"]
+      "evidence": [
+        "pnpm --filter @netplus/web build",
+        "manual browse screenshots of login/portal/admin/session"
+      ]
+    },
+    {
+      "taskId": "T-017",
+      "completedAt": "2026-12-02",
+      "evidence": [
+        "scripts/test/backup-restore.ps1 passed; restored users=4 apps=3 audit=73 migrations=1"
+      ]
+    },
+    {
+      "taskId": "T-020",
+      "completedAt": "2026-12-02",
+      "evidence": [
+        "RolesPage.tsx; permission picker; web typecheck/build pass"
+      ]
+    },
+    {
+      "taskId": "T-019",
+      "completedAt": "2026-12-02",
+      "evidence": [
+        "WebSocket session token moved to the npv1 subprotocol; URL tokens rejected; same-origin check",
+        "static asset wildcard fixed; production build served",
+        "static-frame dedup: 669 KB/s -> 51 KB/s loopback static measurement",
+        "real Chrome subprotocol session screenshot docs/evidence/windows-session-subprotocol.jpg"
+      ]
     }
   ],
   "notCompleted": [
@@ -49,7 +92,7 @@
     "T-014 federation",
     "T-015 full performance comparison",
     "T-016 TSplus runtime analysis",
-    "T-017 backup restore test",
-    "T-018 accessibility/mobile audit"
+    "T-018 accessibility/mobile audit",
+    "T-021 Playwright/mobile/accessibility audit"
   ]
 }

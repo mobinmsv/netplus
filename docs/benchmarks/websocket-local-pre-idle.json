@@ -1,0 +1,25 @@
+{
+  "measuredAt": "2026-12-02T10:09:53.560Z",
+  "note": "Measured before static-frame deduplication. Static screen was encoded and sent on every frame.",
+  "environment": {
+    "host": "Windows 11 Pro build 22000",
+    "cpu": "Intel i5-3360M 4 logical",
+    "transport": "WSS loopback (127.0.0.1)",
+    "agent": "real Windows Node agent",
+    "browser": "Node WebSocket client (same frame protocol)"
+  },
+  "durationSeconds": 11.21,
+  "frames": 172,
+  "fps": 15.35,
+  "bytes": 7501198,
+  "bandwidthBytesPerSecond": 669446,
+  "frameBytesMedian": 43633,
+  "frameIntervalMs": { "p50": 66.1, "p95": 85.0, "p99": 148.5 },
+  "wsPingRttMs": { "samples": 9, "p50": 1.1, "p95": 2.3 },
+  "caveats": [
+    "Loopback only.",
+    "No RDP/TSplus comparison.",
+    "No input-to-photon measurement.",
+    "Default 20fps/JPEG70/scale1; static frames were not deduplicated."
+  ]
+}

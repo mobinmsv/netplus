@@ -14,7 +14,7 @@ NetPlus is an independently implemented browser remote-access/application-delive
 - Session broker, load-aware host routing, revocation, timeout sweeper, admin termination.
 - Windows agent: real process launch, Job Object cleanup, app-only window capture, JPEG WSS frames, mouse/keyboard, text clipboard, inventory, reconnect.
 - Persian-first VibeFarsi portal/admin, Lapis/light themes, PWA, session canvas, reports, audit, metrics.
-- 43 automated tests (27 unit, 16 real-Postgres integration); real-host acceptance evidence (Character Map frames + input; second user/app).
+- 44 automated tests (27 unit, 17 real-Postgres integration); real-host acceptance evidence (Character Map frames + input; second user/app).
 
 ## Not complete
 
@@ -23,7 +23,7 @@ OS-level application/filesystem/shell isolation (critical), RDP compatibility, W
 ## Numbers
 
 - Reference: TSplus Remote Access 19.50.0.0/docs v19 and Advanced Security 7.5.0.0. Signed bootstrappers verified; **trial not installed** (no isolated VM).
-- Feature matrix: 127 tracked features — 20 VERIFIED, 26 TESTED, 33 IMPLEMENTED, 7 IN_PROGRESS, 36 BLOCKED, 4 DISCOVERED, 1 N/A. Verified+tested = 46/127 = **36.2% of tracked scope**, not runtime parity.
+- Feature matrix: 127 tracked features — 20 VERIFIED, 27 TESTED, 33 IMPLEMENTED, 7 IN_PROGRESS, 35 BLOCKED, 4 DISCOVERED, 1 N/A. Verified+tested = 47/127 = **37.0% of tracked scope**, not runtime parity.
 - Local WebSocket frame benchmark: 15.35 FPS, 669 KB/s, p95 frame interval 85ms, WS RTT p95 2.3ms on loopback; no RDP/TSplus comparison; no superiority claim.
 - Backup restore verified: users=4, apps=3, audit=73, migrations=1.
 

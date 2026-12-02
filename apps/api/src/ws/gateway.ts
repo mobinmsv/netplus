@@ -273,7 +273,8 @@ export async function registerGateway(
       const params = req.params as { sessionId: string };
       const origin = req.headers.origin;
       if (origin) {
-        const allowed = new Set([config.PUBLIC_ORIGIN]);
+        const sameOrigin = `${req.protocol}://${req.headers.host}`;
+        const allowed = new Set([config.PUBLIC_ORIGIN, sameOrigin]);
         if (!config.isProduction) {
           allowed.add("http://localhost:5173");
           allowed.add("http://127.0.0.1:5173");

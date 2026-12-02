@@ -1,5 +1,6 @@
 import WebSocket from "ws";
 import { hostname } from "node:os";
+import { createHash } from "node:crypto";
 import type { AgentLaunchApp, AgentToServer, InputEvent, QualitySettings, ServerToAgent } from "@netplus/shared";
 import { encodeAgentFrame } from "@netplus/shared";
 import type { AgentConfig } from "./config.js";
@@ -27,6 +28,8 @@ interface RunningSession {
   encodeMs: number;
   metricsTimer: NodeJS.Timeout | null;
   metricsAt: number;
+  lastFrameHash: string | null;
+  lastFrameSentAt: number;
   windowTitle: string;
 }
 
@@ -191,6 +194,8 @@ export class HostAgent {
             scale: Math.max(0.25, Math.min(1, message.quality.scale)),
             preferredFormat: "jpeg",
           };
+          session.lastFrameHash = null;
+          session.lastFrameSentAt = 0;
         }
         break;
       }
@@ -306,6 +311,8 @@ export class HostAgent {
         encodeMs: 0,
         metricsTimer: null,
         metricsAt: Date.now(),
+        lastFrameHash: null,
+        lastFrameSentAt: 0,
         windowTitle: target.kind === "window" ? target.window.title() : "Desktop",
       };
       this.sessions.set(sessionId, session);
@@ -361,6 +368,17 @@ export class HostAgent {
         if (result) {
           const encodeMs = performance.now() - started;
           session.encodeMs = session.encodeMs === 0 ? encodeMs : session.encodeMs * 0.85 + encodeMs * 0.15;
+          // Static screens must not spend bandwidth every frame. Send one
+          // keyframe every 2s so a late/reconnected client still converges.
+          const hash = createHash("sha1").update(result.jpeg).digest("base64");
+          const now = Date.now();
+          const unchanged = hash === session.lastFrameHash;
+          if (unchanged && now - session.lastFrameSentAt < 2000) {
+            schedule();
+            return;
+          }
+          session.lastFrameHash = hash;
+          session.lastFrameSentAt = now;
           session.frames++;
           session.bytes += result.jpeg.length;
           this.sendFrame(

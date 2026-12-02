@@ -5,8 +5,8 @@
     "blocker": "B-01"
   },
   "gate2Specifications": {
-    "status": "PARTIAL",
-    "evidence": "Core specs exist; all 25 groups are not yet individually completed."
+    "status": "PASS",
+    "evidence": "25 feature spec directories with spec/plan/tasks generated under specs/; constitution ratified."
   },
   "gate3ImplementationTasks": {
     "status": "PARTIAL",
@@ -14,48 +14,82 @@
   },
   "gate4CoreBuilds": {
     "status": "PASS",
-    "evidence": ["pnpm typecheck", "pnpm --filter @netplus/web build", "agent typecheck"]
+    "evidence": [
+      "pnpm typecheck",
+      "pnpm --filter @netplus/web build",
+      "agent typecheck"
+    ]
   },
   "gate5RealBrowserRemoteAccess": {
     "status": "PASS",
-    "evidence": ["real Character Map frames in Chrome", "real mouse and keyboard input"]
+    "evidence": [
+      "real Character Map frames in Chrome",
+      "real mouse and keyboard input"
+    ]
   },
   "gate6ApplicationAuthorizationIsolation": {
     "status": "PARTIAL",
-    "evidence": ["A/B/C authorization and signed tickets pass", "OS-level isolation is BLOCKED"],
+    "evidence": [
+      "A/B/C authorization and signed tickets pass",
+      "OS-level isolation is BLOCKED"
+    ],
     "blocker": "B-05"
   },
   "gate7WindowsHostAgent": {
     "status": "PARTIAL",
-    "evidence": ["real agent launch/capture/input verified", "service/session worker/installer missing"]
+    "evidence": [
+      "real agent launch/capture/input verified",
+      "service/session worker/installer missing"
+    ]
   },
   "gate8SecurityAcceptance": {
     "status": "PARTIAL",
-    "evidence": ["CSRF/TOTP/lockout/revocation/IDOR tests pass", "penetration test/SBOM/IP-geo/federation missing"]
+    "evidence": [
+      "CSRF/TOTP/lockout/revocation/IDOR tests pass",
+      "penetration test/SBOM/IP-geo/federation missing"
+    ]
   },
   "gate9VibeFarsiUI": {
     "status": "PARTIAL",
-    "evidence": ["real MCP components + provenance", "accessibility/mobile audit pending"]
+    "evidence": [
+      "VibeFarsi provenance and manual RTL/light/dark screenshots",
+      "formal accessibility/mobile audit pending"
+    ]
   },
   "gate10Performance": {
     "status": "PARTIAL",
-    "evidence": ["local WebSocket FPS/bandwidth observed", "RDP/TSplus comparative benchmark BLOCKED"]
+    "evidence": [
+      "local WebSocket FPS/bandwidth observed",
+      "RDP/TSplus comparative benchmark BLOCKED"
+    ]
   },
   "gate11EnterpriseInfrastructure": {
     "status": "PARTIAL",
-    "evidence": ["host registry/load routing", "gateway redundancy/farm sync not implemented"]
+    "evidence": [
+      "host registry/load routing",
+      "gateway redundancy/farm sync not implemented"
+    ]
   },
   "gate12InstallersRecovery": {
-    "status": "BLOCKED",
-    "evidence": ["configuration export exists", "signed installers/backup-restore test missing"]
+    "status": "PARTIAL",
+    "evidence": [
+      "backup/restore verified into throwaway DB",
+      "signed installers/uninstall tests still missing"
+    ],
+    "blocker": "B-07"
   },
   "gate13ReferenceParity": {
     "status": "BLOCKED",
-    "evidence": ["inventory docs exist", "runtime parity audit cannot be completed without isolated trial"],
+    "evidence": [
+      "inventory docs exist",
+      "runtime parity audit cannot be completed without isolated trial"
+    ],
     "blocker": "B-01"
   },
   "gate14Documentation": {
-    "status": "IN_PROGRESS",
-    "evidence": ["architecture/security docs being written; final reports incomplete"]
+    "status": "PASS_WITH_DISCLOSED_GAPS",
+    "evidence": [
+      "READMEs, final reports FA/EN, architecture, security, performance, API, install/admin/user guides, feature matrix, SBOM, known limitations"
+    ]
   }
 }

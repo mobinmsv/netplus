@@ -1,5 +1,5 @@
 /* NetPlus PWA shell. API responses and authenticated data are never cached. */
-const CACHE = "netplus-shell-v1";
+const CACHE = "netplus-shell-v2";
 const SHELL = ["/", "/offline.html", "/icon.svg", "/manifest.webmanifest", "/fonts.css", "/fonts/Vazirmatn[wght].woff2"];
 
 self.addEventListener("install", (event) => {

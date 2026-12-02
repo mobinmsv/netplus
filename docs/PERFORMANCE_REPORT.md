@@ -2,33 +2,45 @@
 
 Date: 2026-12-02  
 Transport measured: authenticated WebSocket JPEG frames (secure fallback; **not RDP/WebRTC**).  
-Raw data: `docs/benchmarks/websocket-local.json`.
+Raw data: `docs/benchmarks/websocket-local-static.json` (current), `docs/benchmarks/websocket-local-pre-idle.json` (pre-optimization), and `docs/benchmarks/websocket-local.json` (latest run).
 
 ## Measured result
 
 Environment: Windows 11 Pro build 22000, Intel i5-3360M (2C/4T), 7.9 GB RAM, 1600×900, loopback 127.0.0.1, real Windows host agent, App_A Character Map window 474×381, default agent quality (20 fps target, JPEG 70, scale 1). Client was a Node WebSocket receiving the same binary protocol; browser canvas decode is excluded.
 
+### Static-screen run with frame deduplication (current agent)
+
+| Metric | Value |
+|---|---|
+| Duration | 9.33 s |
+| Frames (keyframes; unchanged screen skipped) | 11 |
+| Client-observed FPS | **1.18** (2s keyframe cadence) |
+| Median frame size | **43,632 bytes** |
+| Bandwidth | **51,438 B/s** (~0.4 Mbps) |
+| Frame interval P50 | 460 ms |
+| Frame interval P95 | 2,061 ms |
+| WS ping RTT P50/P95 | 1.0 / 2.1 ms |
+
+### Pre-optimization static run (same screen, before dedup)
+
 | Metric | Value |
 |---|---|
 | Duration | 11.21 s |
 | Frames | 172 |
-| Client-observed FPS | **15.35** |
-| Median frame size | **43,633 bytes** |
-| Bandwidth | **669,446 B/s** (~5.4 Mbps) |
-| Frame interval P50 | 66.1 ms |
-| Frame interval P95 | 85.0 ms |
-| Frame interval P99 | 148.5 ms |
-| WS ping RTT P50 | **1.1 ms** |
-| WS ping RTT P95 | 2.3 ms |
-| WS RTT samples | 9 |
+| Client-observed FPS | 15.35 |
+| Median frame size | 43,633 bytes |
+| Bandwidth | 669,446 B/s (~5.4 Mbps) |
+| Frame interval P50/P95/P99 | 66.1 / 85.0 / 148.5 ms |
+| WS ping RTT P50/P95 | 1.1 / 2.3 ms |
 
 Browser observation in a Chrome session with balanced preset showed ~13–17 FPS and ~2.0 MB/s on this hardware; the difference is consistent with quality preset/encoder load and client decode.
 
 ## Interpretation
 
 - On an old dual-core CPU, software JPEG capture/encode is the dominant cost. Loopback network RTT is negligible.
+- Static-frame dedup reduced measured static bandwidth from ~669 KB/s to ~51 KB/s (about 92% lower) by sending a keyframe every 2s instead of every frame. This is a real optimization, but it does not measure active/motion workloads.
+- The pre-optimization active-ish run showed ~15 FPS; active workloads after dedup still need controlled measurement. Quality/scale can be lowered for slow networks.
 - This is **not** a low-latency WebRTC result. It does not show a 20% improvement over RDP; no RDP baseline was measured.
-- The frame intervals show mostly ~15 FPS with occasional stalls; quality/scale can be lowered for slow networks.
 - No input-to-photon latency was measured; ping RTT is network only.
 
 ## Missing / blocked

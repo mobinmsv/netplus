@@ -51,6 +51,14 @@ No invented transport. A real RDP compatibility adapter (FreeRDP/Guacamole-class
 
 Persian-first RTL, English LTR infrastructure, Lapis/light themes, real API calls, real session canvas, PWA shell. Needs accessibility audit, mobile device testing, E2E fixture stabilization and more complete English page copy.
 
+## Hardening added after first checkpoint
+
+- WebSocket session token moved to the `npv1.<token>` subprotocol; URL tokens rejected; same-origin/public-origin check.
+- Static asset wildcard fixed; production build + served SPA verified.
+- Static-frame deduplication (2s keyframes); loopback static bandwidth fell from ~669 KB/s to ~51 KB/s in measurement.
+- Backup/restore verified into a throwaway DB.
+- Custom role management UI.
+
 ## Evidence
 
 - Real session frame: `docs/evidence/windows-session-character-map.jpg` (copy when writing evidence doc).

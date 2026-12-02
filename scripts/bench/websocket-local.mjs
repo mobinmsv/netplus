@@ -47,7 +47,7 @@ const app = apps.applications.find((item) => item.name === "App_A");
 if (!app) throw new Error("App_A is not assigned to user.a in the dev fixture");
 const launch = await request(`/portal/applications/${app.id}/launch`, { method: "POST" });
 const sessionId = launch.sessionId;
-const ws = new WebSocket(`ws://127.0.0.1:8080/ws/session/${sessionId}?token=${encodeURIComponent(launch.wsToken)}`);
+const ws = new WebSocket(`ws://127.0.0.1:8080/ws/session/${sessionId}`, [`npv1.${launch.wsToken}`]);
 ws.binaryType = "arraybuffer";
 const received = [];
 const pings = [];

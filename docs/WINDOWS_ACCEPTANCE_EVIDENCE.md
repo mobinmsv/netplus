@@ -33,7 +33,7 @@ This is **manual/scripted evidence on a real Windows host**, not a CI test. Auto
 | 2 | Agent WS signed handshake and reconnect | PASS: connected, disconnected on API restart, reconnected | agent log |
 | 3 | USER_A application visibility | PASS: portal returned only App_A | API/browser snapshot |
 | 4 | USER_A launch App_A | PASS: session `0ce2a9db…`, agent launched PID 12312 | `/portal/sessions`; screenshot |
-| 5 | Real app-only capture in browser | PASS: live Character Map frames, ~13–17 FPS, 474×381 source | `docs/evidence/windows-session-character-map.jpg` |
+| 5 | Real app-only capture in browser | PASS: live Character Map frames, ~13–17 FPS, 474×381 source | `docs/evidence/windows-session-character-map.jpg`; current subprotocol build screenshot `windows-session-subprotocol.jpg` |
 | 6 | Mouse input | PASS: click on Advanced view coordinates toggled the real app control | `docs/evidence/windows-input-advanced-view.jpg` |
 | 7 | Keyboard input | PASS: click in “Characters to copy”, send `z`; field became `Xz` | `docs/evidence/windows-input-keyboard.jpg` |
 | 8 | USER_A cannot launch App_B | PASS: HTTP 403 `APPLICATION_ACCESS_DENIED` | real API test, audit row |

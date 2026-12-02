@@ -14,7 +14,7 @@ A real control plane, portal, admin center and Windows host agent now exist and 
 
 | Area | Evidence |
 |---|---|
-| Password/TOTP/lockout/CSRF/session revocation | 43 automated tests; `tests/integration/auth-security.test.ts` |
+| Password/TOTP/lockout/CSRF/session revocation | 44 automated tests; `tests/integration/auth-security.test.ts` |
 | Deny-by-default app access, explicit deny, schedule, policy tightening | `tests/unit/access.test.ts` (13 tests) |
 | USER_A/B/C API scenario + live revocation + cross-user denial | `tests/integration/acceptance.test.ts` (8 tests) |
 | Signed host enrollment and agent handshake | real enrollment; test fake agent verifies ticket |
@@ -22,14 +22,14 @@ A real control plane, portal, admin center and Windows host agent now exist and 
 | Real mouse + keyboard delivery | advanced-view toggle and typed character into the real app |
 | Second user/application on the same host | `windows-user-b-character-map.jpg` |
 | Session revocation/timeouts | live session ended on idle timeout; fake-agent revocation test |
-| Admin/portal UI | built production SPA, manual Chrome screenshots |
+| Admin/portal UI | built production SPA, manual Chrome screenshots; role editor added |
 
 ## Test summary
 
-- Automated: **43 passing** (27 unit + 16 integration) at last run.
+- Automated: **44 passing** (27 unit + 17 integration) at last run.
 - Real Windows host: manual/scripted evidence, not CI; see `docs/WINDOWS_ACCEPTANCE_EVIDENCE.md`.
 - Reference runtime parity: **not measured**; no isolated VM/trial execution.
-- Feature matrix: 127 tracked features — 20 VERIFIED, 26 TESTED, 33 IMPLEMENTED, 7 IN_PROGRESS, 36 BLOCKED, 4 DISCOVERED, 1 NOT_APPLICABLE. Verified/tested = 36.2% of tracked scope. This is **not** a TSplus parity percentage.
+- Feature matrix: 127 tracked features — 20 VERIFIED, 27 TESTED, 33 IMPLEMENTED, 7 IN_PROGRESS, 35 BLOCKED, 4 DISCOVERED, 1 NOT_APPLICABLE. Verified/tested = 37.0% of tracked scope. This is **not** a TSplus parity percentage.
 
 ## What is not complete
 

@@ -1,5 +1,9 @@
 # Backup and restore guide (partial)
 
+## Verified implementation (2026-12-02)
+
+`scripts/test/backup-restore.ps1` was executed successfully: `pg_dump` → restore into `netplus_restore_test` → counts verified (users=4, applications=3, audit_events=73, schema_migrations=1) → test DB dropped. The dump is retained under `.data/backups/` (ignored by Git). Encryption/automation/retention are still pending.
+
 ## Current implementation
 - Admin → Monitoring → **Export configuration** produces JSON without secrets (password hashes, MFA secrets, recovery codes, enrollment tokens and host private keys are excluded).
 - Sessions, audit and operational data live in PostgreSQL; a configuration export is **not** a database backup.

@@ -2,7 +2,7 @@
   "generatedAt": "2026-12-02T13:30:00+03:30",
   "referenceVersion": "19.50.0.0 (docs v19)",
   "securityReference": "TSplus Advanced Security 7.5.0.0",
-  "warning": "No TSplus runtime behavior was observed; this is a documentation/installer-metadata inventory, not a verified runtime feature list.",
+  "warning": "No TSplus runtime behavior was observed; documentation/installer-metadata inventory only.",
   "features": [
     {
       "featureId": "REF-001",
@@ -59,6 +59,20 @@
       "spec": "025-reference-parity-validation",
       "blocker": "B-01",
       "notes": "Cannot claim runtime parity"
+    },
+    {
+      "featureId": "AUTH-001",
+      "product": "Product requirement",
+      "edition": "Trial/Enterprise (documented)",
+      "version": "19.50.0.0 (docs v19)",
+      "name": "Local portal user accounts and password login",
+      "description": "Local portal user accounts and password login",
+      "sourceEvidence": "tests/integration/auth-security.test.ts",
+      "verificationStatus": "DOCUMENTED_AND_INDEPENDENTLY_IMPLEMENTED",
+      "implementationStatus": "TESTED",
+      "spec": "002-identity-authentication",
+      "blocker": "",
+      "notes": "No Windows local account linkage yet"
     },
     {
       "featureId": "AUTH-002",
@@ -1411,12 +1425,12 @@
       "version": "19.50.0.0 (docs v19)",
       "name": "Database backup/restore automation",
       "description": "Database backup/restore automation",
-      "sourceEvidence": "",
-      "verificationStatus": "RUNTIME_BLOCKED",
-      "implementationStatus": "BLOCKED",
+      "sourceEvidence": "backup/restore test verified users/apps/audit/migrations in a throwaway DB",
+      "verificationStatus": "DOCUMENTED_AND_INDEPENDENTLY_IMPLEMENTED",
+      "implementationStatus": "TESTED",
       "spec": "019-backup-recovery",
-      "blocker": "B-07",
-      "notes": "Scripts/restore test pending"
+      "blocker": "",
+      "notes": "Encryption/retention/scheduled automation still pending"
     },
     {
       "featureId": "OPS-006",
@@ -1473,6 +1487,20 @@
       "spec": "022-performance-optimization",
       "blocker": "",
       "notes": "No RDP/WebRTC comparison; no controlled network matrix"
+    },
+    {
+      "featureId": "PERF-002",
+      "product": "Product requirement",
+      "edition": "Trial/Enterprise (documented)",
+      "version": "19.50.0.0 (docs v19)",
+      "name": "P95 input-to-display latency benchmark",
+      "description": "P95 input-to-display latency benchmark",
+      "sourceEvidence": "",
+      "verificationStatus": "RUNTIME_BLOCKED",
+      "implementationStatus": "BLOCKED",
+      "spec": "022-performance-optimization",
+      "blocker": "B-01",
+      "notes": "No instrumented RDP/TSplus baseline/VM"
     },
     {
       "featureId": "PERF-003",

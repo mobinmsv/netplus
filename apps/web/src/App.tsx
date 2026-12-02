@@ -12,6 +12,7 @@ import { ProfilePage } from "./pages/ProfilePage";
 import { OverviewPage } from "./pages/admin/OverviewPage";
 import { UsersPage } from "./pages/admin/UsersPage";
 import { GroupsPage } from "./pages/admin/GroupsPage";
+import { RolesPage } from "./pages/admin/RolesPage";
 import { ApplicationsPage } from "./pages/admin/ApplicationsPage";
 import { ApplicationEditorPage } from "./pages/admin/ApplicationEditorPage";
 import { HostsPage } from "./pages/admin/HostsPage";
@@ -98,6 +99,14 @@ export function App() {
           element={
             <RequirePermission permission="users.read">
               <GroupsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="roles"
+          element={
+            <RequirePermission permission="users.read">
+              <RolesPage />
             </RequirePermission>
           }
         />

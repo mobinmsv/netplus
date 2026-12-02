@@ -8,18 +8,18 @@
     "total": 127,
     "byStatus": {
       "VERIFIED": 20,
-      "BLOCKED": 36,
-      "TESTED": 26,
+      "BLOCKED": 35,
+      "TESTED": 27,
       "IMPLEMENTED": 33,
       "DISCOVERED": 4,
       "IN_PROGRESS": 7,
       "NOT_APPLICABLE": 1
     },
     "verified": 20,
-    "tested": 26,
+    "tested": 27,
     "implemented": 33,
-    "blocked": 36,
-    "verifiedOrTestedPercent": 36.2
+    "blocked": 35,
+    "verifiedOrTestedPercent": 37.0
   },
   "features": [
     {
@@ -2047,20 +2047,20 @@
       "referenceProduct": "TSplus Remote Access",
       "referenceEdition": "Trial/Enterprise (documented)",
       "referenceVersion": "19.50.0.0 (docs v19)",
-      "evidence": "",
+      "evidence": "backup/restore test verified users/apps/audit/migrations in a throwaway DB",
       "feature": "Database backup/restore automation",
       "priority": "P1",
       "spec": "019-backup-recovery",
-      "module": "",
-      "status": "BLOCKED",
+      "module": "scripts/backup; scripts/test/backup-restore.ps1",
+      "status": "TESTED",
       "unitTest": "",
       "integrationTest": "",
       "e2eTest": "",
       "securityTest": "",
-      "acceptance": "",
-      "limitations": "Scripts/restore test pending",
-      "blocker": "B-07",
-      "parity": "Missing"
+      "acceptance": "pg_dump, pg_restore and count verification pass",
+      "limitations": "Encryption/retention/scheduled automation still pending",
+      "blocker": "",
+      "parity": "Partial"
     },
     {
       "id": "OPS-006",

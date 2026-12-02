@@ -28,7 +28,7 @@ The authoritative implementation matrix is `docs/FEATURE_MATRIX.md` / `.json`. T
 - Advanced Security (separate product): brute force/IP/geo/trusted devices/ransomware/firewall/security monitoring.
 
 ## Verified against our implementation
-See `docs/FEATURE_MATRIX.md` for statuses. Summary at time of writing: 127 tracked features, 20 VERIFIED, 26 TESTED, 33 IMPLEMENTED, 36 BLOCKED, 7 IN_PROGRESS, 4 DISCOVERED, 1 NOT_APPLICABLE. This is not runtime parity; it is tracked implementation evidence.
+See `docs/FEATURE_MATRIX.md` for statuses. Summary at time of writing: 127 tracked features, 20 VERIFIED, 27 TESTED, 33 IMPLEMENTED, 35 BLOCKED, 7 IN_PROGRESS, 4 DISCOVERED, 1 NOT_APPLICABLE. This is not runtime parity; it is tracked implementation evidence.
 
 ## Uncertainty register
 - Exact behavior of trial limits, UI defaults, lockout thresholds, print spooler flow, farm failover, SAML/AD flows and performance cannot be asserted without runtime observation.

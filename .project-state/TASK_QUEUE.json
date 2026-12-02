@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-02T13:30:00+03:30",
+  "updatedAt": "2026-12-02T15:45:00+03:30",
   "tasks": [
     {
       "id": "T-001",
@@ -8,7 +8,11 @@
       "priority": "P0",
       "status": "COMPLETED",
       "title": "Monorepo, API, database, migrations, seed, CI-ready scripts",
-      "evidence": ["pnpm typecheck", "pnpm test", "docs/TEST_REPORT.md"]
+      "evidence": [
+        "pnpm typecheck",
+        "pnpm test",
+        "docs/TEST_REPORT.md"
+      ]
     },
     {
       "id": "T-002",
@@ -17,7 +21,10 @@
       "priority": "P0",
       "status": "COMPLETED",
       "title": "Local identity, password, TOTP, CSRF, lockout, revocation",
-      "evidence": ["tests/integration/auth-security.test.ts", "tests/unit/crypto.test.ts"]
+      "evidence": [
+        "tests/integration/auth-security.test.ts",
+        "tests/unit/crypto.test.ts"
+      ]
     },
     {
       "id": "T-003",
@@ -26,7 +33,10 @@
       "priority": "P0",
       "status": "COMPLETED",
       "title": "Application catalog, assignments, effective access, policy, schedule",
-      "evidence": ["tests/unit/access.test.ts", "tests/integration/acceptance.test.ts"]
+      "evidence": [
+        "tests/unit/access.test.ts",
+        "tests/integration/acceptance.test.ts"
+      ]
     },
     {
       "id": "T-004",
@@ -35,7 +45,10 @@
       "priority": "P0",
       "status": "COMPLETED",
       "title": "Windows agent enrollment, signed handshake, launch, capture, input, inventory",
-      "evidence": ["docs/WINDOWS_ACCEPTANCE_EVIDENCE.md", "docs/evidence/windows-session-character-map.jpg"]
+      "evidence": [
+        "docs/WINDOWS_ACCEPTANCE_EVIDENCE.md",
+        "docs/evidence/windows-session-character-map.jpg"
+      ]
     },
     {
       "id": "T-005",
@@ -44,7 +57,10 @@
       "priority": "P0",
       "status": "COMPLETED",
       "title": "Session broker, signed launch tickets, revocation, load-aware routing, reconnect",
-      "evidence": ["tests/integration/acceptance.test.ts", "tests/unit/broker.test.ts"]
+      "evidence": [
+        "tests/integration/acceptance.test.ts",
+        "tests/unit/broker.test.ts"
+      ]
     },
     {
       "id": "T-006",
@@ -53,7 +69,10 @@
       "priority": "P1",
       "status": "COMPLETED",
       "title": "Persian-first VibeFarsi portal/admin shell and real session canvas",
-      "evidence": ["apps/web build", "docs/WINDOWS_ACCEPTANCE_EVIDENCE.md"]
+      "evidence": [
+        "apps/web build",
+        "docs/WINDOWS_ACCEPTANCE_EVIDENCE.md"
+      ]
     },
     {
       "id": "T-007",
@@ -116,7 +135,7 @@
       "priority": "P1",
       "status": "IN_PROGRESS",
       "title": "Secure Electron client + admin shell",
-      "blocker": "No Electron package exists yet; source and packaging must be implemented and tested."
+      "blocker": "No Electron app or packaging exists yet; source and secure shell must be implemented and tested."
     },
     {
       "id": "T-014",
@@ -150,9 +169,13 @@
       "featureId": "OPS-005",
       "spec": "specs/019-backup-recovery/spec.md",
       "priority": "P1",
-      "status": "IN_PROGRESS",
+      "status": "COMPLETED",
       "title": "Database/config backup, restore and verification scripts",
-      "blocker": "Configuration export exists; pg_dump/restore scripts and restore test still to add."
+      "evidence": [
+        "scripts/backup/backup-db.ps1",
+        "scripts/backup/restore-db.ps1",
+        "scripts/test/backup-restore.ps1; users=4 apps=3 audit=73 migrations=1 restored and verified"
+      ]
     },
     {
       "id": "T-018",
@@ -162,6 +185,40 @@
       "status": "IN_PROGRESS",
       "title": "Accessibility/mobile audit and Playwright smoke tests",
       "blocker": "Manual desktop review done; mobile/touch and formal a11y checks remain."
+    },
+    {
+      "id": "T-019",
+      "featureId": "SEC-009",
+      "spec": "specs/024-production-hardening/spec.md",
+      "priority": "P0",
+      "status": "COMPLETED",
+      "title": "Harden session WS token (subprotocol), same-origin checks, static asset wildcard, static-frame dedup",
+      "evidence": [
+        "tests/integration/acceptance.test.ts",
+        "docs/benchmarks/websocket-local-static.json",
+        "real browser session screenshot windows-session-subprotocol.jpg"
+      ]
+    },
+    {
+      "id": "T-020",
+      "featureId": "UI-008",
+      "spec": "specs/012-admin-center/spec.md",
+      "priority": "P2",
+      "status": "COMPLETED",
+      "title": "Custom role management UI with permission selection",
+      "evidence": [
+        "apps/web/src/pages/admin/RolesPage.tsx",
+        "pnpm --filter @netplus/web typecheck"
+      ]
+    },
+    {
+      "id": "T-021",
+      "featureId": "UI-011",
+      "spec": "specs/010-web-client/spec.md",
+      "priority": "P2",
+      "status": "IN_PROGRESS",
+      "title": "Playwright E2E, mobile/touch and accessibility audit",
+      "blocker": "No Playwright dependency/suite yet; physical mobile test not available"
     }
   ]
 }

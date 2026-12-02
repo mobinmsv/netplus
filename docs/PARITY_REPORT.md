@@ -14,9 +14,9 @@ Analysis basis: official documentation, changelog, signed installer metadata. **
 - DISCOVERED: **4**
 - BLOCKED: **36**
 - NOT_APPLICABLE: **1**
-- **Verified or tested = 46 / 127 = 36.2% of tracked scope.**
+- **Verified or tested = 47 / 127 = 37.0% of tracked scope.**
 
-This is **not** a claim of 36.2% runtime parity with TSplus. It is a conservative count of features for which this project has implementation plus real/automated evidence. The reference runtime baseline is blocked, so we cannot state which documented TSplus behavior is fully reproduced.
+This is **not** a claim of 37.0% runtime parity with TSplus. It is a conservative count of features for which this project has implementation plus real/automated evidence. The reference runtime baseline is blocked, so we cannot state which documented TSplus behavior is fully reproduced.
 
 ## What is equivalent in behavior (core)
 

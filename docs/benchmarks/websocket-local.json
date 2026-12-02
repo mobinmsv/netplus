@@ -1,5 +1,5 @@
 {
-  "measuredAt": "2026-12-02T10:09:53.560Z",
+  "measuredAt": "2026-12-02T10:25:18.059Z",
   "environment": {
     "host": "Windows 11 Pro build 22000",
     "cpu": "Intel i5-3360M 4 logical",
@@ -7,22 +7,22 @@
     "agent": "real Windows Node agent",
     "browser": "Node WebSocket client (same frame protocol)"
   },
-  "sessionId": "a6d54c98-fd58-4156-bd1c-ab171c00e7f7",
-  "durationSeconds": 11.21,
-  "frames": 172,
-  "fps": 15.35,
-  "bytes": 7501198,
-  "bandwidthBytesPerSecond": 669446,
-  "frameBytesMedian": 43633,
+  "sessionId": "be362bf2-be2a-45e2-b4f9-adc9a4c911ff",
+  "durationSeconds": 9.33,
+  "frames": 11,
+  "fps": 1.18,
+  "bytes": 479734,
+  "bandwidthBytesPerSecond": 51438,
+  "frameBytesMedian": 43632,
   "frameIntervalMs": {
-    "p50": 66.1,
-    "p95": 85,
-    "p99": 148.5
+    "p50": 460.2,
+    "p95": 2061.3,
+    "p99": 2061.3
   },
   "wsPingRttMs": {
     "samples": 9,
-    "p50": 1.1,
-    "p95": 2.3
+    "p50": 1,
+    "p95": 2.1
   },
   "caveats": [
     "Loopback only; no WAN/latency/loss shaping.",

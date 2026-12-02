@@ -35,7 +35,7 @@ Working end-to-end on this Windows 11 host with a real Windows agent:
 - Admin center: overview, users, groups, apps, hosts, sessions, audit, security, reports, settings, monitoring.
 - Windows host agent: process launch in a Job Object, app-only window capture, desktop capture path, JPEG frames over authenticated WebSocket, mouse/keyboard input, text clipboard bridge, inventory scan, reconnect.
 - Real browser-to-Windows session verified: live Character Map window, 13–17 FPS on this CPU, mouse and keyboard delivered. Evidence in `docs/WINDOWS_ACCEPTANCE_EVIDENCE.md`.
-- Automated tests: 43 passing (unit + real-Postgres API integration) at the last run; real host acceptance is manual/scripted evidence, not CI.
+- Automated tests: 44 passing (unit + real-Postgres API integration) at the last run; real host acceptance is manual/scripted evidence, not CI.
 
 **Do not infer from a UI screen that a feature is real.** RDP, WebRTC, OS-level isolation, file transfer, printing, audio/microphone redirection, WebAuthn, LDAP/AD/SAML/OIDC, Electron clients, installers and signed updates are not complete. See `docs/KNOWN_LIMITATIONS.md`.
 

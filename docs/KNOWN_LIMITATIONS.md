@@ -39,7 +39,7 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 28. **No signed updates/rollback.** Configuration export exists; DB backup/restore scripts and restore test are pending.
 29. **No farm synchronization, gateway redundancy, certificate rotation or live migration.**
 30. **No PDF reports, SMTP/webhook alerts, OpenTelemetry export or long-term retention scheduling.**
-31. **Reference runtime parity is unverified.** No isolated VM/trial execution; the 36.2% figure is verified/tested tracked-scope coverage, not TSplus parity.
+31. **Reference runtime parity is unverified.** No isolated VM/trial execution; the 37.0% figure is verified/tested tracked-scope coverage, not TSplus parity.
 32. **No RDP/TSplus performance baseline.** No performance superiority claim is made.
 33. **UI English copy is partial; accessibility/mobile/Playwright tests are incomplete.**
 34. **Maintenance mode** blocks non-super-admin launches, but other operational workflows are not paused.

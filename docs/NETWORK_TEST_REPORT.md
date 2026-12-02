@@ -6,12 +6,13 @@ Scope: loopback only. No WAN shaping, no packet loss, no multi-region tests.
 ## Test performed
 - Real Windows host agent and Chrome/Node client on the same machine.
 - Transport: authenticated WebSocket, JPEG frames, app-only Character Map window.
-- Measurement: 10s frame collection + 1s ping; raw `docs/benchmarks/websocket-local.json`.
+- Measurement: 10s frame collection + 1s ping; raw `docs/benchmarks/websocket-local-static.json` and pre-optimization `websocket-local-pre-idle.json`.
 
 ## Results
-- 15.35 FPS, 43.6 KB median frame, 669 KB/s, frame interval P95 85ms, WS RTT P95 2.3ms.
-- Browser session at balanced preset observed 13–17 FPS and ~2.0 MB/s.
-- Static-window bandwidth is not optimized to near-idle; the encoder sends frames continuously. Idle optimization is a pending task.
+- Pre-dedup static run: 15.35 FPS, 43.6 KB median frame, 669 KB/s, frame interval P95 85ms, WS RTT P95 2.3ms.
+- Current static dedup run: 11 keyframes/9.33s (~1.18 FPS), 43.6 KB median, 51 KB/s, WS RTT P95 2.1ms.
+- Browser session at balanced preset observed 13–17 FPS and ~2.0 MB/s before dedup.
+- Static bandwidth is now ~92% lower; active/motion workloads after dedup are not yet measured.
 
 ## Not tested
 - 20/50/100/150ms RTT, 1%/3% loss, 5/10/20 Mbps, variable bandwidth.

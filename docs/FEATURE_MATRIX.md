@@ -6,15 +6,15 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 
 ## Summary
 
-- BLOCKED: **36**
+- BLOCKED: **35**
 - DISCOVERED: **4**
 - IMPLEMENTED: **33**
 - IN_PROGRESS: **7**
 - NOT_APPLICABLE: **1**
-- TESTED: **26**
+- TESTED: **27**
 - VERIFIED: **20**
 - Total tracked features: **127**
-- Verified or tested: **46** (36.2% of tracked scope)
+- Verified or tested: **47** (37.0% of tracked scope)
 
 ## Matrix
 
@@ -121,7 +121,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 | OPS-002 | Prometheus metrics | TSplus Remote Access | P1 | **IMPLEMENTED** | 018-monitoring | Live counts emitted<br>⚠ No OpenTelemetry |
 | OPS-003 | Usage reports and CSV export | TSplus Remote Access | P1 | **IMPLEMENTED** | 018-monitoring | Queries real sessions; CSV with BOM<br>⚠ No PDF export |
 | OPS-004 | Configuration export (secrets excluded) | TSplus Remote Access | P1 | **IMPLEMENTED** | 019-backup-recovery | JSON export without hashes/MFA/enrollment tokens<br>⚠ No import yet |
-| OPS-005 | Database backup/restore automation | TSplus Remote Access | P1 | **BLOCKED** | 019-backup-recovery | —<br>⚠ Scripts/restore test pending |
+| OPS-005 | Database backup/restore automation | TSplus Remote Access | P1 | **TESTED** | 019-backup-recovery | backup/restore test verified users/apps/audit/migrations in a throwaway DB<br>⚠ Encryption/retention/scheduled automation still pending |
 | OPS-006 | Server farm/gateway management | TSplus Remote Access | P1 | **IN_PROGRESS** | 016-gateway;017-server-farm | Host registry/routing works; no gateway redundancy<br>⚠ No central farm sync/live migration |
 | OPS-007 | Alerts and notifications | TSplus Remote Access | P1 | **DISCOVERED** | 018-monitoring | —<br>⚠ No SMTP/webhook implementation |
 | OPS-008 | Session audit CSV export | TSplus Remote Access | P1 | **IMPLEMENTED** | 018-monitoring | CSV export of session history<br>⚠ No scheduled daily export |

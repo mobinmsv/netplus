@@ -16,13 +16,19 @@
 - Browser portal + admin center with VibeFarsi RTL components, Lapis/light themes, PWA shell.
 - Real session canvas with quality metrics, fullscreen, clipboard/keyboard dialogs, reconnect.
 - Audit, reports/CSV, Prometheus metrics, configuration export.
-- 43 automated tests (unit + real-Postgres integration) and real-host acceptance evidence.
+- 44 automated tests (unit + real-Postgres integration) and real-host acceptance evidence.
 - Spec Kit 1.4.7 OpenCode integration, 25 feature specs, feature matrix/traceability, research reports, security/threat/known-limitations docs.
 - Backup/restore scripts with a successful restore verification.
 - SBOM (CycloneDX 1.5) and third-party license inventory.
 
+### Security / performance
+- WebSocket session token now travels in the `npv1.<token>` subprotocol, not the URL query; gateway rejects URL tokens and enforces same-origin/PUBLIC_ORIGIN.
+- Disabled routine request logging to avoid token/URL leakage.
+- Static-frame deduplication (2s keyframe cadence): loopback static bandwidth reduced from ~669 KB/s to ~51 KB/s in the measured run.
+- Backup/restore verification script passed into a throwaway database.
+- Role management UI added for custom roles/permission selection.
+
 ### Fixed
-- Request logging disabled to avoid WebSocket query-token leakage.
 - Session status is sent before WS close on termination.
 - Maintenance mode blocks non-super-admin launches.
 - TOTP replay protection.

@@ -69,3 +69,16 @@ Add `apps/api/migrations/NNN_description.sql`. The runner stores checksums; neve
 
 ## Release
 No signed release process exists yet. Before release: harden TLS, isolation, installers, SBOM/audit/pen-test, backup restore, accessibility, browser/mobile matrix. See `docs/KNOWN_LIMITATIONS.md`.
+
+## Code navigation with Graphify
+
+Graphify is installed and a local code graph can be built without an LLM:
+
+```powershell
+graphify extract . --code-only --out .
+graphify cluster-only . --no-viz --no-label
+graphify query "Where is session authorization enforced?" --budget 2000
+graphify god-nodes --top 12
+```
+
+See `docs/CODE_GRAPH.md`. `graphify-out/` is local and gitignored.
