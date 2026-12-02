@@ -8,7 +8,7 @@ Reference baseline: TSplus Remote Access v19.50 + Advanced Security 7.5 (documen
 
 ## One-paragraph summary
 
-A real control plane, portal, admin center, Windows host agent and sandboxed Electron shell now exist and are wired end-to-end. A user can log in through a browser, see only assigned applications, launch a real Windows application on a registered host, see live JPEG frames, and control it with mouse and keyboard. Authorization is server-side and deny-by-default; launches use signed short-lived tickets and the tightened effective assignment policy; sessions are auditable and revocable. Server-mediated session file transfer (upload/download with one-time URLs, policy enforcement and agent path confinement) is implemented and tested. The Windows implementation runs in the current interactive session and does **not** yet provide OS-level application isolation, RDP/WebRTC transports, printing, drive redirection, signed installers, a Windows service/session worker or full Electron-client parity. Unsigned NSIS/portable Electron EXEs rebuilt after the upgrade, the final final Phase 4 bundle that includes those EXEs, and a CycloneDX SBOM exist as partial deliverables. Those gaps are explicitly blocked and listed below.
+A real control plane, portal, admin center, Windows host agent and sandboxed Electron shell now exist and are wired end-to-end. A user can log in through a browser, see only assigned applications, launch a real Windows application on a registered host, see live JPEG frames, and control it with mouse and keyboard. Authorization is server-side and deny-by-default; launches use signed short-lived tickets and the tightened effective assignment policy; sessions are auditable and revocable. Server-mediated session file transfer (upload/download with one-time URLs, policy enforcement and agent path confinement) is implemented and tested. The Windows implementation runs in the current interactive session and does **not** yet provide OS-level application isolation, RDP/WebRTC transports, printing, drive redirection, signed installers, a Windows service/session worker or full Electron-client parity. Unsigned NSIS/portable Electron EXEs rebuilt after the upgrade, the final Phase 4 bundle that includes those EXEs, and a CycloneDX SBOM exist as partial deliverables. Those gaps are explicitly blocked and listed below.
 
 ## Verified working (with evidence)
 
@@ -37,7 +37,7 @@ A real control plane, portal, admin center, Windows host agent and sandboxed Ele
 ## Test summary
 
 - Automated: **174 passed + 1 skipped across 29 files** after Phase 4 isolation, WebAuthn, OIDC, file-transfer and recording work; verified full run 2026-12-03 01:42–01:51.
-- Browser E2E: portal **1 passed at 19:36**; accessibility/mobile **5 passed, 1 skipped at 19:40** with 0 serious/critical axe violations; Electron source shell **1 passed at 20:06** after the dependency upgrade. The packaged `win-unpacked` Electron app passed the smoke with the current unsigned EXEs; the final final Phase 4 bundle includes them.
+- Browser E2E: portal **1 passed at 19:36**; accessibility/mobile **5 passed, 1 skipped at 19:40** with 0 serious/critical axe violations; Electron source shell **1 passed at 20:06** after the dependency upgrade. The packaged `win-unpacked` Electron app passed the smoke with the current unsigned EXEs; the final Phase 4 bundle includes them.
 - Real Windows host: manual/scripted evidence, not CI. Mode B smoke after the DPAPI migration passed (474×381 frame, 43,431 B, post-input hash changed, root PID reaped); see `docs/WINDOWS_ACCEPTANCE_EVIDENCE.md` and `docs/WINDOWS_REAL_AGENT_TEST.md`.
 - Reference runtime parity: **not measured**; no isolated VM/trial execution.
 - Feature matrix: 128 tracked features — 20 VERIFIED, 30 TESTED, 33 IMPLEMENTED, 12 IN_PROGRESS, 29 BLOCKED, 3 DISCOVERED, 1 NOT_APPLICABLE. Verified/tested = 39.1% of tracked scope. This is **not** a TSplus parity percentage.
@@ -61,7 +61,7 @@ See `.project-state/QUALITY_GATES.json`. Current: core build PASS; browser remot
 
 ## Next executable actions
 
-1. Rebuild final Phase 4 bundle from the clean commit with the rebuilt installers; keep release docs/hashes in sync and clear the remaining signing/clean-VM blockers.
+1. Final Phase 4 bundle `netplus-0.1.0-pre-977935288be5-20261202T231602Z` built clean and checksum-verified with rebuilt installers; remaining blockers are code signing and clean-VM installer acceptance.
 2. Real-host acceptance evidence consolidation; Mode A (disposable API) and Mode B (live dev admin) smoke runs passed, so keep the evidence index current.
 3. Maintained dependency CVE scanning in CI; independent penetration test.
 4. Electron code signing/auto-update and host-agent MSI/service (blocked by certificate/lab).
