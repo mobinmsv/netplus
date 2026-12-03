@@ -33,11 +33,28 @@ machine.
 Detailed Persian instructions: `BETA_QUICK_START_FA.md` and
 `BETA_INSTALLATION_GUIDE_FA.md`.
 
+## Phase 5 additions
+
+- One-click **Publish Windows desktop** in Admin → Applications. A desktop app
+  captures the real interactive Windows desktop (taskbar, Start menu, icons),
+  not a fake browser shell.
+- Desktop-first portal card and session page with an aspect-fit canvas,
+  fullscreen control and a clear return-to-portal action.
+- Remote cursor overlay (coarse shape/position, 10 Hz) sent by the agent.
+- Composable screen fallback for windows that capture as nearly all black:
+  captures the primary-monitor DWM image and crops to the target window. This
+  is not Windows Graphics Capture; protected/DRM and occluded windows may still
+  be black.
+- Policy-enforced browser → remote file paste/drop with CF_HDROP; remote file
+  list read and download through the existing transfer flow. Audio policy
+  default now fails closed.
+
 ## Verified in this build
 
 The actual installation-test evidence is in `INSTALLATION_TEST_REPORT.md`.
 Only claims recorded there are considered verified. This file does not turn
-an untested item into a pass.
+an untested item into a pass. Desktop mode and remote cursor passed on the test
+host; real Explorer Ctrl+V for file paste is still pending.
 
 ## Security and isolation
 
