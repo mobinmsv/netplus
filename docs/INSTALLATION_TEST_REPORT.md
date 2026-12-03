@@ -25,7 +25,7 @@
 | Reconnect after closing the browser tab | **NOT VERIFIED** | Automated reconnect attempt did not receive frames in this run; session remained running |
 | Remote keyboard/mouse proof in the automated harness | **NOT VERIFIED** | The test HTA did not produce its proof files; this is an acceptance-harness failure, not a claim of product success |
 | Clean Windows VM install/reboot/upgrade | **NOT TESTED** | Windows lab VM remains unbooted (RAM floor) |
-| Uninstall (with/without data deletion) | **NOT TESTED** | Not run against this final candidate |
+| Uninstall with data deletion | **PARTIAL** | Uninstaller exit 0; services removed; `C:\ProgramData\NetPlus` deleted. Program-file directories remained because NetPlus node/agent processes were still running and locked files. A clean uninstall must stop the interactive agent first. |
 | Code signing | **NOT TESTED** | No certificate; all binaries unsigned |
 
 ## Important installation finding
