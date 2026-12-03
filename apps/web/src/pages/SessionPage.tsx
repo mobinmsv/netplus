@@ -1,13 +1,14 @@
 import * as React from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
-  ArrowRight,
+  ArrowLeft,
   Clipboard,
   Expand,
   Files,
   Gauge,
   Keyboard,
   Loader2,
+  Minimize2,
   MonitorSmartphone,
   Power,
   RefreshCw,
@@ -148,10 +149,11 @@ export function SessionPage() {
   const kind = searchParams.get("kind") === "desktop" ? "desktop" : "application";
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
 
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const wrapRef = React.useRef<HTMLElement>(null);
+  const pageRef = React.useRef<HTMLDivElement>(null);
   const socketRef = React.useRef<WebSocket | null>(null);
   const stoppedRef = React.useRef(false);
   const endedRef = React.useRef(false);
@@ -191,6 +193,9 @@ export function SessionPage() {
   const [filesOpen, setFilesOpen] = React.useState(false);
   const [transport, setTransport] = React.useState("websocket-frames");
   const [remoteCursor, setRemoteCursor] = React.useState<{ visible: boolean; x: number; y: number; shape: CursorShape } | null>(null);
+  const [isFullscreen, setIsFullscreen] = React.useState(false);
+  const [fit, setFit] = React.useState<{ width: number; height: number } | null>(null);
+  const isDesktop = kind === "desktop";
 
   const send = React.useCallback((message: ClientToServer) => {
     const socket = socketRef.current;
@@ -391,6 +396,31 @@ export function SessionPage() {
     return () => window.clearInterval(stats);
   }, []);
 
+  // Size the canvas element to the exact aspect ratio of the remote frame.
+  // object-fit: contain already prevents distortion, but an exact box also
+  // keeps pointer mapping and the focus ring aligned with the visible pixels.
+  React.useEffect(() => {
+    const element = wrapRef.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const update = () => {
+      const rect = element.getBoundingClientRect();
+      const { width, height } = dimensionsRef.current;
+      if (!rect.width || !rect.height || !width || !height) return;
+      const scale = Math.min(rect.width / width, rect.height / height);
+      setFit({ width: Math.max(1, Math.floor(width * scale)), height: Math.max(1, Math.floor(height * scale)) });
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    update();
+    return () => observer.disconnect();
+  }, [dimensions]);
+
+  React.useEffect(() => {
+    const onChange = () => setIsFullscreen(document.fullscreenElement === pageRef.current);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
   // Keyboard input is captured only while the remote canvas owns focus. A global
   // listener would swallow Tab/Enter/Space and make the surrounding controls
   // unreachable for keyboard and screen-reader users. Escape releases focus.
@@ -501,6 +531,27 @@ export function SessionPage() {
     sessionStorage.removeItem(`np.ws.${id}`);
     socketRef.current?.close(1000, "manual_reconnect");
     window.setTimeout(() => void connect(), 250);
+  };
+
+  /**
+   * Browser fullscreen is only allowed from a user gesture. The session page
+   * never requests it automatically; the desktop-mode button is the gesture.
+   * Fullscreen targets the whole session shell so the toolbar stays visible.
+   */
+  const toggleFullscreen = async () => {
+    const element = pageRef.current;
+    if (!element) return;
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if (typeof element.requestFullscreen === "function") {
+        await element.requestFullscreen();
+      } else {
+        toast({ title: t("session.fullscreenUnsupported"), variant: "error" });
+      }
+    } catch {
+      toast({ title: t("session.fullscreenUnsupported"), variant: "error" });
+    }
   };
 
   const readClipboard = async () => {
@@ -676,17 +727,18 @@ export function SessionPage() {
   };
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[oklch(0.1_0.02_268)] text-foreground" dir={locale === "fa" ? "rtl" : "ltr"}>
+    <div ref={pageRef} className="flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[oklch(0.1_0.02_268)] text-foreground" dir={locale === "fa" ? "rtl" : "ltr"}>
       <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card/80 px-3 py-2 backdrop-blur">
-        <Button variant="ghost" size="sm" onClick={() => navigate("/")} aria-label="بازگشت">
-          <ArrowRight className="size-4" /> بازگشت
+        <Button variant="ghost" size="sm" onClick={() => navigate("/")} aria-label={isDesktop ? t("session.backToPortal") : "بازگشت"}>
+          <ArrowLeft className="size-4 rtl:rotate-180" />
+          {isDesktop ? t("session.backToPortal") : "بازگشت"}
         </Button>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h1 className="truncate text-sm font-semibold">{title}</h1>
-            {kind === "desktop" ? <Badge variant="warning">دسکتاپ</Badge> : <Badge variant="brand">برنامه</Badge>}
+            {isDesktop ? <Badge variant="warning">{t("session.desktop")}</Badge> : <Badge variant="brand">برنامه</Badge>}
           </div>
-          <p className="terminal-label">{transport} · {dimensions.width}×{dimensions.height}</p>
+          <p className="terminal-label">{isDesktop ? `windows-desktop · ${transport}` : transport} · {dimensions.width}×{dimensions.height}</p>
         </div>
         <Badge
           variant={status === "connected" ? "success" : status === "reconnecting" ? "warning" : "destructive"}
@@ -728,8 +780,16 @@ export function SessionPage() {
         >
           <Keyboard className="size-4" aria-hidden="true" />
         </Button>
-        <Button variant="ghost" size="icon" onClick={() => wrapRef.current?.requestFullscreen().catch(() => undefined)} aria-label="تمام‌صفحه">
-          <Expand className="size-4" />
+        <Button
+          variant={isDesktop ? (isFullscreen ? "outline" : "default") : "ghost"}
+          size={isDesktop ? "sm" : "icon"}
+          onClick={() => void toggleFullscreen()}
+          aria-label={isFullscreen ? t("session.exitFullscreen") : t("session.fullscreen")}
+          aria-pressed={isFullscreen}
+          title={isFullscreen ? t("session.exitFullscreen") : t("session.fullscreen")}
+        >
+          {isFullscreen ? <Minimize2 className="size-4" aria-hidden="true" /> : <Expand className="size-4" aria-hidden="true" />}
+          {isDesktop && <span>{isFullscreen ? t("session.exitFullscreen") : t("session.fullscreen")}</span>}
         </Button>
         <Button variant="destructive" size="sm" onClick={() => void endSession()}>
           <Power className="size-4" /> پایان
@@ -763,7 +823,7 @@ export function SessionPage() {
       <main
         ref={wrapRef}
         aria-label="نشست ریموت"
-        className="remote-canvas-wrap relative flex min-h-0 flex-1 items-center justify-center"
+        className="remote-canvas-wrap relative flex min-h-0 flex-1 items-center justify-center overflow-hidden"
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
@@ -773,7 +833,8 @@ export function SessionPage() {
         </p>
         <canvas
           ref={canvasRef}
-          className="remote-canvas h-full w-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
+          className="remote-canvas h-full w-full max-h-full max-w-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
+          style={fit ? { width: `${fit.width}px`, height: `${fit.height}px` } : undefined}
           tabIndex={0}
           aria-label="سطح دسکتاپ یا برنامه‌ی ریموت"
           aria-describedby="remote-canvas-help"
@@ -995,7 +1056,7 @@ export function SessionPage() {
             className="h-7 w-32 text-xs"
           />
         </span>
-        <span>پیکسل‌های ریموت هرگز برای RTL آینه نمی‌شوند · Frame transport: WebSocket fallback</span>
+        <span>{isDesktop ? t("session.desktopSharedNote") : "پیکسل‌های ریموت هرگز برای RTL آینه نمی‌شوند · Frame transport: WebSocket fallback"}</span>
       </footer>
     </div>
   );

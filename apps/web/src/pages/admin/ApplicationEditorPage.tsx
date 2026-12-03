@@ -1,10 +1,12 @@
 import * as React from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
+  AppWindow,
   ArrowLeft,
   CheckCircle2,
   Compass,
   Eye,
+  Laptop,
   Loader2,
   Plus,
   RefreshCw,
@@ -106,24 +108,30 @@ interface InventoryApp {
   publisher: string;
 }
 
-function defaultForm(): FormState {
+function defaultForm(kind: "application" | "desktop" = "application", labels?: { name: string; description: string; category: string }): FormState {
+  const desktop = kind === "desktop";
   return {
-    name: "",
-    description: "",
-    kind: "application",
+    name: desktop ? (labels?.name ?? "دسکتاپ ویندوز") : "",
+    description: desktop ? (labels?.description ?? "دسکتاپ کامل ویندوز از طریق میزبان سازمان") : "",
+    kind,
     executablePath: "",
     arguments: "",
     workingDirectory: "",
     environmentText: "",
     icon: "",
-    category: "عمومی",
+    category: desktop ? (labels?.category ?? "دسکتاپ") : "عمومی",
     hostId: "",
     enabled: true,
     instanceLimit: 1,
     sessionTimeoutSeconds: 28800,
     idleTimeoutSeconds: 1800,
     reuseSessions: false,
-    policy: { ...DEFAULT_APPLICATION_POLICY },
+    // A desktop entry point needs a usable default for day-to-day work. Access
+    // is still deny-by-default until an assignment exists, and every override
+    // can only tighten these values.
+    policy: desktop
+      ? { ...DEFAULT_APPLICATION_POLICY, clipboard: "readwrite", fileTransfer: "both", captureMode: "desktop" }
+      : { ...DEFAULT_APPLICATION_POLICY },
     scheduleEnabled: false,
     days: [6, 0, 1, 2, 3, 4],
     start: "08:00",
@@ -150,6 +158,8 @@ function environmentText(env: Record<string, string> | undefined): string {
 export function ApplicationEditorPage() {
   const { id } = useParams();
   const isNew = !id || id === "new";
+  const [searchParams] = useSearchParams();
+  const initialKind: FormState["kind"] = isNew && searchParams.get("kind") === "desktop" ? "desktop" : "application";
   const { t } = useI18n();
   const { can } = useAuth();
   const { toast } = useToast();
@@ -157,7 +167,13 @@ export function ApplicationEditorPage() {
   const canWrite = can("applications.write");
   const canAssign = can("assignments.write");
   const [tab, setTab] = React.useState("general");
-  const [form, setForm] = React.useState<FormState>(defaultForm);
+  const [form, setForm] = React.useState<FormState>(() =>
+    defaultForm(initialKind, {
+      name: t("admin.desktopDefaultName"),
+      description: t("admin.desktopDefaultDescription"),
+      category: t("admin.desktopCategory"),
+    }),
+  );
   const [loaded, setLoaded] = React.useState(isNew);
   const [loadError, setLoadError] = React.useState<unknown>(null);
   const [saving, setSaving] = React.useState(false);
@@ -233,7 +249,7 @@ export function ApplicationEditorPage() {
         name: form.name,
         description: form.description,
         kind: form.kind,
-        executablePath: form.executablePath,
+        executablePath: form.kind === "desktop" ? "" : form.executablePath,
         arguments: form.arguments,
         workingDirectory: form.workingDirectory,
         environment: parseEnvironment(form.environmentText),
@@ -339,6 +355,39 @@ export function ApplicationEditorPage() {
     setForm((current) => ({ ...current, policy: { ...current.policy, [key]: value } }));
   };
 
+  /** Prefill the one-click Windows desktop template without discarding a name
+   *  the administrator has already typed. The executable path is explicitly
+   *  empty: desktop mode captures the real Windows session, not a process. */
+  const applyDesktopPreset = () => {
+    setForm((current) => ({
+      ...current,
+      kind: "desktop",
+      name: current.name.trim() ? current.name : t("admin.desktopDefaultName"),
+      description: current.description.trim() ? current.description : t("admin.desktopDefaultDescription"),
+      executablePath: "",
+      arguments: "",
+      workingDirectory: "",
+      category: !current.category.trim() || current.category === "عمومی" ? t("admin.desktopCategory") : current.category,
+      policy: { ...current.policy, clipboard: "readwrite", fileTransfer: "both", captureMode: "desktop" },
+    }));
+  };
+
+  const applyApplicationPreset = () => {
+    setForm((current) => ({
+      ...current,
+      kind: "application",
+      // Switching away from a desktop entry point should not leave the broader
+      // desktop policy silently attached to an application. Least privilege.
+      policy: { ...current.policy, clipboard: "disabled", fileTransfer: "disabled", captureMode: "window" },
+    }));
+  };
+
+  const changeKind = (next: FormState["kind"]) => {
+    if (next === form.kind) return;
+    if (next === "desktop") applyDesktopPreset();
+    else applyApplicationPreset();
+  };
+
   if (!isNew && loadError) {
     return <ErrorPanel error={loadError} onRetry={() => window.location.reload()} />;
   }
@@ -349,7 +398,13 @@ export function ApplicationEditorPage() {
       <PageHeader
         eyebrow={isNew ? "APPLICATION PUBLISHER / NEW" : `APPLICATION PUBLISHER / ${form.kind.toUpperCase()}`}
         title={isNew ? "برنامه‌ی جدید" : form.name}
-        description={isNew ? "مسیر اجرایی، میزبان و سیاست‌ها را تعریف کنید. تخصیص کاربران در مرحله‌ی بعد انجام می‌شود." : "ویرایش تعریف برنامه، سیاست و دامنه‌ی دسترسی. هر تغییر امنیتی نشست‌های فعال را بازنشانی می‌کند."}
+        description={
+          isNew
+            ? form.kind === "desktop"
+              ? "دسکتاپ کامل ویندوز را منتشر کنید؛ مسیر اجرایی لازم نیست. سیاست پیش‌فرض کلیپ‌بورد و انتقال فایل دوطرفه است و دسترسی تا زمان تخصیص بسته می‌ماند."
+              : "مسیر اجرایی، میزبان و سیاست‌ها را تعریف کنید. تخصیص کاربران در مرحله‌ی بعد انجام می‌شود."
+            : "ویرایش تعریف برنامه، سیاست و دامنه‌ی دسترسی. هر تغییر امنیتی نشست‌های فعال را بازنشانی می‌کند."
+        }
         actions={
           <>
             <Button variant="ghost" size="sm" onClick={() => navigate("/admin/applications")}>
@@ -363,6 +418,37 @@ export function ApplicationEditorPage() {
           </>
         }
       />
+
+      {isNew && (
+        <Card className="mb-4 border-brand/30 bg-brand/5 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold">{t("admin.templateTitle")}</h2>
+              <p className="mt-1 max-w-2xl text-[11px] leading-6 text-muted-foreground">{t("admin.templateHint")}</p>
+            </div>
+            <div className="flex flex-wrap gap-2" role="group" aria-label={t("admin.templateTitle")}>
+              <Button
+                variant={form.kind === "desktop" ? "brand" : "outline"}
+                size="sm"
+                onClick={applyDesktopPreset}
+                aria-pressed={form.kind === "desktop"}
+                disabled={!canWrite}
+              >
+                <Laptop /> {t("admin.desktopPreset")}
+              </Button>
+              <Button
+                variant={form.kind === "application" ? "default" : "outline"}
+                size="sm"
+                onClick={applyApplicationPreset}
+                aria-pressed={form.kind === "application"}
+                disabled={!canWrite}
+              >
+                <AppWindow /> {t("admin.applicationPreset")}
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
 
       <Tabs value={tab} onValueChange={setTab} defaultValue="general">
         <TabsList aria-label="بخش‌های برنامه">
@@ -386,10 +472,10 @@ export function ApplicationEditorPage() {
                   <Select
                     id="app-kind"
                     value={form.kind}
-                    onChange={(e) => setForm({ ...form, kind: e.target.value as FormState["kind"] })}
+                    onChange={(e) => changeKind(e.target.value as FormState["kind"])}
                     options={[
                       { value: "application", label: "برنامه (RemoteApp)" },
-                      { value: "desktop", label: "دسکتاپ کامل" },
+                      { value: "desktop", label: "دسکتاپ کامل ویندوز" },
                     ]}
                   />
                 </Field>
@@ -402,15 +488,30 @@ export function ApplicationEditorPage() {
                   />
                 </Field>
                 <div className="sm:col-span-2">
-                  <Field label="مسیر اجرایی" htmlFor="app-path" hint={form.kind === "desktop" ? "برای دسکتاپ کامل خالی بماند" : "مثال: C:\\Program Files\\App\\app.exe"}>
+                  <Field label="مسیر اجرایی" htmlFor="app-path" hint={form.kind === "desktop" ? t("admin.desktopPathDisabled") : "مثال: C:\\Program Files\\App\\app.exe"}>
                     <div className="flex gap-2">
-                      <Input id="app-path" dir="ltr" className="flex-1" value={form.executablePath} onChange={(e) => setForm({ ...form, executablePath: e.target.value })} required={form.kind === "application"} />
-                      <Button type="button" variant="outline" onClick={() => void openDiscovery()}>
+                      <Input
+                        id="app-path"
+                        dir="ltr"
+                        className="flex-1"
+                        value={form.kind === "desktop" ? "" : form.executablePath}
+                        onChange={(e) => setForm({ ...form, executablePath: e.target.value })}
+                        required={form.kind === "application"}
+                        disabled={form.kind === "desktop"}
+                        placeholder={form.kind === "desktop" ? "—" : undefined}
+                      />
+                      <Button type="button" variant="outline" onClick={() => void openDiscovery()} disabled={form.kind === "desktop"}>
                         <Compass /> کشف
                       </Button>
                     </div>
                   </Field>
                 </div>
+                {form.kind === "desktop" && (
+                  <div className="flex items-start gap-2 rounded-control border-line border-brand/30 bg-brand/10 p-3 text-[11px] leading-6 text-brand sm:col-span-2">
+                    <Laptop className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    <span>دسکتاپ ویندوز با کلیپ‌بورد دوطرفه و انتقال فایل دوطرفه منتشر می‌شود. تا زمانی که کاربر یا گروهی تخصیص نداشته باشد، اجرای آن رد می‌شود.</span>
+                  </div>
+                )}
                 <Field label="آرگومان‌ها" htmlFor="app-args" hint="فقط آرگومان‌های ثابت؛ هرگز از ورودی کاربر ساخته نمی‌شود">
                   <Input id="app-args" dir="ltr" value={form.arguments} onChange={(e) => setForm({ ...form, arguments: e.target.value })} />
                 </Field>
@@ -494,7 +595,7 @@ export function ApplicationEditorPage() {
                 )}
                 {form.kind === "desktop" && (
                   <div className="rounded-control border-line border-warning/40 bg-warning/10 p-3 text-[11px] leading-6 text-warning">
-                    دسکتاپ کامل فقط باید به کاربران مجاز داده شود. این برنامه تمام سطح ویندوز را نمایش می‌دهد و برای کاربران محدود، برنامه‌ی مشخص منتشر کنید.
+                    {t("admin.desktopWarning")}
                   </div>
                 )}
               </fieldset>

@@ -4,6 +4,7 @@ import {
   AppWindow,
   ArrowUpLeft,
   Download,
+  Expand,
   ExternalLink,
   Laptop,
   LayoutGrid,
@@ -140,6 +141,8 @@ export function PortalPage() {
     const matchesCategory = category === "all" || app.category === category;
     return matchesSearch && matchesCategory;
   });
+  const desktopApps = filtered.filter((app) => app.kind === "desktop");
+  const applicationApps = filtered.filter((app) => app.kind !== "desktop");
   const favorites = filtered.filter((app) => app.favorite);
 
   const greeting = locale === "fa" ? "سلام" : "Hello";
@@ -225,6 +228,31 @@ export function PortalPage() {
         />
       ) : (
         <>
+          {desktopApps.length > 0 && (
+            <section className="mb-7" aria-labelledby="portal-desktop-heading">
+              <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <h2 id="portal-desktop-heading" className="flex items-center gap-2 text-base font-semibold">
+                    <Laptop className="size-4 text-brand" aria-hidden="true" /> {t("portal.desktopSection")}
+                  </h2>
+                  <p className="mt-1 text-xs leading-6 text-muted-foreground">{t("portal.desktopSectionHint")}</p>
+                </div>
+                <Badge variant="brand">{digits(desktopApps.length)}</Badge>
+              </div>
+              <div className="grid gap-3 lg:grid-cols-2">
+                {desktopApps.map((application) => (
+                  <DesktopTile
+                    key={application.id}
+                    application={application}
+                    launching={launching === application.id}
+                    onLaunch={() => void launch(application)}
+                    onFavorite={() => void toggleFavorite(application)}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+
           {sessions.length > 0 && (
             <section className="mb-7">
               <div className="mb-3 flex items-center justify-between">
@@ -270,16 +298,19 @@ export function PortalPage() {
             </section>
           )}
 
-          <section>
+          <section aria-labelledby="portal-apps-heading">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-base font-semibold">{t("portal.apps")}</h2>
-              <span className="text-xs text-muted-foreground">{digits(filtered.length)} برنامه</span>
+              <h2 id="portal-apps-heading" className="text-base font-semibold">{t("portal.apps")}</h2>
+              <span className="text-xs text-muted-foreground">{digits(applicationApps.length)} برنامه</span>
             </div>
-            {filtered.length === 0 ? (
-              <EmptyPanel title={t("portal.noApps")} description="مدیر سامانه می‌تواند برنامه‌ها را از مرکز مدیریت به شما تخصیص دهد." />
+            {applicationApps.length === 0 ? (
+              <EmptyPanel
+                title={filtered.length === 0 ? t("portal.noApps") : t("portal.noOtherApps")}
+                description={filtered.length === 0 ? "مدیر سامانه می‌تواند برنامه‌ها را از مرکز مدیریت به شما تخصیص دهد." : "دسکتاپ ویندوز در بالای همین صفحه در دسترس است."}
+              />
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {filtered.map((application) => (
+                {applicationApps.map((application) => (
                   <ApplicationTile key={application.id} application={application} launching={launching === application.id} onLaunch={() => void launch(application)} onFavorite={() => void toggleFavorite(application)} />
                 ))}
               </div>
@@ -329,6 +360,54 @@ function ApplicationTile({
         {launching ? <Loader2 className="animate-spin" aria-hidden="true" /> : application.kind === "desktop" ? <Laptop aria-hidden="true" /> : <ArrowUpLeft aria-hidden="true" />}
         {application.kind === "desktop" ? t("portal.connectDesktop") : t("portal.launch")}
       </Button>
+    </Card>
+  );
+}
+
+/** The desktop entry point is deliberately louder than an app tile: it is the
+ *  primary "Windows session" path, not another application icon. */
+function DesktopTile({
+  application,
+  launching,
+  onLaunch,
+  onFavorite,
+}: {
+  application: PortalApplication;
+  launching: boolean;
+  onLaunch: () => void;
+  onFavorite: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <Card className="relative overflow-hidden border-brand/30 bg-gradient-to-br from-brand/10 via-card to-card p-5">
+      <div className="pointer-events-none absolute inset-0 opacity-40 [background-image:var(--backdrop)]" aria-hidden="true" />
+      <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center">
+        <span className="grid size-14 shrink-0 place-items-center rounded-surface border-line border-brand/30 bg-brand/10 text-brand" aria-hidden="true">
+          <Laptop className="size-7" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-base font-semibold sm:text-lg">{application.name}</h3>
+            <Badge variant="brand">{t("portal.desktopBadge")}</Badge>
+          </div>
+          <p className="mt-1 line-clamp-2 text-xs leading-6 text-muted-foreground">{application.description || t("portal.desktopFallback")}</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <Badge variant="outline">تمام دسکتاپ</Badge>
+            {application.policy.clipboard !== "disabled" && <Badge variant="outline">کلیپ‌بورد</Badge>}
+            {application.policy.fileTransfer !== "disabled" && <Badge variant="outline">انتقال فایل</Badge>}
+          </div>
+        </div>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <Button variant="ghost" size="icon" onClick={onFavorite} aria-pressed={application.favorite} aria-label={application.favorite ? t("portal.unfavorite") : t("portal.favorite")} className="shrink-0">
+            <Star className={application.favorite ? "fill-warning text-warning" : "text-muted-foreground"} aria-hidden="true" />
+          </Button>
+          <Button className="flex-1 sm:flex-none" onClick={onLaunch} disabled={launching} aria-busy={launching}>
+            {launching ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Expand aria-hidden="true" />}
+            {t("portal.openDesktop")}
+          </Button>
+        </div>
+      </div>
+      <p className="relative mt-3 text-[11px] leading-6 text-muted-foreground">{t("portal.desktopSharedNote")}</p>
     </Card>
   );
 }

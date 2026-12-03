@@ -1,8 +1,8 @@
 import * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AppWindow, Loader2, Plus, Power, RefreshCw, Search, Trash2 } from "lucide-react";
+import { AppWindow, Laptop, Loader2, Plus, Power, RefreshCw, Search, Trash2 } from "lucide-react";
 import { Badge, Button, Input, useToast } from "@netplus/ui";
-import { del, patch } from "../../lib/api";
+import { del, patch, post } from "../../lib/api";
 import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -29,6 +29,44 @@ export function ApplicationsPage() {
   const path = `/admin/applications?pageSize=100${query ? `&q=${encodeURIComponent(query)}` : ""}`;
   const { data, loading, error, reload } = useApi<ApplicationsResponse>(path);
   const [busyId, setBusyId] = React.useState<string | null>(null);
+  const [creatingDesktop, setCreatingDesktop] = React.useState(false);
+
+  /**
+   * One-click publish of a Windows desktop entry point. This intentionally
+   * creates the app with no assignments, so deny-by-default still applies until
+   * the administrator explicitly grants access. The server records an audit
+   * event, and the editor opens so the policy can be reviewed before assigning.
+   */
+  const createDesktopApp = async () => {
+    setCreatingDesktop(true);
+    try {
+      const result = await post<{ id: string }>("/admin/applications", {
+        name: t("admin.desktopDefaultName"),
+        description: t("admin.desktopDefaultDescription"),
+        kind: "desktop",
+        executablePath: "",
+        arguments: "",
+        workingDirectory: "",
+        environment: {},
+        icon: "",
+        category: t("admin.desktopCategory"),
+        hostId: null,
+        enabled: true,
+        instanceLimit: 1,
+        sessionTimeoutSeconds: 28800,
+        idleTimeoutSeconds: 1800,
+        reuseSessions: false,
+        policy: { clipboard: "readwrite", fileTransfer: "both", captureMode: "desktop" },
+        schedule: null,
+      });
+      toast({ title: t("admin.desktopCreated"), variant: "success" });
+      navigate(`/admin/applications/${result.id}`);
+    } catch (err) {
+      toast({ title: err instanceof Error ? err.message : "ساخت دسکتاپ ناموفق بود", variant: "error" });
+    } finally {
+      setCreatingDesktop(false);
+    }
+  };
 
   const toggle = async (application: AdminApplication) => {
     if (application.enabled && !window.confirm(`برنامه‌ی «${application.name}» غیرفعال شود؟ نشست‌های فعال آن پایان می‌یابند.`)) return;
@@ -69,9 +107,20 @@ export function ApplicationsPage() {
               <RefreshCw /> به‌روزرسانی
             </Button>
             {can("applications.write") && (
-              <Button size="sm" onClick={() => navigate("/admin/applications/new")}>
-                <Plus /> {t("admin.newApp")}
-              </Button>
+              <>
+                <Button
+                  variant="brand"
+                  size="sm"
+                  onClick={() => void createDesktopApp()}
+                  disabled={creatingDesktop}
+                  title={t("admin.desktopPublishHint")}
+                >
+                  {creatingDesktop ? <Loader2 className="animate-spin" /> : <Laptop />} {t("admin.desktopPublish")}
+                </Button>
+                <Button size="sm" onClick={() => navigate("/admin/applications/new")}>
+                  <Plus /> {t("admin.newApp")}
+                </Button>
+              </>
             )}
           </>
         }
@@ -90,8 +139,19 @@ export function ApplicationsPage() {
       ) : !data?.applications.length ? (
         <EmptyPanel
           title="برنامه‌ای منتشر نشده است"
-          description="یک برنامه‌ی ویندوزی اضافه کنید، میزبان را انتخاب کنید و سپس آن را به کاربر یا گروه تخصیص دهید."
-          action={can("applications.write") ? <Button size="sm" onClick={() => navigate("/admin/applications/new")}><Plus /> {t("admin.newApp")}</Button> : undefined}
+          description="یک دسکتاپ ویندوزی یا برنامه‌ی مشخص اضافه کنید، میزبان را انتخاب کنید و سپس آن را به کاربر یا گروه تخصیص دهید."
+          action={
+            can("applications.write") ? (
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button variant="brand" size="sm" onClick={() => void createDesktopApp()} disabled={creatingDesktop} title={t("admin.desktopPublishHint")}>
+                  {creatingDesktop ? <Loader2 className="animate-spin" /> : <Laptop />} {t("admin.desktopPublish")}
+                </Button>
+                <Button size="sm" onClick={() => navigate("/admin/applications/new")}>
+                  <Plus /> {t("admin.newApp")}
+                </Button>
+              </div>
+            ) : undefined
+          }
         />
       ) : (
         <div className="overflow-hidden rounded-surface border-line border-border">
@@ -163,6 +223,7 @@ export function ApplicationsPage() {
       )}
       <div className="mt-4 rounded-surface border-line border-border bg-card/40 p-3 text-[11px] leading-6 text-muted-foreground">
         سیاست پیش‌فرض: کلیپ‌بورد و انتقال فایل غیرفعال، چاپ غیرفعال، شبکه مجاز. هر تخصیص فقط می‌تواند سیاست را محدودتر کند، نه بازتر.
+        <span className="mt-1 block text-warning">{t("admin.desktopQuickNote")}</span>
       </div>
     </div>
   );
