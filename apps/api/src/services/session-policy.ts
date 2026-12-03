@@ -38,7 +38,7 @@ export async function loadSessionPolicy(db: Db, sessionId: string): Promise<{
     clipboard: String(p.clipboard ?? "disabled"),
     fileTransfer: String(p.fileTransfer ?? "disabled"),
     printing: Boolean(p.printing ?? false),
-    audio: Boolean(p.audio ?? true),
+    audio: Boolean(p.audio ?? false),
     microphone: Boolean(p.microphone ?? false),
     captureMode: String(p.captureMode ?? (r.kind === "desktop" ? "desktop" : "window")),
     allowedDirectories: Array.isArray(p.allowedDirectories) ? (p.allowedDirectories as string[]) : [],
