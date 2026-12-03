@@ -121,6 +121,17 @@ export const ServerToAgentSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("session.clipboard"), sessionId: identifier, text: z.string().max(256 * 1024) }),
   z.object({ type: z.literal("session.clipboard.request"), sessionId: identifier }),
+  z.object({
+    type: z.literal("session.clipboard.files"),
+    sessionId: identifier,
+    requestId: z.string().min(1).max(128),
+    paths: z.array(z.string().min(1).max(4096)).min(1).max(20),
+  }),
+  z.object({
+    type: z.literal("session.clipboard.files.request"),
+    sessionId: identifier,
+    requestId: z.string().min(1).max(128),
+  }),
   z.object({ type: z.literal("pong"), ts: timestamp }),
 ]);
 

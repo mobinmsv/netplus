@@ -2,6 +2,20 @@
 
 import type { IsolationHealth } from "./isolation.js";
 
+/** Maximum number of files accepted in one clipboard file-list operation. */
+export const CLIPBOARD_FILES_MAX = 20;
+
+/**
+ * A file offered to the browser by the remote clipboard. `path` is a real
+ * host path; downloading it still goes through the server-mediated transfer
+ * policy. It is not a virtual drive or a direct host file access.
+ */
+export interface ClipboardFileInfo {
+  name: string;
+  path: string;
+  sizeBytes: number;
+}
+
 export interface AgentLaunchApp {
   id: string;
   name: string;
@@ -70,6 +84,21 @@ export type ServerToAgent =
     }
   | { type: "session.clipboard"; sessionId: string; text: string }
   | { type: "session.clipboard.request"; sessionId: string }
+  /**
+   * Browser → remote file clipboard: paths are the agent-side real paths of
+   * files already uploaded through the policy-checked transfer mechanism. The
+   * control plane derives them from completed transfer rows; the browser never
+   * supplies a host path. The agent re-confines every path to the session
+   * transfer directory before touching the Windows clipboard.
+   */
+  | {
+      type: "session.clipboard.files";
+      sessionId: string;
+      requestId: string;
+      paths: string[];
+    }
+  /** Remote → browser: read the Windows CF_HDROP file list, filtered by policy. */
+  | { type: "session.clipboard.files.request"; sessionId: string; requestId: string }
   | { type: "pong"; ts: number };
 
 /** Coarse pointer shapes reported by the host agent; never a raw handle. */
@@ -94,6 +123,22 @@ export type AgentToServer =
   | { type: "session.metrics"; sessionId: string; fps: number; encodeMs: number; width: number; height: number; bytesPerSecond: number }
   | { type: "session.cursor"; sessionId: string; visible: boolean; x: number; y: number; shape: CursorShape }
   | { type: "session.clipboard"; sessionId: string; text: string }
+  | {
+      type: "session.clipboard.files";
+      sessionId: string;
+      requestId: string;
+      /** Real host files found in the remote clipboard, already policy-filtered. */
+      files: { path: string; sizeBytes: number }[];
+    }
+  | {
+      type: "session.clipboard.files.result";
+      sessionId: string;
+      requestId: string;
+      ok: boolean;
+      count?: number;
+      /** Bounded machine-readable failure code; never file content or paths. */
+      error?: string;
+    }
   | {
       type: "session.file.result";
       transferId: string;
@@ -134,6 +179,8 @@ export type ClientToServer =
   | { type: "quality"; quality: QualitySettings }
   | { type: "clipboard.set"; text: string }
   | { type: "clipboard.read" }
+  | { type: "clipboard.files.paste"; transferIds: string[] }
+  | { type: "clipboard.files.read" }
   | { type: "resize"; width: number; height: number }
   | { type: "ping"; ts: number };
 
@@ -143,6 +190,8 @@ export type ServerToClient =
   | { type: "metrics"; fps: number; latencyMs: number; bandwidthBps: number; width: number; height: number }
   | { type: "cursor"; visible: boolean; x: number; y: number; shape: CursorShape }
   | { type: "clipboard"; text: string }
+  | { type: "clipboard.files"; files: ClipboardFileInfo[]; canDownload: boolean }
+  | { type: "clipboard.files.result"; ok: boolean; count?: number; error?: string }
   | { type: "error"; code: string; message: string }
   | { type: "pong"; ts: number };
 

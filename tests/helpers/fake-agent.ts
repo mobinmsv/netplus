@@ -1,4 +1,5 @@
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, sign } from "node:crypto";
+import { resolve } from "node:path";
 import WebSocket from "ws";
 import { encodeAgentFrame, type AgentToServer, type ServerToAgent } from "@netplus/shared";
 import { verifyCompactToken } from "../../apps/api/src/lib/crypto.js";
@@ -30,6 +31,17 @@ export interface FakeUpload {
   sha256: string;
 }
 
+export interface FakeClipboardFilePaste {
+  sessionId: string;
+  requestId: string;
+  paths: string[];
+}
+
+export interface FakeClipboardFileRead {
+  sessionId: string;
+  requestId: string;
+}
+
 /**
  * A protocol-level test agent. It is intentionally a test double: it does not
  * capture a screen. The real Windows agent was exercised separately against
@@ -46,6 +58,8 @@ export class FakeAgent {
   readonly terminations: { sessionId: string; reason: string }[] = [];
   readonly fileRequests: FakeFileRequest[] = [];
   readonly fileUploads: FakeUpload[] = [];
+  readonly clipboardFilePastes: FakeClipboardFilePaste[] = [];
+  readonly clipboardFileReads: FakeClipboardFileRead[] = [];
   private readonly downloadFiles = new Map<string, Buffer>();
   private readonly launchWaiters: ((launch: FakeLaunch) => void)[] = [];
   private readonly fileWaiters: ((request: FakeFileRequest) => void)[] = [];
@@ -152,7 +166,38 @@ export class FakeAgent {
       this.fileRequests.push(request);
       for (const waiter of this.fileWaiters.splice(0)) waiter(request);
       void this.handleFileRequest(request);
+    } else if (message.type === "session.clipboard.files") {
+      this.clipboardFilePastes.push({
+        sessionId: message.sessionId,
+        requestId: message.requestId,
+        paths: [...message.paths],
+      });
+      // The fake agent does not touch a real clipboard. It reports the same
+      // typed result the Windows agent sends after setting CF_HDROP.
+      this.socket.send(
+        JSON.stringify({
+          type: "session.clipboard.files.result",
+          sessionId: message.sessionId,
+          requestId: message.requestId,
+          ok: true,
+          count: message.paths.length,
+        } satisfies AgentToServer),
+      );
+    } else if (message.type === "session.clipboard.files.request") {
+      this.clipboardFileReads.push({ sessionId: message.sessionId, requestId: message.requestId });
     }
+  }
+
+  /** Replies to a clipboard file-list read with the files the test wants exposed. */
+  respondClipboardFiles(sessionId: string, requestId: string, files: { path: string; sizeBytes: number }[]): void {
+    this.socket.send(
+      JSON.stringify({
+        type: "session.clipboard.files",
+        sessionId,
+        requestId,
+        files,
+      } satisfies AgentToServer),
+    );
   }
 
   /** Provides the bytes a fake download request should return for an exact path. */
@@ -180,7 +225,9 @@ export class FakeAgent {
             type: "session.file.result",
             transferId: request.transferId,
             ok: true,
-            path: request.filename ?? request.path,
+            // A real agent reports the absolute path it wrote inside the
+            // session directory. The fake root is never created or written.
+            path: resolve("/netplus-fake-transfers", request.sessionId, request.filename ?? request.path),
             sha256,
             sizeBytes: bytes.byteLength,
           } satisfies AgentToServer),

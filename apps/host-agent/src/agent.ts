@@ -40,6 +40,8 @@ import {
   wheel,
   writeClipboardText,
   readClipboardText,
+  readClipboardFileList,
+  writeClipboardFileList,
 } from "./win32.js";
 import { scanInstalledApplications } from "./inventory.js";
 import { JtiStore } from "./jti-store.js";
@@ -53,6 +55,11 @@ import {
   readDownloadFile,
   writeUploadFile,
 } from "./file-transfer.js";
+import {
+  filterClipboardFilesForDownload,
+  normalizeClipboardFilePaths,
+  resolveClipboardPasteFiles,
+} from "./clipboard-files.js";
 
 interface SessionProcess {
   pid: number;
@@ -184,6 +191,7 @@ export class HostAgent {
           "desktop-capture",
           "input",
           "clipboard-text",
+          "clipboard-files",
           "inventory",
           "file-transfer",
           ...(this.isolationHealth ? isolationHelloCapabilities(this.isolationHealth) : []),
@@ -365,6 +373,28 @@ export class HostAgent {
         })();
         break;
       }
+      case "session.clipboard.files":
+        void this.handleClipboardFilePaste(message).catch(() => {
+          this.send({
+            type: "session.clipboard.files.result",
+            sessionId: message.sessionId,
+            requestId: message.requestId,
+            ok: false,
+            error: "CLIPBOARD_FILES_FAILED",
+          });
+        });
+        break;
+      case "session.clipboard.files.request":
+        void this.handleClipboardFileRead(message).catch(() => {
+          this.send({
+            type: "session.clipboard.files.result",
+            sessionId: message.sessionId,
+            requestId: message.requestId,
+            ok: false,
+            error: "CLIPBOARD_FILES_FAILED",
+          });
+        });
+        break;
       case "session.file":
         void this.handleFileTransfer(message).catch(() => {
           this.noteRejectedMessage("file_transfer_handler_error");
@@ -373,6 +403,101 @@ export class HostAgent {
         break;
       default:
         break;
+    }
+  }
+
+  private async handleClipboardFilePaste(
+    message: Extract<ServerToAgent, { type: "session.clipboard.files" }>,
+  ): Promise<void> {
+    const fail = (code: string): void => {
+      this.send({
+        type: "session.clipboard.files.result",
+        sessionId: message.sessionId,
+        requestId: message.requestId,
+        ok: false,
+        error: code.slice(0, 120),
+      });
+    };
+    const session = this.sessions.get(message.sessionId);
+    if (!session || session.stopped) return fail("CLIPBOARD_SESSION_UNKNOWN");
+    const policy = session.app.policy;
+    if (policy.clipboard !== "write" && policy.clipboard !== "readwrite") return fail("CLIPBOARD_DENIED");
+    if (policy.fileTransfer !== "upload" && policy.fileTransfer !== "both") return fail("FILE_TRANSFER_DENIED");
+    if (!this.fileTransferRoot) return fail("FILE_TRANSFER_ROOT_UNCONFIGURED");
+    const maxBytes = Math.max(1, policy.fileSizeLimitMb) * 1024 * 1024;
+    try {
+      const files = await resolveClipboardPasteFiles({
+        root: this.fileTransferRoot,
+        sessionId: message.sessionId,
+        paths: message.paths,
+        allowedExtensions: policy.allowedExtensions,
+        maxBytes,
+      });
+      await writeClipboardFileList(files.map((file) => file.path));
+      this.send({
+        type: "session.clipboard.files.result",
+        sessionId: message.sessionId,
+        requestId: message.requestId,
+        ok: true,
+        count: files.length,
+      });
+      console.log(`[agent] file clipboard set with ${files.length} file(s)`);
+    } catch (error) {
+      const code = error instanceof FileTransferError ? error.code : "CLIPBOARD_FILES_FAILED";
+      console.warn(`[agent] file clipboard paste failed: ${code}`);
+      fail(code);
+    }
+  }
+
+  private async handleClipboardFileRead(
+    message: Extract<ServerToAgent, { type: "session.clipboard.files.request" }>,
+  ): Promise<void> {
+    const session = this.sessions.get(message.sessionId);
+    if (!session || session.stopped) {
+      this.send({
+        type: "session.clipboard.files.result",
+        sessionId: message.sessionId,
+        requestId: message.requestId,
+        ok: false,
+        error: "CLIPBOARD_SESSION_UNKNOWN",
+      });
+      return;
+    }
+    const policy = session.app.policy;
+    if (policy.clipboard !== "read" && policy.clipboard !== "readwrite") {
+      this.send({
+        type: "session.clipboard.files.result",
+        sessionId: message.sessionId,
+        requestId: message.requestId,
+        ok: false,
+        error: "CLIPBOARD_DENIED",
+      });
+      return;
+    }
+    try {
+      const rawPaths = await readClipboardFileList();
+      const files = await filterClipboardFilesForDownload({
+        paths: normalizeClipboardFilePaths(rawPaths),
+        allowedDirectories: policy.allowedDirectories,
+        sessionDirectory: this.fileTransferRoot ? join(this.fileTransferRoot, message.sessionId) : null,
+        allowedExtensions: policy.allowedExtensions,
+      });
+      this.send({
+        type: "session.clipboard.files",
+        sessionId: message.sessionId,
+        requestId: message.requestId,
+        files: files.map((file) => ({ path: file.path, sizeBytes: file.sizeBytes })),
+      });
+    } catch (error) {
+      const code = error instanceof FileTransferError ? error.code : "CLIPBOARD_FILES_FAILED";
+      console.warn(`[agent] file clipboard read failed: ${code}`);
+      this.send({
+        type: "session.clipboard.files.result",
+        sessionId: message.sessionId,
+        requestId: message.requestId,
+        ok: false,
+        error: code,
+      });
     }
   }
 

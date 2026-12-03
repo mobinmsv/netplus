@@ -1,11 +1,16 @@
-import { verify as verifySignature } from "node:crypto";
+import { randomUUID, verify as verifySignature } from "node:crypto";
+import { basename } from "node:path";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { WebSocket } from "ws";
 import {
+  CLIPBOARD_FILES_MAX,
   HostInventorySchema,
   decodeAgentFrame,
+  validateRequestedHostPath,
+  validateTransferFilename,
   type AgentToServer,
   type ClientToServer,
+  type ClipboardFileInfo,
   type InputEvent,
   type QualitySettings,
   type ServerToAgent,
@@ -17,7 +22,17 @@ import type { AgentHub } from "../services/agent-hub.js";
 import { getSession, terminateSession } from "../services/sessions.js";
 import { approveTicketUse } from "../services/session-policy.js";
 import { loadSessionPolicy } from "../services/session-policy.js";
-import { applyAgentFileResult } from "../services/file-transfer.js";
+import {
+  applyAgentFileResult,
+  getTransfer,
+  resolveTransferPolicy,
+  transferModeAllows,
+} from "../services/file-transfer.js";
+import {
+  auditClipboardFiles,
+  resolveClipboardPaste,
+  type ClipboardTransferRow,
+} from "../services/clipboard-files.js";
 import { recordFrame } from "../services/recording.js";
 import { recordAudit, recordSessionEvent } from "../lib/audit.js";
 import { verifyCompactToken } from "../lib/crypto.js";
@@ -114,6 +129,21 @@ export async function registerGateway(
   // host that owns the session. Cache that ownership without touching the
   // recording/policy cache, which would otherwise suppress frame recording.
   const cursorSessionCache = new Map<string, { hostId: string; status: string; checkedAt: number }>();
+  /**
+   * In-flight browser-requested clipboard file operations. Only a result that
+   * echoes a request the control plane made for this session is accepted, so an
+   * agent cannot push an unsolicited file list into a browser socket.
+   */
+  const clipboardFileRequests = new Map<
+    string,
+    { sessionId: string; kind: "paste" | "read"; canDownload: boolean; createdAt: number }
+  >();
+  const pruneClipboardRequests = (): void => {
+    const cutoff = Date.now() - 60_000;
+    for (const [requestId, entry] of clipboardFileRequests) {
+      if (entry.createdAt < cutoff) clipboardFileRequests.delete(requestId);
+    }
+  };
 
   app.get("/ws/agent", { websocket: true }, (socket, req: FastifyRequest) => {
     void (async () => {
@@ -324,6 +354,110 @@ export async function registerGateway(
                 }
                 break;
               }
+              case "session.clipboard.files": {
+                const session = await getSession(db, message.sessionId);
+                if (!session || session.host_id !== host.id) return;
+                const pending = clipboardFileRequests.get(message.requestId);
+                if (!pending || pending.sessionId !== message.sessionId || pending.kind !== "read") return;
+                clipboardFileRequests.delete(message.requestId);
+                const policy = await loadSessionPolicy(db, message.sessionId);
+                if (!policy || (policy.clipboard !== "read" && policy.clipboard !== "readwrite")) {
+                  hub.sendToSessionClients(message.sessionId, {
+                    type: "error",
+                    code: "CLIPBOARD_DENIED",
+                    message: "خواندن کلیپ‌بورد برای این برنامه مجاز نیست",
+                  } satisfies ServerToClient);
+                  await auditClipboardFiles(db, {
+                    orgId: session.org_id,
+                    sessionId: session.id,
+                    userId: session.user_id,
+                    userLabel: "",
+                    action: "clipboard.files_denied",
+                    severity: "warning",
+                    detail: { direction: "read", code: "CLIPBOARD_DENIED" },
+                  });
+                  return;
+                }
+                const files: ClipboardFileInfo[] = [];
+                if (Array.isArray(message.files)) {
+                  for (const entry of message.files.slice(0, CLIPBOARD_FILES_MAX)) {
+                    if (!entry || typeof entry.path !== "string") continue;
+                    const shape = validateRequestedHostPath(entry.path);
+                    if (!shape.ok) continue;
+                    const name = validateTransferFilename(basename(shape.path));
+                    if (!name.ok) continue;
+                    const sizeBytes =
+                      typeof entry.sizeBytes === "number" && Number.isInteger(entry.sizeBytes) && entry.sizeBytes >= 0
+                        ? entry.sizeBytes
+                        : 0;
+                    files.push({ name: name.filename, path: shape.path, sizeBytes });
+                  }
+                }
+                hub.sendToSessionClients(message.sessionId, {
+                  type: "clipboard.files",
+                  files,
+                  canDownload: pending.canDownload,
+                } satisfies ServerToClient);
+                await auditClipboardFiles(db, {
+                  orgId: session.org_id,
+                  sessionId: session.id,
+                  userId: session.user_id,
+                  userLabel: "",
+                  action: "clipboard.files_read",
+                  detail: { count: files.length, canDownload: pending.canDownload },
+                });
+                break;
+              }
+              case "session.clipboard.files.result": {
+                const session = await getSession(db, message.sessionId);
+                if (!session || session.host_id !== host.id) return;
+                const pending = clipboardFileRequests.get(message.requestId);
+                if (!pending || pending.sessionId !== message.sessionId) return;
+                clipboardFileRequests.delete(message.requestId);
+                const error =
+                  typeof message.error === "string" && /^[A-Za-z0-9_:.-]{1,120}$/.test(message.error)
+                    ? message.error
+                    : message.ok
+                      ? undefined
+                      : "CLIPBOARD_FILES_FAILED";
+                if (pending.kind === "read") {
+                  hub.sendToSessionClients(message.sessionId, {
+                    type: "error",
+                    code: error ?? "CLIPBOARD_FILES_FAILED",
+                    message: "خواندن فایل‌های کلیپ‌بورد نشست ناموفق بود",
+                  } satisfies ServerToClient);
+                  await auditClipboardFiles(db, {
+                    orgId: session.org_id,
+                    sessionId: session.id,
+                    userId: session.user_id,
+                    userLabel: "",
+                    action: "clipboard.files_read",
+                    severity: "warning",
+                    detail: { ok: false, ...(error ? { code: error } : {}) },
+                  });
+                  return;
+                }
+                const count =
+                  typeof message.count === "number" && Number.isInteger(message.count) && message.count >= 0 && message.count <= CLIPBOARD_FILES_MAX
+                    ? message.count
+                    : undefined;
+                hub.sendToSessionClients(message.sessionId, {
+                  type: "clipboard.files.result",
+                  ok: message.ok === true,
+                  ...(count !== undefined ? { count } : {}),
+                  ...(error ? { error } : {}),
+                } satisfies ServerToClient);
+                await auditClipboardFiles(db, {
+                  orgId: session.org_id,
+                  sessionId: session.id,
+                  userId: session.user_id,
+                  userLabel: "",
+                  action: "clipboard.files_paste",
+                  severity: message.ok ? "info" : "warning",
+                  detail: { ok: message.ok === true, count: count ?? 0, ...(error ? { code: error } : {}) },
+                });
+                break;
+              }
               case "session.file.result": {
                 if (typeof message.transferId !== "string" || typeof message.ok !== "boolean") return;
                 if (message.error !== undefined && (typeof message.error !== "string" || message.error.length > 200)) return;
@@ -462,6 +596,18 @@ export async function registerGateway(
       let inputBudget = 0;
       let qualityBudget = 0;
       let clipboardBudget = 0;
+      let clipboardFileBudget = 0;
+      let clipboardFileWindowStart = Date.now();
+      const allowClipboardFileRequest = (): boolean => {
+        const now = Date.now();
+        if (now - clipboardFileWindowStart > 60_000) {
+          clipboardFileWindowStart = now;
+          clipboardFileBudget = 0;
+        }
+        if (clipboardFileBudget >= 10) return false;
+        clipboardFileBudget++;
+        return true;
+      };
       const budgetTimer = setInterval(() => {
         inputBudget = 0;
         qualityBudget = 0;
@@ -517,6 +663,139 @@ export async function registerGateway(
                 return;
               }
               hub.sendToAgent(session.host_id, { type: "session.clipboard.request", sessionId: session.id });
+            } else if (message.type === "clipboard.files.paste") {
+              if (!allowClipboardFileRequest()) return;
+              if (
+                !Array.isArray(message.transferIds) ||
+                message.transferIds.length === 0 ||
+                message.transferIds.length > CLIPBOARD_FILES_MAX
+              ) {
+                return;
+              }
+              if (!policy || (policy.clipboard !== "readwrite" && policy.clipboard !== "write")) {
+                sendJson(socket, {
+                  type: "error",
+                  code: "CLIPBOARD_DENIED",
+                  message: "نوشتن کلیپ‌بورد برای این برنامه مجاز نیست",
+                } satisfies ServerToClient);
+                return;
+              }
+              if (session.status !== "running" || !hub.isOnline(session.host_id)) {
+                sendJson(socket, {
+                  type: "error",
+                  code: "SESSION_NOT_ACTIVE",
+                  message: "نشست فعال نیست؛ چسباندن فایل ممکن نیست",
+                } satisfies ServerToClient);
+                return;
+              }
+              const decision = await resolveTransferPolicy(db, config, session);
+              if (!decision.allowed || !transferModeAllows(decision.policy.mode, "upload")) {
+                await auditClipboardFiles(db, {
+                  orgId: session.org_id,
+                  sessionId: session.id,
+                  userId,
+                  userLabel: "",
+                  action: "clipboard.files_denied",
+                  severity: "warning",
+                  detail: { direction: "paste", code: decision.allowed ? "FILE_TRANSFER_DIRECTION_DENIED" : decision.code },
+                });
+                sendJson(socket, {
+                  type: "error",
+                  code: decision.allowed ? "FILE_TRANSFER_DIRECTION_DENIED" : decision.code,
+                  message: "ارسال فایل برای این برنامه مجاز نیست",
+                } satisfies ServerToClient);
+                return;
+              }
+              const rows = await Promise.all(message.transferIds.map((transferId) => getTransfer(db, transferId)));
+              const resolution = resolveClipboardPaste({
+                sessionId: session.id,
+                userId,
+                hostId: session.host_id,
+                transferIds: message.transferIds,
+                rows: rows as (ClipboardTransferRow | null)[],
+                allowedExtensions: decision.policy.allowedExtensions,
+              });
+              if (!resolution.ok) {
+                await auditClipboardFiles(db, {
+                  orgId: session.org_id,
+                  sessionId: session.id,
+                  userId,
+                  userLabel: "",
+                  action: "clipboard.files_denied",
+                  severity: "warning",
+                  detail: { direction: "paste", code: resolution.code, reason: resolution.reason },
+                });
+                sendJson(socket, {
+                  type: "error",
+                  code: resolution.code,
+                  message: "فایل‌های انتخاب‌شده برای چسباندن معتبر یا آماده نیستند",
+                } satisfies ServerToClient);
+                return;
+              }
+              const requestId = randomUUID();
+              pruneClipboardRequests();
+              clipboardFileRequests.set(requestId, {
+                sessionId: session.id,
+                kind: "paste",
+                canDownload: false,
+                createdAt: Date.now(),
+              });
+              const sent = hub.sendToAgent(session.host_id, {
+                type: "session.clipboard.files",
+                sessionId: session.id,
+                requestId,
+                paths: resolution.files.map((file) => file.path),
+              });
+              if (!sent) {
+                clipboardFileRequests.delete(requestId);
+                sendJson(socket, {
+                  type: "error",
+                  code: "HOST_OFFLINE",
+                  message: "میزبان این نشست آفلاین است",
+                } satisfies ServerToClient);
+              }
+            } else if (message.type === "clipboard.files.read") {
+              if (!allowClipboardFileRequest()) return;
+              if (!policy || (policy.clipboard !== "readwrite" && policy.clipboard !== "read")) {
+                sendJson(socket, {
+                  type: "error",
+                  code: "CLIPBOARD_DENIED",
+                  message: "خواندن کلیپ‌بورد برای این برنامه مجاز نیست",
+                } satisfies ServerToClient);
+                return;
+              }
+              if (session.status !== "running" || !hub.isOnline(session.host_id)) {
+                sendJson(socket, {
+                  type: "error",
+                  code: "SESSION_NOT_ACTIVE",
+                  message: "نشست فعال نیست؛ خواندن کلیپ‌بورد ممکن نیست",
+                } satisfies ServerToClient);
+                return;
+              }
+              const readDecision = await resolveTransferPolicy(db, config, session);
+              const canDownload =
+                readDecision.allowed && transferModeAllows(readDecision.policy.mode, "download") && hub.isOnline(session.host_id);
+              const requestId = randomUUID();
+              pruneClipboardRequests();
+              clipboardFileRequests.set(requestId, {
+                sessionId: session.id,
+                kind: "read",
+                canDownload,
+                createdAt: Date.now(),
+              });
+              const sent = hub.sendToAgent(session.host_id, {
+                type: "session.clipboard.files.request",
+                sessionId: session.id,
+                requestId,
+              });
+              if (!sent) {
+                clipboardFileRequests.delete(requestId);
+                sendJson(socket, {
+                  type: "error",
+                  code: "HOST_OFFLINE",
+                  message: "میزبان این نشست آفلاین است",
+                } satisfies ServerToClient);
+              }
             } else if (message.type === "ping") {
               if (!Number.isFinite(message.ts)) return;
               sendJson(socket, { type: "pong", ts: message.ts } satisfies ServerToClient);

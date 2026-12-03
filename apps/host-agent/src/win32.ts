@@ -416,3 +416,83 @@ export async function writeClipboardText(text: string): Promise<void> {
     child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`clipboard write exited ${code}`))));
   });
 }
+
+/**
+ * Reads the Windows file list (CF_HDROP) as absolute paths. Runs Windows
+ * PowerShell in STA because the clipboard APIs require it. Returns an empty
+ * list when the clipboard has no file format; throws only when PowerShell
+ * itself fails so the agent can report a real error rather than "no files".
+ */
+export async function readClipboardFileList(): Promise<string[]> {
+  const script = [
+    "$ErrorActionPreference='Stop'",
+    "$files=@()",
+    "try { $files=@(Get-Clipboard -Format FileDropList -ErrorAction Stop | ForEach-Object { $_.FullName }) } catch { $files=@() }",
+    "ConvertTo-Json -InputObject @($files) -Compress",
+  ].join("; ");
+  const output = await new Promise<string>((resolve, reject) => {
+    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-STA", "-Command", script], { windowsHide: true });
+    let out = "";
+    let err = "";
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error("clipboard file-list read timed out"));
+    }, 5000);
+    child.stdout.on("data", (chunk) => (out += chunk.toString()));
+    child.stderr.on("data", (chunk) => (err += chunk.toString()));
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (code !== 0) reject(new Error(err.trim() || `clipboard file-list read exited ${code}`));
+      else resolve(out);
+    });
+  });
+  try {
+    const parsed = JSON.parse(output) as unknown;
+    if (typeof parsed === "string") return [parsed];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((entry): entry is string => typeof entry === "string");
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Sets the Windows clipboard file list (CF_HDROP) so Explorer and applications
+ * can paste the files with Ctrl+V. The paths must already have been confined
+ * and policy-checked by the caller; an invalid path makes the PowerShell call
+ * fail, which the agent reports as a failure instead of pretending success.
+ */
+export async function writeClipboardFileList(paths: string[]): Promise<void> {
+  if (paths.length === 0 || paths.length > 20) throw new Error("clipboard file list has an invalid length");
+  const encoded = Buffer.from(JSON.stringify(paths), "utf8").toString("base64");
+  const script = [
+    "Add-Type -AssemblyName System.Windows.Forms",
+    `$json=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encoded}'))`,
+    "$items=@(ConvertFrom-Json -InputObject $json)",
+    "$list=New-Object System.Collections.Specialized.StringCollection",
+    "foreach($p in $items){ [void]$list.Add([string]$p) }",
+    "[System.Windows.Forms.Clipboard]::SetFileDropList($list)",
+  ].join("; ");
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-STA", "-Command", script], { windowsHide: true });
+    let err = "";
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error("clipboard file-list write timed out"));
+    }, 5000);
+    child.stderr.on("data", (chunk) => (err += chunk.toString()));
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve();
+      else reject(new Error(err.trim() || `clipboard file-list write exited ${code}`));
+    });
+  });
+}

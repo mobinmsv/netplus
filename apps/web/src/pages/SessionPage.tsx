@@ -15,8 +15,25 @@ import {
   WifiOff,
 } from "lucide-react";
 import { Badge, Button, Dialog, Select, Separator, cn, useToast } from "@netplus/ui";
-import { decodeAgentFrame, type ClientToServer, type CursorShape, type ServerToClient } from "@netplus/shared";
-import { ApiError, del, formatBytes, post, wsUrl } from "../lib/api";
+import {
+  CLIPBOARD_FILES_MAX,
+  decodeAgentFrame,
+  isAllowedFileExtension,
+  type ClientToServer,
+  type ClipboardFileInfo,
+  type CursorShape,
+  type ServerToClient,
+} from "@netplus/shared";
+import {
+  ApiError,
+  del,
+  formatBytes,
+  getSessionFiles,
+  post,
+  requestSessionDownload,
+  uploadSessionFile,
+  wsUrl,
+} from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { SessionFilesDialog } from "../components/SessionFilesDialog";
 
@@ -146,6 +163,12 @@ export function SessionPage() {
   const bytesWindowRef = React.useRef<{ at: number; bytes: number }>({ at: Date.now(), bytes: 0 });
   const frameWindowRef = React.useRef({ at: Date.now(), frames: 0 });
   const lastPointer = React.useRef<{ x: number; y: number; at: number } | null>(null);
+  const pasteWaiterRef = React.useRef<{
+    resolve: (result: { ok: boolean; count?: number; error?: string }) => void;
+    timer: number;
+  } | null>(null);
+  const pasteFilesRef = React.useRef<(files: File[]) => Promise<void>>(async () => undefined);
+  const pasteInFlightRef = React.useRef(false);
 
   const [status, setStatus] = React.useState<ConnectionStatus>("connecting");
   const [error, setError] = React.useState<string | null>(null);
@@ -156,6 +179,12 @@ export function SessionPage() {
   const [quality, setQuality] = React.useState<string>(() => localStorage.getItem("np.quality") ?? "balanced");
   const [clipboardOpen, setClipboardOpen] = React.useState(false);
   const [clipboardText, setClipboardText] = React.useState("");
+  const [clipboardFiles, setClipboardFiles] = React.useState<ClipboardFileInfo[]>([]);
+  const [clipboardFilesCanDownload, setClipboardFilesCanDownload] = React.useState(false);
+  const [clipboardFilesLoading, setClipboardFilesLoading] = React.useState(false);
+  const [clipboardDownloadPath, setClipboardDownloadPath] = React.useState<string | null>(null);
+  const [filePasteBusy, setFilePasteBusy] = React.useState<string | null>(null);
+  const [dragActive, setDragActive] = React.useState(false);
   const [notice, setNotice] = React.useState<string | null>(null);
   const [keyboardOpen, setKeyboardOpen] = React.useState(false);
   const [keyboardActive, setKeyboardActive] = React.useState(false);
@@ -241,12 +270,29 @@ export function SessionPage() {
             setClipboardOpen(true);
           } else if (message.type === "cursor") {
             setRemoteCursor({ visible: message.visible, x: message.x, y: message.y, shape: message.shape });
+          } else if (message.type === "clipboard.files") {
+            setClipboardFiles(message.files);
+            setClipboardFilesCanDownload(message.canDownload);
+            setClipboardFilesLoading(false);
+            setClipboardOpen(true);
+          } else if (message.type === "clipboard.files.result") {
+            setClipboardFilesLoading(false);
+            const waiter = pasteWaiterRef.current;
+            if (waiter) {
+              pasteWaiterRef.current = null;
+              window.clearTimeout(waiter.timer);
+              waiter.resolve({ ok: message.ok, count: message.count, error: message.error });
+            }
+            if (!message.ok) {
+              setError(message.error ? `چسباندن فایل در میزبان ناموفق بود: ${message.error}` : "چسباندن فایل در میزبان ناموفق بود");
+            }
           } else if (message.type === "notice") {
             setNotice(message.message);
             toast({ title: "پیام از مدیر", description: message.message });
           } else if (message.type === "pong") {
             if (pingSentRef.current) setLatency(Math.max(0, Date.now() - pingSentRef.current));
           } else if (message.type === "error") {
+            setClipboardFilesLoading(false);
             setError(message.message);
           }
         } catch {
@@ -318,6 +364,12 @@ export function SessionPage() {
     return () => {
       stoppedRef.current = true;
       socketRef.current?.close(1000, "page_unmounted");
+      const waiter = pasteWaiterRef.current;
+      if (waiter) {
+        window.clearTimeout(waiter.timer);
+        waiter.resolve({ ok: false, error: "SESSION_CLOSED" });
+        pasteWaiterRef.current = null;
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
@@ -465,6 +517,164 @@ export function SessionPage() {
     }
   };
 
+  const readClipboardFiles = () => {
+    if (status !== "connected") {
+      toast({ title: "برای خواندن کلیپ‌بورد، نشست باید متصل باشد", variant: "error" });
+      return;
+    }
+    setClipboardFiles([]);
+    setClipboardFilesLoading(true);
+    send({ type: "clipboard.files.read" });
+    window.setTimeout(() => setClipboardFilesLoading(false), 15_000);
+  };
+
+  const pasteFilesToSession = (transferIds: string[]): Promise<{ ok: boolean; count?: number; error?: string }> =>
+    new Promise((resolve) => {
+      const socket = socketRef.current;
+      if (!socket || socket.readyState !== WebSocket.OPEN) {
+        resolve({ ok: false, error: "SESSION_DISCONNECTED" });
+        return;
+      }
+      const previous = pasteWaiterRef.current;
+      if (previous) {
+        window.clearTimeout(previous.timer);
+        previous.resolve({ ok: false, error: "CLIPBOARD_BUSY" });
+      }
+      const timer = window.setTimeout(() => {
+        if (pasteWaiterRef.current?.timer === timer) pasteWaiterRef.current = null;
+        resolve({ ok: false, error: "CLIPBOARD_TIMEOUT" });
+      }, 15_000);
+      pasteWaiterRef.current = { resolve, timer };
+      send({ type: "clipboard.files.paste", transferIds });
+    });
+
+  const uploadAndPasteFiles = async (input: File[]) => {
+    if (pasteInFlightRef.current) return;
+    const files = input.slice(0, 10);
+    if (files.length === 0) return;
+    if (input.length > files.length) {
+      toast({ title: `حداکثر ${files.length} فایل در هر چسباندن پذیرفته می‌شود`, variant: "error" });
+    }
+    if (!id || status !== "connected") {
+      toast({ title: "برای چسباندن فایل، نشست باید متصل باشد", variant: "error" });
+      return;
+    }
+    pasteInFlightRef.current = true;
+    setFilePasteBusy("در حال بررسی سیاست انتقال فایل…");
+    try {
+      const sessionFiles = await getSessionFiles(id);
+      if (sessionFiles.accessRevoked) throw new Error("دسترسی شما به این برنامه لغو شده است");
+      if (sessionFiles.session.status !== "running" || !sessionFiles.session.hostOnline) {
+        throw new Error("نشست یا میزبان برای انتقال فایل آماده نیست");
+      }
+      const mode = sessionFiles.policy.fileTransfer;
+      if (mode !== "upload" && mode !== "both") throw new Error("ارسال فایل برای این برنامه مجاز نیست");
+      if (files.length > CLIPBOARD_FILES_MAX) throw new Error("تعداد فایل‌ها بیش از حد مجاز است");
+      const maxBytes = sessionFiles.limits.maxFileSizeMb * 1024 * 1024;
+      for (const file of files) {
+        if (maxBytes > 0 && file.size > maxBytes) {
+          throw new Error(`حجم «${file.name}» بیش از ${sessionFiles.limits.maxFileSizeMb} مگابایت است`);
+        }
+        if (!isAllowedFileExtension(file.name, sessionFiles.policy.allowedExtensions)) {
+          throw new Error(`پسوند «${file.name}» برای انتقال مجاز نیست`);
+        }
+      }
+
+      const transferIds: string[] = [];
+      for (let index = 0; index < files.length; index += 1) {
+        const file = files[index]!;
+        setFilePasteBusy(`ارسال ${index + 1} از ${files.length}: ${file.name}`);
+        const uploaded = await uploadSessionFile(id, file, false);
+        transferIds.push(uploaded.transfer.id);
+      }
+
+      setFilePasteBusy("در انتظار نوشتن فایل‌ها در میزبان…");
+      const deadline = Date.now() + 90_000;
+      for (;;) {
+        const current = await getSessionFiles(id);
+        const byId = new Map(current.transfers.map((transfer) => [transfer.id, transfer]));
+        const failed = transferIds.map((transferId) => byId.get(transferId)).find((transfer) => transfer?.status === "failed");
+        if (failed) throw new Error(`انتقال «${failed.filename}» ناموفق بود: ${failed.error ?? "خطای میزبان"}`);
+        if (transferIds.every((transferId) => byId.get(transferId)?.status === "completed")) break;
+        if (Date.now() > deadline) throw new Error("انتقال فایل‌ها به میزبان بیش از حد طول کشید");
+        await new Promise((resolve) => window.setTimeout(resolve, 700));
+      }
+
+      setFilePasteBusy("در حال قرار دادن فایل‌ها در کلیپ‌بورد میزبان…");
+      const result = await pasteFilesToSession(transferIds);
+      if (!result.ok) throw new Error(result.error ?? "میزبان کلیپ‌بورد را نپذیرفت");
+      toast({
+        title: `${result.count ?? transferIds.length} فایل در کلیپ‌بورد نشست قرار گرفت`,
+        description: "اکنون در Explorer یا برنامه‌ی میزبان Ctrl+V بزنید.",
+        variant: "success",
+      });
+    } catch (error) {
+      toast({
+        title: "چسباندن فایل ناموفق بود",
+        description: error instanceof ApiError || error instanceof Error ? error.message : "خطای نامشخص",
+        variant: "error",
+      });
+    } finally {
+      pasteInFlightRef.current = false;
+      setFilePasteBusy(null);
+    }
+  };
+
+  pasteFilesRef.current = uploadAndPasteFiles;
+
+  // A non-editable canvas does not reliably receive Ctrl+V in every browser, so
+  // listen at the window level and ignore editable controls (dialogs, notes).
+  React.useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest("input, textarea, [contenteditable='true']")) return;
+      const files = Array.from(event.clipboardData?.files ?? []);
+      if (files.length === 0) return;
+      event.preventDefault();
+      void pasteFilesRef.current(files);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, []);
+
+  const handleDragOver = (event: React.DragEvent<HTMLElement>) => {
+    if (!Array.from(event.dataTransfer?.types ?? []).includes("Files")) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    setDragActive(true);
+  };
+
+  const handleDragLeave = (event: React.DragEvent<HTMLElement>) => {
+    const related = event.relatedTarget;
+    if (related instanceof Node && event.currentTarget.contains(related)) return;
+    setDragActive(false);
+  };
+
+  const handleDrop = (event: React.DragEvent<HTMLElement>) => {
+    event.preventDefault();
+    setDragActive(false);
+    const files = Array.from(event.dataTransfer?.files ?? []);
+    if (files.length > 0) void uploadAndPasteFiles(files);
+  };
+
+  const requestClipboardDownload = async (file: ClipboardFileInfo) => {
+    setClipboardDownloadPath(file.path);
+    try {
+      await requestSessionDownload(id, file.path);
+      toast({ title: "درخواست دریافت ثبت شد", description: file.name, variant: "success" });
+      setClipboardOpen(false);
+      setFilesOpen(true);
+    } catch (error) {
+      toast({
+        title: "درخواست دریافت ناموفق بود",
+        description: error instanceof ApiError || error instanceof Error ? error.message : "خطای نامشخص",
+        variant: "error",
+      });
+    } finally {
+      setClipboardDownloadPath(null);
+    }
+  };
+
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[oklch(0.1_0.02_268)] text-foreground" dir={locale === "fa" ? "rtl" : "ltr"}>
       <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card/80 px-3 py-2 backdrop-blur">
@@ -550,7 +760,14 @@ export function SessionPage() {
         </div>
       )}
 
-      <main ref={wrapRef} aria-label="نشست ریموت" className="remote-canvas-wrap relative flex min-h-0 flex-1 items-center justify-center">
+      <main
+        ref={wrapRef}
+        aria-label="نشست ریموت"
+        className="remote-canvas-wrap relative flex min-h-0 flex-1 items-center justify-center"
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+      >
         <p id="remote-canvas-help" className="sr-only">
           برای کنترل صفحه‌کلید ریموت، روی این ناحیه کلیک کنید یا با Tab به آن بروید. برای آزادسازی کیبورد و بازگشت به کنترل‌های صفحه، Escape بزنید.
         </p>
@@ -582,6 +799,26 @@ export function SessionPage() {
             }}
           >
             <RemoteCursorGlyph shape={remoteCursor.shape} />
+          </div>
+        )}
+        {dragActive && (
+          <div className="pointer-events-none absolute inset-3 z-10 grid place-items-center rounded-control border-2 border-dashed border-primary/70 bg-background/80 p-6 text-center backdrop-blur-sm">
+            <div>
+              <Files className="mx-auto size-8 text-primary" />
+              <p className="mt-2 text-sm font-semibold">فایل‌ها را برای چسباندن در کلیپ‌بورد نشست رها کنید</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                فایل‌ها ابتدا با سیاست انتقال بررسی و سپس در پوشه‌ی نشست قرار می‌گیرند.
+              </p>
+            </div>
+          </div>
+        )}
+        {filePasteBusy && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="absolute bottom-3 start-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-control border-line border-border bg-card/95 px-3 py-2 text-xs shadow-lg"
+          >
+            <Loader2 className="size-3.5 animate-spin" /> {filePasteBusy}
           </div>
         )}
         {status !== "connected" && status !== "reconnecting" && (
@@ -646,16 +883,28 @@ export function SessionPage() {
 
       <Dialog
         open={clipboardOpen}
-        onOpenChange={setClipboardOpen}
+        onOpenChange={(open) => {
+          setClipboardOpen(open);
+          if (!open) {
+            setClipboardFiles([]);
+            setClipboardFilesCanDownload(false);
+            setClipboardFilesLoading(false);
+          }
+        }}
         title="کلیپ‌بورد نشست"
-        description="این کلیپ‌بورد از سیاست برنامه‌ی منتشرشده پیروی می‌کند."
+        description="این کلیپ‌بورد از سیاست برنامه‌ی منتشرشده پیروی می‌کند. متن و فایل‌ها جداگانه مجاز یا مسدود می‌شوند."
+        className="max-w-2xl"
         footer={
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button variant="outline" onClick={readClipboard}>
-              <Clipboard /> ارسال از این دستگاه
+              <Clipboard /> ارسال متن از این دستگاه
             </Button>
             <Button variant="outline" onClick={() => send({ type: "clipboard.read" })}>
-              دریافت از نشست
+              دریافت متن از نشست
+            </Button>
+            <Button variant="outline" onClick={readClipboardFiles} disabled={clipboardFilesLoading}>
+              {clipboardFilesLoading ? <Loader2 className="animate-spin" /> : <Files />}
+              خواندن فایل‌های کلیپ‌بورد نشست
             </Button>
             <Button
               onClick={async () => {
@@ -674,9 +923,63 @@ export function SessionPage() {
           </div>
         }
       >
-        <pre dir="auto" className="max-h-56 overflow-auto whitespace-pre-wrap rounded-control border-line border-border bg-background p-3 text-xs">
-          {clipboardText || "متنی از نشست دریافت نشده است."}
-        </pre>
+        <div className="space-y-4">
+          <section aria-labelledby="clipboard-text-title" className="space-y-1.5">
+            <h3 id="clipboard-text-title" className="text-xs font-semibold text-muted-foreground">
+              متن کلیپ‌بورد
+            </h3>
+            <pre dir="auto" className="max-h-40 overflow-auto whitespace-pre-wrap rounded-control border-line border-border bg-background p-3 text-xs">
+              {clipboardText || "متنی از نشست دریافت نشده است."}
+            </pre>
+          </section>
+
+          <section aria-labelledby="clipboard-files-title" className="space-y-2">
+            <h3 id="clipboard-files-title" className="text-xs font-semibold text-muted-foreground">
+              فایل‌های کلیپ‌بورد نشست (CF_HDROP)
+            </h3>
+            {clipboardFilesLoading ? (
+              <p className="flex items-center gap-2 py-2 text-xs text-muted-foreground">
+                <Loader2 className="size-3.5 animate-spin" /> در حال خواندن فایل‌های کلیپ‌بورد میزبان…
+              </p>
+            ) : clipboardFiles.length === 0 ? (
+              <p className="rounded-control border-line border-border bg-background/60 p-3 text-xs leading-6 text-muted-foreground">
+                فایلی از کلیپ‌بورد نشست دریافت نشده است. فایل‌های خارج از پوشه‌های مجاز یا با پسوند غیرمجاز نمایش داده نمی‌شوند.
+              </p>
+            ) : (
+              <ul className="max-h-48 space-y-1.5 overflow-auto pe-1">
+                {clipboardFiles.map((file) => (
+                  <li
+                    key={file.path}
+                    className="flex flex-wrap items-center gap-2 rounded-control border-line border-border bg-card/60 p-2"
+                  >
+                    <span dir="auto" className="min-w-0 flex-1 truncate text-xs font-medium" title={file.path}>
+                      {file.name}
+                    </span>
+                    <span className="text-[10px] text-muted-foreground">{formatBytes(file.sizeBytes)}</span>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={!clipboardFilesCanDownload || clipboardDownloadPath !== null}
+                      onClick={() => void requestClipboardDownload(file)}
+                    >
+                      {clipboardDownloadPath === file.path ? <Loader2 className="animate-spin" /> : <Files />}
+                      درخواست دریافت
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!clipboardFilesCanDownload && clipboardFiles.length > 0 && (
+              <p className="text-[11px] leading-5 text-warning">
+                دریافت فایل برای این برنامه مجاز نیست؛ فهرست فقط خوانده شده است.
+              </p>
+            )}
+            <p className="text-[11px] leading-5 text-muted-foreground">
+              برای فرستادن فایل به نشست، فایل‌ها را روی ناحیه‌ی ریموت رها کنید یا پس از فوکوس روی آن، Ctrl+V بزنید. فایل‌ها با
+              همان سیاست انتقال فایل بارگذاری و سپس در کلیپ‌بورد ویندوز قرار می‌گیرند.
+            </p>
+          </section>
+        </div>
       </Dialog>
 
       <SessionFilesDialog open={filesOpen} onOpenChange={setFilesOpen} sessionId={id} />

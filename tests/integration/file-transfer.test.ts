@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import WebSocket from "ws";
+import type { ServerToClient } from "@netplus/shared";
 import { createTestServer, createUserViaAdmin, createApplication, assign, type TestServer } from "../helpers/server.js";
 import { TestClient } from "../helpers/http.js";
 import { FakeAgent } from "../helpers/fake-agent.js";
@@ -49,9 +51,13 @@ describe("server-mediated session file transfer", () => {
   let bothApp: string;
   let uploadOnlyApp: string;
   let disabledApp: string;
+  let clipboardApp: string;
   let bothSession: string;
   let uploadOnlySession: string;
   let disabledSession: string;
+  let clipboardSession: string;
+  let bothWsToken: string;
+  let clipboardWsToken: string;
   let userId: string;
 
   const upload = async (sessionId: string, filename: string, bytes: Uint8Array, extra: Record<string, string> = {}) =>
@@ -69,6 +75,21 @@ describe("server-mediated session file transfer", () => {
       const transfer = result.data.transfers.find((entry) => entry.id === transferId);
       return transfer && statuses.includes(transfer.status) ? transfer : null;
     });
+
+  const openSessionSocket = async (sessionId: string, wsToken: string) => {
+    const socket = new WebSocket(`${server.baseUrl.replace(/^http/, "ws")}/ws/session/${sessionId}`, [`npv1.${wsToken}`]);
+    const messages: ServerToClient[] = [];
+    socket.on("message", (data, isBinary) => {
+      if (isBinary) return;
+      try {
+        messages.push(JSON.parse(data.toString()) as ServerToClient);
+      } catch {
+        /* ignore malformed test input */
+      }
+    });
+    await waitUntil(async () => (messages.some((message) => message.type === "ready") ? true : null), 5_000);
+    return { socket, messages };
+  };
 
   beforeAll(async () => {
     downloadDir = await mkdtemp(join(tmpdir(), "netplus-file-transfer-download-"));
@@ -106,13 +127,19 @@ describe("server-mediated session file transfer", () => {
       hostId: agent.hostId,
       policy: { ...TOTAL_QUOTA_POLICY, fileTransfer: "disabled", allowedDirectories: [downloadDir] },
     });
-    for (const app of [bothApp, uploadOnlyApp, disabledApp]) await assign(admin, app, "user", userId);
+    clipboardApp = await createApplication(admin, {
+      name: "Clipboard Files",
+      executablePath: "C:\\Windows\\System32\\charmap.exe",
+      hostId: agent.hostId,
+      policy: { ...TOTAL_QUOTA_POLICY, clipboard: "readwrite", allowedDirectories: [downloadDir] },
+    });
+    for (const app of [bothApp, uploadOnlyApp, disabledApp, clipboardApp]) await assign(admin, app, "user", userId);
 
     user = new TestClient(server.baseUrl);
     expect((await user.login("file.user@test.local", USER_PASSWORD)).status).toBe(200);
 
     const launch = async (app: string) => {
-      const result = await user.post<{ sessionId: string }>(`/api/v1/portal/applications/${app}/launch`, {});
+      const result = await user.post<{ sessionId: string; wsToken: string }>(`/api/v1/portal/applications/${app}/launch`, {});
       expect(result.status, JSON.stringify(result.data)).toBe(201);
       const sessionId = result.data.sessionId;
       // Wait by session id, not by array index: the fake agent can receive the
@@ -128,11 +155,16 @@ describe("server-mediated session file transfer", () => {
         const files = await history(sessionId);
         return files.status === 200 && files.data.session.id === sessionId && files.data.session.status === "running";
       });
-      return sessionId;
+      return { sessionId, wsToken: result.data.wsToken };
     };
-    bothSession = await launch(bothApp);
-    uploadOnlySession = await launch(uploadOnlyApp);
-    disabledSession = await launch(disabledApp);
+    const both = await launch(bothApp);
+    bothSession = both.sessionId;
+    bothWsToken = both.wsToken;
+    uploadOnlySession = (await launch(uploadOnlyApp)).sessionId;
+    disabledSession = (await launch(disabledApp)).sessionId;
+    const clipboard = await launch(clipboardApp);
+    clipboardSession = clipboard.sessionId;
+    clipboardWsToken = clipboard.wsToken;
   });
 
   afterAll(async () => {
@@ -325,5 +357,66 @@ describe("server-mediated session file transfer", () => {
       `/api/v1/portal/sessions/${bothSession}/files/${transfer.id}/content`,
     );
     expect(content.status).toBe(404);
+  });
+
+  it("pastes uploaded files into the remote clipboard and returns the remote file list", async () => {
+    const bytes = Buffer.from("clipboard paste", "utf8");
+    const uploaded = await upload(clipboardSession, "clip-note.txt", bytes);
+    expect(uploaded.status, JSON.stringify(uploaded.data)).toBe(201);
+    const transferId = uploaded.data.transfer!.id;
+    await waitForStatus(clipboardSession, transferId, ["completed"]);
+
+    const { socket, messages } = await openSessionSocket(clipboardSession, clipboardWsToken);
+    try {
+      socket.send(JSON.stringify({ type: "clipboard.files.paste", transferIds: [transferId] }));
+      const paste = await waitUntil(
+        async () =>
+          agent.clipboardFilePastes.find(
+            (entry) => entry.sessionId === clipboardSession && entry.paths.some((path) => path.endsWith("clip-note.txt")),
+          ) ?? null,
+      );
+      expect(paste.paths).toHaveLength(1);
+      const ack = await waitUntil(async () => messages.find((message) => message.type === "clipboard.files.result") ?? null);
+      expect(ack).toMatchObject({ ok: true, count: 1 });
+
+      socket.send(JSON.stringify({ type: "clipboard.files.read" }));
+      const read = await waitUntil(async () => agent.clipboardFileReads.find((entry) => entry.sessionId === clipboardSession) ?? null);
+      const remotePath = join(downloadDir, "remote.txt");
+      agent.respondClipboardFiles(clipboardSession, read.requestId, [{ path: remotePath, sizeBytes: 6 }]);
+      const list = await waitUntil(async () => messages.find((message) => message.type === "clipboard.files") ?? null);
+      expect(list.canDownload).toBe(true);
+      expect(list.files).toEqual([expect.objectContaining({ name: "remote.txt", path: remotePath, sizeBytes: 6 })]);
+
+      const audit = await waitUntil(async () => {
+        const rows = await server.db.query<{ action: string }>(
+          "SELECT action FROM audit_events WHERE object_type='session' AND object_id=$1 AND action LIKE 'clipboard.files_%'",
+          [clipboardSession],
+        );
+        return rows.rows.length >= 2 ? rows.rows : null;
+      });
+      expect(audit.map((row) => row.action)).toEqual(
+        expect.arrayContaining(["clipboard.files_paste", "clipboard.files_read"]),
+      );
+    } finally {
+      socket.close();
+    }
+  });
+
+  it("denies file clipboard paste when the clipboard policy is disabled", async () => {
+    const uploaded = await upload(bothSession, "clipboard-denied.txt", Buffer.from("denied clipboard", "utf8"));
+    expect(uploaded.status, JSON.stringify(uploaded.data)).toBe(201);
+    await waitForStatus(bothSession, uploaded.data.transfer!.id, ["completed"]);
+    const { socket, messages } = await openSessionSocket(bothSession, bothWsToken);
+    try {
+      socket.send(JSON.stringify({ type: "clipboard.files.paste", transferIds: [uploaded.data.transfer!.id] }));
+      const error = await waitUntil(
+        async () =>
+          messages.find((message) => message.type === "error" && message.code === "CLIPBOARD_DENIED") ?? null,
+      );
+      expect(error).toMatchObject({ code: "CLIPBOARD_DENIED" });
+      expect(agent.clipboardFilePastes.some((entry) => entry.sessionId === bothSession)).toBe(false);
+    } finally {
+      socket.close();
+    }
   });
 });

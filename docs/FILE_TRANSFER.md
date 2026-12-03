@@ -1,6 +1,6 @@
 # Session file transfer
 
-Status: **implemented vertical slice, tested against the real API and a protocol-level host agent; real Windows filesystem smoke passed.** This is a server-mediated session-directory transfer, **not** drive redirection and **not** malware scanning. Treat it as pre-release.
+Status: **implemented vertical slice, tested against the real API and a protocol-level host agent; real Windows filesystem smoke passed.** This is a server-mediated session-directory transfer, **not** drive redirection and **not** malware scanning. The file clipboard (CF_HDROP) builds on the same transfer policy; real-browser Ctrl+V into a real Windows application remains manual evidence. Treat it as pre-release.
 
 ## What works
 
@@ -11,6 +11,7 @@ Status: **implemented vertical slice, tested against the real API and a protocol
 - Upload bytes are fetched by the agent from a one-time HMAC-signed URL, SHA-256 verified, then written with exclusive create (or an explicit user-consented replace).
 - Download bytes are read only from the real paths under `allowedDirectories` plus the agent-managed session directory, size-capped, hashed locally, and POSTed to a one-time callback URL.
 - Every request, denial, completion and failure is audited without file content or token material. No fake success path exists: the UI shows the row reported by the API.
+- The file clipboard (CF_HDROP) uses the same upload/download path: browser-pasted files are uploaded first and then set as the Windows file list; the remote file list can be read and downloaded without bypassing policy. See the dedicated section below.
 
 ## Flow
 
@@ -29,6 +30,29 @@ Status: **implemented vertical slice, tested against the real API and a protocol
 3. The agent resolves the real path, rejects symlinks and paths outside `allowedDirectories` (plus the per-session directory), checks extension/size, hashes the bytes and `POST`s them to the callback URL.
 4. The callback atomically claims the row (`pending` → `in_progress`), verifies size/hash, stores a short-lived spool file, marks `completed` and audits.
 5. The browser polls `GET /api/v1/portal/sessions/:id/files`, then downloads from `GET /api/v1/portal/sessions/:id/files/:transferId/content` (owner-only). Completed spool files expire after the retention window.
+
+## File clipboard (CF_HDROP)
+
+Status: **implemented vertical slice, tested at protocol/API level and with host-agent filesystem policy tests; real-browser Ctrl+V into Explorer is not yet automated.** Text clipboard remains unchanged.
+
+### Browser → remote (paste files into the session)
+
+1. The browser uploads each chosen file through the existing `POST /api/v1/portal/sessions/:id/files/upload` path. Filename, extension, size, quota, active-transfer, session and host checks are the same as a normal upload; the browser never sends a host path.
+2. After every upload reaches `completed`, the session WebSocket sends `{ "type": "clipboard.files.paste", "transferIds": [...] }` (maximum 20 ids).
+3. The control plane re-loads every transfer row and verifies that it belongs to this user, session and host, is an upload, is completed and has an agent-reported absolute `remotePath` whose basename matches the transfer. It re-checks the current `fileTransfer` upload direction and extension policy, then sends `session.clipboard.files` with the derived paths.
+4. The host agent re-confines every path to `<fileTransferRoot>/<sessionId>`, rejects symlinks, non-regular files, duplicate paths, extension/size violations and any path outside the session directory. Only then does it set the Windows CF_HDROP file list via `System.Windows.Forms.Clipboard.SetFileDropList` in an STA PowerShell process. The result is a typed `session.clipboard.files.result`; the browser shows success only after that acknowledgment.
+5. Ctrl+V in Explorer or a Windows application then pastes the files from the agent-managed session directory. The files are not copied into an arbitrary host directory by this feature.
+
+Required policy: `clipboard` must be `write` or `readwrite`, **and** `fileTransfer` must be `upload` or `both`. Access is re-evaluated at paste time. The browser caps one paste at 10 files to stay near the existing 12-uploads/minute limiter; the protocol accepts at most 20 transfer ids.
+
+### Remote → browser (read the remote file list)
+
+1. The browser sends `{ "type": "clipboard.files.read" }`; the control plane requires `clipboard` `read`/`readwrite` and a live session.
+2. The agent reads CF_HDROP with `Get-Clipboard -Format FileDropList`, then keeps only regular, non-symlink files that resolve inside `policy.allowedDirectories` or the session transfer directory and satisfy the download extension policy.
+3. The control plane validates the path shape and sends `{ "type": "clipboard.files", "files": [{name,path,sizeBytes}], "canDownload": true|false }`. Downloading a listed file still uses the normal `POST /files/download` flow, which re-checks `fileTransfer` (`download`/`both`), allowed directories, extension and size on both the API and the agent.
+4. If `fileTransfer` does not allow download, the list may still be read (clipboard `read` policy) but `canDownload` is false and the UI disables the download action. No bytes bypass the transfer policy.
+
+The API audits `clipboard.files_paste`, `clipboard.files_read` and `clipboard.files_denied` with counts/codes only; paths and file content are not written to audit details. This is not drive redirection, not a virtual drive and not a clipboard format proxy for images/HTML.
 
 ## Policy and limits
 
@@ -91,8 +115,11 @@ Host agent: files are stored under `NETPLUS_AGENT_FILE_TRANSFER_ROOT` when set, 
 
 ## Evidence
 
-- `tests/integration/file-transfer.test.ts` — 6 passed: upload happy path + audit, download happy path + owner-only content, disabled/one-way policy denial, traversal/extension/size rejection, one-time upload and download token replay, cross-user 404.
-- `tests/unit/agent-file-transfer.test.ts` — path confinement, no-overwrite/consent-overwrite, sibling-prefix escape, symlink policy boundary, extension/size, pinned-origin fetch/POST, agent policy gate and missing-URL fail-closed.
+- `tests/integration/file-transfer.test.ts` — 8 passed: upload/download happy path + audit, disabled/one-way policy denial, traversal/extension/size rejection, one-time upload and download token replay, cross-user 404, clipboard paste authorization/result/audit, clipboard paste denial when the clipboard policy is disabled, and remote file-list read with `canDownload`.
+- `tests/unit/agent-file-transfer.test.ts` — path confinement, no-overwrite/consent-overwrite, sibling-prefix escape, extension/size, pinned-origin fetch/POST, agent policy gate and missing-URL fail-closed.
+- `tests/unit/clipboard-files.test.ts` — CF_HDROP list parsing/normalization, session-directory confinement, symlink rejection, extension/size/count/duplicate rejection, policy-root filtering.
+- `tests/unit/clipboard-service.test.ts` — paste transfer binding (user/session/host), direction/status, remote path basename, extension and duplicate-path authorization.
+- `tests/unit/agent-control-validation.test.ts` — typed clipboard file messages accepted; empty/oversized/malformed payloads rejected.
 - `tests/unit/file-transfer-token.test.ts` — HMAC round-trip, tamper, wrong secret, expiry, malformed claims.
 - `tests/unit/file-transfer-validation.test.ts` — shared filename/path/extension rules.
 - `tests/windows/file-transfer.test.ts` — opt-in real Windows NTFS smoke (`NETPLUS_REAL_FILE_TRANSFER=1`), passed on this host.
@@ -101,10 +128,10 @@ Run:
 
 ```powershell
 pnpm exec vitest run tests/integration/file-transfer.test.ts
-pnpm exec vitest run tests/unit/file-transfer-validation.test.ts tests/unit/file-transfer-token.test.ts tests/unit/agent-file-transfer.test.ts
+pnpm exec vitest run tests/unit/file-transfer-validation.test.ts tests/unit/file-transfer-token.test.ts tests/unit/agent-file-transfer.test.ts tests/unit/clipboard-files.test.ts tests/unit/clipboard-service.test.ts tests/unit/agent-control-validation.test.ts
 $env:NETPLUS_REAL_FILE_TRANSFER="1"; pnpm exec vitest run --config vitest.windows.config.ts tests/windows/file-transfer.test.ts
 ```
 
 ## Not complete
 
-No antivirus/content scanning, no drive redirection, no file preview, no resumable/parallel chunk transfer, no cancellation UI, no admin transfer browser, no per-org storage quota, no shared spool for multi-instance control planes, and no physical-device/real-browser E2E of the dialog. The Windows smoke exercises the filesystem primitives, not a real application writing to the session folder.
+No antivirus/content scanning, no drive redirection, no file preview, no resumable/parallel chunk transfer, no cancellation UI, no admin transfer browser, no per-org storage quota, no shared spool for multi-instance control planes, and no physical-device/real-browser E2E of the dialog. The file clipboard does **not** implement image/HTML clipboard formats, does **not** make pasted files appear as a virtual drive, and has **not** been accepted end-to-end by a real Explorer Ctrl+V on a physical host in this repository; the Windows smoke exercises the filesystem primitives, not a real application writing to the session folder.

@@ -32,6 +32,13 @@ describe("host-agent control message runtime validation", () => {
       { type: "ping", ts: Date.now() },
       { type: "inventory.request", requestId: "request-1" },
       { type: "terminate", sessionId: "session-1", reason: "user_requested" },
+      {
+        type: "session.clipboard.files",
+        sessionId: "session-1",
+        requestId: "clipboard-1",
+        paths: ["C:\\Transfers\\session-1\\note.txt"],
+      },
+      { type: "session.clipboard.files.request", sessionId: "session-1", requestId: "clipboard-2" },
     ];
     for (const message of messages) {
       const result = parseServerToAgent(JSON.stringify(message));
@@ -65,6 +72,16 @@ describe("host-agent control message runtime validation", () => {
       JSON.stringify({ type: "hello", hostId: "h" }),
       JSON.stringify({ type: "unknown.type" }),
       JSON.stringify({ type: "session.clipboard", sessionId: "s", text: null }),
+      JSON.stringify({ type: "session.clipboard.files", sessionId: "s", requestId: "r", paths: [] }),
+      JSON.stringify({ type: "session.clipboard.files", sessionId: "s", requestId: "r", paths: [null] }),
+      JSON.stringify({
+        type: "session.clipboard.files",
+        sessionId: "s",
+        requestId: "r",
+        paths: Array.from({ length: 21 }, (_, index) => `C:\\x\\${index}.txt`),
+      }),
+      JSON.stringify({ type: "session.clipboard.files.request", sessionId: "s" }),
+      JSON.stringify({ type: "session.clipboard.files.request", sessionId: "s", requestId: 7 }),
       "null",
       "[]",
       "not json",
