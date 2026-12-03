@@ -4,8 +4,8 @@
 **Test host:** Windows 11 x64 development host (the same machine that built the installer)  
 **Date:** 2026-12-03  
 **Installer:** `NetPlus-Beta-Setup-x64.exe`  
-**Size:** 137,409,052 bytes  
-**SHA-256:** `03031900588b27f95789c2d0db60201d1e5d537fa5e42e3f6847c38e8d204899`  
+**Size:** 137,411,441 bytes  
+**SHA-256:** `318267869b4f4f5a754234bb8659d4ba0339f0e3096f46320108268dcb804a3e`  
 **Authenticode:** `NotSigned`
 
 ## What was actually tested
@@ -22,6 +22,8 @@
 | Real Windows application window streamed to browser | **PASS** | `mshta.exe` session rendered 1184×579 frames; 99.7% non-black sample; screenshot `docs/evidence/beta-session-A-20261203014011.png` |
 | Full Windows Desktop mode published and launched | **PASS** | Desktop session 1360×765, 99.86% non-black; screenshot `docs/evidence/beta-desktop-20261203.png` |
 | Desktop fullscreen control and remote cursor overlay | **PASS** | Fullscreen control present; one remote-cursor SVG rendered after pointer move |
+| Virtual application desktop shell (only the app window, Windows-like surface) | **PASS** | App window with titlebar, minimize/maximize/close, taskbar and resize handle; screenshot `docs/evidence/beta-window-shell-20261203.png` |
+| Remote window resize from the browser shell | **PASS** | Captured frame changed from 474×475 to 604×562 after dragging the shell resize handle |
 | Browser → remote file paste (upload + CF_HDROP) | **PARTIAL** | Upload was written to the session directory; `Get-Clipboard -Format FileDropList` did not confirm the final CF_HDROP in this automated run. Unit/integration coverage exists; real Explorer Ctrl+V acceptance pending |
 | Server-side deny-by-default / cross-app denial | **PASS** | Unassigned app launch returned HTTP 403 |
 | User-specific application visibility | **PASS** | User A saw only app A; User B's app was absent |

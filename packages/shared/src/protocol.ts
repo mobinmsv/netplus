@@ -54,6 +54,7 @@ export type ServerToAgent =
   | { type: "inventory.request"; requestId: string }
   | { type: "session.input"; sessionId: string; event: InputEvent }
   | { type: "session.quality"; sessionId: string; quality: QualitySettings }
+  | { type: "session.window"; sessionId: string; action: "resize"; width: number; height: number }
   | {
       type: "session.file";
       sessionId: string;

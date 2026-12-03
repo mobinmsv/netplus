@@ -646,6 +646,26 @@ export async function registerGateway(
               qualityBudget++;
               if (qualityBudget > 30) return;
               hub.sendToAgent(session.host_id, { type: "session.quality", sessionId: session.id, quality: message.quality });
+            } else if (message.type === "resize") {
+              if (
+                !Number.isInteger(message.width) ||
+                !Number.isInteger(message.height) ||
+                message.width < 320 ||
+                message.width > 3840 ||
+                message.height < 240 ||
+                message.height > 2160
+              ) {
+                return;
+              }
+              qualityBudget++;
+              if (qualityBudget > 30) return;
+              hub.sendToAgent(session.host_id, {
+                type: "session.window",
+                sessionId: session.id,
+                action: "resize",
+                width: message.width,
+                height: message.height,
+              });
             } else if (message.type === "clipboard.set") {
               if (typeof message.text !== "string") return;
               clipboardBudget++;

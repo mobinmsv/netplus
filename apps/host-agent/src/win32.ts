@@ -49,6 +49,11 @@ const CURSORINFO_SIZE = koffi.sizeof(CURSORINFO);
 
 const SendInput = user32.func("uint32 __stdcall SendInput(uint32 cInputs, INPUT *pInputs, int cbSize)");
 const SetCursorPos = user32.func("bool __stdcall SetCursorPos(int X, int Y)");
+const RECT = koffi.struct("RECT", { left: "long", top: "long", right: "long", bottom: "long" });
+const GetWindowRect = user32.func("bool __stdcall GetWindowRect(uintptr_t hWnd, _Out_ RECT *lpRect)");
+const SetWindowPos = user32.func(
+  "bool __stdcall SetWindowPos(uintptr_t hWnd, uintptr_t hWndInsertAfter, int X, int Y, int cx, int cy, uint32 uFlags)",
+);
 const GetCursorPos = user32.func("bool __stdcall GetCursorPos(_Out_ POINT *lpPoint)");
 const GetCursorInfo = user32.func("bool __stdcall GetCursorInfo(_Out_ CURSORINFO *pci)");
 const LoadCursorW = user32.func("uintptr_t __stdcall LoadCursorW(uintptr_t hInstance, uintptr_t lpCursorName)");
@@ -221,6 +226,20 @@ export function pressKey(code: string): void {
 
 export function setCursor(x: number, y: number): void {
   SetCursorPos(Math.round(x), Math.round(y));
+}
+
+/**
+ * Resizes the session-owned top-level window. The caller supplies the HWND
+ * from its own captured target; no browser-provided window handle is accepted.
+ * Returns false when Windows rejected the request (fixed-size dialogs, etc.).
+ */
+export function resizeWindow(hwnd: number, width: number, height: number): boolean {
+  if (!hwnd || !Number.isFinite(width) || !Number.isFinite(height)) return false;
+  const w = Math.max(320, Math.min(3840, Math.round(width)));
+  const h = Math.max(240, Math.min(2160, Math.round(height)));
+  const rect = { left: 0, top: 0, right: 0, bottom: 0 };
+  if (!GetWindowRect(hwnd, rect)) return false;
+  return Boolean(SetWindowPos(hwnd, 0, rect.left, rect.top, w, h, 0x0004 | 0x0010));
 }
 
 export function mouseButton(button: number, action: "down" | "up"): void {

@@ -35,6 +35,7 @@ import {
   keyDown,
   keyUp,
   mouseButton,
+  resizeWindow,
   setCursor,
   typeUnicode,
   wheel,
@@ -349,6 +350,18 @@ export class HostAgent {
           session.quality = clampQuality(message.quality);
           session.lastFrameHash = null;
           session.lastFrameSentAt = 0;
+        }
+        break;
+      }
+      case "session.window": {
+        const session = this.sessions.get(message.sessionId);
+        if (!session || session.stopped) return;
+        // Only the window this session launched may be resized. Desktop
+        // sessions are monitor captures and have no single app window.
+        if (session.target.kind !== "window") return;
+        if (message.action !== "resize") return;
+        if (!resizeWindow(session.target.hwnd, message.width, message.height)) {
+          console.warn("[agent] window resize refused by Windows");
         }
         break;
       }

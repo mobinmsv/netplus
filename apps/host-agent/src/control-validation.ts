@@ -104,6 +104,13 @@ export const ServerToAgentSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("session.input"), sessionId: identifier, event: InputEventSchema }),
   z.object({ type: z.literal("session.quality"), sessionId: identifier, quality: QualitySettingsSchema }),
   z.object({
+    type: z.literal("session.window"),
+    sessionId: identifier,
+    action: z.literal("resize"),
+    width: z.number().int().min(320).max(3840),
+    height: z.number().int().min(240).max(2160),
+  }),
+  z.object({
     type: z.literal("session.file"),
     sessionId: identifier,
     transferId: z.string().min(1).max(128),

@@ -8,12 +8,15 @@ import {
   Gauge,
   Keyboard,
   Loader2,
+  Maximize2,
   Minimize2,
+  Minus,
   MonitorSmartphone,
   Power,
   RefreshCw,
   Signal,
   WifiOff,
+  X,
 } from "lucide-react";
 import { Badge, Button, Dialog, Select, Separator, cn, useToast } from "@netplus/ui";
 import {
@@ -195,6 +198,16 @@ export function SessionPage() {
   const [remoteCursor, setRemoteCursor] = React.useState<{ visible: boolean; x: number; y: number; shape: CursorShape } | null>(null);
   const [isFullscreen, setIsFullscreen] = React.useState(false);
   const [fit, setFit] = React.useState<{ width: number; height: number } | null>(null);
+  const [windowSize, setWindowSize] = React.useState({ width: 1040, height: 680 });
+  const [windowMaximized, setWindowMaximized] = React.useState(false);
+  const [windowMinimized, setWindowMinimized] = React.useState(false);
+  const [resizingWindow, setResizingWindow] = React.useState(false);
+  const canvasWrapRef = React.useRef<HTMLDivElement>(null);
+  const restoreSizeRef = React.useRef({ width: 1040, height: 680 });
+  const resizeStartRef = React.useRef<{ x: number; y: number; width: number; height: number } | null>(null);
+  const initialResizeSentRef = React.useRef(false);
+  const userResizedRef = React.useRef(false);
+  const frameFitRef = React.useRef("");
   const isDesktop = kind === "desktop";
 
   const send = React.useCallback((message: ClientToServer) => {
@@ -400,7 +413,7 @@ export function SessionPage() {
   // object-fit: contain already prevents distortion, but an exact box also
   // keeps pointer mapping and the focus ring aligned with the visible pixels.
   React.useEffect(() => {
-    const element = wrapRef.current;
+    const element = canvasWrapRef.current;
     if (!element || typeof ResizeObserver === "undefined") return;
     const update = () => {
       const rect = element.getBoundingClientRect();
@@ -413,7 +426,7 @@ export function SessionPage() {
     observer.observe(element);
     update();
     return () => observer.disconnect();
-  }, [dimensions]);
+  }, [dimensions, windowSize, windowMinimized, isDesktop]);
 
   React.useEffect(() => {
     const onChange = () => setIsFullscreen(document.fullscreenElement === pageRef.current);
@@ -708,6 +721,91 @@ export function SessionPage() {
     if (files.length > 0) void uploadAndPasteFiles(files);
   };
 
+  const clampWindowSize = (width: number, height: number) => {
+    const rect = wrapRef.current?.getBoundingClientRect();
+    const maxWidth = rect ? Math.max(480, rect.width - 40) : 1280;
+    const maxHeight = rect ? Math.max(320, rect.height - 90) : 900;
+    return {
+      width: Math.min(maxWidth, Math.max(480, Math.round(width))),
+      height: Math.min(maxHeight, Math.max(320, Math.round(height))),
+    };
+  };
+
+  const sendWindowResize = (size: { width: number; height: number }) => {
+    send({ type: "resize", width: size.width, height: size.height });
+  };
+
+  const startWindowResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    userResizedRef.current = true;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    resizeStartRef.current = { x: event.clientX, y: event.clientY, width: windowSize.width, height: windowSize.height };
+    setResizingWindow(true);
+  };
+
+  const moveWindowResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    const start = resizeStartRef.current;
+    if (!start) return;
+    setWindowSize(clampWindowSize(start.width + event.clientX - start.x, start.height + event.clientY - start.y));
+  };
+
+  const endWindowResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!resizeStartRef.current) return;
+    resizeStartRef.current = null;
+    event.currentTarget.releasePointerCapture(event.pointerId);
+    setResizingWindow(false);
+    sendWindowResize(windowSize);
+  };
+
+  const maximizeWindow = () => {
+    userResizedRef.current = true;
+    if (windowMaximized) {
+      setWindowMaximized(false);
+      const restore = clampWindowSize(restoreSizeRef.current.width, restoreSizeRef.current.height);
+      setWindowSize(restore);
+      sendWindowResize(restore);
+      return;
+    }
+    restoreSizeRef.current = windowSize;
+    const rect = wrapRef.current?.getBoundingClientRect();
+    const size = clampWindowSize((rect?.width ?? 1200) - 40, (rect?.height ?? 800) - 90);
+    setWindowMaximized(true);
+    setWindowMinimized(false);
+    setWindowSize(size);
+    sendWindowResize(size);
+  };
+
+  React.useEffect(() => {
+    if (isDesktop) return;
+    const rect = wrapRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const size = clampWindowSize(Math.min(1120, rect.width - 64), Math.min(760, rect.height - 96));
+    setWindowSize(size);
+    restoreSizeRef.current = size;
+    // Only size once when the application desktop mounts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDesktop]);
+
+  React.useEffect(() => {
+    if (isDesktop || status !== "connected" || initialResizeSentRef.current) return;
+    initialResizeSentRef.current = true;
+    sendWindowResize(windowSize);
+    // Resize the remote app to the shell window on first connection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDesktop, status]);
+
+  React.useEffect(() => {
+    if (isDesktop || status !== "connected" || userResizedRef.current) return;
+    const { width, height } = dimensions;
+    if (!width || !height) return;
+    const key = `${width}x${height}`;
+    if (frameFitRef.current === key) return;
+    frameFitRef.current = key;
+    // Fixed-size dialogs often ignore the initial resize request. Fit the
+    // browser window to the actual captured frame so there is no dead space.
+    setWindowSize(clampWindowSize(width, height + 36));
+  }, [dimensions, isDesktop, status]);
+
   const requestClipboardDownload = async (file: ClipboardFileInfo) => {
     setClipboardDownloadPath(file.path);
     try {
@@ -725,6 +823,45 @@ export function SessionPage() {
       setClipboardDownloadPath(null);
     }
   };
+
+  const remoteSurface = (
+    <div
+      ref={canvasWrapRef}
+      className="relative flex h-full w-full items-center justify-center overflow-hidden"
+      style={fit ? { width: `${fit.width}px`, height: `${fit.height}px` } : undefined}
+    >
+      <canvas
+        ref={canvasRef}
+        className="remote-canvas h-full w-full max-h-full max-w-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
+        tabIndex={0}
+        aria-label="سطح دسکتاپ یا برنامه‌ی ریموت"
+        aria-describedby="remote-canvas-help"
+        aria-keyshortcuts="Escape"
+        onPointerMove={onPointerMove}
+        onPointerDown={onPointerDown}
+        onPointerUp={onPointerUp}
+        onWheel={onWheel}
+        onKeyDown={handleCanvasKeyDown}
+        onKeyUp={handleCanvasKeyUp}
+        onFocus={() => setKeyboardActive(true)}
+        onBlur={() => setKeyboardActive(false)}
+        onContextMenu={(event) => event.preventDefault()}
+      />
+      {status === "connected" && remoteCursor?.visible && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute z-20"
+          style={{
+            left: `${remoteCursor.x * 100}%`,
+            top: `${remoteCursor.y * 100}%`,
+            transform: remoteCursor.shape === "arrow" ? "translate(-3px, -2px)" : "translate(-50%, -50%)",
+          }}
+        >
+          <RemoteCursorGlyph shape={remoteCursor.shape} />
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div ref={pageRef} className="flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[oklch(0.1_0.02_268)] text-foreground" dir={locale === "fa" ? "rtl" : "ltr"}>
@@ -831,41 +968,65 @@ export function SessionPage() {
         <p id="remote-canvas-help" className="sr-only">
           برای کنترل صفحه‌کلید ریموت، روی این ناحیه کلیک کنید یا با Tab به آن بروید. برای آزادسازی کیبورد و بازگشت به کنترل‌های صفحه، Escape بزنید.
         </p>
-        <div
-          className="relative h-full w-full"
-          style={fit ? { width: `${fit.width}px`, height: `${fit.height}px` } : undefined}
-        >
-          <canvas
-            ref={canvasRef}
-            className="remote-canvas h-full w-full max-h-full max-w-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
-            tabIndex={0}
-            aria-label="سطح دسکتاپ یا برنامه‌ی ریموت"
-            aria-describedby="remote-canvas-help"
-            aria-keyshortcuts="Escape"
-            onPointerMove={onPointerMove}
-            onPointerDown={onPointerDown}
-            onPointerUp={onPointerUp}
-            onWheel={onWheel}
-            onKeyDown={handleCanvasKeyDown}
-            onKeyUp={handleCanvasKeyUp}
-            onFocus={() => setKeyboardActive(true)}
-            onBlur={() => setKeyboardActive(false)}
-            onContextMenu={(event) => event.preventDefault()}
-          />
-          {status === "connected" && remoteCursor?.visible && (
+        {isDesktop ? (
+          remoteSurface
+        ) : (
+          <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[radial-gradient(circle_at_30%_20%,oklch(0.3_0.07_250),oklch(0.13_0.03_265)_52%,oklch(0.08_0.02_270))] p-4 pb-16">
+            <div className="pointer-events-none absolute inset-0 opacity-[0.06] [background-image:linear-gradient(oklch(1_0_0/0.5)_1px,transparent_1px),linear-gradient(90deg,oklch(1_0_0/0.5)_1px,transparent_1px)] [background-size:48px_48px]" />
             <div
-              aria-hidden="true"
-              className="pointer-events-none absolute z-20"
-              style={{
-                left: `${remoteCursor.x * 100}%`,
-                top: `${remoteCursor.y * 100}%`,
-                transform: remoteCursor.shape === "arrow" ? "translate(-3px, -2px)" : "translate(-50%, -50%)",
-              }}
+              className={cn(
+                "relative flex max-h-full max-w-full flex-col overflow-hidden rounded-lg border border-white/15 bg-[#0d1320] shadow-2xl shadow-black/50",
+                resizingWindow && "select-none",
+              )}
+              style={{ width: windowSize.width, height: windowSize.height, display: windowMinimized ? "none" : undefined }}
+              role="dialog"
+              aria-label={`پنجره‌ی ${title}`}
             >
-              <RemoteCursorGlyph shape={remoteCursor.shape} />
+              <div className="flex h-9 shrink-0 items-center gap-2 border-b border-white/10 bg-[#1a2333] px-3">
+                <span className="size-2.5 rounded-full bg-[#ff5f57]" aria-hidden="true" />
+                <span className="size-2.5 rounded-full bg-[#febc2e]" aria-hidden="true" />
+                <span className="size-2.5 rounded-full bg-[#28c840]" aria-hidden="true" />
+                <span className="ms-2 min-w-0 flex-1 truncate text-xs font-medium text-white/85">{title}</span>
+                <button type="button" className="grid size-6 place-items-center rounded text-white/65 hover:bg-white/10 hover:text-white" onClick={() => setWindowMinimized(true)} aria-label="کوچک کردن پنجره">
+                  <Minus className="size-3.5" />
+                </button>
+                <button type="button" className="grid size-6 place-items-center rounded text-white/65 hover:bg-white/10 hover:text-white" onClick={maximizeWindow} aria-label={windowMaximized ? "بازگردانی اندازه‌ی پنجره" : "بزرگ کردن پنجره"}>
+                  {windowMaximized ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+                </button>
+                <button type="button" className="grid size-6 place-items-center rounded text-white/65 hover:bg-red-500/80 hover:text-white" onClick={() => void endSession()} aria-label="بستن نشست">
+                  <X className="size-3.5" />
+                </button>
+              </div>
+              <div className="relative min-h-0 flex-1 bg-black">{remoteSurface}</div>
+              <div
+                role="separator"
+                aria-label="تغییر اندازه‌ی پنجره"
+                className="absolute bottom-0 end-0 z-10 size-4 cursor-nwse-resize touch-none bg-[linear-gradient(135deg,transparent_45%,rgba(255,255,255,0.45)_45%,rgba(255,255,255,0.45)_55%,transparent_55%)]"
+                onPointerDown={startWindowResize}
+                onPointerMove={moveWindowResize}
+                onPointerUp={endWindowResize}
+              />
             </div>
-          )}
-        </div>
+            <div className="absolute inset-x-0 bottom-0 z-30 flex h-11 items-center gap-2 border-t border-white/10 bg-[#0b111d]/95 px-3 text-xs text-white/80 shadow-[0_-8px_24px_rgba(0,0,0,0.25)] backdrop-blur">
+              <button type="button" className="flex h-7 items-center gap-2 rounded px-2 hover:bg-white/10" onClick={() => navigate("/")}>
+                <span className="grid size-4 place-items-center rounded-sm bg-primary text-[9px] font-bold text-primary-foreground">N</span>
+                برنامه‌ها
+              </button>
+              <Separator orientation="vertical" className="h-5 bg-white/15" />
+              <button
+                type="button"
+                className={cn("flex h-7 min-w-0 items-center gap-2 rounded px-2 text-start hover:bg-white/10", !windowMinimized && "bg-white/10")}
+                onClick={() => setWindowMinimized(false)}
+              >
+                <span className="grid size-4 place-items-center rounded-sm bg-primary/20 text-[9px] text-primary">{(title || "A").slice(0, 1)}</span>
+                <span className="max-w-48 truncate">{title}</span>
+              </button>
+              <span className="ms-auto font-mono text-[11px] text-white/55">
+                {new Date().toLocaleTimeString(locale === "fa" ? "fa-IR" : "en-US", { hour: "2-digit", minute: "2-digit" })}
+              </span>
+            </div>
+          </div>
+        )}
         {dragActive && (
           <div className="pointer-events-none absolute inset-3 z-10 grid place-items-center rounded-control border-2 border-dashed border-primary/70 bg-background/80 p-6 text-center backdrop-blur-sm">
             <div>
