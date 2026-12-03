@@ -140,6 +140,7 @@ $proc = Get-AgentProcess
 if ($null -ne $proc) {
   Write-Host ("NetPlus Host Agent is already running (PID {0})." -f $proc.Id) -ForegroundColor Green
   Show-Status
+  if (-not $Autostart -and -not $NoPrompt) { Read-Host 'Press Enter to close' | Out-Null }
   exit 0
 }
 
@@ -149,14 +150,43 @@ if ($Autostart -and -not $configExists) {
   exit 0
 }
 
+$manifestOrigin = ''
 # Resolve the default server from the installed manifest when available.
-if ([string]::IsNullOrWhiteSpace($ServerUrl) -and (Test-Path -LiteralPath $ManifestPath -PathType Leaf)) {
+if (Test-Path -LiteralPath $ManifestPath -PathType Leaf) {
   try {
     $manifest = Get-Content -LiteralPath $ManifestPath -Raw | ConvertFrom-Json
-    if ($manifest.publicOrigin) { $ServerUrl = [string]$manifest.publicOrigin }
+    if ($manifest.publicOrigin) {
+      $manifestOrigin = ([string]$manifest.publicOrigin).TrimEnd('/')
+      if ([string]::IsNullOrWhiteSpace($ServerUrl)) { $ServerUrl = $manifestOrigin }
+    }
   } catch { }
 }
 if ([string]::IsNullOrWhiteSpace($ServerUrl)) { $ServerUrl = 'http://127.0.0.1:8080' }
+
+# A config from an older installation may point at a different control plane.
+# Reusing it silently leaves the agent reconnecting forever with no host online.
+if ($configExists -and $manifestOrigin) {
+  $existing = $null
+  try { $existing = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json } catch { }
+  $existingOrigin = if ($existing -and $existing.server) { ([string]$existing.server).TrimEnd('/') } else { '' }
+  if ($existingOrigin -and ($existingOrigin -ne $manifestOrigin)) {
+    if ($Autostart -or $NoPrompt) {
+      Write-AgentLog ("Agent config points to " + $existingOrigin + " but installed server is " + $manifestOrigin + "; re-enrollment is required")
+      Write-Host 'The saved agent config points to a different NetPlus server. Delete the config or run the Start Menu launcher and re-enroll.' -ForegroundColor Yellow
+      exit 2
+    }
+    Write-Host ''
+    Write-Host 'The saved agent config points to a different NetPlus server:' -ForegroundColor Yellow
+    Write-Host ('  saved:     ' + $existingOrigin)
+    Write-Host ('  installed: ' + $manifestOrigin)
+    $answer = Read-Host 'Re-enroll this agent against the installed server? [Y/n]'
+    if ($answer -match '^(?i)n') { exit 1 }
+    Move-Item -LiteralPath $ConfigPath -Destination ($ConfigPath + '.old-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) -Force
+    Remove-Item -LiteralPath $PidPath -Force -ErrorAction SilentlyContinue
+    $configExists = $false
+    $Token = ''
+  }
+}
 
 if (-not $configExists -and -not $Token) {
   if ($Autostart -or $NoPrompt) {
@@ -294,3 +324,4 @@ if (-not $NoAutostart -and -not $Autostart) {
 Write-Host ''
 Write-Host 'NetPlus Host Agent started in this Windows session.' -ForegroundColor Green
 Show-Status
+if (-not $Autostart -and -not $NoPrompt) { Read-Host 'Press Enter to close' | Out-Null }

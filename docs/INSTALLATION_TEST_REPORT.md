@@ -4,8 +4,8 @@
 **Test host:** Windows 11 x64 development host (the same machine that built the installer)  
 **Date:** 2026-12-03  
 **Installer:** `NetPlus-Beta-Setup-x64.exe`  
-**Size:** 137,411,441 bytes  
-**SHA-256:** `318267869b4f4f5a754234bb8659d4ba0339f0e3096f46320108268dcb804a3e`  
+**Size:** 137,411,828 bytes  
+**SHA-256:** `2e27b670db9b34a4a555970117d7723e66386aa132dfa6e70a3d87428473755d`  
 **Authenticode:** `NotSigned`
 
 ## What was actually tested
