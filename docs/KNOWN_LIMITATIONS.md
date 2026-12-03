@@ -8,9 +8,9 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 3. **No real-host filesystem isolation** or guaranteed safe Open/Save dialog behavior. Server-mediated session file transfer is implemented (see `docs/FILE_TRANSFER.md`), but it writes only inside an agent-managed session folder and reads only policy-allowed directories; it is not OS-level per-user file isolation.
 4. **No built-in TLS/certificate manager.** Production must use a reverse proxy and HTTPS/WSS. Cookies are production-`Secure`, but HTTP dev must remain loopback.
 5. **Clipboard is text-only** via a PowerShell bridge; image/file clipboard and full browser E2E tests are pending. Policy is enforced in the control plane and agent, and agent clipboard messages are host-bound.
-6. **No maintained dependency CVE programme or independent penetration test is complete.** `pnpm audit --prod` reported **0 advisories across 183 production dependencies** after the dependency upgrade, and the CycloneDX SBOM lists 147 production components. These are point-in-time results, not a maintained CVE programme. An independent read-only audit report exists at `docs/INDEPENDENT_SECURITY_AUDIT.md`; it is not a penetration test. Treat this build as pre-release.
+6. **No maintained dependency CVE programme or independent penetration test is complete.** `pnpm audit --prod` reported **0 advisories across 211 production dependencies** after the dependency upgrade, and the CycloneDX SBOM lists 147 production components. These are point-in-time results, not a maintained CVE programme. An independent read-only audit report exists at `docs/INDEPENDENT_SECURITY_AUDIT.md`; it is not a penetration test. Treat this build as pre-release.
 7. **Single control-plane instance.** Agent/session socket registries are in memory; no Redis/NATS coordination, no gateway HA.
-8. **Session recording/shadowing is absent.** There is no hidden monitoring.
+8. **Session recording is opt-in and limited; shadowing is absent.** Policy-controlled throttled frame recording, retention, admin list/download and audit exist. There is no live shadowing, hidden monitoring, input recording or tamper-evident archive.
 
 ## Transport / remote experience
 9. **RDP compatibility is absent.** The verified browser transport is authenticated WebSocket JPEG frames, not RDP.
@@ -34,12 +34,12 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 25. **No IdP-initiated login, single logout, back-channel logout or refresh-token policy.** Generic OIDC login exists, but logout remains local and SSO sessions are not propagated to the IdP.
 
 ## Product/ops
-26. **The Electron client is partial.** A sandboxed shell (`apps/electron-client`) exists and the NSIS/portable EXEs were rebuilt after the dependency upgrade, and the final final Phase 4 bundle includes the current 20:10 EXEs. Full admin mode, scanner/tray/printing/native multi-window parity and code signing/auto-update are incomplete.
-27. **No signed installers or Windows service/session worker.** The Electron NSIS/portable EXEs are unsigned; the final release bundle still needs to be rebuilt with the current EXEs. The host agent still runs via Node/TSX in development and has no MSI/service package.
+26. **The Electron client is partial.** A sandboxed shell (`apps/electron-client`) exists and unsigned NSIS/portable EXEs are included as optional artifacts. Full admin mode, scanner/tray/printing/native multi-window parity and code signing/auto-update are incomplete.
+27. **No signed installers and no per-desktop session worker.** The 0.1.0-beta.1 setup bundles Node.js and PostgreSQL but is unsigned. The host agent is intentionally started in the signed-in interactive session, not as a Session 0 service; a per-desktop session worker and clean-VM service/reboot acceptance remain incomplete. PostgreSQL and the API services run as LocalSystem in this beta.
 28. **No signed updates/rollback.** Configuration export exists; DB backup/restore scripts and a restore test exist, but encryption at rest, scheduling and retention automation are pending.
 29. **No farm synchronization, gateway redundancy, certificate rotation or live migration.**
 30. **No PDF reports, SMTP/webhook alerts, OpenTelemetry export or long-term retention scheduling.**
-31. **Reference runtime parity is unverified.** No isolated VM/trial execution; the 39.1% figure is verified/tested tracked-scope coverage, not TSplus parity.
+31. **Reference runtime parity is unverified.** No isolated VM/trial execution; the 39.1% figure is verified/tested tracked-scope coverage, not TSplus parity. The Windows lab VM exists but was not booted because free RAM was below the documented floor.
 32. **No RDP/TSplus performance baseline.** No performance superiority claim is made.
 33. **UI English copy is partial; accessibility/mobile verification is incomplete.** Playwright portal, Electron source and accessibility/mobile E2Es exist. The axe suite passed 5/1 with 0 serious/critical violations; one mobile color-contrast "incomplete" on `.font-display` was manually checked, and the supplemental admin-route sweep is skipped. No screen-reader or physical-device audit is recorded.
 34. **Maintenance mode** blocks non-super-admin launches, but other operational workflows are not paused.

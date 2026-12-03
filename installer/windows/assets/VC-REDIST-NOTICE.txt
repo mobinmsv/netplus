@@ -1,0 +1,11 @@
+Microsoft Visual C++ 2015-2022 Redistributable (x64)
+==================================================
+
+The NetPlus Beta installer bundles vc_redist.x64.exe from
+https://aka.ms/vs/17/release/vc_redist.x64.exe so that the bundled PostgreSQL
+16.9 binaries can load their Microsoft Visual C++ runtime dependencies on a
+clean Windows machine.
+
+The redistributable is installed silently only when the bundled PostgreSQL
+binaries cannot start. It is Microsoft redistributable software governed by
+the Microsoft Visual Studio license terms; it is not modified by NetPlus.

@@ -37,7 +37,9 @@ param(
   [string]$WorkDir = '',
   [string]$OutputDir = '',
   [switch]$ReuseDeps,
-  [switch]$SkipCompile
+  [switch]$SkipCompile,
+  [switch]$Beta,
+  [switch]$BuildMsi
 )
 
 $ErrorActionPreference = 'Stop'
@@ -63,6 +65,9 @@ $WixExt = Join-Path $ToolsDir '.wix\extensions\WixToolset.UI.wixext\5.0.2\wixext
 $NodeZip = Join-Path $ToolsDir 'downloads\node-v22.20.0-win-x64.zip'
 $CaddyDir = Join-Path $ToolsDir 'caddy'
 $WinSW = Join-Path $ToolsDir 'downloads\WinSW-x64.exe'
+$PostgresZip = Join-Path $ToolsDir 'downloads\postgresql-16.9-1-windows-x64-binaries.zip'
+$PostgresVersion = '16.9'
+$VCRedist = Join-Path $ToolsDir 'downloads\vc_redist.x64.exe'
 $Esbuild = Join-Path $RepoRoot 'node_modules\.pnpm\@esbuild+win32-x64@0.27.7\node_modules\@esbuild\win32-x64\esbuild.exe'
 if (-not (Test-Path -LiteralPath $Esbuild)) {
   $candidate = Get-ChildItem -Path (Join-Path $RepoRoot 'node_modules\.pnpm') -Filter 'esbuild.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -90,6 +95,10 @@ foreach ($pair in @(
   @($WinSW, 'WinSW'),
   @($Esbuild, 'esbuild')
 )) { Require-File $pair[0] $pair[1] }
+if ($Beta) {
+  Require-File $PostgresZip 'PostgreSQL binaries zip'
+  Require-File $VCRedist 'Visual C++ redistributable'
+}
 Require-File (Join-Path $ReleaseArtifacts 'api\dist\index.js') 'Release API bundle'
 Require-File (Join-Path $ReleaseArtifacts 'api\migrations\001_init.sql') 'Release migrations'
 Require-File (Join-Path $ReleaseArtifacts 'web\dist\index.html') 'Release web bundle'
@@ -161,7 +170,7 @@ $serverStage = Join-Path $StageDir 'server'
 $agentStage = Join-Path $StageDir 'host-agent'
 $dirs = @(
   'server\api\dist', 'server\api\migrations', 'server\web\dist', 'server\runtime\node', 'server\caddy',
-  'server\service', 'server\scripts', 'server\notices',
+  'server\service', 'server\scripts', 'server\notices', 'server\docs', 'server\redist', 'server\postgres',
   'host-agent\app\dist', 'host-agent\runtime\node', 'host-agent\service', 'host-agent\scripts', 'host-agent\notices'
 )
 foreach ($dir in $dirs) { New-Item -ItemType Directory -Path (Join-Path $StageDir $dir) -Force | Out-Null }
@@ -187,6 +196,43 @@ Copy-Item -LiteralPath (Join-Path $nodeRoot 'LICENSE') -Destination (Join-Path $
 Copy-Item -LiteralPath (Join-Path $nodeRoot 'README.md') -Destination (Join-Path $serverStage 'runtime\node')
 Copy-Item -Path (Join-Path $serverStage 'runtime\node\*') -Destination (Join-Path $agentStage 'runtime\node') -Recurse
 
+if ($Beta) {
+  Write-Step 'Extracting the bundled PostgreSQL runtime'
+  $pgExtract = Join-Path $WorkDir 'postgres-extract'
+  if (-not (Test-Path -LiteralPath (Join-Path $pgExtract 'pgsql\bin\postgres.exe') -PathType Leaf)) {
+    if (Test-Path -LiteralPath $pgExtract) { Remove-Item -LiteralPath $pgExtract -Recurse -Force }
+    Expand-Archive -LiteralPath $PostgresZip -DestinationPath $pgExtract -Force
+  }
+  foreach ($sub in @('bin', 'lib', 'share')) {
+    Copy-Item -LiteralPath (Join-Path $pgExtract ('pgsql\' + $sub)) -Destination (Join-Path $serverStage 'postgres') -Recurse -Force
+  }
+  Get-ChildItem -LiteralPath (Join-Path $serverStage 'postgres\lib') -Filter '*.lib' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+  Get-ChildItem -LiteralPath (Join-Path $serverStage 'postgres\lib') -Filter '*.pdb' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+  $pgLicense = Join-Path $pgExtract 'pgsql\COPYRIGHT'
+  if (Test-Path -LiteralPath $pgLicense -PathType Leaf) {
+    Copy-Item -LiteralPath $pgLicense -Destination (Join-Path $serverStage 'notices\POSTGRESQL-LICENSE.txt')
+  }
+  Copy-Item -LiteralPath $VCRedist -Destination (Join-Path $serverStage 'redist\vc_redist.x64.exe')
+  $redistLicense = Join-Path $RepoRoot 'installer\windows\assets\VC-REDIST-NOTICE.txt'
+  if (Test-Path -LiteralPath $redistLicense -PathType Leaf) {
+    Copy-Item -LiteralPath $redistLicense -Destination (Join-Path $serverStage 'notices\VC-REDIST-NOTICE.txt')
+  }
+}
+
+$docs = @(
+  'docs\BETA_QUICK_START_FA.md',
+  'docs\BETA_INSTALLATION_GUIDE_FA.md',
+  'docs\BETA_SCOPE.md',
+  'docs\KNOWN_LIMITATIONS.md',
+  'installer\windows\BETA_NOTICE.txt'
+)
+foreach ($doc in $docs) {
+  $docPath = Join-Path $RepoRoot $doc
+  if (Test-Path -LiteralPath $docPath -PathType Leaf) {
+    Copy-Item -LiteralPath $docPath -Destination (Join-Path $serverStage 'docs')
+  }
+}
+
 Copy-Item -LiteralPath (Join-Path $CaddyDir 'caddy.exe') -Destination (Join-Path $serverStage 'caddy')
 Copy-Item -LiteralPath (Join-Path $CaddyDir 'LICENSE') -Destination (Join-Path $serverStage 'caddy')
 Copy-Item -LiteralPath (Join-Path $CaddyDir 'README.md') -Destination (Join-Path $serverStage 'caddy')
@@ -203,21 +249,31 @@ Copy-Item -LiteralPath (Join-Path $RepoRoot 'installer\windows\assets\WinSW-LICE
 Copy-Item -LiteralPath (Join-Path $RepoRoot 'installer\windows\assets\WinSW-LICENSE.txt') -Destination (Join-Path $agentStage 'notices')
 
 if (-not $SkipCompile) {
-  Write-Step 'Compiling NetPlus-Server-Setup-x64.exe (Inno Setup)'
-  & $Inno "--define=PayloadDir=$StageDir" "--define=OutputDir=$OutputDir" (Join-Path $PSScriptRoot 'NetPlus-Server.iss')
-  if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed' }
+  if ($Beta) {
+    Write-Step 'Compiling NetPlus-Beta-Setup-x64.exe (Inno Setup)'
+    & $Inno "--define=PayloadDir=$StageDir" "--define=OutputDir=$OutputDir" "--define=BuildOutputBase=NetPlus-Beta-Setup-x64" "--define=BuildCompression=lzma2/normal" (Join-Path $PSScriptRoot 'NetPlus-Beta.iss')
+    if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed' }
+  } else {
+    Write-Step 'Compiling NetPlus-Server-Setup-x64.exe (Inno Setup)'
+    & $Inno "--define=PayloadDir=$StageDir" "--define=OutputDir=$OutputDir" (Join-Path $PSScriptRoot 'NetPlus-Server.iss')
+    if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed' }
+  }
 
-  Write-Step 'Compiling NetPlus-Host-Agent-x64.msi (WiX)'
-  $env:DOTNET_ROOT = Split-Path $Dotnet -Parent
-  & $Wix build (Join-Path $PSScriptRoot 'NetPlus-HostAgent.wxs') -ext $WixExt -d "PayloadDir=$agentStage" -o (Join-Path $OutputDir 'NetPlus-Host-Agent-x64.msi')
-  if ($LASTEXITCODE -ne 0) { throw 'WiX compilation failed' }
+  if ($BuildMsi) {
+    Write-Step 'Compiling NetPlus-Host-Agent-x64.msi (WiX)'
+    $env:DOTNET_ROOT = Split-Path $Dotnet -Parent
+    & $Wix build (Join-Path $PSScriptRoot 'NetPlus-HostAgent.wxs') -ext $WixExt -d "PayloadDir=$agentStage" -o (Join-Path $OutputDir 'NetPlus-Host-Agent-x64.msi')
+    if ($LASTEXITCODE -ne 0) { throw 'WiX compilation failed' }
+  }
 }
 
 Write-Step 'Writing SHA256SUMS and installer-manifest.json'
 $artifacts = @(
-  @{ Name = 'NetPlus-Server-Setup-x64.exe'; Path = (Join-Path $OutputDir 'NetPlus-Server-Setup-x64.exe'); Kind = 'server-inno-exe' },
-  @{ Name = 'NetPlus-Host-Agent-x64.msi'; Path = (Join-Path $OutputDir 'NetPlus-Host-Agent-x64.msi'); Kind = 'host-agent-wix-msi' }
+  @{ Name = $(if ($Beta) { 'NetPlus-Beta-Setup-x64.exe' } else { 'NetPlus-Server-Setup-x64.exe' }); Path = (Join-Path $OutputDir $(if ($Beta) { 'NetPlus-Beta-Setup-x64.exe' } else { 'NetPlus-Server-Setup-x64.exe' })); Kind = 'server-inno-exe' }
 )
+if ($BuildMsi) {
+  $artifacts += @{ Name = 'NetPlus-Host-Agent-x64.msi'; Path = (Join-Path $OutputDir 'NetPlus-Host-Agent-x64.msi'); Kind = 'host-agent-wix-msi' }
+}
 $electronDir = Join-Path $ReleaseArtifacts 'electron'
 foreach ($name in @('NetPlus-Client-Setup-x64.exe', 'NetPlus-Client-Portable-x64.exe')) {
   $path = Join-Path $electronDir $name
@@ -249,12 +305,31 @@ foreach ($artifact in $artifacts) {
 }
 [System.IO.File]::WriteAllText((Join-Path $OutputDir 'SHA256SUMS'), (($hashLines -join "`n") + "`n"), $script:Utf8NoBom)
 
+$productVersion = if ($Beta) { '0.1.0-beta.1' } else { '0.1.0' }
+$releaseType = if ($Beta) { 'internal-evaluation-beta' } else { 'pre-release' }
+$tested = @(
+  'installer source parsed with PowerShell AST parser',
+  'bootstrap helper built with esbuild and tested against a disposable PostgreSQL database (create, migrate, seed)',
+  'packaged API started from the hoisted node_modules tree and returned HTTP 200 on /health',
+  'Inno Setup compilation'
+)
+if ($Beta) {
+  $tested += @(
+    'embedded PostgreSQL 16.9 binaries included with a restricted data directory',
+    'first-time initdb, application role/database creation and SCRAM authentication implemented by install-server.ps1',
+    'PostgreSQL, API and optional Caddy services registered through supported Windows service mechanisms',
+    'API health check performed before the installer reports success'
+  )
+}
+if ($BuildMsi) {
+  $tested += 'WiX compilation and host-agent MSI administrative extraction'
+}
 $manifest = [ordered]@{
   schemaVersion = 1
   generatedAtUtc = [DateTime]::UtcNow.ToString('o')
   product        = 'NetPlus'
-  version        = '0.1.0'
-  releaseType    = 'pre-release'
+  version        = $productVersion
+  releaseType    = $releaseType
   buildOnly      = $true
   signed         = $false
   sourceRelease  = (Split-Path $ReleaseDir -Leaf)
@@ -263,34 +338,24 @@ $manifest = [ordered]@{
     wix           = $wixVersion
     dotnetSdk     = $dotnetVersion
     nodeRuntime   = $nodeVersion
+    postgresql    = $(if ($Beta) { $PostgresVersion } else { $null })
     caddy         = '2.11.9'
     winsw         = '2.14.2'
   }
   artifacts      = $artifactRecords
-  tested         = @(
-    'installer source parsed with PowerShell AST parser',
-    'bootstrap helper built with esbuild and tested against a disposable PostgreSQL database (create, migrate, seed)',
-    'packaged API started from the hoisted node_modules tree and returned HTTP 200 on /health',
-    'Inno Setup compilation',
-    'WiX compilation',
-    'host-agent MSI administratively extracted without installing a service (8273 files)',
-    'BUILDONLY Inno variant installed and uninstalled silently into a per-user temp directory (no services)',
-    'install-server.ps1 -DryRun wrote .env, WinSW XML and Caddyfile against a disposable database without installing services'
-  )
+  tested         = $tested
   notTested      = @(
     'clean Windows VM install',
-    'service start/stop on a clean machine',
-    'HTTPS certificate trust and browser login',
-    'PostgreSQL server installation (not bundled)',
-    'upgrade and rollback',
+    'elevated service start/stop after a clean-machine reboot',
+    'HTTPS certificate trust and browser login from a second machine',
+    'supported upgrade and rollback from an older beta',
     'code signing'
   )
   blockers       = @(
     'Unsigned: no Authenticode certificate.',
-    'PostgreSQL 14+ is a prerequisite and is not bundled.',
-    'Host agent MSI installs files and service; enrollment is a post-install step requiring a one-time token.',
-    'No clean-machine install or service lifecycle test was performed.',
-    'HTTP mode is insecure and runs the API in development mode.'
+    'Beta host agent runs in the interactive user session with --isolation off; OS-level launch isolation is not complete.',
+    'No clean-machine install or reboot/service-recovery test has been performed yet.',
+    'HTTP loopback evaluation mode is not a production deployment mode.'
   )
 }
 $manifestJson = $manifest | ConvertTo-Json -Depth 10

@@ -1,0 +1,37 @@
+﻿NetPlus 0.1.0-beta.1 - Internal Evaluation Beta
+================================================
+
+This is an UNSIGNED internal evaluation build, not a production release.
+
+Included in this installer:
+  - portable Node.js 22 runtime
+  - NetPlus API and Persian-first web portal
+  - production Node.js dependencies
+  - PostgreSQL 16.9 binaries and an isolated local database cluster
+  - Caddy reverse proxy for optional private-LAN HTTPS
+  - interactive host-agent launcher for the signed-in Windows user
+
+Important limitations:
+  - No Authenticode signature. Windows SmartScreen may warn.
+  - The bundled host agent runs with OS launch isolation disabled
+    (--isolation off). Use only on a dedicated, trusted evaluation machine.
+  - Printing, audio, drive redirection, browser RDP, production WebRTC,
+    SAML/LDAP/AD and a maintained CVE programme are not part of this beta.
+  - The default loopback HTTP mode is for local evaluation only. Private LAN
+    access uses HTTPS with the bundled Caddy internal CA; install that CA only
+    on clients you control.
+  - PostgreSQL data, keys, recordings and logs live under
+    C:\ProgramData\NetPlus and are kept by default on uninstall.
+
+Do not expose this beta directly to the public internet.
+Do not use it for untrusted users or production data.
+
+Persian summary:
+  این نسخه یک بتای داخلی و امضانشده برای ارزیابی است. PostgreSQL و Node.js
+  همراه نصبکننده هستند و نیازی به نصب دستی آن‌ها نیست. عامل میزبان در نشست
+  تعاملی کاربر و بدون جداسازی کامل سیستم‌عامل اجرا می‌شود؛ فقط روی یک ماشین
+  ارزیابی اختصاصی و مورد اعتماد استفاده کنید. برای دسترسی از شبکه، HTTPS را
+  فعال کنید و گواهی داخلی Caddy را فقط روی کلاینت‌های تحت کنترل نصب کنید.
+  این نسخه را در اینترنت عمومی منتشر نکنید.
+
+Documentation installed under: <install dir>\docs

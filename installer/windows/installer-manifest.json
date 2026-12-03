@@ -1,42 +1,25 @@
 {
     "schemaVersion":  1,
-    "generatedAtUtc":  "2026-12-02T23:14:07.9016575Z",
+    "generatedAtUtc":  "2026-12-03T01:19:48.1640817Z",
     "product":  "NetPlus",
-    "version":  "0.1.0",
-    "releaseType":  "pre-release",
+    "version":  "0.1.0-beta.1",
+    "releaseType":  "internal-evaluation-beta",
     "buildOnly":  true,
     "signed":  false,
-    "sourceRelease":  "netplus-0.1.0-pre-04c86b14bf74-20261202T230058Z",
+    "sourceRelease":  "netplus-0.1.0-pre-977935288be5-20261202T231602Z",
     "tools":  {
                   "innoSetup":  "7.1.1",
                   "wix":  "5.0.2+aa65968c",
                   "dotnetSdk":  "8.0.428",
                   "nodeRuntime":  "22.20.0",
+                  "postgresql":  "16.9",
                   "caddy":  "2.11.9",
                   "winsw":  "2.14.2"
               },
     "artifacts":  [
                       {
-                          "file":  "NetPlus-Server-Setup-x64.exe",
-                          "location":  "NetPlus-Server-Setup-x64.exe",
-                          "kind":  "server-inno-exe",
-                          "sizeBytes":  65555862,
-                          "sha256":  "2d1a279b75553de9d1de00e93cda4538f23c4e911e19f06f4b6960b59f496ea0",
-                          "signed":  false,
-                          "status":  "UNSIGNED/BUILD_ONLY"
-                      },
-                      {
-                          "file":  "NetPlus-Host-Agent-x64.msi",
-                          "location":  "NetPlus-Host-Agent-x64.msi",
-                          "kind":  "host-agent-wix-msi",
-                          "sizeBytes":  53249806,
-                          "sha256":  "379d00961559394ff50bf8a5eb55f372a56180f9f22f571e71de312a8dba23db",
-                          "signed":  false,
-                          "status":  "UNSIGNED/BUILD_ONLY"
-                      },
-                      {
                           "file":  "NetPlus-Client-Setup-x64.exe",
-                          "location":  "release/netplus-0.1.0-pre-04c86b14bf74-20261202T230058Z/artifacts/electron/NetPlus-Client-Setup-x64.exe",
+                          "location":  "release/netplus-0.1.0-pre-977935288be5-20261202T231602Z/artifacts/electron/NetPlus-Client-Setup-x64.exe",
                           "kind":  "electron-existing",
                           "sizeBytes":  115308037,
                           "sha256":  "d5dc3356148e2e5ac2ef949adb4309b9868330cf735fada24f37f921778b1f25",
@@ -45,7 +28,7 @@
                       },
                       {
                           "file":  "NetPlus-Client-Portable-x64.exe",
-                          "location":  "release/netplus-0.1.0-pre-04c86b14bf74-20261202T230058Z/artifacts/electron/NetPlus-Client-Portable-x64.exe",
+                          "location":  "release/netplus-0.1.0-pre-977935288be5-20261202T231602Z/artifacts/electron/NetPlus-Client-Portable-x64.exe",
                           "kind":  "electron-existing",
                           "sizeBytes":  115094793,
                           "sha256":  "5abdadc614f946ce3d9f32c7d730155a90dc6c6e9abb714bd962801c08094e7e",
@@ -58,24 +41,22 @@
                    "bootstrap helper built with esbuild and tested against a disposable PostgreSQL database (create, migrate, seed)",
                    "packaged API started from the hoisted node_modules tree and returned HTTP 200 on /health",
                    "Inno Setup compilation",
-                   "WiX compilation",
-                   "host-agent MSI administratively extracted without installing a service (8273 files)",
-                   "BUILDONLY Inno variant installed and uninstalled silently into a per-user temp directory (no services)",
-                   "install-server.ps1 -DryRun wrote .env, WinSW XML and Caddyfile against a disposable database without installing services"
+                   "embedded PostgreSQL 16.9 binaries included with a restricted data directory",
+                   "first-time initdb, application role/database creation and SCRAM authentication implemented by install-server.ps1",
+                   "PostgreSQL, API and optional Caddy services registered through supported Windows service mechanisms",
+                   "API health check performed before the installer reports success"
                ],
     "notTested":  [
                       "clean Windows VM install",
-                      "service start/stop on a clean machine",
-                      "HTTPS certificate trust and browser login",
-                      "PostgreSQL server installation (not bundled)",
-                      "upgrade and rollback",
+                      "elevated service start/stop after a clean-machine reboot",
+                      "HTTPS certificate trust and browser login from a second machine",
+                      "supported upgrade and rollback from an older beta",
                       "code signing"
                   ],
     "blockers":  [
                      "Unsigned: no Authenticode certificate.",
-                     "PostgreSQL 14+ is a prerequisite and is not bundled.",
-                     "Host agent MSI installs files and service; enrollment is a post-install step requiring a one-time token.",
-                     "No clean-machine install or service lifecycle test was performed.",
-                     "HTTP mode is insecure and runs the API in development mode."
+                     "Beta host agent runs in the interactive user session with --isolation off; OS-level launch isolation is not complete.",
+                     "No clean-machine install or reboot/service-recovery test has been performed yet.",
+                     "HTTP loopback evaluation mode is not a production deployment mode."
                  ]
 }

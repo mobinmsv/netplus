@@ -1,12 +1,14 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-  Stop and remove NetPlus Server services before Inno Setup removes files.
+  Stop and remove NetPlus Beta services before Inno Setup removes files.
 
 .DESCRIPTION
-  Data under C:\ProgramData\NetPlus is intentionally kept so an uninstall
-  cannot destroy encryption keys, logs or a database connection configuration.
-  Delete that directory manually after confirming it is no longer needed.
+  By default the database, keys, recordings, transfers and logs under
+  C:\ProgramData\NetPlus are preserved for a future upgrade. Pass
+  /REMOVEDATA=1 to the uninstaller, or answer Yes to the uninstall prompt, to
+  delete them. The uninstaller never deletes a path it cannot confirm belongs
+  to NetPlus.
 #>
 [CmdletBinding()]
 param(
@@ -17,17 +19,21 @@ param(
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
 
+$principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+  $argLine = '-NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '" -InstallDir "' + $InstallDir + '"'
+  if ($DataDir) { $argLine += ' -DataDir "' + $DataDir + '"' }
+  $elevated = Start-Process -FilePath 'powershell.exe' -ArgumentList $argLine -Verb RunAs -Wait -PassThru
+  exit $elevated.ExitCode
+}
+
 function Write-Log {
   param([string]$Message)
   Write-Host ('[uninstall] ' + $Message)
 }
 
-if ([string]::IsNullOrWhiteSpace($InstallDir)) {
-  $InstallDir = Split-Path -Parent $PSScriptRoot
-}
-if ([string]::IsNullOrWhiteSpace($DataDir)) {
-  $DataDir = Join-Path $env:ProgramData 'NetPlus'
-}
+if ([string]::IsNullOrWhiteSpace($InstallDir)) { $InstallDir = Split-Path -Parent $PSScriptRoot }
+if ([string]::IsNullOrWhiteSpace($DataDir)) { $DataDir = Join-Path $env:ProgramData 'NetPlus' }
 
 $manifestPath = Join-Path $InstallDir 'install-manifest.json'
 if (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
@@ -38,7 +44,9 @@ if (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
 }
 
 $serviceDir = Join-Path $InstallDir 'service'
-foreach ($name in @('NetPlusTLS', 'NetPlusAPI', 'NetPlusHostAgent')) {
+$pgCtl = Join-Path $InstallDir 'postgres\bin\pg_ctl.exe'
+
+foreach ($name in @('NetPlusTLS', 'NetPlusAPI')) {
   $exe = Join-Path $serviceDir ($name + '.exe')
   Write-Log "Stopping and removing service $name"
   if (Test-Path -LiteralPath $exe -PathType Leaf) {
@@ -50,10 +58,38 @@ foreach ($name in @('NetPlusTLS', 'NetPlusAPI', 'NetPlusHostAgent')) {
   }
 }
 
-foreach ($ruleName in @('NetPlus Server (TCP 80)', 'NetPlus Server (TCP 443)', 'NetPlus Server (TCP 8080)', 'NetPlus Server (TCP 8443)')) {
-  Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
+if (Get-Service -Name 'NetPlusPostgres' -ErrorAction SilentlyContinue) {
+  Write-Log 'Stopping and unregistering NetPlusPostgres'
+  & sc.exe stop NetPlusPostgres 2>&1 | Out-Null
+  try { (Get-Service -Name NetPlusPostgres).WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30)) } catch { }
+  if (Test-Path -LiteralPath $pgCtl -PathType Leaf) {
+    & $pgCtl unregister -N NetPlusPostgres 2>&1 | Out-Null
+  }
+  if (Get-Service -Name 'NetPlusPostgres' -ErrorAction SilentlyContinue) {
+    & sc.exe delete NetPlusPostgres 2>&1 | Out-Null
+  }
 }
 
-Write-Log "Files under $InstallDir will be removed by the uninstaller."
-Write-Log "Data under $DataDir was kept. Delete it manually if it is no longer needed."
+foreach ($rule in (Get-NetFirewallRule -DisplayName 'NetPlus Beta*' -ErrorAction SilentlyContinue)) {
+  Remove-NetFirewallRule -InputObject $rule -ErrorAction SilentlyContinue
+  Write-Log ('Removed firewall rule ' + $rule.DisplayName)
+}
+
+$flagPath = Join-Path $InstallDir 'remove-data.flag'
+$removeData = Test-Path -LiteralPath $flagPath -PathType Leaf
+if ($removeData) {
+  $resolvedData = [System.IO.Path]::GetFullPath($DataDir).TrimEnd('\')
+  $expectedRoot = [System.IO.Path]::GetFullPath((Join-Path $env:ProgramData 'NetPlus')).TrimEnd('\')
+  if ($resolvedData -eq $expectedRoot) {
+    Write-Log "Deleting NetPlus data at $resolvedData (explicitly requested)"
+    Remove-Item -LiteralPath $resolvedData -Recurse -Force -ErrorAction SilentlyContinue
+  } else {
+    Write-Log "Refusing to delete unexpected data path: $resolvedData" 
+  }
+} else {
+  Write-Log "Data under $DataDir was kept for upgrade or manual cleanup."
+  Write-Log 'Run the uninstaller with /REMOVEDATA=1 to delete it.'
+}
+
+Write-Log 'NetPlus Beta services removed. Files will be deleted by the uninstaller.'
 exit 0

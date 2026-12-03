@@ -1,27 +1,21 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-  NetPlus Server installer payload script.
+  NetPlus 0.1.0-beta.1 standalone installer payload script.
 
 .DESCRIPTION
-  Runs elevated from NetPlus-Server-Setup-x64.exe after the Inno Setup files
-  have been copied. It writes the runtime configuration, bootstraps the
-  PostgreSQL schema and first administrator, installs WinSW services and
-  optionally opens the Windows firewall.
+  Runs elevated after the Inno Setup files have been copied. It creates and
+  starts an isolated PostgreSQL 16 cluster under C:\ProgramData\NetPlus,
+  applies migrations, creates the first administrator from the wizard, writes
+  the runtime configuration, installs WinSW services and performs health
+  checks.
 
-  This script is part of the installer, not the product build. It never prints
-  the database URL, the session secret or the administrator password.
+  Secrets are never printed. The administrator password exists only in the
+  installer config file until the seed completes. Database credentials are
+  stored in a SYSTEM/Administrators-only credentials file so a later upgrade
+  can reconnect without asking for them again.
 
-.PARAMETER ConfigPath
-  JSON file written by the Inno Setup wizard. It is removed after use.
-
-.PARAMETER Repair
-  Read install-manifest.json from the install directory and repair services
-  and configuration without creating a database or administrator.
-
-.PARAMETER DryRun
-  Write files and run database checks, but do not install services, change the
-  firewall or trust certificates. Used by the installer build test.
+  This script is part of the installer, not the product build.
 #>
 [CmdletBinding()]
 param(
@@ -32,10 +26,26 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+
+# Inno Setup may launch [Run] entries with the original (filtered) user token
+# even when Setup itself is elevated. Database/service installation needs the
+# elevated token, so re-launch once and propagate the real exit code.
+$principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+  $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'), '-ConfigPath', ('"' + $ConfigPath + '"'))
+  if ($Repair) { $argList += '-Repair' }
+  if ($DryRun) { $argList += '-DryRun' }
+  $elevated = Start-Process -FilePath 'powershell.exe' -ArgumentList $argList -Verb RunAs -Wait -PassThru
+  exit $elevated.ExitCode
+}
+
 $script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $script:LogPath = $null
 $script:InstallDir = $null
 $script:DataDir = $null
+$script:PgBin = $null
+$script:PgData = $null
+$script:PgPort = 55432
 
 function Write-Log {
   param([string]$Message, [string]$Level = 'INFO')
@@ -82,6 +92,26 @@ function Set-RestrictedAcl {
   }
 }
 
+function Add-CurrentUserAcl {
+  param([string]$Path)
+  if ($DryRun) { return }
+  if (-not (Test-Path -LiteralPath $Path)) { return }
+  $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+  $grant = 'F'
+  if (Test-Path -LiteralPath $Path -PathType Container) { $grant = '(OI)(CI)F' }
+  & icacls.exe $Path /grant:r "*${sid}:$grant" | Out-Null
+}
+
+function Remove-CurrentUserAcl {
+  param([string]$Path)
+  if ($DryRun) { return }
+  if (-not (Test-Path -LiteralPath $Path)) { return }
+  $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+  & icacls.exe $Path /remove:g "*${sid}" /T /C 2>&1 | Out-Null
+  # Re-apply the intended root ACL after removing the temporary user grant.
+  Set-RestrictedAcl $Path
+}
+
 function Invoke-Node {
   param([string[]]$Arguments, [string]$Label)
   Write-Log "Running $Label"
@@ -101,6 +131,59 @@ function Invoke-Node {
   }
 }
 
+function Quote-NativeArg {
+  param([string]$Value)
+  if ($Value -match '[\s"]') { return '"' + $Value.Replace('"', '\"') + '"' }
+  return $Value
+}
+
+function Invoke-PgTool {
+  param(
+    [string]$Tool,
+    [string[]]$Arguments,
+    [string]$Label,
+    [string]$Password = ''
+  )
+  $exe = Join-Path $script:PgBin ($Tool + '.exe')
+  if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "PostgreSQL tool missing: $exe" }
+  $hadPassword = $null -ne [Environment]::GetEnvironmentVariable('PGPASSWORD', 'Process')
+  $oldPassword = [Environment]::GetEnvironmentVariable('PGPASSWORD', 'Process')
+  if ($Password) { [Environment]::SetEnvironmentVariable('PGPASSWORD', $Password, 'Process') }
+  $output = @()
+  try {
+    # pg_ctl start/restart spawns postgres.exe, which inherits the parent's
+    # stdout handle. Capturing that handle through a PowerShell pipeline makes
+    # the installer wait until PostgreSQL exits. Redirect to files instead.
+    $usesLongLivedChild = ($Tool -eq 'pg_ctl') -and (($Arguments -contains 'start') -or ($Arguments -contains 'restart'))
+    if ($usesLongLivedChild) {
+      $outFile = Join-Path $env:TEMP ('netplus-pg-' + [guid]::NewGuid().ToString('N') + '.out')
+      # Use cmd.exe for OS-level file redirection. PowerShell pipeline
+      # redirection can wait for the long-lived postgres.exe child that
+      # inherits the handle.
+      $argLine = (($Arguments | ForEach-Object { Quote-NativeArg ([string]$_) }) -join ' ')
+      $cmdLine = '"' + $exe + '" ' + $argLine + ' > "' + $outFile + '" 2>&1'
+      & cmd.exe /d /c $cmdLine
+      $exitCode = $LASTEXITCODE
+      # Do not read the redirection file: postgres.exe keeps it open and a
+      # blocking read can hang the installer. Exit code and pg_isready are the
+      # authoritative checks.
+      Remove-Item -LiteralPath $outFile -Force -ErrorAction SilentlyContinue
+      if ($null -eq $exitCode) { $exitCode = 1 }
+    } else {
+      $output = & $exe @Arguments 2>&1
+      $exitCode = $LASTEXITCODE
+    }
+  } finally {
+    if ($hadPassword) { [Environment]::SetEnvironmentVariable('PGPASSWORD', $oldPassword, 'Process') }
+    else { [Environment]::SetEnvironmentVariable('PGPASSWORD', $null, 'Process') }
+  }
+  foreach ($line in $output) {
+    $text = [string]$line
+    if ($text.Trim().Length -gt 0) { Write-Log ("$Label`: " + $text) }
+  }
+  if ($exitCode -ne 0) { throw "$Label failed with exit code $exitCode" }
+}
+
 function Get-EnvValue {
   param([string]$EnvPath, [string]$Name)
   if (-not (Test-Path -LiteralPath $EnvPath -PathType Leaf)) { return $null }
@@ -118,9 +201,6 @@ function Get-EnvValue {
 
 function Write-EnvLine {
   param([System.Collections.Generic.List[string]]$Lines, [string]$Name, [string]$Value)
-  # Quote only when dotenv needs it. Do not escape backslashes: dotenv keeps
-  # them literally, and Windows paths are safer unquoted or with forward
-  # slashes (the caller converts paths).
   if ($Value -match '[\s#"]') {
     $escaped = $Value.Replace('"', '\"')
     $Lines.Add(('{0}="{1}"' -f $Name, $escaped))
@@ -163,7 +243,7 @@ function Write-WinSWXml {
 }
 
 function Install-WinSWService {
-  param([string]$Name, [string]$ExePath, [bool]$Start)
+  param([string]$Name, [string]$ExePath, [bool]$Start, [string]$Dependency = '')
   if ($DryRun) {
     Write-Log "DRY RUN: would install service $Name from $ExePath" 'WARN'
     return
@@ -178,6 +258,10 @@ function Install-WinSWService {
   $installExit = $LASTEXITCODE
   foreach ($line in $installOutput) { Write-Log ("$Name install: " + [string]$line) }
   if ($installExit -ne 0) { throw "Service $Name install failed with exit code $installExit" }
+  if ($Dependency) {
+    & sc.exe config $Name depend= $Dependency 2>&1 | ForEach-Object { Write-Log ("$Name dependency: " + [string]$_) }
+  }
+  & sc.exe failure $Name reset= 86400 actions= restart/5000/restart/15000/restart/30000 2>&1 | Out-Null
   if (-not $Start) {
     Write-Log "Service $Name installed but not started (StartService is off)"
     return
@@ -185,7 +269,7 @@ function Install-WinSWService {
   $startOutput = & $ExePath start 2>&1
   $startExit = $LASTEXITCODE
   foreach ($line in $startOutput) { Write-Log ("$Name start: " + [string]$line) }
-  Start-Sleep -Seconds 3
+  Start-Sleep -Seconds 2
   $status = & $ExePath status 2>&1
   Write-Log ("Service {0} status: {1}" -f $Name, (($status | ForEach-Object { [string]$_ }) -join ' '))
   if ($startExit -ne 0) { throw "Service $Name start failed with exit code $startExit" }
@@ -248,16 +332,267 @@ function Write-InstallResult {
   param([string]$Status, [string]$Message)
   try {
     $result = [ordered]@{
-      status         = $Status
-      message        = $Message
-      log            = $script:LogPath
-      finishedAtUtc  = [DateTime]::UtcNow.ToString('o')
-      buildOnly      = $true
-      unsigned       = $true
+      status        = $Status
+      message       = $Message
+      log           = $script:LogPath
+      finishedAtUtc = [DateTime]::UtcNow.ToString('o')
+      buildOnly     = $true
+      unsigned      = $true
     }
     $json = $result | ConvertTo-Json -Depth 5
     [System.IO.File]::WriteAllText((Join-Path $script:InstallDir 'install-result.json'), $json + [Environment]::NewLine, $script:Utf8NoBom)
   } catch { }
+}
+
+function Wait-HttpOk {
+  param([string]$Url, [int]$TimeoutSeconds = 60, [bool]$AllowSelfSigned = $false)
+  $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+  $oldCallback = [System.Net.ServicePointManager]::ServerCertificateValidationCallback
+  if ($AllowSelfSigned) {
+    [System.Net.ServicePointManager]::ServerCertificateValidationCallback = { param($s, $c, $ch, $e) return $true }
+  }
+  try {
+    while ((Get-Date) -lt $deadline) {
+      try {
+        $response = Invoke-WebRequest -UseBasicParsing -Uri $Url -TimeoutSec 5
+        if ($response.StatusCode -ge 200 -and $response.StatusCode -lt 400) { return $true }
+      } catch { }
+      Start-Sleep -Seconds 2
+    }
+    return $false
+  } finally {
+    [System.Net.ServicePointManager]::ServerCertificateValidationCallback = $oldCallback
+  }
+}
+
+function Wait-Postgres {
+  param([int]$TimeoutSeconds = 60)
+  $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+  $isReady = Join-Path $script:PgBin 'pg_isready.exe'
+  while ((Get-Date) -lt $deadline) {
+    & $isReady -h 127.0.0.1 -p $script:PgPort -d postgres 2>&1 | Out-Null
+    if ($LASTEXITCODE -eq 0) { return $true }
+    Start-Sleep -Seconds 1
+  }
+  return $false
+}
+
+function Start-TemporaryPostgres {
+  param([string]$DataDir, [string]$LogDir)
+  $pgCtl = Join-Path $script:PgBin 'pg_ctl.exe'
+  $startLog = Join-Path $LogDir 'temporary-postgres.log'
+  $stdout = Join-Path $LogDir 'temporary-pgctl.out.log'
+  $stderr = Join-Path $LogDir 'temporary-pgctl.err.log'
+  $argLine = '-D "' + $DataDir + '" -l "' + $startLog + '" -w start'
+  # PostgreSQL refuses to run postgres.exe as an elevated administrator.
+  # pg_ctl starts the server under a restricted token. Start pg_ctl
+  # asynchronously: waiting for it can wait for the long-lived postgres child.
+  $process = Start-Process -FilePath $pgCtl -ArgumentList $argLine -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+  $script:TempPostgresPid = $process.Id
+  if (-not (Wait-Postgres 90)) {
+    if ($process.HasExited) { Write-Log ("pg_ctl exited with code " + $process.ExitCode) 'ERROR' }
+    foreach ($file in @($stderr, $stdout, $startLog)) {
+      if (Test-Path -LiteralPath $file) {
+        try { Get-Content -LiteralPath $file -Tail 20 | ForEach-Object { Write-Log ("temporary postgres: " + [string]$_) } } catch { }
+      }
+    }
+    throw 'The temporary PostgreSQL instance did not become ready.'
+  }
+  Write-Log ("Temporary PostgreSQL is ready (pg_ctl PID {0})" -f $process.Id)
+}
+
+function Set-PostgresConf {
+  param([string]$ConfPath, [string]$Key, [string]$Value)
+  $lines = @(Get-Content -LiteralPath $ConfPath)
+  $pattern = '^\s*#?\s*' + [regex]::Escape($Key) + '\s*='
+  $kept = New-Object System.Collections.Generic.List[string]
+  foreach ($line in $lines) {
+    if ($line -notmatch $pattern) { $kept.Add($line) }
+  }
+  $kept.Add(('{0} = {1}' -f $Key, $Value))
+  [System.IO.File]::WriteAllLines($ConfPath, [string[]]$kept, $script:Utf8NoBom)
+}
+
+function Ensure-VCRuntime {
+  $postgres = Join-Path $script:PgBin 'postgres.exe'
+  $vcInstalled = $false
+  try {
+    $vc = Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64' -ErrorAction Stop
+    $vcInstalled = ([int]$vc.Installed -eq 1)
+  } catch { }
+  & $postgres --version 2>&1 | Out-Null
+  $postgresRuns = ($LASTEXITCODE -eq 0)
+  if ($vcInstalled -and $postgresRuns) { return }
+  $redist = Join-Path $script:InstallDir 'redist\vc_redist.x64.exe'
+  if (-not (Test-Path -LiteralPath $redist -PathType Leaf)) {
+    throw 'PostgreSQL cannot start and the Visual C++ redistributable is missing from the payload.'
+  }
+  Write-Log 'Installing the Microsoft Visual C++ 2015-2022 x64 redistributable (required by PostgreSQL)'
+  $process = Start-Process -FilePath $redist -ArgumentList @('/install', '/quiet', '/norestart') -Wait -PassThru -WindowStyle Hidden
+  Write-Log ("vc_redist exit code: {0}" -f $process.ExitCode)
+  if (@(0, 1638, 3010) -notcontains $process.ExitCode) {
+    throw ("The Visual C++ redistributable failed with exit code {0}" -f $process.ExitCode)
+  }
+  & $postgres --version 2>&1 | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL still cannot run after installing the Visual C++ redistributable.' }
+}
+
+function Read-DatabaseCredentials {
+  param([string]$Path)
+  if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
+  try { return Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json } catch { return $null }
+}
+
+function Write-DatabaseCredentials {
+  param([string]$Path, [string]$Username, [string]$Password, [string]$Database)
+  $record = [ordered]@{ username = $Username; password = $Password; database = $Database }
+  [System.IO.File]::WriteAllText($Path, (($record | ConvertTo-Json -Depth 4) + [Environment]::NewLine), $script:Utf8NoBom)
+  Set-RestrictedAcl $Path
+}
+
+function Initialize-PostgresCluster {
+  $dataDir = $script:PgData
+  $credentialsPath = Join-Path $dataDir 'netplus-credentials.json'
+  $versionFile = Join-Path $dataDir 'PG_VERSION'
+  $confPath = Join-Path $dataDir 'postgresql.conf'
+
+  if (Test-Path -LiteralPath $versionFile -PathType Leaf) {
+    Write-Log 'Existing embedded PostgreSQL cluster found; preserving data'
+    $credentials = Read-DatabaseCredentials $credentialsPath
+    if ($null -eq $credentials -or -not $credentials.username -or -not $credentials.password) {
+      $envUrl = Get-EnvValue $EnvPath 'DATABASE_URL'
+      if ([string]::IsNullOrWhiteSpace($envUrl)) {
+        throw "The existing database cluster at $dataDir has no recoverable NetPlus credentials. Restore the credentials file or the previous server/api/.env, or remove the cluster for a clean install."
+      }
+      return $envUrl
+    }
+    [Environment]::SetEnvironmentVariable('NETPLUS_DB_USER', [string]$credentials.username, 'Process')
+    [Environment]::SetEnvironmentVariable('NETPLUS_DB_PASSWORD', [string]$credentials.password, 'Process')
+    [Environment]::SetEnvironmentVariable('NETPLUS_DB_NAME', [string]$credentials.database, 'Process')
+    Set-PostgresConf $confPath 'port' ([string]$script:PgPort)
+    Set-PostgresConf $confPath 'listen_addresses' "'127.0.0.1'"
+    return ('postgres://{0}:{1}@127.0.0.1:{2}/{3}' -f [uri]::EscapeDataString([string]$credentials.username), [uri]::EscapeDataString([string]$credentials.password), $script:PgPort, [string]$credentials.database)
+  }
+
+  if (Test-Path -LiteralPath $dataDir) {
+    $existing = @(Get-ChildItem -LiteralPath $dataDir -Force -ErrorAction SilentlyContinue)
+    if ($existing.Count -gt 0) {
+      throw "The database directory $dataDir is not empty but is not a PostgreSQL cluster. Refusing to overwrite it."
+    }
+  }
+  try {
+  New-Item -ItemType Directory -Path $dataDir -Force | Out-Null
+  Set-RestrictedAcl $dataDir
+  Add-CurrentUserAcl $dataDir
+
+  # initdb on Windows may run its bootstrap child under a restricted token.
+  # Avoid --pwfile (the restricted token cannot read an ACL-hardened file);
+  # initialize with temporary localhost trust, set passwords through a
+  # protected SQL file, then switch pg_hba.conf to SCRAM before the service
+  # ever starts.
+  Invoke-PgTool 'initdb' @('-D', $dataDir, '-U', 'netplus', '-A', 'trust', '--encoding=UTF8', '--locale=C') 'initdb'
+  $logDir = Join-Path $dataDir 'log'
+  New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+  Set-RestrictedAcl $logDir
+  Add-CurrentUserAcl $logDir
+  $superPassword = New-RandomHex 24
+
+  Set-PostgresConf $confPath 'port' ([string]$script:PgPort)
+  Set-PostgresConf $confPath 'listen_addresses' "'127.0.0.1'"
+  Set-PostgresConf $confPath 'logging_collector' 'on'
+  Set-PostgresConf $confPath 'log_directory' "'log'"
+  Set-PostgresConf $confPath 'log_filename' "'postgresql-%Y-%m-%d.log'"
+  Set-PostgresConf $confPath 'log_rotation_age' "'1d'"
+  Set-PostgresConf $confPath 'log_rotation_size' "'20MB'"
+  Set-PostgresConf $confPath 'log_min_messages' "'warning'"
+
+  Write-Log 'Starting the temporary PostgreSQL instance for first-time provisioning'
+  Start-TemporaryPostgres -DataDir $dataDir -LogDir $logDir
+  try {
+    $appPassword = New-RandomHex 24
+    $sqlPassword = $appPassword.Replace("'", "''")
+    $superSqlPassword = $superPassword.Replace("'", "''")
+    $provisionSql = Join-Path $dataDir ('pg-provision-' + [guid]::NewGuid().ToString('N') + '.sql')
+    try {
+      $sql = @(
+        "ALTER ROLE netplus PASSWORD '$superSqlPassword';",
+        "CREATE ROLE netplus_app LOGIN PASSWORD '$sqlPassword' NOSUPERUSER NOCREATEDB NOCREATEROLE;",
+        "CREATE DATABASE netplus OWNER netplus_app ENCODING 'UTF8';",
+        "REVOKE ALL ON DATABASE netplus FROM PUBLIC;"
+      ) -join [Environment]::NewLine
+      [System.IO.File]::WriteAllText($provisionSql, $sql + [Environment]::NewLine, $script:Utf8NoBom)
+      Set-RestrictedAcl $provisionSql
+      Invoke-PgTool 'psql' @('-h', '127.0.0.1', '-p', [string]$script:PgPort, '-U', 'netplus', '-d', 'postgres', '-w', '-v', 'ON_ERROR_STOP=1', '-f', $provisionSql) 'provision database roles'
+    } finally {
+      Remove-Item -LiteralPath $provisionSql -Force -ErrorAction SilentlyContinue
+    }
+    if (-not $superPassword) { throw 'Superuser password generation failed.' }
+    $superPasswordPath = Join-Path $dataDir '.superuser'
+    [System.IO.File]::WriteAllText($superPasswordPath, $superPassword + [Environment]::NewLine, $script:Utf8NoBom)
+    Set-RestrictedAcl $superPasswordPath
+    Write-DatabaseCredentials $credentialsPath 'netplus_app' $appPassword 'netplus'
+    $resultUrl = ('postgres://netplus_app:{0}@127.0.0.1:{1}/netplus' -f [uri]::EscapeDataString($appPassword), $script:PgPort)
+  } finally {
+    try { Invoke-PgTool 'pg_ctl' @('-D', $dataDir, '-m', 'fast', '-w', 'stop') 'stop temporary postgres' }
+    catch {
+      Write-Log ("WARN: could not stop the temporary PostgreSQL instance: " + $_.Exception.Message) 'WARN'
+      if ($script:TempPostgresPid) { Stop-Process -Id $script:TempPostgresPid -Force -ErrorAction SilentlyContinue }
+    }
+  }
+  $hbaPath = Join-Path $dataDir 'pg_hba.conf'
+  $hbaLines = Get-Content -LiteralPath $hbaPath
+  $hbaUpdated = foreach ($line in $hbaLines) {
+    if ($line -match '^(host\s+all\s+all\s+\S+\s+)trust\s*$') { $line -replace 'trust', 'scram-sha-256' } else { $line }
+  }
+  [System.IO.File]::WriteAllLines($hbaPath, [string[]]$hbaUpdated, $script:Utf8NoBom)
+  Write-Log 'PostgreSQL host authentication switched to SCRAM-SHA-256'
+  Remove-CurrentUserAcl $dataDir
+  return $resultUrl
+  } catch {
+    Write-Log ("First-time PostgreSQL provisioning failed: " + $_.Exception.Message) 'ERROR'
+    if ($script:TempPostgresPid) { Stop-Process -Id $script:TempPostgresPid -Force -ErrorAction SilentlyContinue }
+    try { Invoke-PgTool 'pg_ctl' @('-D', $dataDir, '-m', 'immediate', '-w', 'stop') 'stop failed temporary postgres' } catch { }
+    Remove-Item -LiteralPath $dataDir -Recurse -Force -ErrorAction SilentlyContinue
+    throw
+  }
+}
+
+function Register-PostgresService {
+  if ($DryRun) {
+    Write-Log 'DRY RUN: would register NetPlusPostgres' 'WARN'
+    return
+  }
+  $existing = Get-Service -Name 'NetPlusPostgres' -ErrorAction SilentlyContinue
+  $pgCtl = Join-Path $script:PgBin 'pg_ctl.exe'
+  if ($null -ne $existing) {
+    Write-Log 'Reconfiguring existing NetPlusPostgres service'
+    & sc.exe stop NetPlusPostgres 2>&1 | Out-Null
+    try { (Get-Service -Name NetPlusPostgres).WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30)) } catch { }
+    & $pgCtl unregister -N NetPlusPostgres 2>&1 | Out-Null
+    Start-Sleep -Seconds 2
+  }
+  & $pgCtl register -N NetPlusPostgres -D $script:PgData -S auto -w 2>&1 | ForEach-Object { Write-Log ("pg_ctl register: " + [string]$_) }
+  if ($LASTEXITCODE -ne 0) { throw 'Could not register the NetPlusPostgres Windows service.' }
+  & sc.exe failure NetPlusPostgres reset= 86400 actions= restart/5000/restart/15000/restart/30000 2>&1 | Out-Null
+  $postgresService = Get-Service -Name NetPlusPostgres -ErrorAction SilentlyContinue
+  if ($null -eq $postgresService) { throw 'The NetPlusPostgres service registration did not create a service.' }
+  if ($postgresService.Status -ne 'Running') { Start-Service -Name NetPlusPostgres }
+  if (-not (Wait-Postgres 90)) {
+    $tail = Get-ChildItem -LiteralPath (Join-Path $script:PgData 'log') -Filter '*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($tail) { Get-Content -LiteralPath $tail.FullName -Tail 30 | ForEach-Object { Write-Log ("postgres: " + [string]$_) } }
+    throw 'The NetPlusPostgres service did not become ready.'
+  }
+  Write-Log 'NetPlusPostgres service is ready'
+}
+
+function Stop-PostgresService {
+  if ($DryRun) { return }
+  $service = Get-Service -Name 'NetPlusPostgres' -ErrorAction SilentlyContinue
+  if ($null -ne $service -and $service.Status -ne 'Stopped') {
+    Write-Log 'Stopping NetPlusPostgres'
+    Stop-Service -Name NetPlusPostgres -Force -ErrorAction SilentlyContinue
+    try { (Get-Service -Name NetPlusPostgres).WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30)) } catch { }
+  }
 }
 
 # ---------------------------------------------------------------------------
@@ -269,7 +604,7 @@ if (-not (Test-Path -LiteralPath $ConfigPath -PathType Leaf)) {
 }
 
 $config = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json
-$script:InstallDir = Resolve-FullPath (Get-ConfigValue $config 'installDir' 'C:\Program Files\NetPlus Server')
+$script:InstallDir = Resolve-FullPath (Get-ConfigValue $config 'installDir' 'C:\Program Files\NetPlus')
 $script:DataDir = Resolve-FullPath (Get-ConfigValue $config 'dataDir' (Join-Path $env:ProgramData 'NetPlus'))
 
 $LogDir = Join-Path $script:DataDir 'logs'
@@ -282,19 +617,26 @@ $publicHost = [string](Get-ConfigValue $config 'publicHost' 'localhost')
 $httpPort = [int](Get-ConfigValue $config 'httpPort' 8080)
 $bindAll = [bool](Get-ConfigValue $config 'bindAll' $false)
 $allowFirewall = [bool](Get-ConfigValue $config 'allowFirewall' $false)
-$useHttps = [bool](Get-ConfigValue $config 'useHttps' $true)
-$tlsPort = [int](Get-ConfigValue $config 'tlsPort' 443)
+$useHttps = [bool](Get-ConfigValue $config 'useHttps' $false)
+$tlsPort = [int](Get-ConfigValue $config 'tlsPort' 8443)
 $certFile = [string](Get-ConfigValue $config 'certFile' '')
 $keyFile = [string](Get-ConfigValue $config 'keyFile' '')
 $trustLocalCa = [bool](Get-ConfigValue $config 'trustLocalCa' $false)
 $startService = [bool](Get-ConfigValue $config 'startService' $true)
 $runSeed = [bool](Get-ConfigValue $config 'runSeed' $true)
 $createDatabase = [bool](Get-ConfigValue $config 'createDatabase' $true)
+$embeddedDatabase = [bool](Get-ConfigValue $config 'embeddedDatabase' $true)
+$databasePort = [int](Get-ConfigValue $config 'databasePort' 55432)
 $adminEmail = [string](Get-ConfigValue $config 'adminEmail' '')
 $adminPassword = [string](Get-ConfigValue $config 'adminPassword' '')
 
-$useInternalCa = $useHttps -and [string]::IsNullOrWhiteSpace($certFile) -and [string]::IsNullOrWhiteSpace($keyFile)
+if ($databasePort -lt 1 -or $databasePort -gt 65535) { throw 'databasePort must be between 1 and 65535' }
+if ($httpPort -lt 1 -or $httpPort -gt 65535) { throw 'httpPort must be between 1 and 65535' }
+if (-not $useHttps -and $databasePort -eq $httpPort) { throw 'The database port must differ from the API port in HTTP mode.' }
 
+$script:PgPort = $databasePort
+$script:PgBin = Join-Path $script:InstallDir 'postgres\bin'
+$script:PgData = Join-Path $script:DataDir 'database'
 $script:NodePath = Join-Path $script:InstallDir 'runtime\node\node.exe'
 $ApiDir = Join-Path $script:InstallDir 'server\api'
 $script:ApiDir = $ApiDir
@@ -304,35 +646,39 @@ $ServiceDir = Join-Path $script:InstallDir 'service'
 $CaddyExe = Join-Path $script:InstallDir 'caddy\caddy.exe'
 $KeysDir = Join-Path $script:DataDir 'keys'
 $StateDir = Join-Path $script:DataDir 'state'
+$RecordingsDir = Join-Path $script:DataDir 'recordings'
+$TransfersDir = Join-Path $script:DataDir 'transfers'
 $CaddyDataDir = Join-Path $script:DataDir 'caddy-data'
 $Caddyfile = Join-Path $script:DataDir 'Caddyfile'
 $EnvPath = Join-Path $ApiDir '.env'
 $ManifestPath = Join-Path $script:InstallDir 'install-manifest.json'
 
-foreach ($path in @($script:NodePath, (Join-Path $ApiDir 'dist\index.js'), $Bootstrap, (Join-Path $WebDir 'index.html'))) {
+$useInternalCa = $useHttps -and [string]::IsNullOrWhiteSpace($certFile) -and [string]::IsNullOrWhiteSpace($keyFile)
+
+foreach ($path in @($script:NodePath, (Join-Path $ApiDir 'dist\index.js'), $Bootstrap, (Join-Path $WebDir 'index.html'), (Join-Path $script:PgBin 'postgres.exe'))) {
   if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
     throw "Installer payload is incomplete; missing $path"
   }
 }
 if ($useHttps -and -not (Test-Path -LiteralPath $CaddyExe -PathType Leaf)) {
-  throw "HTTPS mode was selected but caddy.exe is missing from the payload"
+  throw 'HTTPS mode was selected but caddy.exe is missing from the payload.'
 }
 
-foreach ($dir in @($KeysDir, $StateDir, $CaddyDataDir, (Join-Path $script:DataDir 'logs'))) {
+foreach ($dir in @($KeysDir, $StateDir, $RecordingsDir, $TransfersDir, $CaddyDataDir, (Join-Path $script:DataDir 'logs'), $script:PgData)) {
   New-Item -ItemType Directory -Path $dir -Force | Out-Null
   Set-RestrictedAcl $dir
 }
 
-Write-Log 'NetPlus Server installer started'
+Write-Log 'NetPlus Beta installer started'
 Write-Log ("Install directory: {0}" -f $script:InstallDir)
 Write-Log ("Data directory: {0}" -f $script:DataDir)
-Write-Log ("Mode: {0}; HTTP port {1}; TLS port {2}; bindAll={3}" -f $(if ($useHttps) { 'HTTPS (Caddy)' } else { 'HTTP (insecure)' }), $httpPort, $tlsPort, $bindAll)
+Write-Log ("Mode: {0}; API port {1}; TLS port {2}; bindAll={3}; embeddedDB={4}; DB port {5}" -f $(if ($useHttps) { 'HTTPS (Caddy)' } else { 'HTTP (loopback evaluation)' }), $httpPort, $tlsPort, $bindAll, $embeddedDatabase, $databasePort)
 
+$startedPostgres = $false
 try {
   # -------------------------------------------------------------------------
   # Database and initial administrator
   # -------------------------------------------------------------------------
-  $databaseUrl = [string](Get-ConfigValue $config 'databaseUrl' '')
   if ($Repair) {
     $databaseUrl = Get-EnvValue $EnvPath 'DATABASE_URL'
     if ([string]::IsNullOrWhiteSpace($databaseUrl)) {
@@ -341,10 +687,26 @@ try {
     $runSeed = $false
     $createDatabase = $false
     Write-Log 'Repair mode: keeping the existing database and administrator'
+    if ($embeddedDatabase) {
+      $pgService = Get-Service -Name 'NetPlusPostgres' -ErrorAction SilentlyContinue
+      if ($null -eq $pgService) { throw 'The NetPlusPostgres service is missing. Reinstall NetPlus Beta.' }
+      if ($pgService.Status -ne 'Running') { Start-Service -Name 'NetPlusPostgres' }
+      if (-not (Wait-Postgres 90)) { throw 'The NetPlusPostgres service did not become ready during repair.' }
+      $startedPostgres = $true
+    }
+  } elseif ($embeddedDatabase) {
+    Ensure-VCRuntime
+    $databaseUrl = Initialize-PostgresCluster
+    Register-PostgresService
+    $startedPostgres = $true
+    Write-Log 'Embedded PostgreSQL is running on 127.0.0.1'
+  } else {
+    $databaseUrl = [string](Get-ConfigValue $config 'databaseUrl' '')
+    if ([string]::IsNullOrWhiteSpace($databaseUrl)) { throw 'databaseUrl is required when embeddedDatabase is false' }
   }
-  if ([string]::IsNullOrWhiteSpace($databaseUrl)) { throw 'databaseUrl is required' }
+
   if (-not $databaseUrl.StartsWith('postgres://') -and -not $databaseUrl.StartsWith('postgresql://')) {
-    throw 'databaseUrl must start with postgres:// or postgresql://'
+    throw 'The database URL must start with postgres:// or postgresql://'
   }
 
   if ($createDatabase) {
@@ -376,11 +738,11 @@ try {
   if ($sessionSecret.Length -lt 32) { $sessionSecret = New-RandomHex 48 }
 
   $scheme = if ($useHttps) { 'https' } else { 'http' }
-  $defaultPort = if ($useHttps) { 443 } else { 80 }
   $effectivePort = if ($useHttps) { $tlsPort } else { $httpPort }
   $hostForUrl = $publicHost
   if ($hostForUrl.Contains(':')) { $hostForUrl = '[' + $hostForUrl + ']' }
   $portSuffix = ''
+  $defaultPort = if ($useHttps) { 443 } else { 80 }
   if ($effectivePort -ne $defaultPort) { $portSuffix = ':' + $effectivePort }
   $publicOrigin = '{0}://{1}{2}' -f $scheme, $hostForUrl, $portSuffix
 
@@ -389,17 +751,15 @@ try {
   $cookieSecure = 'true'
   $trustProxy = 'true'
   if (-not $useHttps) {
-    # The API refuses to disable secure cookies in production. HTTP mode is
-    # therefore an explicit evaluation mode, not a production configuration.
     $nodeEnv = 'development'
     $cookieSecure = 'false'
     $trustProxy = 'false'
-    if ($bindAll) { $apiHost = '0.0.0.0' } else { $apiHost = '127.0.0.1' }
-    Write-Log 'WARNING: HTTP mode is insecure and runs the API in development mode. Use HTTPS for any real deployment.' 'WARN'
+    $apiHost = '127.0.0.1'
+    Write-Log 'WARNING: HTTP loopback mode runs the API in development mode. Use it only on the evaluation machine; LAN mode requires HTTPS.' 'WARN'
   }
 
   $envLines = New-Object System.Collections.Generic.List[string]
-  $envLines.Add('# Generated by NetPlus-Server-Setup-x64.exe. Do not edit while services are running.')
+  $envLines.Add('# Generated by NetPlus-Beta-Setup-x64.exe. Do not edit while services are running.')
   Write-EnvLine $envLines 'NODE_ENV' $nodeEnv
   Write-EnvLine $envLines 'PORT' ([string]$httpPort)
   Write-EnvLine $envLines 'HOST' $apiHost
@@ -411,6 +771,8 @@ try {
   Write-EnvLine $envLines 'TRUST_PROXY' $trustProxy
   Write-EnvLine $envLines 'COOKIE_SECURE' $cookieSecure
   Write-EnvLine $envLines 'LOG_LEVEL' 'info'
+  Write-EnvLine $envLines 'RECORDING_DIR' ($RecordingsDir.Replace('\', '/'))
+  Write-EnvLine $envLines 'FILE_TRANSFER_DIR' ($TransfersDir.Replace('\', '/'))
   if (-not [string]::IsNullOrWhiteSpace($adminEmail)) { Write-EnvLine $envLines 'SEED_ADMIN_EMAIL' $adminEmail }
   [System.IO.File]::WriteAllLines($EnvPath, [string[]]$envLines, $script:Utf8NoBom)
   Set-RestrictedAcl $EnvPath
@@ -425,10 +787,11 @@ try {
     Write-WinSWXml -Path $apiServiceXml -Id 'NetPlusAPI' -DisplayName 'NetPlus API' `
       -Description 'NetPlus control plane, portal and WebSocket gateway' `
       -Executable $script:NodePath -Arguments 'dist/index.js' -WorkingDirectory $ApiDir `
-      -LogPath (Join-Path $script:DataDir 'logs') -Environment @{}
-    Install-WinSWService -Name 'NetPlusAPI' -ExePath $apiServiceExe -Start $startService
+      -LogPath $LogDir -Environment @{}
+    Set-RestrictedAcl $apiServiceXml
+    Install-WinSWService -Name 'NetPlusAPI' -ExePath $apiServiceExe -Start $startService -Dependency $(if ($embeddedDatabase) { 'NetPlusPostgres' } else { '' })
   } else {
-    Write-Log 'WARN: NetPlusAPI.exe service wrapper is missing; API service was not installed' 'WARN'
+    throw 'NetPlusAPI.exe service wrapper is missing from the payload.'
   }
 
   # -------------------------------------------------------------------------
@@ -444,7 +807,7 @@ try {
       if ($DryRun) {
         Write-Log 'DRY RUN: would run caddy trust' 'WARN'
       } else {
-        Write-Log 'Installing the Caddy local CA into the Windows trust store (explicitly requested)'
+        Write-Log 'Installing the Caddy local CA into the Windows machine trust store (explicitly requested)'
         & $CaddyExe trust --config $Caddyfile --adapter caddyfile 2>&1 | ForEach-Object { Write-Log ("caddy trust: " + [string]$_) }
         if ($LASTEXITCODE -ne 0) { Write-Log 'WARN: caddy trust failed; browsers will show a certificate warning' 'WARN' }
       }
@@ -453,22 +816,49 @@ try {
       Write-WinSWXml -Path (Join-Path $ServiceDir 'NetPlusTLS.xml') -Id 'NetPlusTLS' -DisplayName 'NetPlus TLS' `
         -Description 'NetPlus HTTPS termination (Caddy)' `
         -Executable $CaddyExe -Arguments ('run --config "{0}" --adapter caddyfile' -f $Caddyfile) `
-        -WorkingDirectory (Join-Path $script:InstallDir 'caddy') -LogPath (Join-Path $script:DataDir 'logs') `
+        -WorkingDirectory (Join-Path $script:InstallDir 'caddy') -LogPath $LogDir `
         -Environment @{ 'XDG_DATA_HOME' = $CaddyDataDir; 'XDG_CONFIG_HOME' = (Join-Path $script:DataDir 'caddy-config') }
-      Install-WinSWService -Name 'NetPlusTLS' -ExePath $tlsServiceExe -Start $startService
+      Set-RestrictedAcl (Join-Path $ServiceDir 'NetPlusTLS.xml')
+      Install-WinSWService -Name 'NetPlusTLS' -ExePath $tlsServiceExe -Start $startService -Dependency 'NetPlusAPI'
     } else {
-      Write-Log 'WARN: NetPlusTLS.exe service wrapper is missing; HTTPS termination was not installed' 'WARN'
+      throw 'NetPlusTLS.exe service wrapper is missing from the payload.'
     }
   } else {
     Remove-WinSWService -Name 'NetPlusTLS' -ExePath $tlsServiceExe
   }
 
   # -------------------------------------------------------------------------
-  # Firewall (explicit opt-in only, private/domain profiles only)
+  # Health checks
   # -------------------------------------------------------------------------
-  if ($allowFirewall -and $bindAll) {
-    $rulePort = if ($useHttps) { $tlsPort } else { $httpPort }
-    $ruleName = 'NetPlus Server (TCP {0})' -f $rulePort
+  $healthOk = $true
+  if ($startService) {
+    $internalHealth = 'http://127.0.0.1:{0}/health' -f $httpPort
+    $healthOk = Wait-HttpOk -Url $internalHealth -TimeoutSeconds 90
+    if (-not $healthOk) {
+      foreach ($logName in @('NetPlusAPI.out.log', 'NetPlusAPI.err.log', 'NetPlusAPI.wrapper.log')) {
+        $p = Join-Path $LogDir $logName
+        if (Test-Path -LiteralPath $p) {
+          Get-Content -LiteralPath $p -Tail 30 | ForEach-Object { Write-Log ("api: " + [string]$_) }
+        }
+      }
+      throw "The NetPlus API did not become healthy at $internalHealth"
+    }
+    $portalHealth = $publicOrigin.TrimEnd('/') + '/health'
+    if (-not (Wait-HttpOk -Url $portalHealth -TimeoutSeconds 45 -AllowSelfSigned $true)) {
+      Write-Log "WARN: portal health check failed at $portalHealth; the API is healthy but the reverse proxy may still be starting." 'WARN'
+    }
+    Write-Log 'API health check passed'
+  } else {
+    Stop-PostgresService
+    $startedPostgres = $false
+  }
+
+  # -------------------------------------------------------------------------
+  # Firewall (explicit LAN opt-in only, private/domain profiles only)
+  # -------------------------------------------------------------------------
+  if ($allowFirewall -and $useHttps) {
+    $rulePort = $tlsPort
+    $ruleName = 'NetPlus Beta (TCP {0})' -f $rulePort
     if ($DryRun) {
       Write-Log "DRY RUN: would add firewall rule $ruleName" 'WARN'
     } else {
@@ -498,8 +888,9 @@ try {
   } catch { }
 
   $manifest = [ordered]@{
-    product          = 'NetPlus Server'
-    version          = '0.1.0'
+    product          = 'NetPlus'
+    version          = '0.1.0-beta.1'
+    releaseType      = 'internal-evaluation-beta'
     buildOnly        = $true
     unsigned         = $true
     installedAtUtc   = [DateTime]::UtcNow.ToString('o')
@@ -514,18 +905,21 @@ try {
     certFile         = $certFile
     keyFile          = $keyFile
     trustLocalCa     = $trustLocalCa
+    databaseMode     = $(if ($embeddedDatabase) { 'embedded-postgresql-16.9' } else { 'external' })
     databaseHost     = $dbHost
     databaseName     = $dbName
+    databasePort     = $(if ($embeddedDatabase) { $databasePort } else { $null })
     allowFirewall    = $allowFirewall
-    services         = @('NetPlusAPI') + $(if ($useHttps) { @('NetPlusTLS') } else { @() })
+    services         = @('NetPlusPostgres', 'NetPlusAPI') + $(if ($useHttps) { @('NetPlusTLS') } else { @() })
     adminEmail       = $adminEmail
-    notes            = 'Secrets are not stored in this manifest. The database URL and session secret are in server/api/.env.'
+    healthCheck      = $(if ($healthOk) { 'passed' } else { 'not-run' })
+    notes            = 'Secrets are not stored in this manifest. Database credentials are in C:\ProgramData\NetPlus\database\netplus-credentials.json; runtime secrets are in server/api/.env.'
   }
   $manifestJson = $manifest | ConvertTo-Json -Depth 6
   [System.IO.File]::WriteAllText($ManifestPath, $manifestJson + [Environment]::NewLine, $script:Utf8NoBom)
 
   Write-Log 'Installation completed successfully'
-  Write-InstallResult 'ok' ("NetPlus Server installed. Open " + $portalUrl)
+  Write-InstallResult 'ok' ("NetPlus Beta installed. Open " + $portalUrl)
   exit 0
 }
 catch {
@@ -535,7 +929,9 @@ catch {
   exit 1
 }
 finally {
+  if ($startedPostgres -and -not $startService) { Stop-PostgresService }
   if (Test-Path -LiteralPath $ConfigPath -PathType Leaf) {
     Remove-Item -LiteralPath $ConfigPath -Force -ErrorAction SilentlyContinue
   }
+  if ($env:NETPLUS_DB_PASSWORD) { Remove-Item Env:\NETPLUS_DB_PASSWORD -ErrorAction SilentlyContinue }
 }
