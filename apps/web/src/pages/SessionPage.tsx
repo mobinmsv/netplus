@@ -831,37 +831,41 @@ export function SessionPage() {
         <p id="remote-canvas-help" className="sr-only">
           برای کنترل صفحه‌کلید ریموت، روی این ناحیه کلیک کنید یا با Tab به آن بروید. برای آزادسازی کیبورد و بازگشت به کنترل‌های صفحه، Escape بزنید.
         </p>
-        <canvas
-          ref={canvasRef}
-          className="remote-canvas h-full w-full max-h-full max-w-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
+        <div
+          className="relative h-full w-full"
           style={fit ? { width: `${fit.width}px`, height: `${fit.height}px` } : undefined}
-          tabIndex={0}
-          aria-label="سطح دسکتاپ یا برنامه‌ی ریموت"
-          aria-describedby="remote-canvas-help"
-          aria-keyshortcuts="Escape"
-          onPointerMove={onPointerMove}
-          onPointerDown={onPointerDown}
-          onPointerUp={onPointerUp}
-          onWheel={onWheel}
-          onKeyDown={handleCanvasKeyDown}
-          onKeyUp={handleCanvasKeyUp}
-          onFocus={() => setKeyboardActive(true)}
-          onBlur={() => setKeyboardActive(false)}
-          onContextMenu={(event) => event.preventDefault()}
-        />
-        {status === "connected" && remoteCursor?.visible && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute z-20"
-            style={{
-              left: `${remoteCursor.x * 100}%`,
-              top: `${remoteCursor.y * 100}%`,
-              transform: remoteCursor.shape === "arrow" ? "translate(-3px, -2px)" : "translate(-50%, -50%)",
-            }}
-          >
-            <RemoteCursorGlyph shape={remoteCursor.shape} />
-          </div>
-        )}
+        >
+          <canvas
+            ref={canvasRef}
+            className="remote-canvas h-full w-full max-h-full max-w-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
+            tabIndex={0}
+            aria-label="سطح دسکتاپ یا برنامه‌ی ریموت"
+            aria-describedby="remote-canvas-help"
+            aria-keyshortcuts="Escape"
+            onPointerMove={onPointerMove}
+            onPointerDown={onPointerDown}
+            onPointerUp={onPointerUp}
+            onWheel={onWheel}
+            onKeyDown={handleCanvasKeyDown}
+            onKeyUp={handleCanvasKeyUp}
+            onFocus={() => setKeyboardActive(true)}
+            onBlur={() => setKeyboardActive(false)}
+            onContextMenu={(event) => event.preventDefault()}
+          />
+          {status === "connected" && remoteCursor?.visible && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute z-20"
+              style={{
+                left: `${remoteCursor.x * 100}%`,
+                top: `${remoteCursor.y * 100}%`,
+                transform: remoteCursor.shape === "arrow" ? "translate(-3px, -2px)" : "translate(-50%, -50%)",
+              }}
+            >
+              <RemoteCursorGlyph shape={remoteCursor.shape} />
+            </div>
+          )}
+        </div>
         {dragActive && (
           <div className="pointer-events-none absolute inset-3 z-10 grid place-items-center rounded-control border-2 border-dashed border-primary/70 bg-background/80 p-6 text-center backdrop-blur-sm">
             <div>
