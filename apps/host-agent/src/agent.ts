@@ -29,6 +29,7 @@ import {
 } from "./isolation.js";
 import {
   focusWindow,
+  getCursorState,
   getForegroundProcessId,
   getWindowProcessId,
   keyDown,
@@ -79,6 +80,12 @@ interface RunningSession {
   lastFrameHash: string | null;
   lastFrameSentAt: number;
   windowTitle: string;
+  /** Screen rectangle represented by the most recent captured frame. */
+  sourceRect: { x: number; y: number; width: number; height: number } | null;
+  cursorTimer: NodeJS.Timeout | null;
+  lastCursorSignature: string;
+  lastCursorSentAt: number;
+  fallbackLogged: boolean;
 }
 
 const DEFAULT_QUALITY: QualitySettings = { maxFps: 20, quality: 70, scale: 1, preferredFormat: "jpeg" };
@@ -610,6 +617,13 @@ export class HostAgent {
         lastFrameHash: null,
         lastFrameSentAt: 0,
         windowTitle: target.kind === "window" ? target.window.title() : "Desktop",
+        sourceRect: target.kind === "window"
+          ? { x: target.window.x(), y: target.window.y(), width: target.window.width(), height: target.window.height() }
+          : { x: target.monitor.x(), y: target.monitor.y(), width: target.monitor.width(), height: target.monitor.height() },
+        cursorTimer: null,
+        lastCursorSignature: "",
+        lastCursorSentAt: 0,
+        fallbackLogged: false,
       };
       this.sessions.set(sessionId, session);
       process?.onExit((code) => {
@@ -628,6 +642,7 @@ export class HostAgent {
       console.log(`[agent] session ${sessionId} running (${app.kind}, ${session.windowTitle})`);
       this.startWatchdog(session, limits);
       this.startCapture(session);
+      this.startCursor(session);
     } catch (error) {
       const reason = error instanceof IsolationError ? error.code : (error as Error).message.slice(0, 300);
       this.failSession(sessionId, reason);
@@ -663,6 +678,12 @@ export class HostAgent {
         }
         const result = await capture(session.target, session.quality.quality, session.quality.scale);
         if (result) {
+          session.sourceRect = result.sourceRect;
+          if (result.source === "composited-screen" && !session.fallbackLogged) {
+            session.fallbackLogged = true;
+            // Honest naming: this is a DWM screen-crop fallback, not Windows Graphics Capture.
+            console.info(`[agent] session ${session.id}: window capture was black; using composited-screen fallback (cropped to the window)`);
+          }
           const encodeMs = performance.now() - started;
           session.encodeMs = session.encodeMs === 0 ? encodeMs : session.encodeMs * 0.85 + encodeMs * 0.15;
           // Static screens must not spend bandwidth every frame. Send one
@@ -720,6 +741,39 @@ export class HostAgent {
       session.metricsAt = Date.now();
     }, 5000);
     session.metricsTimer.unref();
+  }
+
+  /**
+   * Sends coarse pointer metadata at most 10 Hz. Position is normalized
+   * against the rectangle actually captured, so the browser can place the
+   * remote cursor on the canvas without knowing screen coordinates. Only
+   * changed states are sent (plus a one-second keepalive).
+   */
+  private startCursor(session: RunningSession): void {
+    session.cursorTimer = setInterval(() => {
+      if (session.stopped || this.ws?.readyState !== WebSocket.OPEN) return;
+      const rect =
+        session.sourceRect ??
+        (session.target.kind === "window"
+          ? { x: session.target.window.x(), y: session.target.window.y(), width: session.target.window.width(), height: session.target.window.height() }
+          : { x: session.target.monitor.x(), y: session.target.monitor.y(), width: session.target.monitor.width(), height: session.target.monitor.height() });
+      if (rect.width < 1 || rect.height < 1) return;
+      const state = getCursorState(rect);
+      const signature = state.visible ? `${state.x.toFixed(3)}:${state.y.toFixed(3)}:${state.shape}` : "hidden";
+      const now = Date.now();
+      if (signature === session.lastCursorSignature && now - session.lastCursorSentAt < 1000) return;
+      session.lastCursorSignature = signature;
+      session.lastCursorSentAt = now;
+      this.send({
+        type: "session.cursor",
+        sessionId: session.id,
+        visible: state.visible,
+        x: state.x,
+        y: state.y,
+        shape: state.shape,
+      });
+    }, 100);
+    session.cursorTimer.unref();
   }
 
   private handleInput(sessionId: string, event: InputEvent): void {
@@ -817,9 +871,11 @@ export class HostAgent {
     if (session.captureTimer) clearTimeout(session.captureTimer);
     if (session.watchdog) clearInterval(session.watchdog);
     if (session.metricsTimer) clearInterval(session.metricsTimer);
+    if (session.cursorTimer) clearInterval(session.cursorTimer);
     session.captureTimer = null;
     session.watchdog = null;
     session.metricsTimer = null;
+    session.cursorTimer = null;
     this.sessions.delete(session.id);
   }
 

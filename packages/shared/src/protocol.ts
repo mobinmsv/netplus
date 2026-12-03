@@ -72,12 +72,27 @@ export type ServerToAgent =
   | { type: "session.clipboard.request"; sessionId: string }
   | { type: "pong"; ts: number };
 
+/** Coarse pointer shapes reported by the host agent; never a raw handle. */
+export type CursorShape =
+  | "arrow"
+  | "ibeam"
+  | "hand"
+  | "sizeall"
+  | "sizenesw"
+  | "sizens"
+  | "sizewe"
+  | "wait"
+  | "cross"
+  | "help"
+  | "no";
+
 export type AgentToServer =
   | { type: "hello"; hostId: string; version: string; capabilities: string[]; isolation?: IsolationHealth }
   | { type: "pong"; ts: number }
   | { type: "inventory.result"; requestId: string; apps: { name: string; executablePath: string; version: string; publisher: string }[]; scannedAt: string }
   | { type: "session.status"; sessionId: string; status: "launching" | "running" | "disconnected" | "ended" | "failed"; reason?: string; pid?: number; windowTitle?: string }
   | { type: "session.metrics"; sessionId: string; fps: number; encodeMs: number; width: number; height: number; bytesPerSecond: number }
+  | { type: "session.cursor"; sessionId: string; visible: boolean; x: number; y: number; shape: CursorShape }
   | { type: "session.clipboard"; sessionId: string; text: string }
   | {
       type: "session.file.result";
@@ -126,6 +141,7 @@ export type ServerToClient =
   | { type: "ready"; sessionId: string; width: number; height: number; transport: "websocket-frames" }
   | { type: "status"; status: string; reason?: string }
   | { type: "metrics"; fps: number; latencyMs: number; bandwidthBps: number; width: number; height: number }
+  | { type: "cursor"; visible: boolean; x: number; y: number; shape: CursorShape }
   | { type: "clipboard"; text: string }
   | { type: "error"; code: string; message: string }
   | { type: "pong"; ts: number };

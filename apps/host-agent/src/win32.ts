@@ -1,8 +1,15 @@
 import koffi from "koffi";
 import { spawn } from "node:child_process";
+import type { CursorShape } from "@netplus/shared";
+import {
+  cursorShapeFromHandle,
+  normalizeCursorPosition,
+  SYSTEM_CURSOR_RESOURCES,
+  type ScreenRect,
+} from "./cursor-shape.js";
 
 /**
- * Minimal, documented Win32 interop for input and text clipboard.
+ * Minimal, documented Win32 interop for input, cursor metadata and text clipboard.
  * Capture, window enumeration and DPI data come from node-screenshots (XCap).
  * This module deliberately exposes no arbitrary process/command API.
  */
@@ -31,9 +38,21 @@ const HARDWAREINPUT = koffi.struct("HARDWAREINPUT", {
 const INPUTUNION = koffi.union("INPUTUNION", { mi: MOUSEINPUT, ki: KEYBDINPUT, hi: HARDWAREINPUT });
 const INPUT = koffi.struct("INPUT", { type: "uint32", u: INPUTUNION });
 const INPUT_SIZE = koffi.sizeof(INPUT);
+const POINT = koffi.struct("POINT", { x: "long", y: "long" });
+const CURSORINFO = koffi.struct("CURSORINFO", {
+  cbSize: "uint32",
+  flags: "uint32",
+  hCursor: "uintptr_t",
+  ptScreenPos: POINT,
+});
+const CURSORINFO_SIZE = koffi.sizeof(CURSORINFO);
 
 const SendInput = user32.func("uint32 __stdcall SendInput(uint32 cInputs, INPUT *pInputs, int cbSize)");
 const SetCursorPos = user32.func("bool __stdcall SetCursorPos(int X, int Y)");
+const GetCursorPos = user32.func("bool __stdcall GetCursorPos(_Out_ POINT *lpPoint)");
+const GetCursorInfo = user32.func("bool __stdcall GetCursorInfo(_Out_ CURSORINFO *pci)");
+const LoadCursorW = user32.func("uintptr_t __stdcall LoadCursorW(uintptr_t hInstance, uintptr_t lpCursorName)");
+const IsWindowVisible = user32.func("bool __stdcall IsWindowVisible(uintptr_t hWnd)");
 const SetForegroundWindow = user32.func("bool __stdcall SetForegroundWindow(uintptr_t hWnd)");
 const GetForegroundWindow = user32.func("uintptr_t __stdcall GetForegroundWindow()");
 const GetWindowThreadProcessId = user32.func("uint32 __stdcall GetWindowThreadProcessId(uintptr_t hWnd, _Out_ uint32 *lpdwProcessId)");
@@ -51,6 +70,7 @@ const MOUSEEVENTF_MIDDLEDOWN = 0x0020;
 const MOUSEEVENTF_MIDDLEUP = 0x0040;
 const MOUSEEVENTF_WHEEL = 0x0800;
 const MOUSEEVENTF_HWHEEL = 0x1000;
+const CURSOR_SHOWING = 0x0001;
 
 export const VK: Record<string, number> = {
   Backspace: 0x08,
@@ -256,6 +276,82 @@ export function isWindowFocused(hwnd: number): boolean {
     return asNumber(GetForegroundWindow()) === hwnd;
   } catch {
     return false;
+  }
+}
+
+/** Whether a window is currently visible to the user. */
+export function isWindowVisible(hwnd: number): boolean {
+  try {
+    return Boolean(IsWindowVisible(hwnd));
+  } catch {
+    return false;
+  }
+}
+
+let cursorHandles: Map<number, CursorShape> | null = null;
+
+/** Loads the system cursor handles once. Only coarse shapes are retained. */
+function cursorHandleMap(): ReadonlyMap<number, CursorShape> {
+  if (cursorHandles) return cursorHandles;
+  const map = new Map<number, CursorShape>();
+  for (const [shape, resource] of SYSTEM_CURSOR_RESOURCES) {
+    try {
+      const handle = asNumber(LoadCursorW(0, resource));
+      if (!Number.isFinite(handle) || handle === 0) continue;
+      // Prefer the more specific shape if Windows ever aliases two resources.
+      if (shape !== "arrow" || !map.has(handle)) map.set(handle, shape);
+    } catch {
+      // A missing system cursor must not disable the remote cursor overlay.
+    }
+  }
+  cursorHandles = map;
+  return map;
+}
+
+export interface CursorState {
+  visible: boolean;
+  /** Normalized 0..1 inside the captured source rectangle. */
+  x: number;
+  y: number;
+  shape: CursorShape;
+}
+
+export const HIDDEN_CURSOR: CursorState = { visible: false, x: 0, y: 0, shape: "arrow" };
+
+/**
+ * Reads the OS cursor position and visibility, then normalizes it against the
+ * rectangle that was actually captured. No cursor handle or screen coordinate
+ * leaves this module.
+ */
+export function getCursorState(rect: ScreenRect): CursorState {
+  try {
+    const pointBuffer = Buffer.allocUnsafe(koffi.sizeof(POINT));
+    if (!GetCursorPos(pointBuffer)) return HIDDEN_CURSOR;
+    const point = koffi.decode(pointBuffer, POINT) as { x: number; y: number };
+    const position = normalizeCursorPosition(Number(point.x), Number(point.y), rect);
+
+    const infoBuffer = Buffer.allocUnsafe(CURSORINFO_SIZE);
+    koffi.encode(infoBuffer, CURSORINFO, {
+      cbSize: CURSORINFO_SIZE,
+      flags: 0,
+      hCursor: 0,
+      ptScreenPos: { x: 0, y: 0 },
+    });
+    if (!GetCursorInfo(infoBuffer)) return HIDDEN_CURSOR;
+    const info = koffi.decode(infoBuffer, CURSORINFO) as {
+      flags: number;
+      hCursor: number | bigint;
+      ptScreenPos: { x: number; y: number };
+    };
+    const showing = (Number(info.flags) & CURSOR_SHOWING) !== 0;
+    return {
+      visible: showing && position.inside,
+      x: position.x,
+      y: position.y,
+      shape: cursorShapeFromHandle(asNumber(info.hCursor), cursorHandleMap()),
+    };
+  } catch {
+    return HIDDEN_CURSOR;
   }
 }
 

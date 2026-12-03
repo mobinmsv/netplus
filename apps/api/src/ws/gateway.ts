@@ -79,6 +79,18 @@ function isValidQuality(value: unknown): value is QualitySettings {
   return value.preferredFormat === "jpeg" || value.preferredFormat === "webp";
 }
 
+const CURSOR_SHAPES = new Set(["arrow", "ibeam", "hand", "sizeall", "sizenesw", "sizens", "sizewe", "wait", "cross", "help", "no"]);
+
+function isValidCursor(value: Record<string, unknown>): boolean {
+  return (
+    typeof value.visible === "boolean" &&
+    inRange(value.x, 0, 1) &&
+    inRange(value.y, 0, 1) &&
+    typeof value.shape === "string" &&
+    CURSOR_SHAPES.has(value.shape)
+  );
+}
+
 function verifyAgentSignature(host: HostRow, query: AgentQuery): string | null {
   if (!query.hostId || !query.ts || !query.nonce || !query.sig) return "missing_credentials";
   const ts = Number(query.ts);
@@ -98,6 +110,10 @@ export async function registerGateway(
 ): Promise<void> {
   const { db, config, hub } = deps;
   const sessionPolicyCache = new Map<string, { hostId: string; status: string; recording: boolean; checkedAt: number }>();
+  // Cursor metadata is high-frequency (10 Hz) but must still be scoped to the
+  // host that owns the session. Cache that ownership without touching the
+  // recording/policy cache, which would otherwise suppress frame recording.
+  const cursorSessionCache = new Map<string, { hostId: string; status: string; checkedAt: number }>();
 
   app.get("/ws/agent", { websocket: true }, (socket, req: FastifyRequest) => {
     void (async () => {
@@ -148,6 +164,10 @@ export async function registerGateway(
         action: "host.connected",
         ip: req.ip,
       });
+
+      // Per-session cap so a compromised/buggy agent cannot flood browser
+      // clients with cursor messages. 30/s is above the agent's 10 Hz rate.
+      const cursorBudget = new Map<string, { at: number; count: number }>();
 
       socket.on("message", (data: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => {
         void (async () => {
@@ -265,6 +285,33 @@ export async function registerGateway(
                   bandwidthBps: message.bytesPerSecond,
                   width: message.width,
                   height: message.height,
+                });
+                break;
+              }
+              case "session.cursor": {
+                if (typeof message.sessionId !== "string" || !isValidCursor(message as unknown as Record<string, unknown>)) return;
+                let cached = cursorSessionCache.get(message.sessionId);
+                if (!cached || Date.now() - cached.checkedAt > 30_000) {
+                  const session = await getSession(db, message.sessionId);
+                  if (!session) return;
+                  cached = { hostId: session.host_id, status: session.status, checkedAt: Date.now() };
+                  cursorSessionCache.set(message.sessionId, cached);
+                }
+                if (cached.hostId !== host.id || !["launching", "running", "disconnected"].includes(cached.status)) return;
+                const now = Date.now();
+                const budget = cursorBudget.get(message.sessionId);
+                if (!budget || now - budget.at > 1000) {
+                  cursorBudget.set(message.sessionId, { at: now, count: 1 });
+                } else {
+                  if (budget.count >= 30) return;
+                  budget.count++;
+                }
+                hub.sendToSessionClients(message.sessionId, {
+                  type: "cursor",
+                  visible: message.visible,
+                  x: message.x,
+                  y: message.y,
+                  shape: message.shape,
                 });
                 break;
               }

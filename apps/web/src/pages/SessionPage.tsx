@@ -15,7 +15,7 @@ import {
   WifiOff,
 } from "lucide-react";
 import { Badge, Button, Dialog, Select, Separator, cn, useToast } from "@netplus/ui";
-import { decodeAgentFrame, type ClientToServer, type ServerToClient } from "@netplus/shared";
+import { decodeAgentFrame, type ClientToServer, type CursorShape, type ServerToClient } from "@netplus/shared";
 import { ApiError, del, formatBytes, post, wsUrl } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { SessionFilesDialog } from "../components/SessionFilesDialog";
@@ -50,6 +50,78 @@ function statusLabel(status: ConnectionStatus): string {
     default:
       return "خطا";
   }
+}
+
+const CURSOR_STROKE = {
+  stroke: "white",
+  strokeWidth: 1.6,
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+  paintOrder: "stroke",
+} as const;
+
+/** Small, self-contained glyphs. They are decorative; the local cursor stays visible. */
+function RemoteCursorGlyph({ shape }: { shape: CursorShape }) {
+  const dark = "#0b0f18";
+  let glyph: React.ReactNode;
+  switch (shape) {
+    case "ibeam":
+      glyph = <path d="M9 4h6M12 4v16M9 20h6" fill="none" {...CURSOR_STROKE} />;
+      break;
+    case "hand":
+      glyph = (
+        <path
+          d="M9 11V6.5a1.5 1.5 0 0 1 3 0V11m0-.5V5a1.5 1.5 0 0 1 3 0v6m0 0V7a1.5 1.5 0 0 1 3 0v7c0 4-2.5 7-6.5 7S6 18 6 14.5V11a1.5 1.5 0 0 1 3 0v2"
+          fill="none"
+          {...CURSOR_STROKE}
+        />
+      );
+      break;
+    case "sizeall":
+      glyph = <path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3" fill="none" {...CURSOR_STROKE} />;
+      break;
+    case "sizenesw":
+      glyph = <path d="M4 20 20 4M4 20v-5M4 20h5M20 4v5M20 4h-5" fill="none" {...CURSOR_STROKE} />;
+      break;
+    case "sizens":
+      glyph = <path d="M12 3v18M9 6l3-3 3 3M9 18l3 3 3-3" fill="none" {...CURSOR_STROKE} />;
+      break;
+    case "sizewe":
+      glyph = <path d="M3 12h18M6 9l-3 3 3 3M18 9l3 3-3 3" fill="none" {...CURSOR_STROKE} />;
+      break;
+    case "wait":
+      glyph = <path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9" fill="none" {...CURSOR_STROKE} />;
+      break;
+    case "cross":
+      glyph = <path d="M12 2v4M12 18v4M2 12h4M18 12h4" fill="none" {...CURSOR_STROKE} />;
+      break;
+    case "help":
+      glyph = (
+        <>
+          <circle cx="12" cy="12" r="9" fill={dark} {...CURSOR_STROKE} />
+          <path d="M9.5 9.2a2.6 2.6 0 1 1 3.9 2.3c-.9.5-1.4 1.1-1.4 2.2" fill="none" {...CURSOR_STROKE} />
+          <circle cx="12" cy="17" r="0.9" fill="white" />
+        </>
+      );
+      break;
+    case "no":
+      glyph = (
+        <>
+          <circle cx="12" cy="12" r="9" fill="none" {...CURSOR_STROKE} />
+          <path d="M5.6 5.6 18.4 18.4" fill="none" {...CURSOR_STROKE} />
+        </>
+      );
+      break;
+    case "arrow":
+    default:
+      glyph = <path d="M5 2.5 5 20.5l4.8-4.9 3.4 6.9 3-1.5-3.3-6.7h6.6Z" fill={dark} {...CURSOR_STROKE} />;
+      break;
+  }
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" className="drop-shadow-[0_0_1px_rgba(255,255,255,0.9)] drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]">
+      {glyph}
+    </svg>
+  );
 }
 
 export function SessionPage() {
@@ -89,6 +161,7 @@ export function SessionPage() {
   const [keyboardActive, setKeyboardActive] = React.useState(false);
   const [filesOpen, setFilesOpen] = React.useState(false);
   const [transport, setTransport] = React.useState("websocket-frames");
+  const [remoteCursor, setRemoteCursor] = React.useState<{ visible: boolean; x: number; y: number; shape: CursorShape } | null>(null);
 
   const send = React.useCallback((message: ClientToServer) => {
     const socket = socketRef.current;
@@ -146,6 +219,7 @@ export function SessionPage() {
             setTransport(message.transport);
             setStatus("connected");
             setError(null);
+            setRemoteCursor(null);
             reconnectAttempts.current = 0;
             const preset = QUALITY_PRESETS[quality] ?? QUALITY_PRESETS.balanced!;
             send({ type: "quality", quality: { maxFps: preset.maxFps, quality: preset.quality, scale: preset.scale, preferredFormat: "jpeg" } });
@@ -153,6 +227,7 @@ export function SessionPage() {
             if (message.status === "ended") {
               endedRef.current = true;
               setStatus("ended");
+              setRemoteCursor(null);
             } else if (message.status === "disconnected") setStatus("disconnected");
             else if (message.status === "running") {
               endedRef.current = false;
@@ -164,6 +239,8 @@ export function SessionPage() {
           } else if (message.type === "clipboard") {
             setClipboardText(message.text);
             setClipboardOpen(true);
+          } else if (message.type === "cursor") {
+            setRemoteCursor({ visible: message.visible, x: message.x, y: message.y, shape: message.shape });
           } else if (message.type === "notice") {
             setNotice(message.message);
             toast({ title: "پیام از مدیر", description: message.message });
@@ -494,6 +571,19 @@ export function SessionPage() {
           onBlur={() => setKeyboardActive(false)}
           onContextMenu={(event) => event.preventDefault()}
         />
+        {status === "connected" && remoteCursor?.visible && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute z-20"
+            style={{
+              left: `${remoteCursor.x * 100}%`,
+              top: `${remoteCursor.y * 100}%`,
+              transform: remoteCursor.shape === "arrow" ? "translate(-3px, -2px)" : "translate(-50%, -50%)",
+            }}
+          >
+            <RemoteCursorGlyph shape={remoteCursor.shape} />
+          </div>
+        )}
         {status !== "connected" && status !== "reconnecting" && (
           <div className="absolute inset-0 grid place-items-center bg-background/85 p-6 text-center backdrop-blur-sm">
             <div className="max-w-md">

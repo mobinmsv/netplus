@@ -48,5 +48,10 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 37. **SQL migrations are checksum-protected**, but there is no automated schema drift/upgrade test yet.
 38. **Hidden-console development agent launch can fail capture.** Starting the dev agent via `Start-Process -WindowStyle Hidden` produced `no_visible_window` for Character Map; the same run passed with a visible console. This is a development-launch limitation, not proof that service/session-worker packaging works.
 
+## Capture / cursor (Phase 5)
+
+- **The composited-screen fallback is not Windows Graphics Capture.** For a window whose raw capture is over 99.5% black, the agent captures the primary monitor's DWM-composited desktop and crops exactly to the target window rectangle (clamped to the monitor), but only while that window is visible and foreground. It can still contain whatever DWM draws inside that rectangle (child popups/overlays), may not work for windows on a secondary monitor, and cannot guarantee protected/DRM video surfaces. App-only capture remains a privacy/presentation control, not an OS isolation boundary.
+- **Remote cursor metadata is coarse and rate-limited.** The agent sends normalized position, visibility and one of eleven coarse shapes at no more than 10 Hz; custom cursors fall back to `arrow`, and only a synthetic overlay is drawn. The local browser cursor stays visible.
+
 ## Reference uncertainty
 TSplus trial/runtime behavior, exact UI, lockout defaults, printing internals, farm failover, SAML/AD flows and performance are **not verified**. Documentation-based inventory only. Do not infer parity from the reference name or from a matching UI label.

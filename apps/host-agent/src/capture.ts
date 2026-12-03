@@ -1,15 +1,28 @@
 import sharp from "sharp";
-import { Monitor, Window } from "node-screenshots";
+import { Monitor, Window, type Image } from "node-screenshots";
+import { analyzeFrameBlackness } from "./frame-analysis.js";
+import { isWindowFocused, isWindowVisible } from "./win32.js";
+
+export { analyzeFrameBlackness } from "./frame-analysis.js";
+export type { FrameBlackness, FrameBlacknessOptions } from "./frame-analysis.js";
 
 export type CaptureTarget =
   | { kind: "window"; window: Window; hwnd: number; pid: number }
   | { kind: "desktop"; monitor: Monitor };
+
+export type CaptureSource = "window" | "desktop" | "composited-screen";
 
 export interface CaptureResult {
   jpeg: Buffer;
   width: number;
   height: number;
   sourceRect: { x: number; y: number; width: number; height: number };
+  /**
+   * How the pixels were obtained. `composited-screen` is a fallback: the
+   * primary monitor's composited desktop was cropped to the target window.
+   * It is not Windows Graphics Capture.
+   */
+  source: CaptureSource;
 }
 
 export function primaryMonitor(): Monitor {
@@ -47,9 +60,95 @@ export function refreshWindow(target: CaptureTarget): CaptureTarget {
   return chosen ? { kind: "window", window: chosen, hwnd: chosen.id(), pid: target.pid } : target;
 }
 
+async function encodeFrame(
+  image: Image,
+  quality: number,
+  scale: number,
+  sourceRect: CaptureResult["sourceRect"],
+  source: CaptureSource,
+  rawOverride?: Buffer,
+): Promise<CaptureResult | null> {
+  if (image.width < 2 || image.height < 2) return null;
+  const targetWidth = Math.max(320, Math.round(image.width * Math.min(1, Math.max(0.25, scale))));
+  const targetHeight = Math.max(200, Math.round(image.height * Math.min(1, Math.max(0.25, scale))));
+  const raw = rawOverride ?? (await image.toRaw());
+  const jpeg = await sharp(raw, { raw: { width: image.width, height: image.height, channels: 4 } })
+    .resize({ width: targetWidth, height: targetHeight, fit: "fill" })
+    .jpeg({ quality: Math.min(95, Math.max(30, quality)), chromaSubsampling: "4:2:0", mozjpeg: false })
+    .toBuffer();
+  return { jpeg, width: targetWidth, height: targetHeight, sourceRect, source };
+}
+
+/**
+ * Fallback for windows whose raw capture is black (common for GPU-composited
+ * browsers/Electron and some DWM surfaces). It captures the primary monitor's
+ * composited desktop and crops exactly to the target window rectangle, clamped
+ * to that monitor. Capturing is refused unless the target window is visible and
+ * foreground, so pixels from a window underneath another app are not exposed.
+ * This is not Windows Graphics Capture and still shows whatever DWM composites
+ * inside the target rectangle (including child popups of the same app).
+ */
+async function captureWindowFromCompositedDesktop(
+  target: Extract<CaptureTarget, { kind: "window" }>,
+): Promise<{ image: Image; sourceRect: CaptureResult["sourceRect"] } | null> {
+  try {
+    const window = target.window;
+    if (window.isMinimized()) return null;
+    if (!isWindowVisible(target.hwnd)) return null;
+    if (!isWindowFocused(target.hwnd) && !window.isFocused()) return null;
+
+    const monitor = primaryMonitor();
+    const left = Math.max(monitor.x(), window.x());
+    const top = Math.max(monitor.y(), window.y());
+    const right = Math.min(monitor.x() + monitor.width(), window.x() + window.width());
+    const bottom = Math.min(monitor.y() + monitor.height(), window.y() + window.height());
+    if (right - left < 2 || bottom - top < 2) return null;
+
+    const desktop = await monitor.captureImage();
+    if (desktop.width < 2 || desktop.height < 2) return null;
+
+    // Monitor bounds and captured pixels can differ under DPI scaling. Map
+    // screen coordinates into the actual captured bitmap before cropping.
+    const scaleX = desktop.width / Math.max(1, monitor.width());
+    const scaleY = desktop.height / Math.max(1, monitor.height());
+    let cropX = Math.round((left - monitor.x()) * scaleX);
+    let cropY = Math.round((top - monitor.y()) * scaleY);
+    let cropWidth = Math.round((right - left) * scaleX);
+    let cropHeight = Math.round((bottom - top) * scaleY);
+    if (cropX < 0) {
+      cropWidth += cropX;
+      cropX = 0;
+    }
+    if (cropY < 0) {
+      cropHeight += cropY;
+      cropY = 0;
+    }
+    cropWidth = Math.min(cropWidth, desktop.width - cropX);
+    cropHeight = Math.min(cropHeight, desktop.height - cropY);
+    if (cropX >= desktop.width || cropY >= desktop.height || cropWidth < 2 || cropHeight < 2) return null;
+
+    const cropped = await desktop.crop(cropX, cropY, cropWidth, cropHeight);
+    return {
+      image: cropped,
+      // Report the exact screen area represented by the cropped pixels so the
+      // cursor overlay and diagnostics stay aligned with what was sent.
+      sourceRect: {
+        x: left + cropX / scaleX,
+        y: top + cropY / scaleY,
+        width: cropWidth / scaleX,
+        height: cropHeight / scaleY,
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function capture(target: CaptureTarget, quality: number, scale: number): Promise<CaptureResult | null> {
-  let image;
-  let sourceRect;
+  let image: Image;
+  let sourceRect: CaptureResult["sourceRect"];
+  let source: CaptureSource;
+  let raw: Buffer | null = null;
   if (target.kind === "window") {
     if (target.window.isMinimized()) return null;
     const width = target.window.width();
@@ -57,17 +156,22 @@ export async function capture(target: CaptureTarget, quality: number, scale: num
     if (width < 2 || height < 2) return null;
     sourceRect = { x: target.window.x(), y: target.window.y(), width, height };
     image = await target.window.captureImage();
+    source = "window";
+
+    raw = await image.toRaw();
+    if (analyzeFrameBlackness(raw, image.width, image.height).isNearlyBlack) {
+      const fallback = await captureWindowFromCompositedDesktop(target);
+      if (fallback) {
+        image = fallback.image;
+        sourceRect = fallback.sourceRect;
+        source = "composited-screen";
+        raw = null;
+      }
+    }
   } else {
     sourceRect = { x: target.monitor.x(), y: target.monitor.y(), width: target.monitor.width(), height: target.monitor.height() };
     image = await target.monitor.captureImage();
+    source = "desktop";
   }
-  if (image.width < 2 || image.height < 2) return null;
-  const targetWidth = Math.max(320, Math.round(image.width * Math.min(1, Math.max(0.25, scale))));
-  const targetHeight = Math.max(200, Math.round(image.height * Math.min(1, Math.max(0.25, scale))));
-  const raw = await image.toRaw();
-  const jpeg = await sharp(raw, { raw: { width: image.width, height: image.height, channels: 4 } })
-    .resize({ width: targetWidth, height: targetHeight, fit: "fill" })
-    .jpeg({ quality: Math.min(95, Math.max(30, quality)), chromaSubsampling: "4:2:0", mozjpeg: false })
-    .toBuffer();
-  return { jpeg, width: targetWidth, height: targetHeight, sourceRect };
+  return encodeFrame(image, quality, scale, sourceRect, source, raw ?? undefined);
 }
