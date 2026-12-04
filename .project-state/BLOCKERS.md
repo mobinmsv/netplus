@@ -71,6 +71,13 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 - Audio output, microphone redirection, multi-monitor and WebRTC media are not implemented.
 - **2026-12-04 Phase 6:** `disable-audio` and `enable-audio-input` parameter gates are tested; no browser playback, `getUserMedia`, consent/mute UI or latency evidence exists. Guacamole 1.6.x has **no** true RDP multi-monitor (`GUACAMOLE-288` open, updated 2026-07-20); a `multiMonitor: true` policy is denied. Agent-mode monitor selection is separate and not implemented.
 
+### B-14 — Windows packaged/UWP application discovery
+- Windows 11 Notepad (`C:/Windows/System32/notepad.exe`) is a launcher for the Store package; the real process runs from `WindowsApps` and the starter exits. The agent process-tree/executable-path discovery returns `no_visible_window` for this class of app. Classic Win32 apps, Chrome, VLC, Firefox and Electron apps passed real-host capture. Do not claim universal application compatibility; a package/app-user-model launcher resolver is future work.
+
+### B-15 — WGC helper deployment, encoding and signing
+- The real WGC helper is a C# .NET Framework EXE compiled with the in-box `csc.exe`; the installer now bundles it, but it is **unsigned** and no clean-VM/AV/EDR scan is recorded.
+- WGC is per-window only; full desktop sessions still use XCap GDI BitBlt and Desktop Duplication is not implemented. Software JPEG/WebP encoding is CPU-bound (8–15 FPS at 0.85 scale on this GPU); protected/DRM surfaces may fail. No hardware encoder, audio, printing or drive redirection.
+
 ## Internal remaining work (executable without external dependencies)
 
 - Real-host acceptance evidence consolidation and opt-in Windows smoke test.

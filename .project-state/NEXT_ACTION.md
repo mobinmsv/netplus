@@ -1,10 +1,18 @@
 # Next executable action
 
-Updated: 2026-12-04
+Updated: 2026-12-04 (evening)
 
-## Phase 6 native capture result (worktree `phase6-native`)
+## Phase 6 release finish (next executable work)
 
-A real Windows Graphics Capture helper now provides per-window GPU capture for agent sessions, with a documented composited-screen/window fallback and an honest `captureSource` diagnostic (`wgc`, `composited-screen`, `window`, `desktop`). See `docs/WGC_CAPTURE.md`. Verified on this host: Chrome video 11.0 FPS, occluded VLC 7.6 FPS, Electron OpenCode 5.6 FPS; XCap/PrintWindow did not reproduce black frames for the tested apps here, so no black-frame fix is claimed for those exact windows. Desktop Duplication, protected-content capture, hardware encoding, audio and RDP remain absent.
+Native WGC and the RemoteApp desktop shell are merged and real-host verified; the installed beta was hotpatched during acceptance, but the shipped installer is still the pre-fix build.
+
+1. Run `scripts/release/build-release.ps1` from clean HEAD and confirm the new release bundle contains `artifacts/host-agent/dist/native/NetPlusWgcCapture.exe` and the latest web/API bundles.
+2. Build `NetPlus-Beta-Setup-x64.exe` with `installer/windows/build-installers.ps1 -Beta -ReuseDeps -SkipCompile`, then compile the Inno Setup payload (the previous full build took ~8 minutes).
+3. Upgrade-install the new setup on this host (or a disposable VM when available), verify health, HOST-01 agent online, WGC helper present and one real Firefox/Chrome session with resize + close.
+4. Record the final SHA-256, file size, manifest and installer evidence in `docs/INSTALLATION_TEST_REPORT.md` and the release notes. Do not sign or claim signing.
+5. Keep these visible as blocked/partial: browser RDP runtime, printing, audio/microphone, drive redirection, true RDP multi-monitor, Desktop Duplication for desktop sessions, Windows 11 packaged-app discovery, clean-VM install/upgrade/uninstall, Authenticode, 24/7 lab hardware.
+
+The hotpatch and acceptance details are in `docs/evidence/phase6-real-app-acceptance-2026-12-04.md`.
 
 ## Phase 6 result (RDP/device scaffold)
 

@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-04T00:00:00+03:30",
+  "updatedAt": "2026-12-04T21:30:00+03:30",
   "tasks": [
     {
       "id": "T-001",
@@ -307,6 +307,35 @@
         "tests/transport/rdp-gateway-*.test.ts + tests/unit/rdp-gateway-config.test.ts: 74 passed + 1 skipped (opt-in live guacd probe)",
         "wider tests/unit + tests/transport: 212 passed + 3 skipped",
         "pnpm typecheck: all workspaces"
+      ]
+    },
+    {
+      "id": "T-028",
+      "featureId": "PUB-013",
+      "spec": "specs/010-web-client/spec.md",
+      "priority": "P0",
+      "status": "COMPLETED",
+      "title": "Real Windows Graphics Capture, RemoteApp desktop shell and delegated-launcher lifecycle",
+      "evidence": [
+        "docs/WGC_CAPTURE.md",
+        "docs/REMOTEAPP_DESKTOP.md",
+        "docs/evidence/phase6-real-app-acceptance-2026-12-04.md",
+        "apps/host-agent/native/wgc/NetPlusWgcCapture.cs",
+        "apps/host-agent/src/process.ts (job retained for delegated launchers)",
+        "tests/e2e/desktop-shell.spec.ts: 2 passed; unit 165 passed; integration 62 passed"
+      ]
+    },
+    {
+      "id": "T-029",
+      "featureId": "REL-001",
+      "spec": "specs/025-reference-parity-validation/spec.md",
+      "priority": "P0",
+      "status": "IN_PROGRESS",
+      "title": "Rebuild the Windows beta installer with the WGC helper and latest shell/agent fixes, then upgrade-test it",
+      "blocker": "Final release/installer build, clean-VM upgrade/uninstall and Authenticode signing are still pending; the currently shipped setup predates the WGC and window-control fixes.",
+      "evidence": [
+        "installer/windows/build-installers.ps1",
+        "docs/INSTALLATION_TEST_REPORT.md"
       ]
     }
   ]

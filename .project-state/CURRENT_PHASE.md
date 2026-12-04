@@ -1,6 +1,6 @@
 # Current phase
 
-Updated: 2026-12-03 (Asia/Tehran)
+Updated: 2026-12-04 (Asia/Tehran)
 
 ## Phase A — Bootstrap: COMPLETE
 
@@ -98,6 +98,17 @@ Persian-first RTL, English LTR infrastructure, Lapis/light themes, real API call
 - Session-page VibeFarsi dialog with upload picker/progress, download path/list, policy-disabled state, errors, history and owner-only content fetch.
 - Evidence: `docs/FILE_TRANSFER.md`; integration 6 passed, file-transfer unit tests 12 passed, real Windows filesystem smoke 1 passed.
 - NOT DONE: drive redirection, antivirus/DLP/content sniffing, file preview, resumable transfers, admin transfer browser, cancellation, per-org disk quota, shared spool/HA, real-app file-dialog acceptance.
+
+## Phase 6 — Real WGC and RemoteApp desktop shell: REAL-HOST VERIFIED (2026-12-04)
+
+- Real Windows Graphics Capture helper (`apps/host-agent/native/wgc/NetPlusWgcCapture.cs`) captures only the agent-launched HWND, validates PID ownership, streams RGB over a random named pipe and is built with the in-box .NET Framework compiler. The installer now bundles `dist/native/NetPlusWgcCapture.exe`.
+- Agent reports `captureSource` (`wgc`, `composited-screen`, `window`, `desktop`) from the actual code path; the browser header shows it.
+- Browser RemoteApp desktop shell merged: wallpaper, taskbar/Start, draggable window, 8-way resize, maximize/restore, snap left/right, minimize/taskbar restore, per-app placement persistence, fixed-size fitting, RTL/LTR and axe smoke coverage.
+- Sizing stabilized: early quality/resize messages are queued until the window exists; the agent restores maximized windows and adds the DWM invisible-border difference so requested and visible frame sizes agree; the shell records the fitted frame size to stop resize oscillation.
+- Delegated launchers fixed: the Job Object is kept open when Firefox/Electron launchers exit 0, so the real app survives; it is terminated on session end or no-window failure. Window selection prefers the largest visible process-tree window over splash/alert dialogs.
+- Real-host acceptance: Firefox fresh profile (904×489 live), Chrome animated page (13.4 FPS, 904×489), VLC video (8.6–10.2 FPS), OpenCode Electron (12.3–15.2 FPS), Character Map (mouse click selected a glyph). Resize/maximize/restore/snap/minimize/taskbar/drag/close verified; launched process trees gone after close.
+- Evidence: `docs/evidence/phase6-real-app-acceptance-2026-12-04.md`; `docs/WGC_CAPTURE.md`; `docs/REMOTEAPP_DESKTOP.md`.
+- NOT DONE: Desktop Duplication for desktop sessions, protected/DRM capture, hardware encoder, RDP browser runtime, printing, audio/microphone, drive redirection, true multi-monitor acceptance, Windows 11 packaged-app discovery (Notepad), clean-VM install acceptance and Authenticode signing.
 
 ## Evidence
 
