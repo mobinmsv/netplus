@@ -1,5 +1,5 @@
 import koffi from "koffi";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import type { CursorShape } from "@netplus/shared";
 import {
   cursorShapeFromHandle,
@@ -222,6 +222,74 @@ export function keyUp(code: string): void {
 export function pressKey(code: string): void {
   keyDown(code);
   keyUp(code);
+}
+
+/**
+ * Resolves the root process and all of its descendants. Browsers and Electron
+ * apps frequently create the visible top-level window in a child/content
+ * process, so matching only the launched PID misses the real window. This
+ * snapshot is used only during launch/reconnect, never for arbitrary control.
+ */
+export function getProcessDescendants(rootPid: number): Set<number> {
+  const result = new Set<number>([rootPid]);
+  try {
+    const raw = execFileSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId | ConvertTo-Json -Compress",
+      ],
+      { encoding: "utf8", timeout: 5000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
+    );
+    const parsed = JSON.parse(raw) as Array<{ ProcessId: number; ParentProcessId: number }> | { ProcessId: number; ParentProcessId: number };
+    const rows = Array.isArray(parsed) ? parsed : [parsed];
+    const children = new Map<number, number[]>();
+    for (const row of rows) {
+      if (!Number.isFinite(row.ProcessId) || !Number.isFinite(row.ParentProcessId)) continue;
+      const list = children.get(row.ParentProcessId) ?? [];
+      list.push(row.ProcessId);
+      children.set(row.ParentProcessId, list);
+    }
+    const queue = [rootPid];
+    while (queue.length > 0) {
+      const parent = queue.shift()!;
+      for (const child of children.get(parent) ?? []) {
+        if (result.has(child)) continue;
+        result.add(child);
+        queue.push(child);
+      }
+    }
+  } catch {
+    // Fall back to the root PID only; the caller still applies normal window
+    // ownership/visibility checks.
+  }
+  return result;
+}
+
+
+/** Process IDs for an executable basename, used as a launch fallback when a
+ * browser delegates the visible window to an already-running instance. */
+export function getProcessIdsByExecutableName(executablePath: string): Set<number> {
+  const result = new Set<number>();
+  const normalized = executablePath.replaceAll("\\", "/");
+  const base = normalized.slice(normalized.lastIndexOf("/") + 1).replace(/\.exe$/i, "");
+  if (!/^[A-Za-z0-9._-]{1,80}$/.test(base)) return result;
+  try {
+    const raw = execFileSync(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", `Get-Process -Name '${base}' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id`],
+      { encoding: "utf8", timeout: 5000, windowsHide: true, maxBuffer: 1024 * 1024 },
+    );
+    for (const line of raw.split(String.fromCharCode(10))) {
+      const id = Number(line.trim());
+      if (Number.isInteger(id) && id > 0) result.add(id);
+    }
+  } catch {
+    /* fall through */
+  }
+  return result;
 }
 
 export function setCursor(x: number, y: number): void {

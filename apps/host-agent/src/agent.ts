@@ -32,6 +32,7 @@ import {
   getCursorState,
   getForegroundProcessId,
   getWindowProcessId,
+  isWindowVisible,
   keyDown,
   keyUp,
   mouseButton,
@@ -703,13 +704,13 @@ export class HostAgent {
           workingDirectory: app.workingDirectory,
           environment: app.environment,
         });
-        const window = await waitForWindow(process.pid, 20_000, () => this.stopped);
+        const window = await waitForWindow(process.pid, 20_000, () => this.stopped, app.executablePath);
         if (!window) {
           await process.terminate();
           this.failSession(sessionId, "no_visible_window");
           return;
         }
-        target = { kind: "window", window, hwnd: window.id(), pid: process.pid };
+        target = { kind: "window", window, hwnd: window.id(), pid: window.pid() };
         focusWindow(window.id());
       } else {
         if (!this.isolationRoot) {
@@ -726,13 +727,13 @@ export class HostAgent {
           desktopMode: "none",
         });
         process = isolated;
-        const window = await waitForWindow(isolated.pid, 20_000, () => this.stopped);
+        const window = await waitForWindow(isolated.pid, 20_000, () => this.stopped, app.executablePath);
         if (!window) {
           await isolated.terminate();
           this.failSession(sessionId, "no_visible_window");
           return;
         }
-        target = { kind: "window", window, hwnd: window.id(), pid: isolated.pid };
+        target = { kind: "window", window, hwnd: window.id(), pid: window.pid() };
         focusWindow(window.id());
       }
       const session: RunningSession = {
@@ -766,6 +767,18 @@ export class HostAgent {
       this.sessions.set(sessionId, session);
       process?.onExit((code) => {
         if (session.stopped) return;
+        // Browsers and Electron launchers commonly exit 0 after handing the
+        // visible window to an already-running instance. Do not end a valid
+        // delegated-window session just because the launcher process exited.
+        if (
+          code === 0 &&
+          session.target.kind === "window" &&
+          session.target.pid !== process.pid &&
+          isWindowVisible(session.target.hwnd)
+        ) {
+          console.warn("[agent] launcher exited; delegated app window remains active");
+          return;
+        }
         session.stopped = true;
         this.send({ type: "session.status", sessionId, status: "ended", reason: `process_exit_${code ?? "unknown"}` });
         this.cleanupSession(session);

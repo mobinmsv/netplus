@@ -1,7 +1,7 @@
 import sharp from "sharp";
 import { Monitor, Window, type Image } from "node-screenshots";
 import { analyzeFrameBlackness } from "./frame-analysis.js";
-import { isWindowFocused, isWindowVisible } from "./win32.js";
+import { getProcessDescendants, getProcessIdsByExecutableName, isWindowFocused, isWindowVisible } from "./win32.js";
 
 export { analyzeFrameBlackness } from "./frame-analysis.js";
 export type { FrameBlackness, FrameBlacknessOptions } from "./frame-analysis.js";
@@ -30,17 +30,30 @@ export function primaryMonitor(): Monitor {
   return monitors.find((monitor) => monitor.isPrimary()) ?? monitors[0]!;
 }
 
-export async function waitForWindow(pid: number, timeoutMs = 20_000, shouldStop: () => boolean = () => false): Promise<Window | null> {
+export async function waitForWindow(
+  pid: number,
+  timeoutMs = 20_000,
+  shouldStop: () => boolean = () => false,
+  executablePath = "",
+): Promise<Window | null> {
   const deadline = Date.now() + timeoutMs;
+  const startedAt = Date.now();
   while (Date.now() < deadline && !shouldStop()) {
+    const processIds = getProcessDescendants(pid);
+    if (executablePath && Date.now() - startedAt > 4_000) {
+      // Browsers and Electron frequently hand the window to an existing
+      // instance that is not a child of the launcher. Fall back to the
+      // explicitly authorized executable name, never to an arbitrary window.
+      for (const candidateId of getProcessIdsByExecutableName(executablePath)) processIds.add(candidateId);
+    }
     const candidates = Window.all()
-      .filter((window) => window.pid() === pid)
+      .filter((window) => processIds.has(window.pid()))
       .filter((window) => !window.isMinimized())
       .filter((window) => window.width() > 80 && window.height() > 50)
       .filter((window) => window.title().trim().length > 0)
       .sort((a, b) => b.z() - a.z());
     if (candidates[0]) return candidates[0];
-    await new Promise((resolve) => setTimeout(resolve, 350));
+    await new Promise((resolve) => setTimeout(resolve, 700));
   }
   return null;
 }
