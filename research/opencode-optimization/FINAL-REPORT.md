@@ -27,8 +27,8 @@ The environment now has a small, on-demand engineering stack instead of a full c
 | Superpowers plugin | `plugins` entry in `opencode.jsonc`; resolved `22f0b46` | `opencode plugin list`; server log `loading plugin`; 15 process skills received |
 | UI/UX Pro Max 2.15.0 | `~/.config/opencode/skills/ui-ux-pro-max` (3.6 MB) | `python scripts/search.py "dashboard" --domain style` returned real rows |
 | ECC selected skills | 10 dirs under `~/.config/opencode/skills/` | Skill `iterative-retrieval` loaded with real content |
-| ECC adapted agents | 5 `ecc-*.md` under `~/.config/opencode/agents/` | `ecc-code-reviewer` subagent returned `READY` |
-| Custom agents | `researcher`, `implementer`, `debugger`, `optimizer` | `researcher` subagent returned `READY` |
+| ECC adapted agents | 5 `ecc-*.md` under `~/.config/opencode/agents/` | `ecc-code-reviewer` returned `READY`; the other four are installed but were not individually exercised |
+| Custom agents | `researcher`, `implementer`, `debugger`, `optimizer` | `researcher` returned `READY`; the other three share the same corrected frontmatter but were not individually exercised |
 | Global context rules | `~/.config/opencode/AGENTS.md` (37 lines) | Loaded into this session (system instruction update) |
 | Project context protocol | 9-line section in `AGENTS.md` | Loaded into this session |
 | Persistent memory | `.project-state/MEMORY/` (7 files) | Files present; indexed by `INDEX.md` |
@@ -104,7 +104,7 @@ Project:
 4. Treat Understand Anything as an on-demand architecture/dashboard tool, not a startup step.
 5. Add provider-side token/latency telemetry before claiming token savings.
 6. Keep the pre-optimization backup until the environment has been used for several real tasks; then remove it deliberately.
-7. Rebuild/verify the Understand Anything viewer only if the dashboard is actually needed.
+7. The standalone viewer is built; generate a real `.ua` graph only when the dashboard is actually needed.
 
 ## Rollback
 
