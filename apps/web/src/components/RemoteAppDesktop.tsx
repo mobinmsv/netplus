@@ -529,9 +529,12 @@ export function RemoteAppDesktop({
           work,
         );
         normalRectRef.current = fitted;
+        // The remote window is already at the captured size; remember it so the
+        // ResizeObserver does not immediately ask for another (oscillating)
+        // resize after the shell fits itself.
         lastSentRef.current = {
-          width: Math.round(latest.width / scale),
-          height: Math.round(latest.height / scale),
+          width: Math.round(latest.width / (dpr * scale)),
+          height: Math.round(latest.height / (dpr * scale)),
         };
         setMode("normal");
         setGeometry(fitted);

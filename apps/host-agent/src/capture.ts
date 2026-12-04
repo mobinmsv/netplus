@@ -79,7 +79,10 @@ export async function waitForWindow(
       .filter((window) => isWindowVisible(window.id()))
       .filter((window) => window.width() > 80 && window.height() > 50)
       .filter((window) => window.title().trim().length > 0)
-      .sort((a, b) => b.z() - a.z());
+      // Prefer the app's main window over a splash/alert/dialog that happens to
+      // be on top (for example Firefox's "Troubleshoot Mode" prompt). The main
+      // window is normally the largest visible window of the process tree.
+      .sort((a, b) => b.width() * b.height() - a.width() * a.height() || b.z() - a.z());
     if (candidates[0]) return candidates[0];
     await new Promise((resolve) => setTimeout(resolve, 700));
   }

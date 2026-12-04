@@ -140,6 +140,9 @@ export interface HostAgentOptions {
 export class HostAgent {
   private ws: WebSocket | null = null;
   private readonly sessions = new Map<string, RunningSession>();
+  /** The browser can send quality/resize while the app is still launching. */
+  private readonly pendingQuality = new Map<string, QualitySettings>();
+  private readonly pendingWindowSize = new Map<string, { width: number; height: number }>();
   private readonly jtiStore: JtiStore;
   private readonly outbox: AgentToServer[] = [];
   private reconnectDelay = 1500;
@@ -365,21 +368,32 @@ export class HostAgent {
         }
         break;
       case "session.quality": {
+        const quality = clampQuality(message.quality);
         const session = this.sessions.get(message.sessionId);
         if (session) {
-          session.quality = clampQuality(message.quality);
+          session.quality = quality;
           session.lastFrameHash = null;
           session.lastFrameSentAt = 0;
+        } else {
+          // The portal sends its quality preset right after `ready`, before the
+          // launched process has a window. Keep the latest value for launch.
+          this.pendingQuality.set(message.sessionId, quality);
         }
         break;
       }
       case "session.window": {
+        if (message.action !== "resize") return;
         const session = this.sessions.get(message.sessionId);
-        if (!session || session.stopped) return;
+        if (!session) {
+          // Early ResizeObserver measurements arrive while the process is
+          // launching; apply the last one as soon as the window exists.
+          this.pendingWindowSize.set(message.sessionId, { width: message.width, height: message.height });
+          return;
+        }
+        if (session.stopped) return;
         // Only the window this session launched may be resized. Desktop
         // sessions are monitor captures and have no single app window.
         if (session.target.kind !== "window") return;
-        if (message.action !== "resize") return;
         if (!resizeWindow(session.target.hwnd, message.width, message.height)) {
           console.warn("[agent] window resize refused by Windows");
         }
@@ -805,12 +819,19 @@ export class HostAgent {
         target = { kind: "window", window, hwnd: window.id(), pid: window.pid(), rootPid: process.pid, executablePath: app.executablePath };
         focusWindow(window.id());
       }
+      const pendingQuality = this.pendingQuality.get(sessionId);
+      this.pendingQuality.delete(sessionId);
+      const pendingSize = this.pendingWindowSize.get(sessionId);
+      this.pendingWindowSize.delete(sessionId);
+      if (pendingSize && target.kind === "window") {
+        resizeWindow(target.hwnd, pendingSize.width, pendingSize.height);
+      }
       const session: RunningSession = {
         id: sessionId,
         app,
         target,
         process,
-        quality: { ...DEFAULT_QUALITY },
+        quality: pendingQuality ?? { ...DEFAULT_QUALITY },
         startedAt: Date.now(),
         lastInputAt: Date.now(),
         stopped: false,
@@ -1182,6 +1203,8 @@ export class HostAgent {
     session.wgc = null;
     if (wgc) void wgc.stop();
     this.sessions.delete(session.id);
+    this.pendingQuality.delete(session.id);
+    this.pendingWindowSize.delete(session.id);
   }
 
   /** Optional clipboard read used by a future browser-initiated request. */

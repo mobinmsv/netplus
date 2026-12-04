@@ -14,6 +14,7 @@ import {
  * This module deliberately exposes no arbitrary process/command API.
  */
 const user32 = koffi.load("user32.dll");
+const dwmapi = koffi.load("dwmapi.dll");
 
 const MOUSEINPUT = koffi.struct("MOUSEINPUT", {
   dx: "long",
@@ -54,6 +55,12 @@ const GetWindowRect = user32.func("bool __stdcall GetWindowRect(uintptr_t hWnd, 
 const SetWindowPos = user32.func(
   "bool __stdcall SetWindowPos(uintptr_t hWnd, uintptr_t hWndInsertAfter, int X, int Y, int cx, int cy, uint32 uFlags)",
 );
+const ShowWindow = user32.func("bool __stdcall ShowWindow(uintptr_t hWnd, int nCmdShow)");
+const IsZoomed = user32.func("bool __stdcall IsZoomed(uintptr_t hWnd)");
+const DwmGetWindowAttribute = dwmapi.func(
+  "long __stdcall DwmGetWindowAttribute(uintptr_t hwnd, uint32 dwAttribute, _Out_ RECT *pvAttribute, uint32 cbAttribute)",
+);
+const DWMWA_EXTENDED_FRAME_BOUNDS = 9;
 const GetCursorPos = user32.func("bool __stdcall GetCursorPos(_Out_ POINT *lpPoint)");
 const GetCursorInfo = user32.func("bool __stdcall GetCursorInfo(_Out_ CURSORINFO *pci)");
 const LoadCursorW = user32.func("uintptr_t __stdcall LoadCursorW(uintptr_t hInstance, uintptr_t lpCursorName)");
@@ -305,9 +312,26 @@ export function resizeWindow(hwnd: number, width: number, height: number): boole
   if (!hwnd || !Number.isFinite(width) || !Number.isFinite(height)) return false;
   const w = Math.max(320, Math.min(3840, Math.round(width)));
   const h = Math.max(240, Math.min(2160, Math.round(height)));
+  // SetWindowPos on a maximized window keeps the maximized state on some apps
+  // (notably Firefox/Electron). Restore it first so the requested size is real.
+  if (IsZoomed(hwnd)) ShowWindow(hwnd, 9); // SW_RESTORE
   const rect = { left: 0, top: 0, right: 0, bottom: 0 };
   if (!GetWindowRect(hwnd, rect)) return false;
-  return Boolean(SetWindowPos(hwnd, 0, rect.left, rect.top, w, h, 0x0004 | 0x0010));
+  // The remote view shows the window's visible frame. Windows reserves an
+  // invisible resize border around every top-level window, so SetWindowPos
+  // with the requested width produces a visibly smaller window. Add the
+  // difference measured from DWM so the browser's content area and the
+  // captured frame agree and the shell does not enter a fit/shrink loop.
+  let outerWidth = w;
+  let outerHeight = h;
+  const visible = { left: 0, top: 0, right: 0, bottom: 0 };
+  if (DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, visible, koffi.sizeof(RECT)) === 0) {
+    const chromeWidth = rect.right - rect.left - (visible.right - visible.left);
+    const chromeHeight = rect.bottom - rect.top - (visible.bottom - visible.top);
+    if (chromeWidth > 0 && chromeWidth < 80) outerWidth = w + chromeWidth;
+    if (chromeHeight > 0 && chromeHeight < 120) outerHeight = h + chromeHeight;
+  }
+  return Boolean(SetWindowPos(hwnd, 0, rect.left, rect.top, outerWidth, outerHeight, 0x0004 | 0x0010));
 }
 
 export function mouseButton(button: number, action: "down" | "up"): void {
