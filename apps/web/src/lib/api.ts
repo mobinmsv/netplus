@@ -163,6 +163,9 @@ export function uploadSessionFile(
 export const getSessionFiles = (sessionId: string) =>
   get<import("./types").SessionFilesResponse>(`/portal/sessions/${encodeURIComponent(sessionId)}/files`);
 
+export const getSessionDisplay = (sessionId: string) =>
+  get<import("./types").SessionDisplayResponse>(`/portal/sessions/${encodeURIComponent(sessionId)}/display`);
+
 export const requestSessionDownload = (sessionId: string, path: string) =>
   post<UploadedTransferResponse>(`/portal/sessions/${encodeURIComponent(sessionId)}/files/download`, { path });
 

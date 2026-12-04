@@ -94,6 +94,7 @@ export const ServerToAgentSchema = z.discriminatedUnion("type", [
     sessionId: identifier,
     ticket: z.string().min(10).max(32_768),
     app: launchApp,
+    monitorId: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
     limits: z.object({
       maxSessionSeconds: z.number().finite().min(0).max(31 * 24 * 3600),
       idleSeconds: z.number().finite().min(0).max(31 * 24 * 3600),
@@ -138,6 +139,11 @@ export const ServerToAgentSchema = z.discriminatedUnion("type", [
     type: z.literal("session.clipboard.files.request"),
     sessionId: identifier,
     requestId: z.string().min(1).max(128),
+  }),
+  z.object({
+    type: z.literal("session.display"),
+    sessionId: identifier,
+    monitorId: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
   }),
   z.object({ type: z.literal("pong"), ts: timestamp }),
 ]);

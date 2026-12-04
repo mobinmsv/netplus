@@ -31,8 +31,8 @@ export class WebSocketFrameTransport implements SessionTransport {
     audio: false,
     input: true,
     textClipboard: true,
-    fileTransfer: false,
-    multiMonitor: false,
+    fileTransfer: true,
+    multiMonitor: true,
   };
 
   #state: TransportState = "idle";

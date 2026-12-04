@@ -40,6 +40,7 @@ describe("host-agent control message runtime validation", () => {
         paths: ["C:\\Transfers\\session-1\\note.txt"],
       },
       { type: "session.clipboard.files.request", sessionId: "session-1", requestId: "clipboard-2" },
+      { type: "session.display", sessionId: "session-1", monitorId: 65537 },
     ];
     for (const message of messages) {
       const result = parseServerToAgent(JSON.stringify(message));
@@ -87,6 +88,10 @@ describe("host-agent control message runtime validation", () => {
       }),
       JSON.stringify({ type: "session.clipboard.files.request", sessionId: "s" }),
       JSON.stringify({ type: "session.clipboard.files.request", sessionId: "s", requestId: 7 }),
+      JSON.stringify({ type: "session.display", sessionId: "s" }),
+      JSON.stringify({ type: "session.display", sessionId: "s", monitorId: -1 }),
+      JSON.stringify({ type: "session.display", sessionId: "s", monitorId: 1.5 }),
+      JSON.stringify({ type: "session.display", sessionId: "s", monitorId: "65537" }),
       "null",
       "[]",
       "not json",

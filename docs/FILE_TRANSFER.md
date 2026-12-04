@@ -1,6 +1,6 @@
 # Session file transfer
 
-Status: **implemented vertical slice, tested against the real API and a protocol-level host agent; real Windows filesystem smoke passed.** This is a server-mediated session-directory transfer, **not** drive redirection and **not** malware scanning. The file clipboard (CF_HDROP) builds on the same transfer policy; real-browser Ctrl+V into a real Windows application remains manual evidence. Treat it as pre-release.
+Status: **implemented vertical slice, tested against the real API and a protocol-level host agent; real Windows filesystem smoke passed; real Explorer paste of a policy-confined multi-file CF_HDROP list passed on this Windows 11 host.** This is a server-mediated session-directory transfer, **not** drive redirection and **not** malware scanning. The file clipboard (CF_HDROP) builds on the same transfer policy. Treat it as pre-release.
 
 ## What works
 
@@ -33,7 +33,12 @@ Status: **implemented vertical slice, tested against the real API and a protocol
 
 ## File clipboard (CF_HDROP)
 
-Status: **implemented vertical slice, tested at protocol/API level and with host-agent filesystem policy tests; real-browser Ctrl+V into Explorer is not yet automated.** Text clipboard remains unchanged.
+Status: **implemented vertical slice, tested at protocol/API level, with host-agent filesystem policy tests and a real Windows CF_HDROP acceptance test.** On 2026-12-04 the agent-confined list (two files) was set on the real Windows clipboard, read back by `Get-Clipboard -Format FileDropList`, and pasted by **Explorer's own folder Paste command** into a destination folder with byte-for-byte content verification. The literal Ctrl+V keystroke could not be injected because this console session had no foreground window (`GetForegroundWindow() == 0`, `AppActivate` refused); Explorer's Paste verb is the same shell operation the shortcut invokes. See `tests/windows/clipboard-explorer.test.ts` and the evidence notes below. Text clipboard remains unchanged.
+
+### Fixes found by the real acceptance run
+
+- **Multi-file paste was broken before this phase.** Windows PowerShell 5.1 returns a JSON array from `ConvertFrom-Json -InputObject` as a single `Object[]` object; wrapping it in `@(...)` produced one newline-joined path and `Clipboard.SetFileDropList` rejected the list. A single file happened to stringify correctly, hiding the bug. The agent now assigns the parsed array directly, and the Windows test asserts two files are actually pasted.
+- PowerShell cold start exceeded the previous 4–5 second clipboard timeouts on this host (12+ seconds under load). Text read/write now time out at 15 seconds and file-list read/write at 20 seconds; a hung helper process is killed instead of leaving the session stuck.
 
 ### Browser → remote (paste files into the session)
 
@@ -123,6 +128,7 @@ Host agent: files are stored under `NETPLUS_AGENT_FILE_TRANSFER_ROOT` when set, 
 - `tests/unit/file-transfer-token.test.ts` — HMAC round-trip, tamper, wrong secret, expiry, malformed claims.
 - `tests/unit/file-transfer-validation.test.ts` — shared filename/path/extension rules.
 - `tests/windows/file-transfer.test.ts` — opt-in real Windows NTFS smoke (`NETPLUS_REAL_FILE_TRANSFER=1`), passed on this host.
+- `tests/windows/clipboard-explorer.test.ts` — opt-in real Windows CF_HDROP acceptance (`NETPLUS_REAL_CLIPBOARD=1`), 3 passed on this host: native write/read round-trip, remote-list filtering against download roots, and a two-file agent-confined list pasted by Explorer into a real folder with content verification.
 
 Run:
 
@@ -130,8 +136,13 @@ Run:
 pnpm exec vitest run tests/integration/file-transfer.test.ts
 pnpm exec vitest run tests/unit/file-transfer-validation.test.ts tests/unit/file-transfer-token.test.ts tests/unit/agent-file-transfer.test.ts tests/unit/clipboard-files.test.ts tests/unit/clipboard-service.test.ts tests/unit/agent-control-validation.test.ts
 $env:NETPLUS_REAL_FILE_TRANSFER="1"; pnpm exec vitest run --config vitest.windows.config.ts tests/windows/file-transfer.test.ts
+$env:NETPLUS_REAL_CLIPBOARD="1"; pnpm exec vitest run --config vitest.windows.config.ts tests/windows/clipboard-explorer.test.ts
 ```
+
+### Real Explorer acceptance notes (2026-12-04)
+
+The acceptance test created two files under `<temp>/transfer-root/session-acceptance/`, ran the same `resolveClipboardPasteFiles` confinement the agent uses, set CF_HDROP, confirmed the list with the native Windows reader, then invoked Explorer's folder `Paste` verb (`Shell.Application` → `Namespace(destination).Self.Verbs()` → `&Paste`). Both files appeared in the destination with identical UTF-8 content. The host console was active in session 2, but `GetForegroundWindow` returned `0` and `AppActivate` returned `false`, indicating a locked/non-foreground desktop; therefore a literal `SendKeys("^v")` could not be verified. This is a UI-automation limitation of the test environment, not a clipboard-format limitation: Explorer itself performed the paste from the CF_HDROP list.
 
 ## Not complete
 
-No antivirus/content scanning, no drive redirection, no file preview, no resumable/parallel chunk transfer, no cancellation UI, no admin transfer browser, no per-org storage quota, no shared spool for multi-instance control planes, and no physical-device/real-browser E2E of the dialog. The file clipboard does **not** implement image/HTML clipboard formats, does **not** make pasted files appear as a virtual drive, and has **not** been accepted end-to-end by a real Explorer Ctrl+V on a physical host in this repository; the Windows smoke exercises the filesystem primitives, not a real application writing to the session folder.
+No antivirus/content scanning, no drive redirection, no file preview, no resumable/parallel chunk transfer, no cancellation UI, no admin transfer browser, no per-org storage quota, no shared spool for multi-instance control planes, and no physical-device/real-browser E2E of the dialog. The file clipboard does **not** implement image/HTML clipboard formats, does **not** make pasted files appear as a virtual drive, and has **not** been accepted with a literal human/automated Ctrl+V keystroke into a foreground Explorer window in this repository; the real Windows test invokes Explorer's Paste command and verifies the resulting files. Opening a file from a remote application's Open dialog and saving through a Save dialog are still manual paths that use whatever the interactive user can reach (B-05), not a virtual drive.

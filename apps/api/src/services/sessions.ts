@@ -5,11 +5,13 @@ import type { AgentLaunchApp } from "@netplus/shared";
 import { signCompactToken, sha256Hex } from "../lib/crypto.js";
 import { recordAudit, recordSessionEvent } from "../lib/audit.js";
 import { conflict, forbidden, notFound, serviceUnavailable } from "../lib/errors.js";
+import { ApiError } from "../lib/errors.js";
 import { evaluateAccessForUser, requireApplicationLaunchAccess, type ApplicationRow } from "./authorization.js";
 import { withTransaction } from "../db/index.js";
 import { selectHost, type HostCandidate } from "./broker.js";
 import type { AgentHub } from "./agent-hub.js";
 import { assertHostLaunchIsolation, type HostCapabilities } from "./isolation.js";
+import { monitorsFromCapabilities, resolveMonitorSelection } from "./display.js";
 
 export interface SessionRow {
   id: string;
@@ -97,6 +99,11 @@ export async function launchApplication(
     ip: string;
     userAgent: string;
     authSessionId: string;
+    /**
+     * Desktop sessions only: the monitor id chosen by the user. Validated
+     * against the host's last reported monitor list before the launch message.
+     */
+    monitorId?: unknown;
   },
 ): Promise<LaunchResult> {
   const { application, policy } = await requireApplicationLaunchAccess(
@@ -120,6 +127,25 @@ export async function launchApplication(
     "SELECT capabilities FROM hosts WHERE id=$1",
     [host.id],
   );
+  // Multi-monitor placement is a desktop-session capability. An explicit
+  // request must match a monitor from the signed hello; an absent request
+  // selects the reported primary explicitly and records that choice.
+  let selectedMonitorId: number | undefined;
+  if (application.kind === "desktop") {
+    const selection = resolveMonitorSelection(monitorsFromCapabilities(hostCapabilities.rows[0]?.capabilities), args.monitorId);
+    if (!selection.ok) {
+      const message =
+        selection.code === "MONITOR_INVALID"
+          ? "شناسه‌ی نمایشگر معتبر نیست"
+          : selection.code === "MONITOR_NOT_FOUND"
+            ? "نمایشگر انتخاب‌شده روی این میزبان وجود ندارد"
+            : "این میزبان فهرست نمایشگرها را گزارش نکرده است";
+      throw new ApiError(400, selection.code, message);
+    }
+    selectedMonitorId = selection.monitor?.id;
+  } else if (args.monitorId !== undefined && args.monitorId !== null) {
+    throw new ApiError(400, "DISPLAY_NOT_DESKTOP", "انتخاب نمایشگر فقط برای نشست دسکتاپ مجاز است");
+  }
   assertHostLaunchIsolation({
     capabilities: hostCapabilities.rows[0]?.capabilities ?? null,
     policy: {
@@ -147,8 +173,17 @@ export async function launchApplication(
     }
     const inserted = await client.query<SessionRow>(
       `INSERT INTO sessions (org_id, user_id, application_id, host_id, status, jti, client_ip, user_agent, metadata)
-       VALUES ($1,$2,$3,$4,'launching',$5,$6,$7, jsonb_build_object('policy',$8::jsonb)) RETURNING ${SESSION_COLUMNS}`,
-      [args.orgId, args.userId, application.id, host.id, jti, args.ip, args.userAgent, JSON.stringify(policy)],
+       VALUES ($1,$2,$3,$4,'launching',$5,$6,$7,$8::jsonb) RETURNING ${SESSION_COLUMNS}`,
+      [
+        args.orgId,
+        args.userId,
+        application.id,
+        host.id,
+        jti,
+        args.ip,
+        args.userAgent,
+        JSON.stringify({ policy, ...(selectedMonitorId !== undefined ? { monitorId: selectedMonitorId } : {}) }),
+      ],
     );
     await client.query(
       `INSERT INTO launch_tickets (jti, session_id, user_id, application_id, host_id, expires_at)
@@ -201,6 +236,7 @@ export async function launchApplication(
     sessionId: session.id,
     ticket,
     app: agentApp,
+    ...(selectedMonitorId !== undefined ? { monitorId: selectedMonitorId } : {}),
     limits: {
       maxSessionSeconds: application.session_timeout_seconds,
       idleSeconds: application.idle_timeout_seconds,
@@ -222,7 +258,7 @@ export async function launchApplication(
     objectId: session.id,
     ip: args.ip,
     userAgent: args.userAgent,
-    detail: { applicationId: application.id, hostId: host.id, policy },
+    detail: { applicationId: application.id, hostId: host.id, policy, ...(selectedMonitorId !== undefined ? { monitorId: selectedMonitorId } : {}) },
   });
   const sessionToken = issueSessionToken(config, session.id, args.userId, args.authSessionId);
   return {

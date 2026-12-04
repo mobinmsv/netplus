@@ -20,7 +20,7 @@ import {
 import type { AgentConfig } from "./config.js";
 import { signHandshake } from "./config.js";
 import { verifyCompactToken } from "./token.js";
-import { capture, primaryMonitor, refreshWindow, waitForWindow, type CaptureTarget } from "./capture.js";
+import { capture, listMonitors, monitorForId, primaryMonitor, refreshWindow, waitForWindow, type CaptureTarget } from "./capture.js";
 import { launchProcess, parseArguments } from "./process.js";
 import {
   IsolationError,
@@ -184,6 +184,7 @@ export class HostAgent {
     ws.on("open", () => {
       this.reconnectDelay = 1500;
       console.log("[agent] connected to control plane");
+      const monitors = listMonitors();
       this.send({
         type: "hello",
         hostId: this.config.hostId,
@@ -196,8 +197,10 @@ export class HostAgent {
           "clipboard-files",
           "inventory",
           "file-transfer",
+          ...(monitors.length > 0 ? ["multi-monitor"] : []),
           ...(this.isolationHealth ? isolationHelloCapabilities(this.isolationHealth) : []),
         ],
+        monitors,
         ...(this.isolationHealth ? { isolation: this.isolationHealth } : {}),
       });
       // Processes may have survived a control-plane outage. Tell the server
@@ -387,6 +390,17 @@ export class HostAgent {
         })();
         break;
       }
+      case "session.display":
+        void this.switchDisplay(message).catch(() => {
+          this.send({
+            type: "session.display.result",
+            sessionId: message.sessionId,
+            monitorId: message.monitorId,
+            ok: false,
+            error: "DISPLAY_SWITCH_FAILED",
+          });
+        });
+        break;
       case "session.clipboard.files":
         void this.handleClipboardFilePaste(message).catch(() => {
           this.send({
@@ -418,6 +432,40 @@ export class HostAgent {
       default:
         break;
     }
+  }
+
+  private async switchDisplay(
+    message: Extract<ServerToAgent, { type: "session.display" }>,
+  ): Promise<void> {
+    const fail = (code: string): void => {
+      this.send({
+        type: "session.display.result",
+        sessionId: message.sessionId,
+        monitorId: message.monitorId,
+        ok: false,
+        error: code,
+      });
+    };
+    const session = this.sessions.get(message.sessionId);
+    if (!session || session.stopped) return fail("DISPLAY_SESSION_UNKNOWN");
+    if (session.app.kind !== "desktop" || session.target.kind !== "desktop") return fail("DISPLAY_NOT_DESKTOP");
+    if (!Number.isInteger(message.monitorId) || message.monitorId < 0) return fail("DISPLAY_MONITOR_INVALID");
+    const monitor = monitorForId(message.monitorId);
+    if (!monitor) return fail("DISPLAY_MONITOR_NOT_FOUND");
+    session.target = { kind: "desktop", monitor };
+    session.sourceRect = { x: monitor.x(), y: monitor.y(), width: monitor.width(), height: monitor.height() };
+    // Force the next capture to be sent even if the old monitor frame was
+    // identical; the client must not keep showing the previous display.
+    session.lastFrameHash = null;
+    session.lastFrameSentAt = 0;
+    session.fallbackLogged = false;
+    this.send({
+      type: "session.display.result",
+      sessionId: message.sessionId,
+      monitorId: monitor.id(),
+      ok: true,
+    });
+    console.log(`[agent] session ${message.sessionId} switched to monitor ${monitor.id()}`);
   }
 
   private async handleClipboardFilePaste(
@@ -696,7 +744,12 @@ export class HostAgent {
       let target: CaptureTarget;
       let process: SessionProcess | null = null;
       if (app.kind === "desktop") {
-        target = { kind: "desktop", monitor: primaryMonitor() };
+        const monitor = message.monitorId !== undefined ? monitorForId(message.monitorId) : primaryMonitor();
+        if (!monitor) {
+          this.failSession(sessionId, message.monitorId !== undefined ? "monitor_not_found" : "no_monitor");
+          return;
+        }
+        target = { kind: "desktop", monitor };
       } else if (this.isolationRequirement.mode === "off") {
         process = launchProcess({
           executablePath: app.executablePath,

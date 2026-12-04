@@ -16,6 +16,23 @@ export interface ClipboardFileInfo {
   sizeBytes: number;
 }
 
+/**
+ * One physical display reported by the host agent. `id` is the Windows
+ * monitor handle (HMONITOR) for this agent run; it is opaque to the browser
+ * and validated server-side against the host's last hello. `name` is the
+ * device name (for example `\\.\DISPLAY2`), not a user-facing label.
+ */
+export interface MonitorInfo {
+  id: number;
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  primary: boolean;
+  scaleFactor: number;
+}
+
 export interface AgentLaunchApp {
   id: string;
   name: string;
@@ -48,6 +65,12 @@ export type ServerToAgent =
       sessionId: string;
       ticket: string;
       app: AgentLaunchApp;
+      /**
+       * Desktop sessions only: capture this monitor instead of silently
+       * defaulting to the primary display. The control plane validates the id
+       * against the host's last reported monitor list before sending.
+       */
+      monitorId?: number;
       limits: { maxSessionSeconds: number; idleSeconds: number };
     }
   | { type: "terminate"; sessionId: string; reason: string }
@@ -100,6 +123,12 @@ export type ServerToAgent =
     }
   /** Remote → browser: read the Windows CF_HDROP file list, filtered by policy. */
   | { type: "session.clipboard.files.request"; sessionId: string; requestId: string }
+  /**
+   * Switch a running desktop session to another monitor. The agent validates
+   * that the session is a desktop session and that the monitor still exists,
+   * then acknowledges with `session.display.result`.
+   */
+  | { type: "session.display"; sessionId: string; monitorId: number }
   | { type: "pong"; ts: number };
 
 /** Coarse pointer shapes reported by the host agent; never a raw handle. */
@@ -117,7 +146,15 @@ export type CursorShape =
   | "no";
 
 export type AgentToServer =
-  | { type: "hello"; hostId: string; version: string; capabilities: string[]; isolation?: IsolationHealth }
+  | {
+      type: "hello";
+      hostId: string;
+      version: string;
+      capabilities: string[];
+      /** Physical displays available to desktop sessions. Empty on headless hosts. */
+      monitors?: MonitorInfo[];
+      isolation?: IsolationHealth;
+    }
   | { type: "pong"; ts: number }
   | { type: "inventory.result"; requestId: string; apps: { name: string; executablePath: string; version: string; publisher: string }[]; scannedAt: string }
   | { type: "session.status"; sessionId: string; status: "launching" | "running" | "disconnected" | "ended" | "failed"; reason?: string; pid?: number; windowTitle?: string }
@@ -138,6 +175,15 @@ export type AgentToServer =
       ok: boolean;
       count?: number;
       /** Bounded machine-readable failure code; never file content or paths. */
+      error?: string;
+    }
+  | {
+      type: "session.display.result";
+      sessionId: string;
+      /** The monitor now captured, or the requested id on failure. */
+      monitorId: number;
+      ok: boolean;
+      /** Bounded machine-readable failure code; never a path. */
       error?: string;
     }
   | {
@@ -182,6 +228,7 @@ export type ClientToServer =
   | { type: "clipboard.read" }
   | { type: "clipboard.files.paste"; transferIds: string[] }
   | { type: "clipboard.files.read" }
+  | { type: "display.set"; monitorId: number }
   | { type: "resize"; width: number; height: number }
   | { type: "ping"; ts: number };
 
@@ -193,6 +240,8 @@ export type ServerToClient =
   | { type: "clipboard"; text: string }
   | { type: "clipboard.files"; files: ClipboardFileInfo[]; canDownload: boolean }
   | { type: "clipboard.files.result"; ok: boolean; count?: number; error?: string }
+  /** Current monitor for a desktop session, and every monitor the host reported. */
+  | { type: "display"; monitorId: number; monitors: MonitorInfo[] }
   | { type: "error"; code: string; message: string }
   | { type: "pong"; ts: number };
 

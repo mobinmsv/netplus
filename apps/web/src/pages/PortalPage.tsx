@@ -17,11 +17,12 @@ import {
   Star,
   Wifi,
 } from "lucide-react";
-import { Badge, Button, Card, Input, Skeleton, useToast } from "@netplus/ui";
+import { Badge, Button, Card, Dialog, Input, Select, Skeleton, useToast } from "@netplus/ui";
 import { ApiError, del, formatBytes, get, post, put } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { formatJalali } from "@netplus/ui";
 import { useI18n } from "../lib/i18n";
+import type { MonitorInfo } from "@netplus/shared";
 import type { ActiveSession, PortalApplication } from "../lib/types";
 import { EmptyPanel, PageHeader, StatusBadge } from "../components/common";
 
@@ -55,6 +56,7 @@ export function PortalPage() {
   const [category, setCategory] = React.useState("all");
   const [launching, setLaunching] = React.useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = React.useState<BeforeInstallPromptEvent | null>(null);
+  const [displayPicker, setDisplayPicker] = React.useState<{ application: PortalApplication; monitors: MonitorInfo[]; monitorId: number } | null>(null);
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -98,10 +100,13 @@ export function PortalPage() {
     }
   };
 
-  const launch = async (application: PortalApplication) => {
+  const launch = async (application: PortalApplication, monitorId?: number) => {
     setLaunching(application.id);
     try {
-      const result = await post<{ sessionId: string; wsToken: string }>(`/portal/applications/${application.id}/launch`);
+      const result = await post<{ sessionId: string; wsToken: string }>(
+        `/portal/applications/${application.id}/launch`,
+        monitorId === undefined ? {} : { monitorId },
+      );
       sessionStorage.setItem(`np.ws.${result.sessionId}`, result.wsToken);
       navigate(`/session/${result.sessionId}?title=${encodeURIComponent(application.name)}&kind=${application.kind}`);
     } catch (err) {
@@ -112,6 +117,33 @@ export function PortalPage() {
       }
     } finally {
       setLaunching(null);
+    }
+  };
+
+  /**
+   * Desktop sessions can be placed on a specific display. The list comes from
+   * the host's signed hello; when only one display exists there is nothing to
+   * ask and the server records the primary explicitly.
+   */
+  const requestLaunch = async (application: PortalApplication) => {
+    if (application.kind !== "desktop") {
+      await launch(application);
+      return;
+    }
+    try {
+      const result = await get<{ monitors: MonitorInfo[]; defaultMonitorId: number | null }>(
+        `/portal/applications/${application.id}/displays`,
+      );
+      const selected = result.defaultMonitorId ?? result.monitors[0]?.id ?? null;
+      if (result.monitors.length > 1 && selected !== null) {
+        setDisplayPicker({ application, monitors: result.monitors, monitorId: selected });
+        return;
+      }
+      await launch(application, selected ?? undefined);
+    } catch {
+      // Legacy agent or transient display read failure: let the normal launch
+      // path apply its default rather than blocking the session entirely.
+      await launch(application);
     }
   };
 
@@ -245,7 +277,7 @@ export function PortalPage() {
                     key={application.id}
                     application={application}
                     launching={launching === application.id}
-                    onLaunch={() => void launch(application)}
+                    onLaunch={() => void requestLaunch(application)}
                     onFavorite={() => void toggleFavorite(application)}
                   />
                 ))}
@@ -292,7 +324,7 @@ export function PortalPage() {
               </h2>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {favorites.map((application) => (
-                  <ApplicationTile key={application.id} application={application} launching={launching === application.id} onLaunch={() => void launch(application)} onFavorite={() => void toggleFavorite(application)} />
+                  <ApplicationTile key={application.id} application={application} launching={launching === application.id} onLaunch={() => void requestLaunch(application)} onFavorite={() => void toggleFavorite(application)} />
                 ))}
               </div>
             </section>
@@ -311,13 +343,62 @@ export function PortalPage() {
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {applicationApps.map((application) => (
-                  <ApplicationTile key={application.id} application={application} launching={launching === application.id} onLaunch={() => void launch(application)} onFavorite={() => void toggleFavorite(application)} />
+                  <ApplicationTile key={application.id} application={application} launching={launching === application.id} onLaunch={() => void requestLaunch(application)} onFavorite={() => void toggleFavorite(application)} />
                 ))}
               </div>
             )}
           </section>
         </>
       )}
+
+      <Dialog
+        open={displayPicker !== null}
+        onOpenChange={(open) => {
+          if (!open) setDisplayPicker(null);
+        }}
+        title="انتخاب نمایشگر دسکتاپ"
+        description="این نشست از نمایشگر انتخاب‌شده تصویر می‌گیرد. نمایشگر اصلی به‌صورت پیش‌فرض علامت خورده است."
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setDisplayPicker(null)}>
+              انصراف
+            </Button>
+            <Button
+              onClick={() => {
+                const picker = displayPicker;
+                if (!picker) return;
+                setDisplayPicker(null);
+                void launch(picker.application, picker.monitorId);
+              }}
+            >
+              <Laptop className="size-4" /> اتصال به دسکتاپ
+            </Button>
+          </div>
+        }
+      >
+        {displayPicker && (
+          <div className="space-y-3">
+            <p className="text-sm font-medium">{displayPicker.application.name}</p>
+            <label className="block space-y-1 text-xs text-muted-foreground">
+              <span>نمایشگر مقصد</span>
+              <Select
+                aria-label="نمایشگر مقصد نشست"
+                value={String(displayPicker.monitorId)}
+                onChange={(event) =>
+                  setDisplayPicker((current) => (current ? { ...current, monitorId: Number(event.target.value) } : current))
+                }
+                options={displayPicker.monitors.map((monitor, index) => ({
+                  value: String(monitor.id),
+                  label: `نمایشگر ${index + 1}${monitor.primary ? " (اصلی)" : ""} · ${monitor.width}×${monitor.height} @ ${monitor.x},${monitor.y}`,
+                }))}
+              />
+            </label>
+            <p className="text-[11px] leading-5 text-muted-foreground">
+              می‌توانید پس از اتصال نیز از نوار بالای نشست، نمایشگر را عوض کنید. تصویر همیشه از همان نمایشگری می‌آید که انتخاب شده است.
+            </p>
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }

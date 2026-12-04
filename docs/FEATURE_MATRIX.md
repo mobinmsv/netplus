@@ -4,7 +4,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 
 > **Important:** runtime TSplus analysis is blocked by the absence of an isolated VM. `VERIFIED`/`TESTED` below describe **our** evidence. `verifiedOrTestedPercent` is not a claim of runtime parity with TSplus.
 
-Generated at: **2026-12-03T02:50:06+03:30**.
+Generated at: **2026-12-04T15:18:21+03:30**.
 
 ## Status legend
 
@@ -18,15 +18,15 @@ Generated at: **2026-12-03T02:50:06+03:30**.
 
 ## Summary
 
-- BLOCKED: **29**
+- BLOCKED: **28**
 - DISCOVERED: **3**
 - IMPLEMENTED: **33**
 - IN_PROGRESS: **12**
 - NOT_APPLICABLE: **1**
-- TESTED: **30**
+- TESTED: **31**
 - VERIFIED: **20**
 - Total tracked features: **128**
-- Verified or tested: **50** (39.1% of tracked scope)
+- Verified or tested: **51** (39.8% of tracked scope)
 
 ## Matrix
 
@@ -78,7 +78,7 @@ Generated at: **2026-12-03T02:50:06+03:30**.
 | HOST-004 | App-only JPEG frame capture | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Live Character Map frames at 13–17 FPS on test host<br>⚠ CPU-heavy software JPEG; no WebRTC/hardware encoder |
 | HOST-005 | Desktop capture | TSplus Remote Access | P1 | **IMPLEMENTED** | 006-windows-host-agent | Primary-monitor path exists; requires desktop app assignment<br>⚠ Not visually verified in this session |
 | HOST-006 | Mouse/keyboard/touch input delivery | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Mouse toggled Advanced view; keyboard inserted a character into a real app<br>⚠ No IME/composition perfect handling; mobile touch not device-tested |
-| HOST-007 | Text and Windows file-list (CF_HDROP) clipboard redirection policy | TSplus Remote Access | P1 | **IMPLEMENTED** | 006-windows-host-agent | Text read/write and file-list paste/read are policy-checked; paste paths come from completed uploads, are re-confined by the agent to the session transfer directory, and agent clipboard messages are host-bound<br>⚠ PowerShell/CF_HDROP bridge; no image/HTML clipboard; real-browser Ctrl+V into Explorer and full E2E acceptance pending; file paste needs clipboard write plus fileTransfer upload |
+| HOST-007 | Text and Windows file-list (CF_HDROP) clipboard redirection policy | TSplus Remote Access | P1 | **TESTED** | 006-windows-host-agent | Text read/write and file-list paste/read are policy-checked; paste paths come from completed uploads, are re-confined by the agent to the session transfer directory, and agent clipboard messages are host-bound. Real Windows: agent-confined two-file CF_HDROP list pasted by Explorer into a folder with content verification<br>⚠ PowerShell/CF_HDROP bridge; no image/HTML clipboard; literal Ctrl+V keystroke not automated because the test console had no foreground window (Explorer Paste verb used); file paste needs clipboard write plus fileTransfer upload |
 | HOST-008 | Installed-application inventory | TSplus Remote Access | P1 | **TESTED** | 006-windows-host-agent | Registry scan returns verified executable paths<br>⚠ Real scan not run in automated test; UWP apps incomplete |
 | HOST-009 | Windows service + per-user session worker | TSplus Remote Access | P1 | **BLOCKED** | 006-windows-host-agent | installer/windows/README.md; installer/windows/BUILD_EVIDENCE.md<br>⚠ Service packaging only; no clean-VM service install/start/stop/enroll test; agent still runs as one interactive user; no per-user session worker |
 | HOST-010 | Signed host installer/repair/uninstall | TSplus Remote Access | P1 | **BLOCKED** | 021-installers | installer/windows/README.md; installer/windows/SHA256SUMS; installer/windows/BUILD_EVIDENCE.md<br>⚠ No Authenticode signing/timestamping, clean-VM install/upgrade/repair/uninstall or service start/stop acceptance |
@@ -100,7 +100,7 @@ Generated at: **2026-12-03T02:50:06+03:30**.
 | TR-005 | Native WebRTC media/input transport | TSplus Remote Access | P1 | **BLOCKED** | 009-webrtc-transport | —<br>⚠ Not implemented |
 | TR-006 | Audio output redirection | TSplus Remote Access | P1 | **BLOCKED** | 013-file-redirection | —<br>⚠ Not implemented |
 | TR-007 | Microphone redirection | TSplus Remote Access | P1 | **BLOCKED** | 013-file-redirection | —<br>⚠ Not implemented |
-| TR-008 | Multi-monitor support | TSplus Remote Access | P1 | **BLOCKED** | 010-web-client | —<br>⚠ Primary monitor only |
+| TR-008 | Multi-monitor support | TSplus Remote Access | P1 | **IMPLEMENTED** | 010-web-client | docs/MULTI_MONITOR.md; agent reports displays in signed hello; desktop launch selects a monitor; live `display.set` switch re-validated by API and agent; unit + API/protocol tests<br>⚠ Desktop capture placement only, no window moving, no hot-plug refresh until agent reconnect, no virtual desktop span; real multi-display hardware acceptance not yet recorded |
 | TR-009 | Touch gestures and mobile virtual keyboard | TSplus Remote Access | P1 | **IMPLEMENTED** | 010-web-client | Pointer events and text input panel implemented<br>⚠ Not tested on physical mobile; no pinch-zoom |
 | TR-010 | Connection quality/latency/FPS indicators | TSplus Remote Access | P1 | **VERIFIED** | 010-web-client | FPS, bandwidth and ping latency visible in real session<br>⚠ Latency is network RTT, not true input-to-photon |
 | UI-001 | Persian-first RTL portal | TSplus Remote Access | P1 | **VERIFIED** | 010-web-client | docs.tsplus.net changelog: completed Persian AdminTool translation; VibeFarsi MCP<br>⚠ Some English page copy partial |
@@ -149,7 +149,7 @@ Generated at: **2026-12-03T02:50:06+03:30**.
 | REF-007 | Secured folder sharing / client-side file open | TSplus Remote Access | P1 | **BLOCKED** | 013-file-redirection | — |
 | REF-008 | Webcam bridge / audio redirection | TSplus Remote Access | P1 | **BLOCKED** | 013-file-redirection | — |
 | REF-009 | Farm/gateway/load balancing/logon ticket | TSplus Remote Access | P1 | **IN_PROGRESS** | 016-gateway;017-server-farm | docs.tsplus.net/tsplus/farm-overview<br>⚠ Host registry/least-load selection; no gateway redundancy/farm sync |
-| FILE-001 | Server-mediated session file transfer (upload/download) with policy enforcement and CF_HDROP file clipboard | TSplus Remote Access | P1 | **TESTED** | 004-application-publishing | docs/FILE_TRANSFER.md; 8 integration + 11 clipboard unit + 12 file-transfer unit + 1 real-Windows filesystem smoke<br>⚠ No drive redirection, malware/DLP/content scanning, image/HTML clipboard, file preview, resumable/cancel, admin transfer browser, per-org quota, shared spool/HA, real-application file-dialog acceptance or real-browser Ctrl+V E2E |
+| FILE-001 | Server-mediated session file transfer (upload/download) with policy enforcement and CF_HDROP file clipboard | TSplus Remote Access | P1 | **TESTED** | 004-application-publishing | docs/FILE_TRANSFER.md; 8 integration + 11 clipboard unit + 12 file-transfer unit + 1 real-Windows filesystem smoke + 3 real-Windows CF_HDROP/Explorer-paste tests (multi-file fix)<br>⚠ No drive redirection, malware/DLP/content scanning, image/HTML clipboard, file preview, resumable/cancel, admin transfer browser, per-org quota, shared spool/HA, real-application file-dialog acceptance or literal Ctrl+V keystroke E2E; Explorer Paste verb used |
 | REF-010 | HTML5 clipboard/file transfer/audio | TSplus Remote Access | P1 | **IN_PROGRESS** | 008-rdp-transport;013-file-redirection | —<br>⚠ Text clipboard and server-mediated session file transfer exist; no audio redirection, drive redirection or full HTML5 parity |
 | REF-011 | AD SSO / SAML portal / Web Credentials | TSplus Remote Access | P1 | **BLOCKED** | 002-identity-authentication | — |
 | REF-012 | Session audit CSV journal | TSplus Remote Access | P1 | **IMPLEMENTED** | 018-monitoring | —<br>⚠ On-demand CSV, not daily scheduled journal |

@@ -479,7 +479,7 @@ export async function readClipboardText(): Promise<string> {
     const timer = setTimeout(() => {
       child.kill();
       reject(new Error("clipboard read timed out"));
-    }, 4000);
+    }, 15_000);
     child.stdout.on("data", (chunk) => (out += chunk.toString()));
     child.stderr.on("data", (chunk) => (err += chunk.toString()));
     child.on("error", (error) => {
@@ -499,8 +499,19 @@ export async function writeClipboardText(text: string): Promise<void> {
   const script = `$t=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encoded}')); Set-Clipboard -Value $t`;
   await new Promise<void>((resolve, reject) => {
     const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { windowsHide: true });
-    child.on("error", reject);
-    child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`clipboard write exited ${code}`))));
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error("clipboard write timed out"));
+    }, 15_000);
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve();
+      else reject(new Error(`clipboard write exited ${code}`));
+    });
   });
 }
 
@@ -524,7 +535,7 @@ export async function readClipboardFileList(): Promise<string[]> {
     const timer = setTimeout(() => {
       child.kill();
       reject(new Error("clipboard file-list read timed out"));
-    }, 5000);
+    }, 20_000);
     child.stdout.on("data", (chunk) => (out += chunk.toString()));
     child.stderr.on("data", (chunk) => (err += chunk.toString()));
     child.on("error", (error) => {
@@ -559,7 +570,11 @@ export async function writeClipboardFileList(paths: string[]): Promise<void> {
   const script = [
     "Add-Type -AssemblyName System.Windows.Forms",
     `$json=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encoded}'))`,
-    "$items=@(ConvertFrom-Json -InputObject $json)",
+    // Do not wrap the result in @(): in Windows PowerShell 5.1 a JSON array
+    // comes back as one Object[] object, and the unary comma-like wrapping
+    // would make N paths a single newline-joined string. Direct assignment
+    // keeps the array enumerable for the foreach below.
+    "$items=ConvertFrom-Json -InputObject $json",
     "$list=New-Object System.Collections.Specialized.StringCollection",
     "foreach($p in $items){ [void]$list.Add([string]$p) }",
     "[System.Windows.Forms.Clipboard]::SetFileDropList($list)",
@@ -570,7 +585,7 @@ export async function writeClipboardFileList(paths: string[]): Promise<void> {
     const timer = setTimeout(() => {
       child.kill();
       reject(new Error("clipboard file-list write timed out"));
-    }, 5000);
+    }, 20_000);
     child.stderr.on("data", (chunk) => (err += chunk.toString()));
     child.on("error", (error) => {
       clearTimeout(timer);

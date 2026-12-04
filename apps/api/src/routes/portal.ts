@@ -5,15 +5,23 @@ import type { RuntimeConfig } from "../config.js";
 import type { AgentHub } from "../services/agent-hub.js";
 import { assertCsrf, clientIp, requireAuth, requirePasswordCurrent, userAgent } from "../auth/context.js";
 import { listEffectiveApplications } from "../services/authorization.js";
-import { launchApplication, reconnectSession, terminateSession, getSessionForUser } from "../services/sessions.js";
+import { launchApplication, reconnectSession, terminateSession, getSessionForUser, chooseHostForApplication } from "../services/sessions.js";
 import { badRequest, notFound, parseBody, forbidden, serviceUnavailable } from "../lib/errors.js";
 import { recordAudit } from "../lib/audit.js";
+import { defaultMonitor, monitorsFromCapabilities } from "../services/display.js";
 
 const PreferencesSchema = z
   .object({
     locale: z.enum(["fa", "en"]).optional(),
     theme: z.enum(["lapis", "light"]).optional(),
     favorites: z.array(z.string().uuid()).max(100).optional(),
+  })
+  .strict();
+
+const LaunchSchema = z
+  .object({
+    /** Desktop sessions only; validated against the selected host's hello. */
+    monitorId: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
   })
   .strict();
 
@@ -71,6 +79,27 @@ export async function registerPortalRoutes(
     });
   });
 
+  app.get("/api/v1/portal/applications/:id/displays", async (req, reply) => {
+    const auth = requireAuth(req);
+    const params = req.params as { id: string };
+    const effective = await listEffectiveApplications(db, auth.user.orgId, auth.user.id);
+    const found = effective.find((entry) => entry.application.id === params.id);
+    if (!found) throw notFound("برنامه یافت نشد");
+    if (!found.decision.allowed) throw forbidden("دسترسی به این برنامه مجاز نیست", "APPLICATION_ACCESS_DENIED");
+    if (found.application.kind !== "desktop") {
+      return reply.send({ monitors: [], defaultMonitorId: null, canSelect: false });
+    }
+    const host = await chooseHostForApplication(db, auth.user.orgId, found.application, hub);
+    if (!host) return reply.send({ monitors: [], defaultMonitorId: null, canSelect: false });
+    const hostRow = (await db.query<{ capabilities: unknown }>("SELECT capabilities FROM hosts WHERE id=$1", [host.id])).rows[0];
+    const monitors = monitorsFromCapabilities(hostRow?.capabilities);
+    return reply.send({
+      monitors,
+      defaultMonitorId: defaultMonitor(monitors)?.id ?? null,
+      canSelect: monitors.length > 1,
+    });
+  });
+
   app.post("/api/v1/portal/applications/:id/launch", {
     config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
   }, async (req, reply) => {
@@ -81,6 +110,7 @@ export async function registerPortalRoutes(
       throw serviceUnavailable("سامانه در حال تعمیرات است؛ اجرای برنامه موقتاً غیرفعال است", "MAINTENANCE_MODE");
     }
     const params = req.params as { id: string };
+    const body = req.body === undefined || req.body === null ? {} : parseBody(LaunchSchema, req.body);
     const result = await launchApplication(db, config, hub, {
       orgId: auth.user.orgId,
       userId: auth.user.id,
@@ -89,6 +119,7 @@ export async function registerPortalRoutes(
       ip: clientIp(req),
       userAgent: userAgent(req),
       authSessionId: auth.sessionId,
+      ...(body.monitorId !== undefined ? { monitorId: body.monitorId } : {}),
     });
     return reply.code(201).send({
       sessionId: result.session.id,
@@ -100,6 +131,34 @@ export async function registerPortalRoutes(
         name: result.application.name,
         kind: result.application.kind,
       },
+    });
+  });
+
+  app.get("/api/v1/portal/sessions/:id/display", async (req, reply) => {
+    const auth = requireAuth(req);
+    const params = req.params as { id: string };
+    const session = await getSessionForUser(db, auth.user.id, params.id);
+    if (!session) throw notFound("نشست یافت نشد");
+    const application = (
+      await db.query<{ kind: "application" | "desktop" }>("SELECT kind FROM applications WHERE id=$1 AND org_id=$2", [
+        session.application_id,
+        session.org_id,
+      ])
+    ).rows[0];
+    const hostRow = (await db.query<{ capabilities: unknown }>("SELECT capabilities FROM hosts WHERE id=$1", [session.host_id])).rows[0];
+    const monitors = monitorsFromCapabilities(hostRow?.capabilities);
+    const metadata = session.metadata as { monitorId?: unknown };
+    const stored = typeof metadata.monitorId === "number" && Number.isInteger(metadata.monitorId) ? metadata.monitorId : null;
+    const current = monitors.find((monitor) => monitor.id === stored)?.id ?? defaultMonitor(monitors)?.id ?? null;
+    return reply.send({
+      monitors,
+      monitorId: current,
+      applicationKind: application?.kind ?? "application",
+      canSwitch:
+        application?.kind === "desktop" &&
+        monitors.length > 1 &&
+        session.status === "running" &&
+        hub.isOnline(session.host_id),
     });
   });
 

@@ -15,7 +15,7 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 ## Transport / remote experience
 9. **RDP compatibility is absent.** The verified browser transport is authenticated WebSocket JPEG frames, not RDP.
 10. **WebRTC is absent.** No native media, ICE/STUN/TURN, adaptive codec, hardware encoder or data-channel input.
-11. **Audio output, microphone, multi-monitor, webcam and USB/device redirection are absent.**
+11. **Audio output, microphone, webcam and USB/device redirection are absent. Multi-monitor is desktop-capture placement only:** a desktop session can choose and switch among the host's reported displays, but application windows are not moved between displays, there is no virtual desktop spanning monitors, no hot-plug refresh until the agent reconnects, and no per-monitor quality/DPI control.
 12. **Drive redirection and malware scanning are absent.** Server-mediated upload/download to a per-session folder and policy-allowed host directories exists (`docs/FILE_TRANSFER.md`), but there is no virtual drive, no antivirus/DLP/content sniffing and no file preview. Treat transferred files as untrusted.
 13. **Printing is absent.** No virtual printer/PDF pipeline or application print acceptance.
 14. **Touch/mobile is not device-tested.** Pointer events and a text input panel exist; pinch/zoom/IME behavior is not certified.
@@ -50,7 +50,7 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 
 ## Capture / cursor (Phase 5)
 
-- **The composited-screen fallback is not Windows Graphics Capture.** For a window whose raw capture is over 99.5% black, the agent captures the primary monitor's DWM-composited desktop and crops exactly to the target window rectangle (clamped to the monitor), but only while that window is visible and foreground. It can still contain whatever DWM draws inside that rectangle (child popups/overlays), may not work for windows on a secondary monitor, and cannot guarantee protected/DRM video surfaces. App-only capture remains a privacy/presentation control, not an OS isolation boundary.
+- **The composited-screen fallback is not Windows Graphics Capture.** For a window whose raw capture is over 99.5% black, the agent captures the DWM-composited desktop of the window's own monitor and crops exactly to the target window rectangle (clamped to that monitor), but only while that window is visible and foreground. It can still contain whatever DWM draws inside that rectangle (child popups/overlays), and cannot guarantee protected/DRM video surfaces. App-only capture remains a privacy/presentation control, not an OS isolation boundary.
 - **Remote cursor metadata is coarse and rate-limited.** The agent sends normalized position, visibility and one of eleven coarse shapes at no more than 10 Hz; custom cursors fall back to `arrow`, and only a synthetic overlay is drawn. The local browser cursor stays visible.
 
 ## Reference uncertainty

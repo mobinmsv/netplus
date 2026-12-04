@@ -9,6 +9,7 @@ export interface FakeLaunch {
   sessionId: string;
   app: { id: string; name: string; kind: string; executablePath: string };
   ticket: string;
+  monitorId?: number;
   claims: Record<string, unknown>;
 }
 
@@ -42,6 +43,17 @@ export interface FakeClipboardFileRead {
   requestId: string;
 }
 
+export interface FakeDisplayRequest {
+  sessionId: string;
+  monitorId: number;
+}
+
+/** Two deterministic displays used by the protocol-level test agent. */
+export const FAKE_MONITORS = [
+  { id: 65537, name: "\\\\.\\DISPLAY1", x: 0, y: 0, width: 1920, height: 1080, primary: true, scaleFactor: 1 },
+  { id: 65539, name: "\\\\.\\DISPLAY2", x: 1920, y: 0, width: 2560, height: 1440, primary: false, scaleFactor: 1 },
+] as const;
+
 /**
  * A protocol-level test agent. It is intentionally a test double: it does not
  * capture a screen. The real Windows agent was exercised separately against
@@ -60,6 +72,7 @@ export class FakeAgent {
   readonly fileUploads: FakeUpload[] = [];
   readonly clipboardFilePastes: FakeClipboardFilePaste[] = [];
   readonly clipboardFileReads: FakeClipboardFileRead[] = [];
+  readonly displayRequests: FakeDisplayRequest[] = [];
   private readonly downloadFiles = new Map<string, Buffer>();
   private readonly launchWaiters: ((launch: FakeLaunch) => void)[] = [];
   private readonly fileWaiters: ((request: FakeFileRequest) => void)[] = [];
@@ -119,7 +132,15 @@ export class FakeAgent {
     socket.on("message", (data) => {
       if (Buffer.isBuffer(data)) this.onMessage(data.toString("utf8"));
     });
-    socket.send(JSON.stringify({ type: "hello", hostId: this.hostId, version: "0.1.0", capabilities: ["test"] } satisfies AgentToServer));
+    socket.send(
+      JSON.stringify({
+        type: "hello",
+        hostId: this.hostId,
+        version: "0.1.0",
+        capabilities: ["test", "multi-monitor"],
+        monitors: FAKE_MONITORS.map((monitor) => ({ ...monitor })),
+      } satisfies AgentToServer),
+    );
     await new Promise((resolve) => setTimeout(resolve, 150));
   }
 
@@ -133,7 +154,13 @@ export class FakeAgent {
     if (message.type === "launch") {
       const verified = verifyCompactToken(message.ticket, this.controlPublicKey);
       if (!verified.valid) return;
-      const launch: FakeLaunch = { sessionId: message.sessionId, app: message.app, ticket: message.ticket, claims: verified.payload };
+      const launch: FakeLaunch = {
+        sessionId: message.sessionId,
+        app: message.app,
+        ticket: message.ticket,
+        ...(message.monitorId !== undefined ? { monitorId: message.monitorId } : {}),
+        claims: verified.payload,
+      };
       this.launches.push(launch);
       for (const waiter of this.launchWaiters.splice(0)) waiter(launch);
       this.socket.send(JSON.stringify({ type: "session.status", sessionId: message.sessionId, status: "running", pid: 4242, windowTitle: message.app.name }));
@@ -185,6 +212,18 @@ export class FakeAgent {
       );
     } else if (message.type === "session.clipboard.files.request") {
       this.clipboardFileReads.push({ sessionId: message.sessionId, requestId: message.requestId });
+    } else if (message.type === "session.display") {
+      this.displayRequests.push({ sessionId: message.sessionId, monitorId: message.monitorId });
+      const exists = FAKE_MONITORS.some((monitor) => monitor.id === message.monitorId);
+      this.socket.send(
+        JSON.stringify({
+          type: "session.display.result",
+          sessionId: message.sessionId,
+          monitorId: message.monitorId,
+          ok: exists,
+          ...(exists ? {} : { error: "DISPLAY_MONITOR_NOT_FOUND" }),
+        } satisfies AgentToServer),
+      );
     }
   }
 
@@ -285,6 +324,27 @@ export class FakeAgent {
         clearTimeout(timer);
         resolve(request);
       });
+    });
+  }
+
+  waitForDisplayRequest(timeoutMs = 5000, index = 0): Promise<FakeDisplayRequest> {
+    const existing = this.displayRequests[index];
+    if (existing) return Promise.resolve(existing);
+    const deadline = Date.now() + timeoutMs;
+    return new Promise((resolve, reject) => {
+      const poll = () => {
+        const found = this.displayRequests[index];
+        if (found) {
+          resolve(found);
+          return;
+        }
+        if (Date.now() > deadline) {
+          reject(new Error("display request did not arrive"));
+          return;
+        }
+        setTimeout(poll, 50);
+      };
+      poll();
     });
   }
 

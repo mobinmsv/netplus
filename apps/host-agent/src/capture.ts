@@ -1,5 +1,6 @@
 import sharp from "sharp";
 import { Monitor, Window, type Image } from "node-screenshots";
+import type { MonitorInfo } from "@netplus/shared";
 import { analyzeFrameBlackness } from "./frame-analysis.js";
 import { getProcessDescendants, getProcessIdsByExecutableName, isWindowFocused, isWindowVisible } from "./win32.js";
 
@@ -25,9 +26,41 @@ export interface CaptureResult {
   source: CaptureSource;
 }
 
-export function primaryMonitor(): Monitor {
+export function primaryMonitor(): Monitor | null {
   const monitors = Monitor.all();
-  return monitors.find((monitor) => monitor.isPrimary()) ?? monitors[0]!;
+  return monitors.find((monitor) => monitor.isPrimary()) ?? monitors[0] ?? null;
+}
+
+/**
+ * Every physical display in a stable order (top-left first). Used in the
+ * signed hello so the control plane can offer monitor placement to desktop
+ * sessions. The id is the OS monitor handle, valid for this agent lifecycle.
+ */
+export function listMonitors(): MonitorInfo[] {
+  return Monitor.all()
+    .map((monitor) => ({
+      id: monitor.id(),
+      name: monitor.name(),
+      x: monitor.x(),
+      y: monitor.y(),
+      width: monitor.width(),
+      height: monitor.height(),
+      primary: monitor.isPrimary(),
+      scaleFactor: monitor.scaleFactor(),
+    }))
+    .filter((monitor) => Number.isInteger(monitor.id) && monitor.id >= 0 && monitor.width > 0 && monitor.height > 0)
+    .sort((a, b) => a.x - b.x || a.y - b.y || a.id - b.id)
+    .slice(0, 16);
+}
+
+/**
+ * Resolves an explicit monitor id against the live monitor list. A requested
+ * id that disappeared must fail the switch/launch instead of silently falling
+ * back to the primary display.
+ */
+export function monitorForId(monitorId: number): Monitor | null {
+  if (!Number.isInteger(monitorId) || monitorId < 0) return null;
+  return Monitor.all().find((monitor) => monitor.id() === monitorId) ?? null;
 }
 
 export async function waitForWindow(
@@ -110,7 +143,11 @@ async function captureWindowFromCompositedDesktop(
     if (!isWindowVisible(target.hwnd)) return null;
     if (!isWindowFocused(target.hwnd) && !window.isFocused()) return null;
 
-    const monitor = primaryMonitor();
+    // The fallback must crop from the monitor the window actually lives on.
+    // Choosing the primary monitor would return black for a window on a
+    // secondary display (and quietly leak the wrong screen in a mixed setup).
+    const monitor = window.currentMonitor() ?? primaryMonitor();
+    if (!monitor) return null;
     const left = Math.max(monitor.x(), window.x());
     const top = Math.max(monitor.y(), window.y());
     const right = Math.min(monitor.x() + monitor.width(), window.x() + window.width());

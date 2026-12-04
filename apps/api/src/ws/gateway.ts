@@ -33,6 +33,7 @@ import {
   resolveClipboardPaste,
   type ClipboardTransferRow,
 } from "../services/clipboard-files.js";
+import { monitorsFromCapabilities, parseMonitorList } from "../services/display.js";
 import { recordFrame } from "../services/recording.js";
 import { recordAudit, recordSessionEvent } from "../lib/audit.js";
 import { verifyCompactToken } from "../lib/crypto.js";
@@ -147,6 +148,16 @@ export async function registerGateway(
 
   app.get("/ws/agent", { websocket: true }, (socket, req: FastifyRequest) => {
     void (async () => {
+      // The agent sends its `hello` (including monitors and isolation health)
+      // as soon as the socket opens. Socket setup does database work below, so
+      // pause the stream until the message listener is attached; otherwise the
+      // first hello can be emitted before anyone is listening and the host
+      // permanently loses its monitor/capability report.
+      try {
+        (socket as unknown as { pause?: () => void }).pause?.();
+      } catch {
+        /* older ws build: proceed without pause */
+      }
       const query = req.query as AgentQuery;
       if (!query.hostId) {
         socket.close(4003, "missing_host");
@@ -249,6 +260,9 @@ export async function registerGateway(
                   JSON.stringify({
                     ...host.capabilities,
                     reported: message.capabilities,
+                    // The signed hello is the only source of monitor geometry.
+                    // Store a bounded normalized copy for launch validation.
+                    monitors: parseMonitorList(message.monitors),
                     reportedIsolation: message.isolation ?? null,
                   }),
                 ]);
@@ -458,6 +472,62 @@ export async function registerGateway(
                 });
                 break;
               }
+              case "session.display.result": {
+                if (!Number.isInteger(message.monitorId) || message.monitorId < 0) return;
+                const session = await getSession(db, message.sessionId);
+                if (!session || session.host_id !== host.id) return;
+                if (session.status !== "running" && session.status !== "disconnected") return;
+                const application = (
+                  await db.query<{ kind: string }>("SELECT kind FROM applications WHERE id=$1 AND org_id=$2", [
+                    session.application_id,
+                    session.org_id,
+                  ])
+                ).rows[0];
+                if (application?.kind !== "desktop") return;
+                if (message.ok !== true) {
+                  hub.sendToSessionClients(message.sessionId, {
+                    type: "error",
+                    code: typeof message.error === "string" ? message.error.slice(0, 120) : "DISPLAY_SWITCH_FAILED",
+                    message: "تغییر نمایشگر نشست ناموفق بود",
+                  } satisfies ServerToClient);
+                  await recordAudit(db, {
+                    orgId: session.org_id,
+                    category: "session",
+                    severity: "warning",
+                    actorType: "agent",
+                    actorId: host.id,
+                    action: "session.display_switch_failed",
+                    objectType: "session",
+                    objectId: session.id,
+                    detail: { reason: typeof message.error === "string" ? message.error.slice(0, 120) : "unknown" },
+                  });
+                  return;
+                }
+                const hostRow = (await db.query<{ capabilities: unknown }>("SELECT capabilities FROM hosts WHERE id=$1", [host.id])).rows[0];
+                const monitors = monitorsFromCapabilities(hostRow?.capabilities);
+                if (!monitors.some((monitor) => monitor.id === message.monitorId)) return;
+                await db.query("UPDATE sessions SET metadata = metadata || $2::jsonb WHERE id=$1", [
+                  session.id,
+                  JSON.stringify({ monitorId: message.monitorId }),
+                ]);
+                hub.sendToSessionClients(session.id, {
+                  type: "display",
+                  monitorId: message.monitorId,
+                  monitors,
+                } satisfies ServerToClient);
+                await recordSessionEvent(db, session.id, "display_changed", { monitorId: message.monitorId });
+                await recordAudit(db, {
+                  orgId: session.org_id,
+                  category: "session",
+                  actorType: "user",
+                  actorId: session.user_id,
+                  action: "session.display_changed",
+                  objectType: "session",
+                  objectId: session.id,
+                  detail: { monitorId: message.monitorId },
+                });
+                break;
+              }
               case "session.file.result": {
                 if (typeof message.transferId !== "string" || typeof message.ok !== "boolean") return;
                 if (message.error !== undefined && (typeof message.error !== "string" || message.error.length > 200)) return;
@@ -481,6 +551,11 @@ export async function registerGateway(
           }
         })();
       });
+      try {
+        (socket as unknown as { resume?: () => void }).resume?.();
+      } catch {
+        /* older ws build: proceed without resume */
+      }
 
       socket.on("close", () => {
         void (async () => {
@@ -512,7 +587,17 @@ export async function registerGateway(
           }
         })();
       });
-    })();
+    })().catch((error) => {
+      // Setup failed after the stream was paused so the first hello would not
+      // be lost. Close instead of leaving a paused, authenticated-looking
+      // socket open when host lookup, auditing or listener setup throws.
+      console.warn("[ws/agent] connection setup failed:", (error as Error).message);
+      try {
+        socket.close(1011, "agent_setup_failed");
+      } catch {
+        /* already closed */
+      }
+    });
   });
 
   const pingTimer = setInterval(() => {
@@ -596,6 +681,7 @@ export async function registerGateway(
       let inputBudget = 0;
       let qualityBudget = 0;
       let clipboardBudget = 0;
+      let displayBudget = 0;
       let clipboardFileBudget = 0;
       let clipboardFileWindowStart = Date.now();
       const allowClipboardFileRequest = (): boolean => {
@@ -612,6 +698,7 @@ export async function registerGateway(
         inputBudget = 0;
         qualityBudget = 0;
         clipboardBudget = 0;
+        displayBudget = 0;
       }, 1000);
       budgetTimer.unref();
       // Re-check the HTTP auth session while the socket is open. Logout and
@@ -810,6 +897,54 @@ export async function registerGateway(
               });
               if (!sent) {
                 clipboardFileRequests.delete(requestId);
+                sendJson(socket, {
+                  type: "error",
+                  code: "HOST_OFFLINE",
+                  message: "میزبان این نشست آفلاین است",
+                } satisfies ServerToClient);
+              }
+            } else if (message.type === "display.set") {
+              if (!Number.isInteger(message.monitorId) || message.monitorId < 0 || message.monitorId > Number.MAX_SAFE_INTEGER) return;
+              displayBudget++;
+              if (displayBudget > 5) return;
+              if (session.status !== "running") {
+                sendJson(socket, {
+                  type: "error",
+                  code: "SESSION_NOT_ACTIVE",
+                  message: "نشست فعال نیست؛ تغییر نمایشگر ممکن نیست",
+                } satisfies ServerToClient);
+                return;
+              }
+              const application = (
+                await db.query<{ kind: string }>("SELECT kind FROM applications WHERE id=$1 AND org_id=$2", [
+                  session.application_id,
+                  session.org_id,
+                ])
+              ).rows[0];
+              if (application?.kind !== "desktop") {
+                sendJson(socket, {
+                  type: "error",
+                  code: "DISPLAY_NOT_DESKTOP",
+                  message: "تغییر نمایشگر فقط برای نشست دسکتاپ مجاز است",
+                } satisfies ServerToClient);
+                return;
+              }
+              const hostRow = (await db.query<{ capabilities: unknown }>("SELECT capabilities FROM hosts WHERE id=$1", [session.host_id])).rows[0];
+              const monitors = monitorsFromCapabilities(hostRow?.capabilities);
+              if (!monitors.some((monitor) => monitor.id === message.monitorId)) {
+                sendJson(socket, {
+                  type: "error",
+                  code: "DISPLAY_MONITOR_NOT_FOUND",
+                  message: "نمایشگر انتخاب‌شده برای این میزبان شناخته‌شده نیست",
+                } satisfies ServerToClient);
+                return;
+              }
+              const sent = hub.sendToAgent(session.host_id, {
+                type: "session.display",
+                sessionId: session.id,
+                monitorId: message.monitorId,
+              });
+              if (!sent) {
                 sendJson(socket, {
                   type: "error",
                   code: "HOST_OFFLINE",

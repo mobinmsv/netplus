@@ -26,12 +26,14 @@ import {
   type ClientToServer,
   type ClipboardFileInfo,
   type CursorShape,
+  type MonitorInfo,
   type ServerToClient,
 } from "@netplus/shared";
 import {
   ApiError,
   del,
   formatBytes,
+  getSessionDisplay,
   getSessionFiles,
   post,
   requestSessionDownload,
@@ -194,6 +196,9 @@ export function SessionPage() {
   const [keyboardOpen, setKeyboardOpen] = React.useState(false);
   const [keyboardActive, setKeyboardActive] = React.useState(false);
   const [filesOpen, setFilesOpen] = React.useState(false);
+  const [monitors, setMonitors] = React.useState<MonitorInfo[]>([]);
+  const [monitorId, setMonitorId] = React.useState<number | null>(null);
+  const [monitorBusy, setMonitorBusy] = React.useState(false);
   const [transport, setTransport] = React.useState("websocket-frames");
   const [remoteCursor, setRemoteCursor] = React.useState<{ visible: boolean; x: number; y: number; shape: CursorShape } | null>(null);
   const [isFullscreen, setIsFullscreen] = React.useState(false);
@@ -304,6 +309,10 @@ export function SessionPage() {
             if (!message.ok) {
               setError(message.error ? `چسباندن فایل در میزبان ناموفق بود: ${message.error}` : "چسباندن فایل در میزبان ناموفق بود");
             }
+          } else if (message.type === "display") {
+            setMonitors(message.monitors);
+            setMonitorId(message.monitorId);
+            setMonitorBusy(false);
           } else if (message.type === "notice") {
             setNotice(message.message);
             toast({ title: "پیام از مدیر", description: message.message });
@@ -312,6 +321,12 @@ export function SessionPage() {
           } else if (message.type === "error") {
             setClipboardFilesLoading(false);
             setError(message.message);
+            const waiter = pasteWaiterRef.current;
+            if (waiter) {
+              pasteWaiterRef.current = null;
+              window.clearTimeout(waiter.timer);
+              waiter.resolve({ ok: false, error: message.code || message.message });
+            }
           }
         } catch {
           /* ignore malformed control messages */
@@ -565,6 +580,36 @@ export function SessionPage() {
     } catch {
       toast({ title: t("session.fullscreenUnsupported"), variant: "error" });
     }
+  };
+
+  React.useEffect(() => {
+    if (!isDesktop || status !== "connected" || !id) return;
+    let cancelled = false;
+    void getSessionDisplay(id)
+      .then((result) => {
+        if (cancelled) return;
+        setMonitors(result.monitors);
+        setMonitorId(result.monitorId);
+        setMonitorBusy(false);
+      })
+      .catch(() => {
+        if (!cancelled) setMonitors([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, isDesktop, status]);
+
+  const changeMonitor = (value: string) => {
+    const next = Number(value);
+    if (!Number.isInteger(next) || next < 0 || next === monitorId) return;
+    if (status !== "connected") {
+      toast({ title: "برای تغییر نمایشگر، نشست باید متصل باشد", variant: "error" });
+      return;
+    }
+    setMonitorBusy(true);
+    send({ type: "display.set", monitorId: next });
+    window.setTimeout(() => setMonitorBusy(false), 10_000);
   };
 
   const readClipboard = async () => {
@@ -890,6 +935,23 @@ export function SessionPage() {
           <span className="mono">{latency === null ? "—" : `${latency} ms`}</span>
           <span className="mono">{formatBytes(bandwidth)}/s</span>
         </div>
+        {isDesktop && monitors.length > 1 && (
+          <label className="flex items-center gap-1 text-[11px] text-muted-foreground">
+            <MonitorSmartphone className="size-3.5" aria-hidden="true" />
+            <span className="hidden md:inline">نمایشگر</span>
+            <Select
+              aria-label="نمایشگر نشست دسکتاپ"
+              value={monitorId === null ? "" : String(monitorId)}
+              onChange={(event) => changeMonitor(event.target.value)}
+              disabled={monitorBusy || status !== "connected"}
+              options={monitors.map((monitor, index) => ({
+                value: String(monitor.id),
+                label: `نمایشگر ${index + 1}${monitor.primary ? " (اصلی)" : ""} · ${monitor.width}×${monitor.height}`,
+              }))}
+              className="h-7 w-40 text-xs"
+            />
+          </label>
+        )}
         <Separator orientation="vertical" className="hidden h-5 sm:block" />
         <Button variant="ghost" size="icon" onClick={reconnectNow} aria-label="اتصال دوباره">
           <RefreshCw className="size-4" />

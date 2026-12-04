@@ -1,4 +1,4 @@
-import type { Permission, ApplicationPolicy } from "@netplus/shared";
+import type { Permission, ApplicationPolicy, MonitorInfo } from "@netplus/shared";
 
 export interface User {
   id: string;
@@ -103,6 +103,13 @@ export interface SessionFilesResponse {
   };
   accessRevoked: boolean;
   limits: { maxFileSizeMb: number; sessionQuotaMb: number; retentionMinutes: number };
+}
+
+export interface SessionDisplayResponse {
+  monitors: MonitorInfo[];
+  monitorId: number | null;
+  applicationKind: "application" | "desktop";
+  canSwitch: boolean;
 }
 
 export interface AdminApplication {
