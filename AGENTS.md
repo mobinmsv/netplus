@@ -20,6 +20,15 @@ Build an independently implemented, enterprise-grade browser remote-access and a
 
 Resume from the first executable task, not from the beginning of the project.
 
+## Agent environment and context protocol (2026-12-05)
+
+- Read `.project-state/MEMORY/INDEX.md` with the state files; it separates architecture, decisions, conventions, known issues, progress and pending work.
+- Use Graphify first when `graphify-out/graph.json` exists: `graphify query "..." --budget 1200`. Fall back to targeted `git grep`/`grep` and small file ranges; do not dump whole directories.
+- Skills are on demand. Do not preload the catalog. Superpowers owns brainstorming/planning/debugging/TDD/review/verification phases; ECC supplies retrieval, standards and orchestration; UI/UX Pro Max is for interface work.
+- Delegate independent work only. One editor per file set; read-only agents may run in parallel. Use worktrees on `D:` for conflicting changes and verify the integrated result in the parent.
+- Update the relevant `MEMORY/` file and `.project-state` after meaningful work. Never store secrets.
+- Global rules: `~/.config/opencode/AGENTS.md`; protocol: `docs/MULTI_AGENT_PROTOCOL.md`.
+
 ## Current verified status (2026-12-02)
 
 Working end-to-end on this Windows 11 host with a real Windows agent:
