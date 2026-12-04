@@ -1,11 +1,14 @@
 # Windows Graphics Capture (WGC) for the host agent
 
-**Status:** IMPLEMENTED for agent-mode window sessions; **NOT** a claim of RDP,
-Desktop Duplication for full desktops, OS isolation, audio or protected-content capture.
+**Status:** IMPLEMENTED for agent-mode window sessions and shipped inside the Windows
+installer; **NOT** a claim of RDP, Desktop Duplication for full desktops, OS isolation,
+audio or protected-content capture.
 
 **Date:** 2026-12-04
 
-**Worktree:** `phase6-native`
+**Implementation commits:** `186eeff`, `20c4ba6`, `2a5319d`, `f59aac3`
+
+**Real-host acceptance:** `docs/evidence/phase6-real-app-acceptance-2026-12-04.md`
 
 **Related:** `apps/host-agent/native/wgc/NetPlusWgcCapture.cs`,
 `apps/host-agent/src/wgc-capture.ts`, `apps/host-agent/src/wgc-protocol.ts`,
@@ -159,7 +162,38 @@ path and an honest label instead of silently presenting a black frame.
 - The composited-screen fallback still requires the target window to be visible
   and foreground; it is never used while another app covers it.
 
-## 5. Honest limitations
+## 5. Installed-beta acceptance (2026-12-04)
+
+After the helper was added to the installer payload, the installed beta on
+HOST-01 was hotpatched and exercised through the browser at
+`http://127.0.0.1:18080` with the balanced preset (JPEG 70, scale 0.85):
+
+| App | Frame | FPS | Notes |
+|---|---|---|---|
+| Chrome 158, animated page | 904×489 | 13.4 | resize to 796×489, maximize 1222×692, snap-left 610×692 |
+| VLC, 640×360 raw video loop | 904×489 | 8.6–10.2 | needs `--no-qt-video-autoresize` to accept arbitrary window sizes |
+| OpenCode desktop (Electron) | 904×489 | 12.3–15.2 | existing delegated window; live while not foreground |
+| Character Map | 904×489 | 1–1.6 static | mouse click selected a glyph; controls verified |
+| Firefox 145, fresh profile | 904×489 | live | resize to 768×404; dirty default profile hit the Troubleshoot prompt |
+
+The agent now:
+
+- applies the browser's early quality and resize messages after the window
+  exists instead of dropping them while the app is still launching;
+- resizes the **visible** frame by adding the DWM extended-frame border
+  difference (a 1430 px `SetWindowPos` request used to produce a 1414 px visible
+  window and an oscillating shell fit);
+- restores a maximized window before resizing it;
+- prefers the largest visible window of the process tree over a small alert or
+  splash dialog;
+- keeps the Job Object alive when a browser/Electron launcher exits 0, because
+  the real application inherits that job and would otherwise be killed before
+  its window appears;
+- terminates that job explicitly when no window appears or the session ends.
+
+Detail: `docs/evidence/phase6-real-app-acceptance-2026-12-04.md`.
+
+## 6. Honest limitations
 
 1. **Desktop sessions do not use WGC or Desktop Duplication.** `apps/host-agent`
    still calls XCap `Monitor.captureImage()` (GDI BitBlt) for `kind: "desktop"`.
@@ -167,8 +201,11 @@ path and an honest label instead of silently presenting a black frame.
 2. **WGC is Windows-only** and requires Windows 10 1809+ and a working D3D11
    device. It can fail on protected/DRM surfaces, some remote/virtual display
    drivers and unusual capture-blocking software.
-3. **The helper must be built on the host.** A Linux CI checkout has no helper;
-   the agent correctly reports `helper_missing` and falls back.
+3. **The helper must be built on Windows.** The release/installer pipeline builds
+   it with the in-box .NET Framework compiler and includes
+   `dist/native/NetPlusWgcCapture.exe`; a bare Linux CI checkout has no helper
+   and the agent correctly reports `helper_missing` and falls back. The helper
+   EXE is unsigned.
 4. **No audio, printing, drive redirection or H.264/WebRTC.** This document only
    covers window pixels.
 5. **Software JPEG/WebP remains.** The helper sends raw RGB and Node uses sharp;

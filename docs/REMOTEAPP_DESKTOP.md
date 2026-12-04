@@ -1,6 +1,6 @@
 # RemoteApp desktop shell (browser)
 
-Status: **implemented and browser-verified with a mocked control plane/agent** (Phase 6). Real-host window controls and resizing remain a manual acceptance step because the automated suite does not launch Windows applications.
+Status: **implemented and verified against a real Windows host** (Phase 6). The automated shell suite still mocks the control plane and agent; the real-host table in `docs/evidence/phase6-real-app-acceptance-2026-12-04.md` is manual/scripted evidence, not CI.
 
 ## What it is
 
@@ -25,11 +25,11 @@ This is not native RemoteApp. It is a browser window manager around one server-a
 1. The desktop shell measures its window **content box** in CSS pixels after every drag, resize, snap, maximize/restore, fullscreen change or browser resize.
 2. It converts that to physical pixels with `devicePixelRatio` and sends the existing client message:
    `{ type: "resize", width, height }`.
-   The gateway forwards it as `session.window` with `action: "resize"` only to the host that owns the session. The agent calls `SetWindowPos` on the HWND it launched; the browser cannot provide an HWND or path.
+   The gateway forwards it as `session.window` with `action: "resize"` only to the host that owns the session. The agent calls `SetWindowPos` on the HWND it launched; the browser cannot provide an HWND or path. The agent stores early resize messages that arrive while the process is still launching and applies the last one as soon as the window exists. It adds the DWM extended-frame border difference, so the requested visible frame and the captured frame agree instead of shrinking by the invisible 16×8 px border on every step.
 3. The shell waits for actual frame dimensions instead of assuming success. Quality presets scale captured pixels, so the expected frame is `requested window size × capture scale` (the preset's `scale`).
 4. If the frame matches within tolerance, the shell keeps its geometry and clears the "Fitting size…" state.
-5. If the application refuses the resize (fixed-size dialogs, many utility windows), the shell waits a 1.6 s grace period and then fits itself to the **real frame**: content width = `frame.width / (devicePixelRatio × captureScale)`, content height analogously, plus titlebar/border. A "Fixed size" badge explains why.
-6. The canvas element is sized to the largest box with the frame's exact aspect ratio inside the content box. Pointer, wheel and remote-cursor coordinates are normalized against the canvas border box itself, so no input is mapped into letterboxing.
+5. If the application refuses the resize (fixed-size dialogs, many utility windows), the shell waits a 1.6 s grace period and then fits itself to the **real frame**: content width = `frame.width / (devicePixelRatio × captureScale)`, content height analogously, plus titlebar/border. A "Fixed size" badge explains why. After fitting it records the frame's own size as the last requested size, so the ResizeObserver does not immediately ask for another resize and enter an oscillating shrink/grow loop.
+6. The canvas is displayed with `object-fit: contain` inside the content box. Pointer and wheel coordinates are mapped against the **drawn content rectangle** (excluding letterbox bars), so a click on a fixed-aspect remote window lands on the intended remote pixel rather than being stretched to the element box.
 7. Frames are drawn to the declared header rectangle; a frame whose encoded pixels differ from its header cannot leave a permanent black band.
 
 The agent-side resize remains owned by the native agent and was not modified by the web work. This document does not claim OS-level window-manager integration.
@@ -47,6 +47,25 @@ The agent-side resize remains owned by the native agent and was not modified by 
 - Published icons follow the admin allowlist: HTTPS images or base64 PNG/JPEG/WebP data URLs only. `javascript:`, SVG data URLs, plain HTTP and arbitrary strings fall back to a generated category glyph.
 
 ## Verification
+
+### Real-host verification (2026-12-04)
+
+On HOST-01, with the installed beta and a real HOST-01 agent:
+
+- Firefox, Chrome, VLC, OpenCode (Electron) and Character Map each produced
+  real WGC frames in the shell.
+- Initial 1066×613 shell window → real remote frame 904×489.
+- Keyboard/pointer resize, maximize, restore, snap-left, minimize, taskbar
+  restore, titlebar drag and close all changed the real remote window or the
+  session state.
+- Closing ended the session and the launched process tree was gone.
+- Character Map accepted two real mouse clicks that selected the `Ö` glyph.
+- Windows 11 packaged Notepad still fails window discovery because its real
+  process path differs from the launched stub; this is a known limitation, not
+  a shell failure.
+
+Raw screenshots and measurements:
+`docs/evidence/phase6-real-app-acceptance-2026-12-04.md`.
 
 Browser smoke (mocked API + mocked session WebSocket, real binary JPEG frames):
 
