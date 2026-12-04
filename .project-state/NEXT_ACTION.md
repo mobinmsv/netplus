@@ -1,6 +1,18 @@
 # Next executable action
 
-Updated: 2026-12-03
+Updated: 2026-12-04
+
+## Phase 6 result (RDP/device scaffold)
+
+Server-side Guacamole protocol scaffold is implemented and targeted-tested; end-to-end browser RDP, printing, audio, microphone, drive and multi-monitor remain **BLOCKED**. Do not flip capability flags. See `docs/PHASE6_RDP_DEVICE_REDIRECTION.md`.
+
+Next executable RDP actions:
+
+1. **Lab** — provide a licensed Windows Server RDS host and a Linux guacd 1.6.0 sidecar with pinned hashes; record the RDS grace/CAL state. Current host RAM is below the documented floor.
+2. **M2 probe** — run `NETPLUS_GUACD_LIVE=1 npx vitest run tests/transport/rdp-gateway-guacd-live.test.ts`; record the advertised RDP parameter list.
+3. **M3 route/model** — additive migration for `rdp_targets`/`execution_mode`, a CSRF/ticket mint endpoint, a ticket-subprotocol WebSocket route with Origin checks, and a vendored Apache Guacamole JS client. No placeholder UI.
+4. **Printing decision** — Ghostscript commercial/operator-provided/alternative SDK; only then run a real app print test. `print_jobs` remains unused.
+5. **Multi-monitor** — do not claim RDP multi-monitor through Guacamole 1.6.x; `GUACAMOLE-288` is open. Agent-mode monitor selection is a separate feature.
 
 ## Phase 4 result
 

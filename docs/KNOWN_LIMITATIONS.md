@@ -13,7 +13,7 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 8. **Session recording is opt-in and limited; shadowing is absent.** Policy-controlled throttled frame recording, retention, admin list/download and audit exist. There is no live shadowing, hidden monitoring, input recording or tamper-evident archive.
 
 ## Transport / remote experience
-9. **RDP compatibility is absent.** The verified browser transport is authenticated WebSocket JPEG frames, not RDP.
+9. **RDP compatibility is absent end-to-end.** The verified browser transport is authenticated WebSocket JPEG frames, not RDP. Phase 6 adds a tested server-side Guacamole protocol scaffold (`apps/api/src/transport/rdp-gateway/`), but there is no route, browser client, admin RDP target model, real guacd/RDS session, PDF delivery, audio, microphone, virtual drive or true multi-monitor. The capability endpoint remains false. See `docs/PHASE6_RDP_DEVICE_REDIRECTION.md`.
 10. **WebRTC is absent.** No native media, ICE/STUN/TURN, adaptive codec, hardware encoder or data-channel input.
 11. **Audio output, microphone, webcam and USB/device redirection are absent. Multi-monitor is desktop-capture placement only:** a desktop session can choose and switch among the host's reported displays, but application windows are not moved between displays, there is no virtual desktop spanning monitors, no hot-plug refresh until the agent reconnects, and no per-monitor quality/DPI control.
 12. **Drive redirection and malware scanning are absent.** Server-mediated upload/download to a per-session folder and policy-allowed host directories exists (`docs/FILE_TRANSFER.md`), but there is no virtual drive, no antivirus/DLP/content sniffing and no file preview. Treat transferred files as untrusted.
@@ -23,6 +23,15 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 16. **Single-instance apps** may fail `no_visible_window` due process reuse. Child-process windows may not be captured in app-only mode.
 17. **Frame encoding is software JPEG/WebP.** No hardware capture/encode pipeline; CPU use is high on older hardware.
 18. **Quality adaptation is basic** (presets, frame skipping, WS backpressure); no formal congestion-control algorithm.
+
+## RDP gateway scaffold (Phase 6, 2026-12-04)
+
+- **The scaffold is server-side only.** `apps/api/src/transport/rdp-gateway/` implements one-time signed tickets, a bounded Guacamole instruction codec, the guacd RDP `select`/`args`/`connect`/`ready` handshake, policy-to-parameter mapping and a fail-closed WebSocket tunnel bridge. It is unit-tested against a protocol-accurate fake guacd; the opt-in live probe is skipped unless a real guacd sidecar exists. There is no Fastify route, browser client, admin target model or database migration.
+- **No RDP pixel, input, print, audio, microphone or drive acceptance exists.** Parameter mapping is not a virtual channel. A real browser session, a valid printed PDF, audible sound, a working microphone and a mounted virtual drive all remain **BLOCKED** on a licensed RDS host and a Linux guacd sidecar.
+- **Guacamole 1.6.x has no true RDP multi-monitor.** `GUACAMOLE-288` is open with no fix version (updated 2026-07-20); a `multiMonitor: true` policy is denied by the gateway. Agent-mode monitor selection is a separate feature and is not implemented here; the agent still captures the primary monitor.
+- **Printing is gated on Ghostscript and a legal decision.** `RDP_PRINTING_ENABLED` cannot start without `RDP_PRINTING_LICENSE_ACKNOWLEDGED=true`; the acknowledgement is not proof that `gs` is installed. AGPL/commercial review is required before bundling.
+- **The gateway ticket store is in-process.** A restart invalidates outstanding tickets (new boot nonce), but multi-instance gateways need a shared transactional JTI store. No HA claim is made.
+- **guacd TCP is plaintext.** The design requires loopback/private networking; guacd TLS is not implemented.
 
 ## Identity / enterprise
 19. **SAML/LDAP/AD and vendor-specific OIDC claims are absent.** Generic OpenID Connect Authorization Code + PKCE is implemented and verified against a local mock IdP (`docs/OIDC_SSO.md`), including discovery, JWKS, provisioning, linking, replay and signature rejection. SAML, LDAP/Active Directory, group/role claim mapping, IdP logout and commercial-IdP acceptance are not done. WebAuthn/passkeys are implemented and verified with a Chromium virtual authenticator, but there is no physical-authenticator acceptance, attestation/MDS trust policy, or admin management of other users' passkeys.

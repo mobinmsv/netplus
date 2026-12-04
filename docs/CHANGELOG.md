@@ -1,5 +1,16 @@
 # Changelog
 
+## [Phase 6 scaffold] — 2026-12-04
+
+### Added
+- Server-side RDP/Guacamole gateway scaffold under `apps/api/src/transport/rdp-gateway/`: typed fail-closed errors, bounded UTF-8 Guacamole instruction codec, one-time HMAC gateway tickets with in-process JTI replay store, guacd RDP `select`/`args`/`connect`/`ready` client, policy-to-parameter mapping for clipboard/printing/audio/microphone/drive/RemoteApp/certificate pinning, fail-closed WebSocket tunnel bridge, session accounting, config resolver and explicit capability truth.
+- Fail-closed env flags, default off: `RDP_GATEWAY_ENABLED`, `GUACD_HOST/PORT`, ticket/session/time bounds, `RDP_ALLOWED_TARGETS`, printing + licence acknowledgement, audio/microphone/drive, legacy security/TOFU, timezone, instruction size.
+- Targeted tests against a protocol-accurate loopback fake guacd plus an opt-in live guacd argument probe; `rdp-gateway` registry entry remains `build-only`/unavailable.
+- `docs/PHASE6_RDP_DEVICE_REDIRECTION.md` with actual Guacamole 1.6.0 support, GUACAMOLE-288 multi-monitor status, lab topology, milestones, acceptance and licensing gates.
+
+### Not added
+- No browser RDP route, DB target model, admin UI, vendored browser client, rendered RDP pixels, printing/PDF, audio, microphone, virtual drive, true multi-monitor, RDS/CAL integration or capability flip.
+
 ## [0.1.0-pre] — 2026-12-03
 
 ### Added

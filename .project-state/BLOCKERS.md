@@ -19,8 +19,8 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 
 ### B-02 — RDP compatibility transport
 - Requires a vetted, maintained browser-to-RDP adapter (FreeRDP/Guacamole-class), a licensed Windows RDS/host environment, and a real session test.
-- No guacd/FreeRDP build is installed; no isolated host exists.
-- WebSocket JPEG/WebP frame transport is implemented and verified instead. It is not the same as RDP.
+- **2026-12-04 Phase 6:** a server-side Guacamole protocol scaffold now exists (`apps/api/src/transport/rdp-gateway/`): one-time tickets, bounded codec, guacd `select`/`args`/`connect`/`ready`, policy-to-parameter mapping, fail-closed tunnel bridge, targeted tests against a protocol-accurate fake guacd, and an opt-in live guacd probe. There is **no** route, browser client, admin target model, real guacd/RDS session, rendering, input or channel acceptance. See `docs/PHASE6_RDP_DEVICE_REDIRECTION.md`.
+- No guacd/FreeRDP build is installed in this environment; the Docker daemon is not running and the isolated RDS host has not booted. WebSocket JPEG/WebP frame transport remains the only verified browser transport; it is not RDP.
 
 ### B-03 — Native WebRTC transport
 - Requires native media stack (encoder/packetizer, ICE/STUN/TURN, codec compatibility), a test network matrix and Windows host capacity.
@@ -28,7 +28,7 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 
 ### B-04 — Remote printing / virtual printer
 - Requires a signed virtual printer driver or a validated PDF pipeline plus a real application print test.
-- Not implemented or claimed. UI labels must not pretend otherwise.
+- **2026-12-04:** the Phase 6 gateway maps `enable-printing`/`printer-name` only when deployment printing, `RDP_PRINTING_LICENSE_ACKNOWLEDGED=true` and application policy all allow it. No print job, PostScript->PDF conversion, PDF delivery, spool cleanup, `print_jobs` write or Persian PDF test exists. Ghostscript (AGPL/commercial) is a hard licensing gate. Not implemented or claimed; UI labels must not pretend otherwise.
 
 ### B-05 — OS-level application isolation (the critical acceptance gap)
 - This is the hardest unresolved requirement. The current agent captures a single launched process window and kills its process tree, but does **not** provide a Windows security boundary against:
@@ -65,9 +65,11 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 ### B-12 — File transfer / drive redirection
 - **Partial (2026-12-03):** server-mediated upload/download is implemented for a running session: API policy enforcement, one-time HMAC URLs, agent path confinement under the per-session folder and `allowedDirectories`, hash/size checks, audit and the session-page dialog. Evidence: `docs/FILE_TRANSFER.md`, `tests/integration/file-transfer.test.ts` (6 passed), host-agent unit tests and a real Windows filesystem smoke.
 - **Still absent:** drive redirection, virtual drive letters, antivirus/DLP/content scanning, file preview, resumable transfers, admin transfer browser, cancellation, per-org disk quota, shared spool/HA, and real-application file-dialog acceptance. Do not advertise drive redirection or safe Open/Save behavior.
+- **2026-12-04 Phase 6:** parameter mapping for a Guacamole RDPDR virtual drive (`enable-drive`, per-session `drive-path`, upload/download direction flags) is implemented and tested. No guacd drive, directory provisioning, quota, cleanup or browser file manager exists; `create-drive-path` is forced false.
 
 ### B-13 — Audio/microphone/multi-monitor
 - Audio output, microphone redirection, multi-monitor and WebRTC media are not implemented.
+- **2026-12-04 Phase 6:** `disable-audio` and `enable-audio-input` parameter gates are tested; no browser playback, `getUserMedia`, consent/mute UI or latency evidence exists. Guacamole 1.6.x has **no** true RDP multi-monitor (`GUACAMOLE-288` open, updated 2026-07-20); a `multiMonitor: true` policy is denied. Agent-mode monitor selection is separate and not implemented.
 
 ## Internal remaining work (executable without external dependencies)
 

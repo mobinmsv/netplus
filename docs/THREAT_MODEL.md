@@ -46,6 +46,25 @@ Anonymous internet user, authenticated portal user, administrator, security admi
 | Ransomware | Malicious published app encrypts files | Not claimed; policy-only restrictions | No EDR/ransomware integration; critical blocked scope |
 | Privacy | Hidden monitoring/recording | No shadowing/recording; user receives session message; audit transparent | Future features require explicit consent/notification design |
 
+## Phase 6 RDP/Guacamole-specific threats (scaffold, 2026-12-04)
+
+The RDP gateway scaffold adds a new trust boundary: API ↔ guacd (plain TCP,
+private/loopback) and guacd ↔ RDS host. Controls implemented in the scaffold:
+server-side target/credential selection only; one-time HMAC tickets bound to
+session/user/app/target/gateway with a 5–60s TTL and replay store; bounded
+Guacamole instruction parsing; no credentials in argv/logs/errors/tickets;
+rejection of browser-injected `select`/`args`/`connect`/`ready`/`argv`/USB
+opcodes; size/rate/backpressure/idle/max-duration limits; certificate pinning by
+default and `ignore-cert=false`; `disable-auth=false`; per-session virtual-drive
+path validation; audit events without content.
+
+Residual RDP risks: guacd/FreeRDP/Ghostscript are native parsers of untrusted
+data and are not yet deployed, patched or isolated; guacd TCP is not TLS; the
+JTI store is in-process (no HA/multi-instance guarantee); a compromised control
+plane can mint tickets; RDP grants the Windows user their desktop privileges
+(not OS isolation); no independent RDP penetration test or load test exists.
+See `docs/PHASE6_RDP_DEVICE_REDIRECTION.md`.
+
 ## Highest-risk issues
 
 1. **OS-level application isolation is not implemented.** The strongest access-control claims stop at server-side launch authorization and process-window capture. This is a critical blocker, not a bug to hide.

@@ -8,7 +8,7 @@
  * verified client binary but no browser gateway and no RDS host for acceptance.
  */
 
-export type TransportKind = "websocket-frames" | "webrtc" | "rdp";
+export type TransportKind = "websocket-frames" | "webrtc" | "rdp" | "rdp-gateway";
 
 export type TransportState = "idle" | "starting" | "ready" | "degraded" | "closed" | "failed";
 

@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-03T00:00:00+03:30",
+  "updatedAt": "2026-12-04T00:00:00+03:30",
   "tasks": [
     {
       "id": "T-001",
@@ -291,6 +291,22 @@
         "tests/integration/file-transfer.test.ts: 6 passed (upload/download happy path, policy denial, traversal/extension/size, token replay, cross-user 404)",
         "tests/unit/agent-file-transfer.test.ts + file-transfer-token.test.ts + file-transfer-validation.test.ts: 12 passed",
         "tests/windows/file-transfer.test.ts: opt-in real Windows filesystem smoke passed"
+      ]
+    },
+    {
+      "id": "T-027",
+      "featureId": "RDP-001",
+      "spec": "specs/008-rdp-transport/spec.md",
+      "priority": "P0",
+      "status": "IN_PROGRESS",
+      "title": "Server-side Guacamole/guacd RDP gateway scaffold with fail-closed tickets, policy mapping and tunnel bridge",
+      "blocker": "No Fastify route, DB rdp_targets/execution_mode, admin UI, vendored browser client, real guacd/RDS acceptance, PDF delivery, audio/microphone, virtual drive or true RDP multi-monitor. Guacamole 1.6.x has no RDP multi-monitor (GUACAMOLE-288 open); Ghostscript and RDS CAL gates remain.",
+      "evidence": [
+        "docs/PHASE6_RDP_DEVICE_REDIRECTION.md",
+        "apps/api/src/transport/rdp-gateway/",
+        "tests/transport/rdp-gateway-*.test.ts + tests/unit/rdp-gateway-config.test.ts: 74 passed + 1 skipped (opt-in live guacd probe)",
+        "wider tests/unit + tests/transport: 212 passed + 3 skipped",
+        "pnpm typecheck: all workspaces"
       ]
     }
   ]

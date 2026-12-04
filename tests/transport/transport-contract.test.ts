@@ -67,5 +67,6 @@ describe("transport registry honesty", () => {
     expect(describeTransport("websocket-frames")).toMatchObject({ status: "implemented", available: true });
     expect(describeTransport("webrtc")).toMatchObject({ status: "poc-verified", available: false });
     expect(describeTransport("rdp")).toMatchObject({ status: "build-only", available: false });
+    expect(describeTransport("rdp-gateway")).toMatchObject({ status: "build-only", available: false });
   });
 });

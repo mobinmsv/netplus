@@ -22,3 +22,4 @@ export {
   type FreeRdpTarget,
   type FreeRdpTargetInput,
 } from "./rdp/freerdp-adapter.js";
+export * from "./rdp-gateway/index.js";

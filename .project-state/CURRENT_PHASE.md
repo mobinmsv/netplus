@@ -106,3 +106,11 @@ Persian-first RTL, English LTR infrastructure, Lapis/light themes, real API call
 - Electron artifacts: `apps/electron-client/release/NetPlus-Client-Setup-x64.exe`, `NetPlus-Client-Portable-x64.exe` (Authenticode `NotSigned`).
 - SBOM: `docs/SBOM.json`; licenses: `docs/THIRD_PARTY_LICENSES.md`.
 - Automated: `docs/TEST_REPORT.md`; security: `docs/SECURITY_FINDINGS.md`.
+
+## Phase 6 — RDP gateway/device scaffold: SERVER-SIDE DONE, E2E BLOCKED (2026-12-04)
+
+- Added `apps/api/src/transport/rdp-gateway/`: typed errors, bounded Guacamole instruction codec, one-time HMAC tickets with in-process JTI, guacd RDP `select`/`args`/`connect`/`ready` client, policy-to-parameter mapping (clipboard, printing, audio, microphone, drive, RemoteApp, certificate pinning), fail-closed WebSocket tunnel bridge, session accounting, config resolver and explicit capability truth.
+- Added fail-closed env flags, all default off: `RDP_GATEWAY_ENABLED`, `GUACD_HOST/PORT`, ticket/session/time limits, `RDP_ALLOWED_TARGETS`, printing/licence acknowledgement, audio/microphone/drive, legacy security/TOFU, timezone, instruction limit. Empty target allow-list denies all launches.
+- Added targeted tests against a protocol-accurate fake guacd plus an opt-in live guacd argument probe. No database, no guacd and no RDS host required for the default suite.
+- **Not implemented:** Fastify RDP route, DB `rdp_targets`/`execution_mode`, admin UI, vendored browser client, real RDP rendering/input, PDF delivery, audio/microphone, virtual drive, true multi-monitor, RDS/CAL integration, recording, RD Gateway. Capability endpoint remains false; do not claim parity.
+- Design/lab/licensing/acceptance: `docs/PHASE6_RDP_DEVICE_REDIRECTION.md`. Guacamole 1.6.x has no true RDP multi-monitor (`GUACAMOLE-288` open, updated 2026-07-20); Ghostscript AGPL/commercial gate remains.

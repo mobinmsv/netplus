@@ -10,7 +10,15 @@
 - A Windows 10/11 host is single-user interactive in this implementation. **Concurrent independent users require Microsoft RDS licensing or per-user VM isolation.**
 - Do **not** patch `termsrv.dll`, bypass session limits, bypass activation, or use unlicensed RDS. NetPlus does not implement or endorse such modifications.
 - Windows Server CALs/RDS SALs, RemoteApp/RDS roles, and the customer's Microsoft agreements are the operator's responsibility.
-- The current agent does not create Windows user sessions; it launches applications in the existing interactive session. Multi-user support remains blocked (B-06).
+- A Windows Server RD Session Host needs a Windows Server licence plus RDS CALs (per user or per device). The 120-day RDS grace period is for evaluation only; record the state and do not reset it. Production needs an activated RD Licensing server. The current agent does not create Windows user sessions; it launches applications in the existing interactive session. Multi-user support remains blocked (B-06).
+
+## Apache Guacamole / FreeRDP / printing (Phase 6)
+- Apache Guacamole Server (`guacd`) and `guacamole-common-js` are **Apache-2.0**; FreeRDP is **Apache-2.0**. Keep `LICENSE`/`NOTICE` and third-party notices, record the pinned release/tag and image/source hashes, and do not use Apache trademarks to imply endorsement.
+- `guacd`/FreeRDP are native parsers of untrusted RDP/Guacamole data. Pin versions, build/review the image, isolate it (no public 4822), and maintain CVE monitoring. The current repository does not ship a signed guacd/FreeRDP product component.
+- Guacamole RDP printing requires **Ghostscript** (`gs`) on the guacd host to convert PostScript to PDF. Ghostscript is **AGPL-3.0 or Artifex commercial**. Do not bundle the AGPL build in a proprietary installer or SaaS without legal review; the AGPL has network-use and source-disclosure obligations, and a separate process does not automatically avoid them. Options: commercial Artifex licence; operator-provided Ghostscript with explicit AGPL acceptance (may still be unsuitable commercially); or a licensed PDF printer SDK/driver.
+- The Phase 6 gateway refuses to start with `RDP_PRINTING_ENABLED=true` unless `RDP_PRINTING_LICENSE_ACKNOWLEDGED=true`. That flag records an operator/legal decision; it does not install or verify Ghostscript.
+- A signed, redistributable virtual printer driver (alternative path) needs vendor distribution rights and real print acceptance.
+- USB, webcam, smart-card, serial and TWAIN redirection are not implemented or claimed. Multi-monitor is not provided by Guacamole 1.6.x (`GUACAMOLE-288` open).
 
 ## Reference product
 - TSplus trial: 15 days, max 5 users (official FAQ). Advanced Security trial is separate.

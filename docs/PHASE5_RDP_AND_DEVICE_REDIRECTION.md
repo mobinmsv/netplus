@@ -1,8 +1,8 @@
 # Phase 5 — RDP gateway, printing, audio, multi-monitor, and device redirection
 
-**Status:** DESIGN ONLY — **NOT IMPLEMENTED**
+**Status:** DESIGN ONLY (Phase 5) — Phase 6 adds a tested server-side scaffold; **END-TO-END STILL BLOCKED**
 
-**Date:** 2026-12-03
+**Date:** 2026-12-04
 
 **Worktree:** `phase5-rdp`
 
@@ -20,6 +20,16 @@
 > JPEG/WebP frame stream. The FreeRDP adapter is build-only. Do not turn any statement in
 > this document into a UI label, feature-matrix `COMPLETE`, or customer claim until the
 > acceptance criteria in §8 are met and recorded.
+>
+> **Phase 6 update (2026-12-04).** A server-side Guacamole protocol scaffold now exists in
+> `apps/api/src/transport/rdp-gateway/`: one-time tickets, a bounded instruction codec,
+> the guacd RDP handshake, policy-to-parameter mapping for clipboard/printing/audio/
+> microphone/drive, and a fail-closed WebSocket tunnel bridge, with targeted tests against
+> a protocol-accurate fake guacd and an opt-in live guacd argument probe. It is **not**
+> browser RDP: there is no route, browser client, admin target model, real guacd/RDS
+> acceptance, PDF delivery, audio, microphone, virtual drive or multi-monitor. See
+> `docs/PHASE6_RDP_DEVICE_REDIRECTION.md`. The capability endpoint and feature matrix
+> remain false/blocked.
 
 ---
 

@@ -31,6 +31,14 @@ export const TRANSPORT_DESCRIPTORS: readonly TransportDescriptor[] = [
       "FreeRDP 3.34.2-dev0 Windows client obtained and version-probed; a process-isolated adapter can launch a configured target with the password supplied over stdin. FreeRDP renders into its own window, so this is not a browser transport, and no RDS/VM host exists here for runtime acceptance.",
     evidence: "tools/freerdp/VERSION.txt, research/transports/RDP_FREERDP.md",
   },
+  {
+    kind: "rdp-gateway",
+    status: "build-only",
+    available: false,
+    detail:
+      "Server-side Apache Guacamole protocol scaffold: signed one-time gateway tickets, a bounded instruction codec, the guacd RDP select/args/connect/ready handshake, policy-to-parameter mapping for clipboard/printing/audio/microphone/drive, and a fail-closed WebSocket tunnel bridge are implemented and unit-tested against a protocol-accurate fake guacd. No real guacd/RDS acceptance, no vendored browser client, and no product route are present.",
+    evidence: "docs/PHASE6_RDP_DEVICE_REDIRECTION.md, tests/transport/rdp-gateway-*.test.ts",
+  },
 ];
 
 export function describeTransport(kind: TransportKind): TransportDescriptor {

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { resolve } from "node:path";
 import { existsSync } from "node:fs";
 import { config as loadDotenv } from "dotenv";
+import { resolveRdpGatewayConfig, type RdpGatewayConfig } from "./transport/rdp-gateway/config.js";
 
 // The monorepo scripts execute with cwd=apps/api, while operators usually keep
 // .env at the repository root. Load the first existing file without overriding
@@ -87,6 +88,28 @@ const EnvSchema = z.object({
     .string()
     .optional()
     .transform((v) => (v === undefined ? undefined : v === "true")),
+  // RDP/Guacamole gateway. Disabled by default; every virtual channel is off
+  // until both the deployment flag and the application policy allow it. The
+  // gateway module is not wired to a product route yet.
+  RDP_GATEWAY_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  RDP_GATEWAY_ID: z.string().trim().min(1).max(64).default("netplus"),
+  GUACD_HOST: z.string().trim().min(1).max(253).default("127.0.0.1"),
+  GUACD_PORT: z.coerce.number().int().min(1).max(65535).default(4822),
+  RDP_GATEWAY_TICKET_TTL_SECONDS: z.coerce.number().int().min(5).max(60).default(30),
+  RDP_GATEWAY_MAX_SESSIONS: z.coerce.number().int().min(1).max(1000).default(20),
+  RDP_GATEWAY_IDLE_SECONDS: z.coerce.number().int().min(60).max(86400).default(900),
+  RDP_GATEWAY_MAX_SECONDS: z.coerce.number().int().min(60).max(172800).default(28800),
+  RDP_ALLOWED_TARGETS: z.string().default(""),
+  RDP_PRINTING_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  RDP_PRINTING_LICENSE_ACKNOWLEDGED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  RDP_AUDIO_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  RDP_MICROPHONE_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  RDP_DRIVE_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  RDP_DRIVE_ROOT: z.string().default(""),
+  RDP_ALLOW_LEGACY_SECURITY: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  RDP_ALLOW_TOFU_CERTIFICATES: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  RDP_TIMEZONE: z.string().default(""),
+  RDP_MAX_INSTRUCTION_BYTES: z.coerce.number().int().min(1024).max(10 * 1024 * 1024).default(1_048_576),
 });
 
 export type AppConfig = z.infer<typeof EnvSchema> & {
@@ -110,6 +133,7 @@ export type AppConfig = z.infer<typeof EnvSchema> & {
   isolationRequired: boolean;
   isolationProfile: "off" | "restricted" | "restricted-desktop";
   isolationRequireFileBoundary: boolean;
+  rdpGateway: RdpGatewayConfig;
 };
 
 /** Resolved, validated OIDC client settings. Never contains user tokens. */
@@ -289,5 +313,26 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     isolationRequired: value.REQUIRE_APP_ISOLATION ?? value.NODE_ENV === "production",
     isolationProfile: value.ISOLATION_PROFILE,
     isolationRequireFileBoundary: value.ISOLATION_REQUIRE_FILE_BOUNDARY ?? true,
+    rdpGateway: resolveRdpGatewayConfig({
+      RDP_GATEWAY_ENABLED: value.RDP_GATEWAY_ENABLED,
+      RDP_GATEWAY_ID: value.RDP_GATEWAY_ID,
+      GUACD_HOST: value.GUACD_HOST,
+      GUACD_PORT: value.GUACD_PORT,
+      RDP_GATEWAY_TICKET_TTL_SECONDS: value.RDP_GATEWAY_TICKET_TTL_SECONDS,
+      RDP_GATEWAY_MAX_SESSIONS: value.RDP_GATEWAY_MAX_SESSIONS,
+      RDP_GATEWAY_IDLE_SECONDS: value.RDP_GATEWAY_IDLE_SECONDS,
+      RDP_GATEWAY_MAX_SECONDS: value.RDP_GATEWAY_MAX_SECONDS,
+      RDP_ALLOWED_TARGETS: value.RDP_ALLOWED_TARGETS,
+      RDP_PRINTING_ENABLED: value.RDP_PRINTING_ENABLED,
+      RDP_PRINTING_LICENSE_ACKNOWLEDGED: value.RDP_PRINTING_LICENSE_ACKNOWLEDGED,
+      RDP_AUDIO_ENABLED: value.RDP_AUDIO_ENABLED,
+      RDP_MICROPHONE_ENABLED: value.RDP_MICROPHONE_ENABLED,
+      RDP_DRIVE_ENABLED: value.RDP_DRIVE_ENABLED,
+      RDP_DRIVE_ROOT: value.RDP_DRIVE_ROOT,
+      RDP_ALLOW_LEGACY_SECURITY: value.RDP_ALLOW_LEGACY_SECURITY,
+      RDP_ALLOW_TOFU_CERTIFICATES: value.RDP_ALLOW_TOFU_CERTIFICATES,
+      RDP_TIMEZONE: value.RDP_TIMEZONE,
+      RDP_MAX_INSTRUCTION_BYTES: value.RDP_MAX_INSTRUCTION_BYTES,
+    }),
   };
 }
