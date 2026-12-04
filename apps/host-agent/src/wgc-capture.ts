@@ -1,0 +1,307 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
+import { createServer, type Server, type Socket } from "node:net";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { WgcMessageParser, WgcProtocolError } from "./wgc-protocol.js";
+
+/**
+ * Node-side owner of one Windows Graphics Capture helper process.
+ *
+ * The helper is only started for a window the agent itself launched. The
+ * browser never supplies an HWND, executable or pipe name. A random per-session
+ * named pipe carries framed RGB frames from the helper to this process.
+ */
+
+export type WgcUnavailableCode =
+  | "not_windows"
+  | "helper_missing"
+  | "helper_spawn_failed"
+  | "helper_exited"
+  | "helper_timeout"
+  | "helper_protocol_error"
+  | "helper_rejected";
+
+export class WgcUnavailableError extends Error {
+  constructor(
+    readonly code: WgcUnavailableCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "WgcUnavailableError";
+  }
+}
+
+export interface WgcFrame {
+  pixels: Buffer;
+  width: number;
+  height: number;
+  seq: number;
+  receivedAt: number;
+}
+
+export interface WgcCaptureOptions {
+  hwnd: number;
+  pid: number;
+  fps?: number;
+  /** Test-only override; production resolves a fixed candidate list. */
+  helperPath?: string | null;
+  timeoutMs?: number;
+}
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const HELPER_NAME = "NetPlusWgcCapture.exe";
+
+/**
+ * The WGC helper is a Windows GUI-subsystem executable (compiled with
+ * /target:winexe), so it never shows a console window even though Node does not
+ * pass CREATE_NO_WINDOW. Passing windowsHide=true (CREATE_NO_WINDOW) made
+ * CreateForWindow block indefinitely on Windows 11 21H2 during acceptance, so
+ * the GUI subsystem + windowsHide:false combination is deliberate.
+ */
+export function findWgcHelperPath(explicitPath?: string | null): string | null {
+  const candidates: (string | null | undefined)[] = [
+    explicitPath,
+    process.env.NETPLUS_WGC_HELPER,
+    path.join(here, "native", HELPER_NAME),
+    path.join(here, "..", "native", "bin", HELPER_NAME),
+    path.join(here, "..", "dist", "native", HELPER_NAME),
+  ];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    const resolved = path.resolve(candidate);
+    if (path.basename(resolved).toLowerCase() !== HELPER_NAME.toLowerCase()) continue;
+    if (existsSync(resolved)) return resolved;
+  }
+  return null;
+}
+
+export class WgcCaptureSession {
+  private socket: Socket | null = null;
+  private helper: ChildProcess | null = null;
+  private server: Server | null = null;
+  private parser = new WgcMessageParser();
+  private pending: WgcFrame | null = null;
+  private stopped = false;
+  private ended = false;
+  private frameWidthValue = 0;
+  private frameHeightValue = 0;
+  private stderrTail = "";
+  private readonly endListeners = new Set<() => void>();
+
+  private readyResolve!: (session: WgcCaptureSession) => void;
+  private readyReject!: (error: Error) => void;
+  private readonly readyPromise: Promise<WgcCaptureSession>;
+
+  private constructor(
+    readonly helperPath: string,
+    readonly hwnd: number,
+    readonly pid: number,
+  ) {
+    this.readyPromise = new Promise<WgcCaptureSession>((resolve, reject) => {
+      this.readyResolve = resolve;
+      this.readyReject = reject;
+    });
+    // Avoid an unhandled rejection if the helper fails before the caller awaits.
+    void this.readyPromise.catch(() => undefined);
+  }
+
+  get frameWidth(): number {
+    return this.frameWidthValue;
+  }
+
+  get frameHeight(): number {
+    return this.frameHeightValue;
+  }
+
+  static async start(options: WgcCaptureOptions): Promise<WgcCaptureSession> {
+    if (process.platform !== "win32") {
+      throw new WgcUnavailableError("not_windows", "Windows Graphics Capture requires Windows");
+    }
+    const helperPath = findWgcHelperPath(options.helperPath);
+    if (!helperPath) {
+      throw new WgcUnavailableError("helper_missing", "WGC helper is not built or not found");
+    }
+
+    const session = new WgcCaptureSession(helperPath, options.hwnd, options.pid);
+    const pipeName = `netplus-wgc-${process.pid}-${randomBytes(12).toString("hex")}`;
+    const pipePath = `\\\\.\\pipe\\${pipeName}`;
+
+    session.server = createServer((socket) => {
+      if (session.socket || session.ended) {
+        socket.destroy();
+        return;
+      }
+      session.socket = socket;
+      socket.setNoDelay(true);
+      socket.on("data", (chunk) => {
+        try {
+          for (const message of session.parser.push(chunk)) {
+            session.handleMessage(message.header, message.payload);
+          }
+        } catch (error) {
+          session.fail("helper_protocol_error", (error as Error).message);
+        }
+      });
+      socket.on("error", () => session.fail("helper_protocol_error", "capture pipe failed"));
+      socket.on("close", () => session.finish("helper_exited"));
+    });
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        session.server!.once("error", reject);
+        session.server!.listen(pipePath, () => resolve());
+      });
+    } catch (error) {
+      await session.stop();
+      throw new WgcUnavailableError("helper_spawn_failed", `cannot create capture pipe: ${(error as Error).message}`);
+    }
+
+    const fps = Math.max(5, Math.min(30, Math.round(options.fps ?? 20)));
+    const child = spawn(helperPath, [
+      "--hwnd", options.hwnd.toString(16),
+      "--pid", String(options.pid),
+      "--pipe", pipeName,
+      "--fps", String(fps),
+    ], {
+      windowsHide: false,
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    session.helper = child;
+    child.on("error", (error) => session.fail("helper_spawn_failed", error.message));
+    child.stderr?.on("data", (chunk: Buffer) => {
+      session.stderrTail = (session.stderrTail + chunk.toString("utf8")).slice(-4096);
+    });
+    child.on("exit", (code) => {
+      const detail = session.stderrTail.trim().split(/\r?\n/).slice(-2).join(" | ");
+      session.fail("helper_exited", `WGC helper exited (${code ?? "unknown"})${detail ? `: ${detail}` : ""}`);
+    });
+
+    const timeoutMs = options.timeoutMs ?? 10_000;
+    let timer: NodeJS.Timeout | null = null;
+    try {
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new WgcUnavailableError("helper_timeout", "WGC helper did not become ready")), timeoutMs);
+      });
+      return await Promise.race([session.readyPromise, timeout]);
+    } catch (error) {
+      await session.stop();
+      throw error;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  private handleMessage(header: Record<string, unknown>, payload: Buffer): void {
+    if (this.ended) return;
+    const type = header.type;
+    if (type === "ready") {
+      const width = Number(header.width);
+      const height = Number(header.height);
+      const pid = Number(header.pid);
+      const hwnd = typeof header.hwnd === "string" ? Number.parseInt(header.hwnd, 16) : NaN;
+      if (
+        !Number.isInteger(width) || !Number.isInteger(height) || width < 2 || height < 2 ||
+        pid !== this.pid || hwnd !== this.hwnd || header.format !== "rgb"
+      ) {
+        this.fail("helper_rejected", "WGC helper returned an invalid ready message");
+        return;
+      }
+      this.frameWidthValue = width;
+      this.frameHeightValue = height;
+      this.readyResolve(this);
+      return;
+    }
+    if (type === "frame") {
+      if (this.frameWidthValue < 2) return;
+      const width = Number(header.width);
+      const height = Number(header.height);
+      const expected = width * height * 3;
+      if (!Number.isInteger(width) || !Number.isInteger(height) || width < 2 || height < 2 || payload.length !== expected) {
+        this.fail("helper_protocol_error", "WGC helper sent an invalid frame");
+        return;
+      }
+      this.pending = {
+        pixels: payload,
+        width,
+        height,
+        seq: Number(header.seq) || 0,
+        receivedAt: Date.now(),
+      };
+      return;
+    }
+    if (type === "error") {
+      this.fail("helper_rejected", String(header.code ?? "wgc_error"));
+      return;
+    }
+    if (type === "closed") {
+      this.finish("helper_exited");
+      return;
+    }
+    // status messages (minimized/running) are informational; the agent falls
+    // back to its normal capture path while no fresh frame arrives.
+  }
+
+  private fail(code: WgcUnavailableCode, message: string): void {
+    if (this.ended) return;
+    this.ended = true;
+    this.readyReject(new WgcUnavailableError(code, message));
+    this.pending = null;
+    for (const listener of this.endListeners) listener();
+    void this.stop();
+  }
+
+  private finish(_code: WgcUnavailableCode): void {
+    if (this.ended) return;
+    this.ended = true;
+    this.pending = null;
+    for (const listener of this.endListeners) listener();
+    void this.stop();
+  }
+
+  onEnded(listener: () => void): () => void {
+    this.endListeners.add(listener);
+    return () => this.endListeners.delete(listener);
+  }
+
+  get isEnded(): boolean {
+    return this.ended;
+  }
+
+  /** Returns the newest frame and clears it; older queued frames are dropped. */
+  takeFrame(): WgcFrame | null {
+    const frame = this.pending;
+    this.pending = null;
+    return frame;
+  }
+
+  async stop(): Promise<void> {
+    if (this.stopped) return;
+    this.stopped = true;
+    this.pending = null;
+    const socket = this.socket;
+    this.socket = null;
+    if (socket) socket.destroy();
+    const server = this.server;
+    this.server = null;
+    if (server) {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+    const helper = this.helper;
+    this.helper = null;
+    if (helper && helper.exitCode === null && !helper.killed) {
+      helper.kill();
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(() => {
+          try { helper.kill("SIGKILL"); } catch { /* ignore */ }
+          resolve();
+        }, 1500);
+        helper.once("exit", () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
+  }
+}

@@ -2,6 +2,10 @@
 
 Updated: 2026-12-04
 
+## Phase 6 native capture result (worktree `phase6-native`)
+
+A real Windows Graphics Capture helper now provides per-window GPU capture for agent sessions, with a documented composited-screen/window fallback and an honest `captureSource` diagnostic (`wgc`, `composited-screen`, `window`, `desktop`). See `docs/WGC_CAPTURE.md`. Verified on this host: Chrome video 11.0 FPS, occluded VLC 7.6 FPS, Electron OpenCode 5.6 FPS; XCap/PrintWindow did not reproduce black frames for the tested apps here, so no black-frame fix is claimed for those exact windows. Desktop Duplication, protected-content capture, hardware encoding, audio and RDP remain absent.
+
 ## Phase 6 result (RDP/device scaffold)
 
 Server-side Guacamole protocol scaffold is implemented and targeted-tested; end-to-end browser RDP, printing, audio, microphone, drive and multi-monitor remain **BLOCKED**. Do not flip capability flags. See `docs/PHASE6_RDP_DEVICE_REDIRECTION.md`.

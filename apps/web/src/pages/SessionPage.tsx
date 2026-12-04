@@ -21,6 +21,7 @@ import {
   decodeAgentFrame,
   isAllowedFileExtension,
   type ClientToServer,
+  type CaptureSource,
   type ClipboardFileInfo,
   type CursorShape,
   type MonitorInfo,
@@ -77,6 +78,20 @@ function statusLabel(status: ConnectionStatus, locale: "fa" | "en" = "fa"): stri
     },
   } as const;
   return labels[locale][status];
+}
+
+function captureSourceLabel(source: CaptureSource, locale: string): string {
+  const fa = locale === "fa";
+  switch (source) {
+    case "wgc":
+      return fa ? "ضبط WGC" : "WGC";
+    case "composited-screen":
+      return fa ? "صفحه ترکیبی" : "Composited screen";
+    case "window":
+      return fa ? "پنجره" : "Window";
+    case "desktop":
+      return fa ? "میزکار" : "Desktop";
+  }
 }
 
 const CURSOR_STROKE = {
@@ -189,6 +204,7 @@ export function SessionPage() {
   const [latency, setLatency] = React.useState<number | null>(null);
   const [fps, setFps] = React.useState(0);
   const [bandwidth, setBandwidth] = React.useState(0);
+  const [captureSource, setCaptureSource] = React.useState<CaptureSource | null>(null);
   const [quality, setQuality] = React.useState<string>(() => localStorage.getItem("np.quality") ?? "balanced");
   const [clipboardOpen, setClipboardOpen] = React.useState(false);
   const [clipboardText, setClipboardText] = React.useState("");
@@ -302,6 +318,7 @@ export function SessionPage() {
           } else if (message.type === "metrics") {
             setFps(Math.round(message.fps));
             setBandwidth(message.bandwidthBps);
+            if (message.captureSource) setCaptureSource(message.captureSource);
           } else if (message.type === "clipboard") {
             setClipboardText(message.text);
             setClipboardOpen(true);
@@ -952,6 +969,11 @@ export function SessionPage() {
             <span className="mono">{latency === null ? "—" : `${latency} ms`}</span>
             <span className="mono">{formatBytes(bandwidth)}/s</span>
           </div>
+          {captureSource && (
+            <Badge variant="outline" className="text-[10px]">
+              {captureSourceLabel(captureSource, locale)}
+            </Badge>
+          )}
           {monitors.length > 1 && (
             <label className="flex items-center gap-1 text-[11px] text-muted-foreground">
               <MonitorSmartphone className="size-3.5" aria-hidden="true" />

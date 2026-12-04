@@ -40,3 +40,6 @@ blob-report/
 
 # Python bytecode
 __pycache__/
+
+# Built Windows Graphics Capture helper (source is committed)
+apps/host-agent/native/bin/

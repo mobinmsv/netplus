@@ -320,7 +320,7 @@ export async function registerGateway(
                 if (!session || session.host_id !== host.id) return;
                 await db.query("UPDATE sessions SET last_heartbeat_at=now(), metadata = metadata || $2::jsonb WHERE id=$1", [
                   session.id,
-                  JSON.stringify({ fps: message.fps, encodeMs: message.encodeMs, width: message.width, height: message.height, bytesPerSecond: message.bytesPerSecond }),
+                  JSON.stringify({ fps: message.fps, encodeMs: message.encodeMs, width: message.width, height: message.height, bytesPerSecond: message.bytesPerSecond, captureSource: message.captureSource ?? null }),
                 ]);
                 hub.sendToSessionClients(session.id, {
                   type: "metrics",
@@ -329,6 +329,7 @@ export async function registerGateway(
                   bandwidthBps: message.bytesPerSecond,
                   width: message.width,
                   height: message.height,
+                  captureSource: message.captureSource,
                 });
                 break;
               }

@@ -9,7 +9,8 @@
   "scripts": {
     "dev": "tsx src/index.ts",
     "start": "tsx src/index.ts",
-    "build": "tsup",
+    "build": "node ../../scripts/build-host-agent.mjs",
+    "build:native": "node ../../scripts/build-wgc-helper.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

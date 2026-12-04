@@ -20,7 +20,19 @@ import {
 import type { AgentConfig } from "./config.js";
 import { signHandshake } from "./config.js";
 import { verifyCompactToken } from "./token.js";
-import { capture, listMonitors, monitorForId, primaryMonitor, refreshWindow, waitForWindow, type CaptureTarget } from "./capture.js";
+import {
+  capture,
+  encodeRawFrame,
+  listMonitors,
+  monitorForId,
+  primaryMonitor,
+  refreshWindow,
+  waitForWindow,
+  type CaptureResult,
+  type CaptureSource,
+  type CaptureTarget,
+} from "./capture.js";
+import { WgcCaptureSession, WgcUnavailableError } from "./wgc-capture.js";
 import { launchProcess, parseArguments } from "./process.js";
 import {
   IsolationError,
@@ -95,6 +107,10 @@ interface RunningSession {
   lastCursorSignature: string;
   lastCursorSentAt: number;
   fallbackLogged: boolean;
+  /** Windows Graphics Capture helper for this session, when available. */
+  wgc: WgcCaptureSession | null;
+  wgcStarting: boolean;
+  captureSource: CaptureSource;
 }
 
 const DEFAULT_QUALITY: QualitySettings = { maxFps: 20, quality: 70, scale: 1, preferredFormat: "jpeg" };
@@ -816,6 +832,9 @@ export class HostAgent {
         lastCursorSignature: "",
         lastCursorSentAt: 0,
         fallbackLogged: false,
+        wgc: null,
+        wgcStarting: false,
+        captureSource: target.kind === "window" ? "window" : "desktop",
       };
       this.sessions.set(sessionId, session);
       process?.onExit((code) => {
@@ -842,6 +861,7 @@ export class HostAgent {
       this.startWatchdog(session, limits);
       this.startCapture(session);
       this.startCursor(session);
+      this.startWgc(session);
     } catch (error) {
       const reason = error instanceof IsolationError ? error.code : (error as Error).message.slice(0, 300);
       this.failSession(sessionId, reason);
@@ -862,6 +882,40 @@ export class HostAgent {
     session.watchdog.unref();
   }
 
+  private startWgc(session: RunningSession): void {
+    if (session.stopped || session.wgc || session.wgcStarting) return;
+    if (session.target.kind !== "window") return;
+    session.wgcStarting = true;
+    const hwnd = session.target.hwnd;
+    const pid = session.target.pid;
+    void WgcCaptureSession.start({ hwnd, pid, fps: 30 })
+      .then((wgc) => {
+        if (session.stopped || this.sessions.get(session.id) !== session || session.target.kind !== "window" || session.target.hwnd !== hwnd) {
+          void wgc.stop();
+          return;
+        }
+        session.wgc = wgc;
+        wgc.onEnded(() => {
+          if (session.wgc !== wgc) return;
+          session.wgc = null;
+          if (!session.stopped) {
+            console.info(`[agent] session ${session.id}: WGC ended; continuing with composited/window capture`);
+          }
+        });
+        console.info(`[agent] session ${session.id}: Windows Graphics Capture active (${wgc.frameWidth}x${wgc.frameHeight})`);
+      })
+      .catch((error: unknown) => {
+        if (session.stopped) return;
+        const code = error instanceof WgcUnavailableError ? error.code : "helper_rejected";
+        // This is informational: the composited/window path below is the
+        // documented fallback and remains exact and honestly labelled.
+        console.info(`[agent] session ${session.id}: WGC unavailable (${code}); using composited/window capture`);
+      })
+      .finally(() => {
+        session.wgcStarting = false;
+      });
+  }
+
   private startCapture(session: RunningSession): void {
     const loop = async () => {
       if (session.stopped || this.sessions.get(session.id) !== session) return;
@@ -874,18 +928,62 @@ export class HostAgent {
             return;
           }
           if (session.target.kind === "window" && session.target.window.title()) session.windowTitle = session.target.window.title();
+          if (session.target.kind === "window" && session.wgc && session.wgc.hwnd !== session.target.hwnd) {
+            const previous = session.wgc;
+            session.wgc = null;
+            void previous.stop();
+            this.startWgc(session);
+          }
         }
         if (this.ws?.readyState !== WebSocket.OPEN || (this.ws?.bufferedAmount ?? 0) > MAX_BUFFERED) {
           schedule();
           return;
         }
-        const result = await capture(session.target, session.quality.quality, session.quality.scale);
+
+        let result: CaptureResult | null = null;
+        if (session.wgc) {
+          const frame = session.wgc.takeFrame();
+          if (!frame) {
+            // WGC only emits a frame when the window content changes. Do not
+            // fall back to screen capture just because this tick has no frame:
+            // the browser already has the last frame and the cursor updates
+            // continue on their own timer.
+            schedule();
+            return;
+          }
+          if (session.target.kind !== "window") {
+            schedule();
+            return;
+          }
+          const windowRect = {
+            x: session.target.window.x(),
+            y: session.target.window.y(),
+            width: session.target.window.width(),
+            height: session.target.window.height(),
+          };
+          result = await encodeRawFrame(
+            frame.pixels,
+            frame.width,
+            frame.height,
+            session.quality.quality,
+            session.quality.scale,
+            windowRect,
+            "wgc",
+            3,
+          );
+        } else {
+          result = await capture(session.target, session.quality.quality, session.quality.scale);
+        }
         if (result) {
           session.sourceRect = result.sourceRect;
+          if (result.source !== session.captureSource) {
+            session.captureSource = result.source;
+            console.info(`[agent] session ${session.id}: capture source ${result.source}`);
+          }
           if (result.source === "composited-screen" && !session.fallbackLogged) {
             session.fallbackLogged = true;
             // Honest naming: this is a DWM screen-crop fallback, not Windows Graphics Capture.
-            console.info(`[agent] session ${session.id}: window capture was black; using composited-screen fallback (cropped to the window)`);
+            console.info(`[agent] session ${session.id}: using composited-screen capture (cropped to the foreground window)`);
           }
           const encodeMs = performance.now() - started;
           session.encodeMs = session.encodeMs === 0 ? encodeMs : session.encodeMs * 0.85 + encodeMs * 0.15;
@@ -938,6 +1036,7 @@ export class HostAgent {
         width,
         height,
         bytesPerSecond: session.bytes,
+        captureSource: session.captureSource,
       });
       session.frames = 0;
       session.bytes = 0;
@@ -1079,6 +1178,9 @@ export class HostAgent {
     session.watchdog = null;
     session.metricsTimer = null;
     session.cursorTimer = null;
+    const wgc = session.wgc;
+    session.wgc = null;
+    if (wgc) void wgc.stop();
     this.sessions.delete(session.id);
   }
 
