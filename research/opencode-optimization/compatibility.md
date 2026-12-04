@@ -14,8 +14,8 @@
 | ECC continuous-learning-v2 | **Partial** | Skill installed; hook-based observation is absent; manual use only |
 | ECC strategic-compact | **Partial** | Skill installed; `/compact` slash command is not native; manual adaptation |
 | Understand Anything skills | **Installed, partial invocation** | Skills linked into `~/.agents/skills`; content uses Claude `$ARGUMENTS`/dashboard assumptions |
-| Understand Anything full analysis | **Not run** | Token-heavy multi-agent pipeline; on-demand only |
-| Understand Anything viewer | **Build-dependent** | Standalone viewer requires the repo build; see installation report for final status |
+| Understand Anything full analysis | **Not run** | Token-heavy multi-agent pipeline; on-demand only; viewer help verified but no graph/dashboard loaded |
+| Understand Anything viewer | **Built, CLI verified** | Upstream build script fails on PowerShell (`&&`); dashboard `tsc -b` + `vite build` and viewer copy were run manually; `viewer --help` works; no graph loaded |
 | MCP `animorio` | **Connected** | `opencode mcp list` |
 | MCP `browse` | **Connected** | Real user browser |
 | MCP `rea` | **Connected** | Tool namespace returned after restart |

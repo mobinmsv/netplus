@@ -3,6 +3,18 @@
 **Date:** 2026-12-05  
 **Environment:** OpenCode Desktop + CLI v2.2.5, Windows 11, bash, config `C:\Users\mobinrgb\.config\opencode`.
 
+## Versions
+
+| Component | Version / commit |
+|---|---|
+| OpenCode Desktop + CLI | 2.2.5 |
+| Graphify | 0.9.124 |
+| Superpowers | 22f0b46 |
+| UI/UX Pro Max | 2.15.0 (CLI), skill data 3.6 MB |
+| ECC | 2.2.3, commit 4adeee6 |
+| Understand Anything | checkout 2026-12-05; viewer 2.9.8 |
+| pnpm used for Understand build | 10.6.2 (repo-pinned) |
+
 ## 1. Configuration changes
 
 Only one global config line was added by the official plugin CLI:
@@ -36,8 +48,8 @@ Backup: `~/.config/opencode/backups/pre-optimization-20261205-022444/` plus `.ta
 - Checkout: `C:\Users\mobinrgb\.understand-anything\repo` (538 files, MIT).
 - Skills linked into the documented OpenCode compatibility source `~/.agents/skills/`: `understand`, `understand-chat`, `understand-dashboard`, `understand-diff`, `understand-domain`, `understand-explain`, `understand-figma`, `understand-knowledge`, `understand-onboard`.
 - Plugin root junction: `~/.understand-anything-plugin`.
-- Viewer: repo version 2.9.8; `pnpm@10.6.2` install/build attempted (see `compatibility.md` for the final result).
-- **Not run:** initial `/understand` analysis of the whole repository was deliberately not triggered because it is a multi-agent, token-heavy operation. It is configured as an on-demand deep-analysis/dashboard tool, not a startup step. This is an honest partial verification, not a claim that the pipeline was exercised.
+- Viewer: repo version 2.9.8. `pnpm@10.6.2 install --frozen-lockfile` succeeded after using the repo-pinned pnpm. The upstream `viewer` build script fails on Windows PowerShell because the dashboard script uses `&&`; `tsc -b` and `vite build` were run directly, then the dashboard output and `core/dist/staleness.js` were copied into `viewer/dist` and `viewer/bin/dist`. `node viewer/bin/viewer.mjs --help` now works.
+- **Not run:** initial `/understand` analysis of the whole repository was deliberately not triggered because it is a multi-agent, token-heavy operation. The viewer binary is built and its CLI help is verified, but no knowledge-graph dashboard was loaded. This is an honest partial verification, not a claim that the analysis pipeline was exercised.
 
 ### C. ECC — selected components only
 

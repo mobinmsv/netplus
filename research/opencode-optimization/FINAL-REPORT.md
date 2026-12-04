@@ -40,7 +40,7 @@ The environment now has a small, on-demand engineering stack instead of a full c
 | Component | Why partial |
 |---|---|
 | Understand Anything (9 skills) | Skills are linked into `~/.agents/skills` and discoverable. The full `/understand` multi-agent analysis and dashboard were not run because they are token-heavy and must be on-demand. |
-| Understand Anything viewer | The standalone viewer exists at version 2.9.8; its repo build was attempted separately. See `installation-report.md` for the final build result. |
+| Understand Anything viewer | Standalone viewer 2.9.8 is built manually (the upstream build script uses `&&`, which fails under Windows PowerShell) and `--help` works. No graph/dashboard was loaded because the full analysis was not run. |
 | ECC `verification-loop` | Installed; its text references Claude Code session phases and must be adapted to `pnpm` commands in this project. |
 | ECC `team-agent-orchestration` | Installed; it is a workflow skill, not an automatic orchestrator. |
 
