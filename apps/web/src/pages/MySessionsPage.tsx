@@ -21,7 +21,23 @@ export function MySessionsPage() {
     try {
       const result = await post<{ wsToken: string }>(`/portal/sessions/${session.id}/reconnect`);
       sessionStorage.setItem(`np.ws.${session.id}`, result.wsToken);
-      navigate(`/session/${session.id}?title=${encodeURIComponent(session.application_name)}&kind=${session.application_kind}`);
+      if (session.application_id) {
+        try {
+          sessionStorage.setItem(
+            `np.appmeta.${session.application_id}`,
+            JSON.stringify({
+              icon: session.application_icon ?? "",
+              category: session.application_category ?? "",
+              name: session.application_name,
+              kind: session.application_kind,
+            }),
+          );
+        } catch {
+          /* sessionStorage is optional */
+        }
+      }
+      const appQuery = session.application_id ? `&app=${encodeURIComponent(session.application_id)}` : "";
+      navigate(`/session/${session.id}?title=${encodeURIComponent(session.application_name)}&kind=${session.application_kind}${appQuery}`);
     } catch (err) {
       toast({ title: err instanceof Error ? err.message : "اتصال دوباره ناموفق بود", variant: "error" });
     } finally {

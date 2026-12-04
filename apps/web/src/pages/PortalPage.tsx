@@ -1,15 +1,12 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  AppWindow,
   ArrowUpLeft,
   Download,
   Expand,
-  ExternalLink,
   Laptop,
   LayoutGrid,
   Loader2,
-  MonitorPlay,
   Pin,
   Power,
   RefreshCw,
@@ -24,22 +21,24 @@ import { formatJalali } from "@netplus/ui";
 import { useI18n } from "../lib/i18n";
 import type { MonitorInfo } from "@netplus/shared";
 import type { ActiveSession, PortalApplication } from "../lib/types";
-import { EmptyPanel, PageHeader, StatusBadge } from "../components/common";
+import { EmptyPanel, StatusBadge } from "../components/common";
+import { AppIcon } from "../components/AppIcon";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-function AppGlyph({ name, kind, category }: { name: string; kind: string; category: string }) {
-  const initial = name.trim().slice(0, 1) || "N";
-  const palette = ["text-brand", "text-primary", "text-warning", "text-success", "text-destructive"];
-  const index = [...category].reduce((sum, char) => sum + char.charCodeAt(0), 0) % palette.length;
-  return (
-    <span className={`grid size-11 shrink-0 place-items-center rounded-control border-line border-border bg-secondary/70 text-lg font-semibold ${palette[index]}`} aria-hidden="true">
-      {kind === "desktop" ? <Laptop className="size-5" /> : initial}
-    </span>
-  );
+/** The session page needs the published icon/category after a refresh or a reconnect. */
+function rememberApplication(application: { id: string; name: string; icon?: string | null; category?: string | null; kind?: string | null }) {
+  try {
+    sessionStorage.setItem(
+      `np.appmeta.${application.id}`,
+      JSON.stringify({ icon: application.icon ?? "", category: application.category ?? "", name: application.name, kind: application.kind ?? "application" }),
+    );
+  } catch {
+    /* sessionStorage is an optimization, not a requirement */
+  }
 }
 
 export function PortalPage() {
@@ -108,7 +107,8 @@ export function PortalPage() {
         monitorId === undefined ? {} : { monitorId },
       );
       sessionStorage.setItem(`np.ws.${result.sessionId}`, result.wsToken);
-      navigate(`/session/${result.sessionId}?title=${encodeURIComponent(application.name)}&kind=${application.kind}`);
+      rememberApplication(application);
+      navigate(`/session/${result.sessionId}?title=${encodeURIComponent(application.name)}&kind=${application.kind}&app=${encodeURIComponent(application.id)}`);
     } catch (err) {
       const message = err instanceof Error ? err.message : "اجرای برنامه ناموفق بود";
       toast({ title: message, variant: "error" });
@@ -151,7 +151,17 @@ export function PortalPage() {
     try {
       const result = await post<{ sessionId: string; wsToken: string }>(`/portal/sessions/${session.id}/reconnect`);
       sessionStorage.setItem(`np.ws.${result.sessionId}`, result.wsToken);
-      navigate(`/session/${session.id}?title=${encodeURIComponent(session.application_name)}&kind=${session.application_kind}`);
+      if (session.application_id) {
+        rememberApplication({
+          id: session.application_id,
+          name: session.application_name,
+          icon: session.application_icon,
+          category: session.application_category,
+          kind: session.application_kind,
+        });
+      }
+      const appQuery = session.application_id ? `&app=${encodeURIComponent(session.application_id)}` : "";
+      navigate(`/session/${session.id}?title=${encodeURIComponent(session.application_name)}&kind=${session.application_kind}${appQuery}`);
     } catch (err) {
       toast({ title: err instanceof Error ? err.message : "اتصال دوباره ناموفق بود", variant: "error" });
       void load();
@@ -169,7 +179,11 @@ export function PortalPage() {
   };
 
   const filtered = apps.filter((app) => {
-    const matchesSearch = !search || app.name.toLowerCase().includes(search.toLowerCase()) || app.description.toLowerCase().includes(search.toLowerCase());
+    const matchesSearch =
+      !search ||
+      app.name.toLowerCase().includes(search.toLowerCase()) ||
+      app.description.toLowerCase().includes(search.toLowerCase()) ||
+      app.category.toLowerCase().includes(search.toLowerCase());
     const matchesCategory = category === "all" || app.category === category;
     return matchesSearch && matchesCategory;
   });
@@ -294,9 +308,13 @@ export function PortalPage() {
               <div className="grid gap-2 lg:grid-cols-2">
                 {sessions.map((session) => (
                   <Card key={session.id} className="flex flex-wrap items-center gap-3 p-3">
-                    <span className="grid size-9 place-items-center rounded-control bg-success/10 text-success">
-                      <MonitorPlay className="size-4" />
-                    </span>
+                    <AppIcon
+                      icon={session.application_icon}
+                      name={session.application_name}
+                      category={session.application_category ?? ""}
+                      kind={session.application_kind}
+                      size="sm"
+                    />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">{session.application_name}</p>
                       <p className="text-[11px] text-muted-foreground">
@@ -418,7 +436,7 @@ function ApplicationTile({
   return (
     <Card className="app-tile flex flex-col p-4">
       <div className="flex items-start gap-3">
-        <AppGlyph name={application.name} kind={application.kind} category={application.category} />
+        <AppIcon icon={application.icon} name={application.name} kind={application.kind} category={application.category} size="lg" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h3 className="truncate text-sm font-semibold">{application.name}</h3>
@@ -463,9 +481,7 @@ function DesktopTile({
     <Card className="relative overflow-hidden border-brand/30 bg-gradient-to-br from-brand/10 via-card to-card p-5">
       <div className="pointer-events-none absolute inset-0 opacity-40 [background-image:var(--backdrop)]" aria-hidden="true" />
       <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center">
-        <span className="grid size-14 shrink-0 place-items-center rounded-surface border-line border-brand/30 bg-brand/10 text-brand" aria-hidden="true">
-          <Laptop className="size-7" />
-        </span>
+        <AppIcon icon={application.icon} name={application.name} kind={application.kind} category={application.category} size="xl" className="rounded-surface border-brand/30 bg-brand/10 text-brand" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-base font-semibold sm:text-lg">{application.name}</h3>

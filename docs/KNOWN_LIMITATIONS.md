@@ -23,6 +23,8 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 16. **Single-instance apps** may fail `no_visible_window` due process reuse. Child-process windows may not be captured in app-only mode.
 17. **Frame encoding is software JPEG/WebP.** No hardware capture/encode pipeline; CPU use is high on older hardware.
 18. **Quality adaptation is basic** (presets, frame skipping, WS backpressure); no formal congestion-control algorithm.
+19. **The RemoteApp desktop shell is one application per session.** The browser-side window manager has no multi-window/z-order support across different published applications and does not enumerate host programs; its taskbar/Start panel are NetPlus chrome, not Windows Explorer. Window buttons and snapping move the browser-side frame, not the Windows OS window manager. Closing ends the authorized session. See `docs/REMOTEAPP_DESKTOP.md`.
+20. **Fixed-size application windows are fitted, not forced.** The agent may refuse `SetWindowPos` (fixed dialogs); after a grace period the shell resizes itself to the real captured frame and marks it "Fixed size". Capture can include the application's native titlebar/border; the NetPlus titlebar is not a native RemoteApp seamless frame. Real-host acceptance of drag/resize remains manual.
 
 ## RDP gateway scaffold (Phase 6, 2026-12-04)
 
@@ -34,28 +36,28 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 - **guacd TCP is plaintext.** The design requires loopback/private networking; guacd TLS is not implemented.
 
 ## Identity / enterprise
-19. **SAML/LDAP/AD and vendor-specific OIDC claims are absent.** Generic OpenID Connect Authorization Code + PKCE is implemented and verified against a local mock IdP (`docs/OIDC_SSO.md`), including discovery, JWKS, provisioning, linking, replay and signature rejection. SAML, LDAP/Active Directory, group/role claim mapping, IdP logout and commercial-IdP acceptance are not done. WebAuthn/passkeys are implemented and verified with a Chromium virtual authenticator, but there is no physical-authenticator acceptance, attestation/MDS trust policy, or admin management of other users' passkeys.
-20. **No Windows local account creation/linkage.** Portal identity is separate from the Windows execution identity.
-21. **No email delivery** for invites/reset; admin shows temporary passwords once.
-22. **No IP/geo/trusted-device policies or EDR/firewall integration.**
-23. **Single organization** in practice; multi-tenant UI/onboarding/isolation testing is absent.
-24. **Role management UI is limited**; custom role API exists but the full permission matrix editor is not built.
-25. **No IdP-initiated login, single logout, back-channel logout or refresh-token policy.** Generic OIDC login exists, but logout remains local and SSO sessions are not propagated to the IdP.
+21. **SAML/LDAP/AD and vendor-specific OIDC claims are absent.** Generic OpenID Connect Authorization Code + PKCE is implemented and verified against a local mock IdP (`docs/OIDC_SSO.md`), including discovery, JWKS, provisioning, linking, replay and signature rejection. SAML, LDAP/Active Directory, group/role claim mapping, IdP logout and commercial-IdP acceptance are not done. WebAuthn/passkeys are implemented and verified with a Chromium virtual authenticator, but there is no physical-authenticator acceptance, attestation/MDS trust policy, or admin management of other users' passkeys.
+22. **No Windows local account creation/linkage.** Portal identity is separate from the Windows execution identity.
+23. **No email delivery** for invites/reset; admin shows temporary passwords once.
+24. **No IP/geo/trusted-device policies or EDR/firewall integration.**
+25. **Single organization** in practice; multi-tenant UI/onboarding/isolation testing is absent.
+26. **Role management UI is limited**; custom role API exists but the full permission matrix editor is not built.
+27. **No IdP-initiated login, single logout, back-channel logout or refresh-token policy.** Generic OIDC login exists, but logout remains local and SSO sessions are not propagated to the IdP.
 
 ## Product/ops
-26. **The Electron client is partial.** A sandboxed shell (`apps/electron-client`) exists and unsigned NSIS/portable EXEs are included as optional artifacts. Full admin mode, scanner/tray/printing/native multi-window parity and code signing/auto-update are incomplete.
-27. **No signed installers and no per-desktop session worker.** The 0.1.0-beta.1 setup bundles Node.js and PostgreSQL but is unsigned. The host agent is intentionally started in the signed-in interactive session, not as a Session 0 service; a per-desktop session worker and clean-VM service/reboot acceptance remain incomplete. PostgreSQL and the API services run as LocalSystem in this beta.
-28. **No signed updates/rollback.** Configuration export exists; DB backup/restore scripts and a restore test exist, but encryption at rest, scheduling and retention automation are pending.
-29. **No farm synchronization, gateway redundancy, certificate rotation or live migration.**
-30. **No PDF reports, SMTP/webhook alerts, OpenTelemetry export or long-term retention scheduling.**
-31. **Reference runtime parity is unverified.** No isolated VM/trial execution; the 39.1% figure is verified/tested tracked-scope coverage, not TSplus parity. The Windows lab VM exists but was not booted because free RAM was below the documented floor.
-32. **No RDP/TSplus performance baseline.** No performance superiority claim is made.
-33. **UI English copy is partial; accessibility/mobile verification is incomplete.** Playwright portal, Electron source and accessibility/mobile E2Es exist. The axe suite passed 5/1 with 0 serious/critical violations; one mobile color-contrast "incomplete" on `.font-display` was manually checked, and the supplemental admin-route sweep is skipped. No screen-reader or physical-device audit is recorded.
-34. **Maintenance mode** blocks non-super-admin launches, but other operational workflows are not paused.
-35. **Host key rotation/re-enrollment** requires manual `--force-enroll`; no automatic rotation.
-36. **Rate limiting is per-instance/in-memory** for the login route's plugin and DB-backed lockout; no distributed limiter.
-37. **SQL migrations are checksum-protected**, but there is no automated schema drift/upgrade test yet.
-38. **Hidden-console development agent launch can fail capture.** Starting the dev agent via `Start-Process -WindowStyle Hidden` produced `no_visible_window` for Character Map; the same run passed with a visible console. This is a development-launch limitation, not proof that service/session-worker packaging works.
+28. **The Electron client is partial.** A sandboxed shell (`apps/electron-client`) exists and unsigned NSIS/portable EXEs are included as optional artifacts. Full admin mode, scanner/tray/printing/native multi-window parity and code signing/auto-update are incomplete.
+29. **No signed installers and no per-desktop session worker.** The 0.1.0-beta.1 setup bundles Node.js and PostgreSQL but is unsigned. The host agent is intentionally started in the signed-in interactive session, not as a Session 0 service; a per-desktop session worker and clean-VM service/reboot acceptance remain incomplete. PostgreSQL and the API services run as LocalSystem in this beta.
+30. **No signed updates/rollback.** Configuration export exists; DB backup/restore scripts and a restore test exist, but encryption at rest, scheduling and retention automation are pending.
+31. **No farm synchronization, gateway redundancy, certificate rotation or live migration.**
+32. **No PDF reports, SMTP/webhook alerts, OpenTelemetry export or long-term retention scheduling.**
+33. **Reference runtime parity is unverified.** No isolated VM/trial execution; the 39.1% figure is verified/tested tracked-scope coverage, not TSplus parity. The Windows lab VM exists but was not booted because free RAM was below the documented floor.
+34. **No RDP/TSplus performance baseline.** No performance superiority claim is made.
+35. **UI English copy is partial; accessibility/mobile verification is incomplete.** Playwright portal, Electron source and accessibility/mobile E2Es exist. The axe suite passed 5/1 with 0 serious/critical violations; one mobile color-contrast "incomplete" on `.font-display` was manually checked, and the supplemental admin-route sweep is skipped. No screen-reader or physical-device audit is recorded.
+36. **Maintenance mode** blocks non-super-admin launches, but other operational workflows are not paused.
+37. **Host key rotation/re-enrollment** requires manual `--force-enroll`; no automatic rotation.
+38. **Rate limiting is per-instance/in-memory** for the login route's plugin and DB-backed lockout; no distributed limiter.
+39. **SQL migrations are checksum-protected**, but there is no automated schema drift/upgrade test yet.
+40. **Hidden-console development agent launch can fail capture.** Starting the dev agent via `Start-Process -WindowStyle Hidden` produced `no_visible_window` for Character Map; the same run passed with a visible console. This is a development-launch limitation, not proof that service/session-worker packaging works.
 
 ## Capture / cursor (Phase 5)
 

@@ -243,17 +243,18 @@ test("session keyboard capture is limited to the focused canvas and Escape relea
   });
 
   // A syntactically valid but unknown session id renders the real SessionPage
-  // shell (header, focusable canvas, error overlay) without needing a live
-  // Windows host. Remote input delivery itself is manual evidence.
+  // shell (RemoteApp desktop, focusable canvas, error overlay) without needing
+  // a live Windows host. Remote input delivery itself is manual evidence.
   await page.goto("/session/00000000-0000-4000-8000-000000000000?title=A11y%20probe&kind=application");
   const canvas = page.locator("canvas");
   await expect(canvas).toBeVisible();
-  await expect(page.getByRole("button", { name: "بازگشت", exact: true })).toBeVisible();
+  await expect(page.getByTestId("remoteapp-desktop")).toBeVisible();
+  await expect(page.getByTestId("remoteapp-start")).toBeVisible();
   await audit(page, "session");
 
   expect(await page.evaluate(() => (window as unknown as { __npGlobalKeydown: number }).__npGlobalKeydown), "The session page must not register a document/window keydown listener").toBe(0);
 
-  // Start at the document body and Tab through: every header control must come
+  // Start at the document body and Tab through: every shell control must come
   // before the canvas and be reachable without entering remote input capture.
   await page.evaluate(() => {
     document.body.tabIndex = -1;
@@ -261,7 +262,7 @@ test("session keyboard capture is limited to the focused canvas and Escape relea
   });
   const reached: string[] = [];
   let canvasReachedByTab = false;
-  for (let index = 0; index < 10; index += 1) {
+  for (let index = 0; index < 12; index += 1) {
     await page.keyboard.press("Tab");
     const current = await activeElement(page);
     if (current.tag === "CANVAS") {
@@ -270,8 +271,8 @@ test("session keyboard capture is limited to the focused canvas and Escape relea
     }
     if (current.name) reached.push(current.name);
   }
-  for (const name of ["بازگشت", "اتصال دوباره", "کلیپ‌بورد", "صفحه‌کلید", "تمام‌صفحه", "پایان"]) {
-    expect(reached, `Header control «${name}» must be reachable by Tab`).toContain(name);
+  for (const name of ["نوار عنوان پنجره", "چیدمان پنجره", "کوچک کردن پنجره", "بزرگ کردن پنجره", "بستن برنامه و پایان نشست"]) {
+    expect(reached, `Window control «${name}» must be reachable by Tab`).toContain(name);
   }
   expect(canvasReachedByTab, "Tab eventually reaches the remote canvas").toBe(true);
   await expect(canvas).toBeFocused();
@@ -287,24 +288,24 @@ test("session keyboard capture is limited to the focused canvas and Escape relea
   await expect(canvas).not.toBeFocused();
   await expect(page.getByText("کیبورد به نشست متصل است")).toBeHidden();
 
-  // After Escape, Tab must reach the header again. If sequential focus happens
+  // After Escape, Tab must reach the shell again. If sequential focus happens
   // to pass through the canvas, Escape releases it instead of trapping.
-  let headerReached = false;
-  for (let index = 0; index < 10; index += 1) {
+  let shellReached = false;
+  for (let index = 0; index < 16; index += 1) {
     await page.keyboard.press("Tab");
     const current = await activeElement(page);
     if (current.tag === "CANVAS") {
       await page.keyboard.press("Escape");
       continue;
     }
-    if (current.name === "بازگشت") {
-      headerReached = true;
+    if (current.name === "نوار عنوان پنجره" || current.name?.includes("منوی برنامه‌ها")) {
+      shellReached = true;
       break;
     }
   }
-  expect(headerReached, "Tab returns to the session header after Escape").toBe(true);
+  expect(shellReached, "Tab returns to the session shell after Escape").toBe(true);
 
-  // A key pressed on a header control must not activate canvas capture.
+  // A key pressed on a shell control must not activate canvas capture.
   const clipboard = page.getByRole("button", { name: "کلیپ‌بورد" });
   await clipboard.focus();
   await page.keyboard.press("x");

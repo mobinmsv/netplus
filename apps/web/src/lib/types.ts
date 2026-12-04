@@ -73,7 +73,10 @@ export interface ActiveSession {
   ended_at: string | null;
   end_reason: string | null;
   metadata: Record<string, unknown>;
+  application_id?: string | null;
   application_name: string;
+  application_icon?: string | null;
+  application_category?: string | null;
   application_kind: string;
   host_name: string;
 }

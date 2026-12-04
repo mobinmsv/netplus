@@ -166,7 +166,8 @@ export async function registerPortalRoutes(
     const auth = requireAuth(req);
     const rows = await db.query(
       `SELECT s.id, s.status, s.created_at, s.connected_at, s.ended_at, s.end_reason, s.metadata,
-              a.name AS application_name, a.kind AS application_kind, h.name AS host_name
+              a.id AS application_id, a.name AS application_name, a.kind AS application_kind,
+              a.icon AS application_icon, a.category AS application_category, h.name AS host_name
          FROM sessions s
          JOIN applications a ON a.id=s.application_id
          JOIN hosts h ON h.id=s.host_id

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AppWindow, Laptop, Loader2, Plus, Power, RefreshCw, Search, Trash2 } from "lucide-react";
+import { Laptop, Loader2, Plus, Power, RefreshCw, Search, Trash2 } from "lucide-react";
 import { Badge, Button, Input, useToast } from "@netplus/ui";
 import { del, patch, post } from "../../lib/api";
 import { useApi } from "../../lib/useApi";
@@ -9,6 +9,7 @@ import { useI18n } from "../../lib/i18n";
 import { formatDate } from "../../lib/format";
 import type { AdminApplication } from "../../lib/types";
 import { EmptyPanel, ErrorPanel, LoadingPanel, PageHeader, StatusBadge } from "../../components/common";
+import { AppIcon } from "../../components/AppIcon";
 
 interface ApplicationsResponse {
   applications: AdminApplication[];
@@ -175,9 +176,13 @@ export function ApplicationsPage() {
                   <tr key={application.id} className="border-b border-border/60 last:border-0 hover:bg-accent/30">
                     <td className="px-3 py-2.5">
                       <Link to={`/admin/applications/${application.id}`} className="flex items-center gap-2 font-medium hover:text-primary">
-                        <span className="grid size-8 place-items-center rounded-control bg-secondary text-primary">
-                          <AppWindow className="size-4" />
-                        </span>
+                        <AppIcon
+                          icon={application.icon}
+                          name={application.name}
+                          kind={application.kind}
+                          category={application.category}
+                          size="sm"
+                        />
                         <span className="min-w-0">
                           <span className="block truncate">{application.name}</span>
                           <span className="mono block max-w-64 truncate text-[10px] text-muted-foreground" dir="ltr">

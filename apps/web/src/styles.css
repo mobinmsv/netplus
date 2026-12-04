@@ -76,6 +76,422 @@
   touch-action: none;
 }
 
+/* ---------------------------------------------------------------------------
+   Application desktop (RemoteApp-style shell)
+
+   This is NetPlus chrome around the single application window captured by the
+   host agent. It is deliberately not a fake Explorer: the wallpaper, product
+   mark and launcher belong to NetPlus, and the only app entry is the one that
+   the server authorized and the agent launched.
+--------------------------------------------------------------------------- */
+.remoteapp-desktop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.remoteapp-wallpaper {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(1100px 620px at 76% 12%, color-mix(in oklab, var(--brand) 32%, transparent), transparent 64%),
+    radial-gradient(900px 520px at 14% 88%, color-mix(in oklab, var(--primary) 26%, transparent), transparent 62%),
+    linear-gradient(148deg, oklch(0.18 0.045 268), oklch(0.09 0.025 270) 58%, oklch(0.13 0.05 250));
+  background-size: cover;
+}
+
+.remoteapp-wallpaper::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.16;
+  background-image:
+    linear-gradient(oklch(1 0 0 / 0.35) 1px, transparent 1px),
+    linear-gradient(90deg, oklch(1 0 0 / 0.35) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(circle at 50% 35%, black, transparent 78%);
+}
+
+.remoteapp-wallpaper::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: -8%;
+  bottom: -22%;
+  width: 68%;
+  height: 68%;
+  border-radius: 50%;
+  border: 1px solid color-mix(in oklab, var(--brand) 30%, transparent);
+  box-shadow:
+    0 0 0 60px color-mix(in oklab, var(--brand) 5%, transparent),
+    0 0 0 130px color-mix(in oklab, var(--brand) 4%, transparent);
+  transform: rotate(-14deg);
+}
+
+.remoteapp-desktop-brand {
+  position: absolute;
+  z-index: 1;
+  inset-inline-start: 18px;
+  top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: oklch(0.95 0.01 260);
+  pointer-events: none;
+  user-select: none;
+}
+
+.remoteapp-desktop-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, var(--brand), color-mix(in oklab, var(--primary) 70%, black));
+  color: var(--brand-foreground, white);
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+
+.remoteapp-desktop-brand strong {
+  display: block;
+  max-width: 24rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.remoteapp-desktop-brand span span {
+  display: block;
+  margin-top: 1px;
+  font-size: 10px;
+  color: oklch(0.9 0.015 260 / 0.65);
+}
+
+.remoteapp-stage {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.remoteapp-window {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow:
+    0 40px 90px -24px rgb(0 0 0 / 0.8),
+    0 12px 28px -12px rgb(0 0 0 / 0.6),
+    0 0 0 1px color-mix(in oklab, var(--border) 60%, transparent);
+  outline: none;
+}
+
+.remoteapp-window--settled {
+  transition:
+    left 150ms var(--motion-ease),
+    top 150ms var(--motion-ease),
+    width 150ms var(--motion-ease),
+    height 150ms var(--motion-ease),
+    box-shadow 150ms var(--motion-ease),
+    opacity 120ms linear,
+    transform 120ms var(--motion-ease);
+}
+
+.remoteapp-window--interacting {
+  user-select: none;
+  cursor: default;
+}
+
+.remoteapp-window--inactive {
+  box-shadow:
+    0 22px 55px -26px rgb(0 0 0 / 0.7),
+    0 6px 18px -10px rgb(0 0 0 / 0.5);
+}
+
+.remoteapp-window--minimized {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(14px) scale(0.985);
+  pointer-events: none;
+  transition:
+    left 150ms var(--motion-ease),
+    top 150ms var(--motion-ease),
+    width 150ms var(--motion-ease),
+    height 150ms var(--motion-ease),
+    opacity 120ms linear,
+    transform 120ms var(--motion-ease),
+    visibility 0s linear 140ms;
+}
+
+.remoteapp-titlebar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding-inline: 10px 5px;
+  border-bottom: 1px solid var(--border);
+  background:
+    linear-gradient(180deg, color-mix(in oklab, var(--card) 92%, white 8%), var(--card));
+  cursor: grab;
+  touch-action: none;
+}
+
+.remoteapp-window--interacting .remoteapp-titlebar {
+  cursor: grabbing;
+}
+
+.remoteapp-titlebar:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+.remoteapp-titlebar-controls {
+  flex: none;
+}
+
+.remoteapp-titlebar-button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 26px;
+  border-radius: 5px;
+  color: var(--muted-foreground);
+  transition: background-color 100ms linear, color 100ms linear;
+}
+
+.remoteapp-titlebar-button:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.remoteapp-titlebar-button:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -1px;
+}
+
+.remoteapp-titlebar-button--close:hover {
+  background: var(--destructive);
+  color: var(--destructive-foreground, white);
+}
+
+.remoteapp-content {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #05070c;
+}
+
+.remoteapp-resize-handle {
+  position: absolute;
+  touch-action: none;
+}
+
+.remoteapp-resize-handle:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -1px;
+  background: color-mix(in oklab, var(--brand) 25%, transparent);
+}
+
+.remoteapp-resize-grip {
+  position: absolute;
+  z-index: 20;
+  inset-inline-end: 3px;
+  bottom: 3px;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+  opacity: 0.4;
+  direction: ltr;
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--muted-foreground) 0,
+    var(--muted-foreground) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+.remoteapp-snap-preview {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  border: 2px solid color-mix(in oklab, var(--brand) 80%, white);
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--brand) 16%, transparent);
+  box-shadow: inset 0 0 40px color-mix(in oklab, var(--brand) 18%, transparent);
+  transition: left 120ms var(--motion-ease), top 120ms var(--motion-ease), width 120ms var(--motion-ease), height 120ms var(--motion-ease);
+}
+
+.remoteapp-taskbar {
+  position: relative;
+  z-index: 50;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 6px;
+  border-top: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
+  background: color-mix(in oklab, var(--card) 88%, transparent);
+  color: var(--foreground);
+  box-shadow: 0 -10px 30px rgb(0 0 0 / 0.22);
+  backdrop-filter: blur(18px);
+}
+
+.remoteapp-taskbar-button,
+.remoteapp-tray-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 36px;
+  height: 36px;
+  padding-inline: 8px;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  transition: background-color 100ms linear, color 100ms linear;
+}
+
+.remoteapp-taskbar-button:hover,
+.remoteapp-tray-button:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.remoteapp-taskbar-button:focus-visible,
+.remoteapp-tray-button:focus-visible,
+.remoteapp-taskbar-app:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+.remoteapp-taskbar-start {
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.remoteapp-taskbar-logo {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: linear-gradient(135deg, var(--brand), color-mix(in oklab, var(--primary) 70%, black));
+  color: var(--brand-foreground, white);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.remoteapp-taskbar-app {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 15rem;
+  height: 36px;
+  padding-inline: 7px 12px;
+  border-radius: 6px;
+  color: var(--foreground);
+  transition: background-color 100ms linear;
+}
+
+.remoteapp-taskbar-app:hover {
+  background: var(--accent);
+}
+
+.remoteapp-taskbar-app[data-state="active"] {
+  background: color-mix(in oklab, var(--accent) 78%, transparent);
+}
+
+.remoteapp-taskbar-app[data-state="minimized"] {
+  color: var(--muted-foreground);
+}
+
+.remoteapp-tray-button {
+  min-width: 34px;
+  height: 34px;
+  padding-inline: 0;
+}
+
+.remoteapp-tray-button--end:hover {
+  background: color-mix(in oklab, var(--destructive) 16%, transparent);
+  color: var(--destructive);
+}
+
+.remoteapp-clock {
+  min-width: 4.5rem;
+  user-select: none;
+}
+
+.remoteapp-start-panel {
+  position: absolute;
+  z-index: 60;
+  inset-inline-start: 8px;
+  bottom: calc(100% + 6px);
+  width: min(23rem, calc(100vw - 16px));
+  max-height: min(34rem, calc(100dvh - 72px));
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--card) 97%, transparent);
+  box-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.7);
+  backdrop-filter: blur(20px);
+}
+
+.remoteapp-popover {
+  position: absolute;
+  z-index: 70;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--card) 98%, transparent);
+  box-shadow: 0 16px 40px -12px rgb(0 0 0 / 0.55);
+}
+
+.remoteapp-popover-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  color: var(--foreground);
+  text-align: start;
+  font-size: 12px;
+}
+
+.remoteapp-popover-item:hover {
+  background: var(--accent);
+}
+
+.remoteapp-popover-item:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .remoteapp-window--settled,
+  .remoteapp-window--minimized,
+  .remoteapp-snap-preview {
+    transition: none;
+  }
+}
+
 .scrollbar-thin {
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;

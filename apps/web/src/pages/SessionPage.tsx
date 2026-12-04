@@ -8,17 +8,14 @@ import {
   Gauge,
   Keyboard,
   Loader2,
-  Maximize2,
   Minimize2,
-  Minus,
   MonitorSmartphone,
   Power,
   RefreshCw,
   Signal,
   WifiOff,
-  X,
 } from "lucide-react";
-import { Badge, Button, Dialog, Select, Separator, cn, useToast } from "@netplus/ui";
+import { Badge, Button, Dialog, Select, Separator, useToast } from "@netplus/ui";
 import {
   CLIPBOARD_FILES_MAX,
   decodeAgentFrame,
@@ -34,6 +31,7 @@ import {
   del,
   formatBytes,
   getSessionDisplay,
+  get,
   getSessionFiles,
   post,
   requestSessionDownload,
@@ -42,6 +40,7 @@ import {
 } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { SessionFilesDialog } from "../components/SessionFilesDialog";
+import { RemoteAppDesktop } from "../components/RemoteAppDesktop";
 
 type ConnectionStatus = "connecting" | "connected" | "reconnecting" | "disconnected" | "ended" | "error";
 
@@ -58,21 +57,26 @@ const QUALITY_PRESETS: Record<string, QualityPreset> = {
   high: { label: "کیفیت بالا", maxFps: 60, quality: 84, scale: 1 },
 };
 
-function statusLabel(status: ConnectionStatus): string {
-  switch (status) {
-    case "connecting":
-      return "در حال اتصال…";
-    case "connected":
-      return "متصل";
-    case "reconnecting":
-      return "اتصال دوباره…";
-    case "disconnected":
-      return "قطع‌شده";
-    case "ended":
-      return "پایان‌یافته";
-    default:
-      return "خطا";
-  }
+function statusLabel(status: ConnectionStatus, locale: "fa" | "en" = "fa"): string {
+  const labels = {
+    fa: {
+      connecting: "در حال اتصال…",
+      connected: "متصل",
+      reconnecting: "اتصال دوباره…",
+      disconnected: "قطع‌شده",
+      ended: "پایان‌یافته",
+      error: "خطا",
+    },
+    en: {
+      connecting: "Connecting…",
+      connected: "Connected",
+      reconnecting: "Reconnecting…",
+      disconnected: "Disconnected",
+      ended: "Ended",
+      error: "Error",
+    },
+  } as const;
+  return labels[locale][status];
 }
 
 const CURSOR_STROKE = {
@@ -152,11 +156,13 @@ export function SessionPage() {
   const [searchParams] = useSearchParams();
   const title = searchParams.get("title") ?? "نشست ریموت";
   const kind = searchParams.get("kind") === "desktop" ? "desktop" : "application";
+  const appId = searchParams.get("app") ?? "";
   const navigate = useNavigate();
   const { toast } = useToast();
   const { locale, t } = useI18n();
 
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
+  const surfaceRef = React.useRef<HTMLDivElement>(null);
   const wrapRef = React.useRef<HTMLElement>(null);
   const pageRef = React.useRef<HTMLDivElement>(null);
   const socketRef = React.useRef<WebSocket | null>(null);
@@ -164,7 +170,7 @@ export function SessionPage() {
   const endedRef = React.useRef(false);
   const decodingRef = React.useRef(false);
   const pendingRef = React.useRef<Uint8Array | null>(null);
-  const dimensionsRef = React.useRef({ width: 1280, height: 720 });
+  const dimensionsRef = React.useRef({ width: 0, height: 0 });
   const reconnectAttempts = React.useRef(0);
   const pingSentRef = React.useRef<number | null>(null);
   const bytesWindowRef = React.useRef<{ at: number; bytes: number }>({ at: Date.now(), bytes: 0 });
@@ -179,7 +185,7 @@ export function SessionPage() {
 
   const [status, setStatus] = React.useState<ConnectionStatus>("connecting");
   const [error, setError] = React.useState<string | null>(null);
-  const [dimensions, setDimensions] = React.useState({ width: 1280, height: 720 });
+  const [dimensions, setDimensions] = React.useState({ width: 0, height: 0 });
   const [latency, setLatency] = React.useState<number | null>(null);
   const [fps, setFps] = React.useState(0);
   const [bandwidth, setBandwidth] = React.useState(0);
@@ -203,16 +209,20 @@ export function SessionPage() {
   const [remoteCursor, setRemoteCursor] = React.useState<{ visible: boolean; x: number; y: number; shape: CursorShape } | null>(null);
   const [isFullscreen, setIsFullscreen] = React.useState(false);
   const [fit, setFit] = React.useState<{ width: number; height: number } | null>(null);
-  const [windowSize, setWindowSize] = React.useState({ width: 1040, height: 680 });
-  const [windowMaximized, setWindowMaximized] = React.useState(false);
-  const [windowMinimized, setWindowMinimized] = React.useState(false);
-  const [resizingWindow, setResizingWindow] = React.useState(false);
-  const canvasWrapRef = React.useRef<HTMLDivElement>(null);
-  const restoreSizeRef = React.useRef({ width: 1040, height: 680 });
-  const resizeStartRef = React.useRef<{ x: number; y: number; width: number; height: number } | null>(null);
-  const initialResizeSentRef = React.useRef(false);
-  const userResizedRef = React.useRef(false);
-  const frameFitRef = React.useRef("");
+  const [appMeta, setAppMeta] = React.useState<{ icon: string; category: string } | null>(() => {
+    if (!appId) return null;
+    try {
+      const raw = sessionStorage.getItem(`np.appmeta.${appId}`);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as { icon?: unknown; category?: unknown };
+      return {
+        icon: typeof parsed.icon === "string" ? parsed.icon : "",
+        category: typeof parsed.category === "string" ? parsed.category : "",
+      };
+    } catch {
+      return null;
+    }
+  });
   const isDesktop = kind === "desktop";
 
   const send = React.useCallback((message: ClientToServer) => {
@@ -240,7 +250,11 @@ export function SessionPage() {
     const ctx = canvas.getContext("2d", { alpha: false });
     if (ctx) {
       ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(bitmap, 0, 0);
+      // Fill the declared frame rectangle exactly. The agent normally emits
+      // pixels at header.width × header.height; an explicit destination also
+      // prevents a stray sub-rectangle from leaving a permanent black band if
+      // a future encoder rounds dimensions differently.
+      ctx.drawImage(bitmap, 0, 0, header.width, header.height);
     }
     bitmap.close();
     frameWindowRef.current.frames += 1;
@@ -424,24 +438,53 @@ export function SessionPage() {
     return () => window.clearInterval(stats);
   }, []);
 
-  // Size the canvas element to the exact aspect ratio of the remote frame.
-  // object-fit: contain already prevents distortion, but an exact box also
-  // keeps pointer mapping and the focus ring aligned with the visible pixels.
-  React.useEffect(() => {
-    const element = canvasWrapRef.current;
+  // Size the canvas to the largest box with the remote frame's exact aspect
+  // ratio. The DOM canvas box is then identical to the visible remote content,
+  // so pointer mapping never has to compensate for letterboxing.
+  React.useLayoutEffect(() => {
+    const element = surfaceRef.current;
     if (!element || typeof ResizeObserver === "undefined") return;
     const update = () => {
       const rect = element.getBoundingClientRect();
       const { width, height } = dimensionsRef.current;
-      if (!rect.width || !rect.height || !width || !height) return;
+      if (!rect.width || !rect.height || !width || !height) {
+        setFit(null);
+        return;
+      }
       const scale = Math.min(rect.width / width, rect.height / height);
-      setFit({ width: Math.max(1, Math.floor(width * scale)), height: Math.max(1, Math.floor(height * scale)) });
+      const next = { width: Math.max(1, width * scale), height: Math.max(1, height * scale) };
+      setFit((previous) =>
+        previous && Math.abs(previous.width - next.width) < 0.5 && Math.abs(previous.height - next.height) < 0.5 ? previous : next,
+      );
     };
     const observer = new ResizeObserver(update);
     observer.observe(element);
     update();
     return () => observer.disconnect();
-  }, [dimensions, windowSize, windowMinimized, isDesktop]);
+  }, [dimensions, isDesktop]);
+
+  // Published-app icons are administrator-provided URLs. Portal navigation
+  // seeds the cache, and this lookup covers a page refresh or a reconnect from
+  // "My sessions", where no launch payload is available.
+  React.useEffect(() => {
+    if (!appId) return;
+    let cancelled = false;
+    void get<{ application: { icon: string; category: string } }>(`/portal/applications/${encodeURIComponent(appId)}`)
+      .then((result) => {
+        if (cancelled) return;
+        const next = { icon: result.application.icon ?? "", category: result.application.category ?? "" };
+        setAppMeta(next);
+        try {
+          sessionStorage.setItem(`np.appmeta.${appId}`, JSON.stringify(next));
+        } catch {
+          /* cache is optional */
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [appId]);
 
   React.useEffect(() => {
     const onChange = () => setIsFullscreen(document.fullscreenElement === pageRef.current);
@@ -497,14 +540,12 @@ export function SessionPage() {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
     const rect = canvas.getBoundingClientRect();
-    const { width, height } = dimensionsRef.current;
-    const scale = Math.min(rect.width / width, rect.height / height);
-    const contentWidth = width * scale;
-    const contentHeight = height * scale;
-    const offsetX = (rect.width - contentWidth) / 2;
-    const offsetY = (rect.height - contentHeight) / 2;
-    const x = Math.max(0, Math.min(1, (event.clientX - rect.left - offsetX) / contentWidth));
-    const y = Math.max(0, Math.min(1, (event.clientY - rect.top - offsetY) / contentHeight));
+    if (!rect.width || !rect.height) return { x: 0, y: 0 };
+    // The canvas element itself is already the aspect-fit content box, so its
+    // border box maps 1:1 to the visible remote pixels. Letterboxing, when the
+    // remote window is fixed-size, lives outside this element.
+    const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
     return { x, y };
   };
 
@@ -766,90 +807,62 @@ export function SessionPage() {
     if (files.length > 0) void uploadAndPasteFiles(files);
   };
 
-  const clampWindowSize = (width: number, height: number) => {
-    const rect = wrapRef.current?.getBoundingClientRect();
-    const maxWidth = rect ? Math.max(480, rect.width - 40) : 1280;
-    const maxHeight = rect ? Math.max(320, rect.height - 90) : 900;
-    return {
-      width: Math.min(maxWidth, Math.max(480, Math.round(width))),
-      height: Math.min(maxHeight, Math.max(320, Math.round(height))),
-    };
+  /**
+   * The remote agent resizes the window it launched, in physical pixels. The
+   * desktop shell measures its client area in CSS pixels, so scale by the
+   * device pixel ratio to keep text crisp on HiDPI screens. Waiting for the
+   * actual frame dimensions is handled by the shell (it may have to fit itself
+   * to a fixed-size dialog that refuses the resize).
+   */
+  const requestRemoteResize = (width: number, height: number) => {
+    if (!Number.isFinite(width) || !Number.isFinite(height)) return;
+    send({ type: "resize", width, height });
   };
 
-  const sendWindowResize = (size: { width: number; height: number }) => {
-    send({ type: "resize", width: size.width, height: size.height });
-  };
+  const qualityOptions = Object.entries(QUALITY_PRESETS).map(([value, preset]) => ({ value, label: preset.label }));
+  const statusTone = status === "connected" ? "ok" : status === "reconnecting" ? "warn" : "danger";
+  const captureScale = (QUALITY_PRESETS[quality] ?? QUALITY_PRESETS.balanced!).scale;
 
-  const startWindowResize = (event: React.PointerEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    userResizedRef.current = true;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    resizeStartRef.current = { x: event.clientX, y: event.clientY, width: windowSize.width, height: windowSize.height };
-    setResizingWindow(true);
-  };
-
-  const moveWindowResize = (event: React.PointerEvent<HTMLDivElement>) => {
-    const start = resizeStartRef.current;
-    if (!start) return;
-    setWindowSize(clampWindowSize(start.width + event.clientX - start.x, start.height + event.clientY - start.y));
-  };
-
-  const endWindowResize = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!resizeStartRef.current) return;
-    resizeStartRef.current = null;
-    event.currentTarget.releasePointerCapture(event.pointerId);
-    setResizingWindow(false);
-    sendWindowResize(windowSize);
-  };
-
-  const maximizeWindow = () => {
-    userResizedRef.current = true;
-    if (windowMaximized) {
-      setWindowMaximized(false);
-      const restore = clampWindowSize(restoreSizeRef.current.width, restoreSizeRef.current.height);
-      setWindowSize(restore);
-      sendWindowResize(restore);
-      return;
-    }
-    restoreSizeRef.current = windowSize;
-    const rect = wrapRef.current?.getBoundingClientRect();
-    const size = clampWindowSize((rect?.width ?? 1200) - 40, (rect?.height ?? 800) - 90);
-    setWindowMaximized(true);
-    setWindowMinimized(false);
-    setWindowSize(size);
-    sendWindowResize(size);
-  };
-
-  React.useEffect(() => {
-    if (isDesktop) return;
-    const rect = wrapRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const size = clampWindowSize(Math.min(1120, rect.width - 64), Math.min(760, rect.height - 96));
-    setWindowSize(size);
-    restoreSizeRef.current = size;
-    // Only size once when the application desktop mounts.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isDesktop]);
-
-  React.useEffect(() => {
-    if (isDesktop || status !== "connected" || initialResizeSentRef.current) return;
-    initialResizeSentRef.current = true;
-    sendWindowResize(windowSize);
-    // Resize the remote app to the shell window on first connection.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isDesktop, status]);
-
-  React.useEffect(() => {
-    if (isDesktop || status !== "connected" || userResizedRef.current) return;
-    const { width, height } = dimensions;
-    if (!width || !height) return;
-    const key = `${width}x${height}`;
-    if (frameFitRef.current === key) return;
-    frameFitRef.current = key;
-    // Fixed-size dialogs often ignore the initial resize request. Fit the
-    // browser window to the actual captured frame so there is no dead space.
-    setWindowSize(clampWindowSize(width, height + 36));
-  }, [dimensions, isDesktop, status]);
+  const keyboardPanel = (
+    <>
+      <div className="mb-1 flex items-center justify-between text-[11px] text-muted-foreground">
+        <span>ورودی متنی برای صفحه‌های لمسی و صفحه‌کلید مجازی</span>
+        <button
+          type="button"
+          onClick={() => {
+            setKeyboardOpen(false);
+            requestAnimationFrame(() => document.getElementById("session-keyboard-toggle")?.focus());
+          }}
+          className="min-h-8 px-2 underline"
+        >
+          بستن
+        </button>
+      </div>
+      <textarea
+        id="session-keyboard-input"
+        autoFocus
+        aria-label="ورودی متنی ریموت"
+        className="h-16 w-full resize-none rounded-control border-line border-border bg-background p-2 text-sm"
+        dir="auto"
+        placeholder="متن را اینجا تایپ کنید و Enter بزنید؛ مستقیم به نشست ارسال می‌شود."
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key === "Enter") {
+            event.preventDefault();
+            send({ type: "input", event: { kind: "key", action: "down", code: "Enter", key: "Enter" } });
+            send({ type: "input", event: { kind: "key", action: "up", code: "Enter", key: "Enter" } });
+          }
+        }}
+        onInput={(event) => {
+          const text = (event.target as HTMLTextAreaElement).value;
+          if (text) {
+            send({ type: "input", event: { kind: "key", action: "down", code: "Unidentified", key: text, text } });
+            (event.target as HTMLTextAreaElement).value = "";
+          }
+        }}
+      />
+    </>
+  );
 
   const requestClipboardDownload = async (file: ClipboardFileInfo) => {
     setClipboardDownloadPath(file.path);
@@ -870,303 +883,314 @@ export function SessionPage() {
   };
 
   const remoteSurface = (
-    <div
-      ref={canvasWrapRef}
-      className="relative flex h-full w-full items-center justify-center overflow-hidden"
-      style={fit ? { width: `${fit.width}px`, height: `${fit.height}px` } : undefined}
-    >
-      <canvas
-        ref={canvasRef}
-        className="remote-canvas h-full w-full max-h-full max-w-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
-        tabIndex={0}
-        aria-label="سطح دسکتاپ یا برنامه‌ی ریموت"
-        aria-describedby="remote-canvas-help"
-        aria-keyshortcuts="Escape"
-        onPointerMove={onPointerMove}
-        onPointerDown={onPointerDown}
-        onPointerUp={onPointerUp}
-        onWheel={onWheel}
-        onKeyDown={handleCanvasKeyDown}
-        onKeyUp={handleCanvasKeyUp}
-        onFocus={() => setKeyboardActive(true)}
-        onBlur={() => setKeyboardActive(false)}
-        onContextMenu={(event) => event.preventDefault()}
-      />
-      {status === "connected" && remoteCursor?.visible && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute z-20"
-          style={{
-            left: `${remoteCursor.x * 100}%`,
-            top: `${remoteCursor.y * 100}%`,
-            transform: remoteCursor.shape === "arrow" ? "translate(-3px, -2px)" : "translate(-50%, -50%)",
-          }}
-        >
-          <RemoteCursorGlyph shape={remoteCursor.shape} />
-        </div>
-      )}
+    <div ref={surfaceRef} className="relative flex h-full w-full items-center justify-center overflow-hidden" data-testid="remote-surface">
+      <div
+        className="relative max-h-full max-w-full"
+        style={fit ? { width: `${fit.width}px`, height: `${fit.height}px` } : { width: "100%", height: "100%" }}
+      >
+        <canvas
+          ref={canvasRef}
+          className="remote-canvas h-full w-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
+          tabIndex={0}
+          aria-label="سطح دسکتاپ یا برنامه‌ی ریموت"
+          aria-describedby="remote-canvas-help"
+          aria-keyshortcuts="Escape"
+          onPointerMove={onPointerMove}
+          onPointerDown={onPointerDown}
+          onPointerUp={onPointerUp}
+          onWheel={onWheel}
+          onKeyDown={handleCanvasKeyDown}
+          onKeyUp={handleCanvasKeyUp}
+          onFocus={() => setKeyboardActive(true)}
+          onBlur={() => setKeyboardActive(false)}
+          onContextMenu={(event) => event.preventDefault()}
+        />
+        {status === "connected" && remoteCursor?.visible && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute z-20"
+            style={{
+              left: `${remoteCursor.x * 100}%`,
+              top: `${remoteCursor.y * 100}%`,
+              transform: remoteCursor.shape === "arrow" ? "translate(-3px, -2px)" : "translate(-50%, -50%)",
+            }}
+          >
+            <RemoteCursorGlyph shape={remoteCursor.shape} />
+          </div>
+        )}
+      </div>
     </div>
   );
 
   return (
     <div ref={pageRef} className="flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[oklch(0.1_0.02_268)] text-foreground" dir={locale === "fa" ? "rtl" : "ltr"}>
-      <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card/80 px-3 py-2 backdrop-blur">
-        <Button variant="ghost" size="sm" onClick={() => navigate("/")} aria-label={isDesktop ? t("session.backToPortal") : "بازگشت"}>
-          <ArrowLeft className="size-4 rtl:rotate-180" />
-          {isDesktop ? t("session.backToPortal") : "بازگشت"}
-        </Button>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h1 className="truncate text-sm font-semibold">{title}</h1>
-            {isDesktop ? <Badge variant="warning">{t("session.desktop")}</Badge> : <Badge variant="brand">برنامه</Badge>}
-          </div>
-          <p className="terminal-label">{isDesktop ? `windows-desktop · ${transport}` : transport} · {dimensions.width}×{dimensions.height}</p>
-        </div>
-        <Badge
-          variant={status === "connected" ? "success" : status === "reconnecting" ? "warning" : "destructive"}
-          className="gap-1"
-          role="status"
-          aria-live="polite"
-        >
-          <Signal className="size-3" /> {statusLabel(status)}
-        </Badge>
-        <div className="hidden items-center gap-3 text-[11px] text-muted-foreground sm:flex">
-          <span className="mono">{fps} FPS</span>
-          <span className="mono">{latency === null ? "—" : `${latency} ms`}</span>
-          <span className="mono">{formatBytes(bandwidth)}/s</span>
-        </div>
-        {isDesktop && monitors.length > 1 && (
-          <label className="flex items-center gap-1 text-[11px] text-muted-foreground">
-            <MonitorSmartphone className="size-3.5" aria-hidden="true" />
-            <span className="hidden md:inline">نمایشگر</span>
-            <Select
-              aria-label="نمایشگر نشست دسکتاپ"
-              value={monitorId === null ? "" : String(monitorId)}
-              onChange={(event) => changeMonitor(event.target.value)}
-              disabled={monitorBusy || status !== "connected"}
-              options={monitors.map((monitor, index) => ({
-                value: String(monitor.id),
-                label: `نمایشگر ${index + 1}${monitor.primary ? " (اصلی)" : ""} · ${monitor.width}×${monitor.height}`,
-              }))}
-              className="h-7 w-40 text-xs"
-            />
-          </label>
-        )}
-        <Separator orientation="vertical" className="hidden h-5 sm:block" />
-        <Button variant="ghost" size="icon" onClick={reconnectNow} aria-label="اتصال دوباره">
-          <RefreshCw className="size-4" />
-        </Button>
-        <Button variant="ghost" size="icon" onClick={() => setClipboardOpen(true)} aria-label="کلیپ‌بورد">
-          <Clipboard className="size-4" />
-        </Button>
-        <Button variant="ghost" size="icon" onClick={() => setFilesOpen(true)} aria-label="انتقال فایل">
-          <Files className="size-4" />
-        </Button>
-        <Button
-          id="session-keyboard-toggle"
-          variant="ghost"
-          size="icon"
-          onClick={() => {
-            if (keyboardOpen) {
-              setKeyboardOpen(false);
-              requestAnimationFrame(() => document.getElementById("session-keyboard-toggle")?.focus());
-            } else {
-              setKeyboardOpen(true);
-            }
-          }}
-          aria-label="صفحه‌کلید"
-          aria-expanded={keyboardOpen}
-        >
-          <Keyboard className="size-4" aria-hidden="true" />
-        </Button>
-        <Button
-          variant={isDesktop ? (isFullscreen ? "outline" : "default") : "ghost"}
-          size={isDesktop ? "sm" : "icon"}
-          onClick={() => void toggleFullscreen()}
-          aria-label={isFullscreen ? t("session.exitFullscreen") : t("session.fullscreen")}
-          aria-pressed={isFullscreen}
-          title={isFullscreen ? t("session.exitFullscreen") : t("session.fullscreen")}
-        >
-          {isFullscreen ? <Minimize2 className="size-4" aria-hidden="true" /> : <Expand className="size-4" aria-hidden="true" />}
-          {isDesktop && <span>{isFullscreen ? t("session.exitFullscreen") : t("session.fullscreen")}</span>}
-        </Button>
-        <Button variant="destructive" size="sm" onClick={() => void endSession()}>
-          <Power className="size-4" /> پایان
-        </Button>
-      </header>
-
-      {status === "reconnecting" && (
-        <div className="flex items-center justify-center gap-2 border-b border-warning/30 bg-warning/10 px-3 py-1.5 text-xs text-warning">
-          <Loader2 className="size-3.5 animate-spin" /> تلاش برای اتصال دوباره به میزبان…
-        </div>
-      )}
-      {keyboardActive && (
-        <div role="status" className="flex items-center justify-center gap-2 border-b border-primary/30 bg-primary/10 px-3 py-1.5 text-xs text-primary">
-          <Keyboard className="size-3.5" aria-hidden="true" /> کیبورد به نشست متصل است؛ برای بازگشت به کنترل‌های صفحه <kbd className="rounded border border-primary/40 px-1">Esc</kbd> بزنید.
-        </div>
-      )}
-      {error && status !== "connected" && (
-        <div role="alert" className="flex items-center justify-center gap-2 border-b border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs text-destructive">
-          <WifiOff className="size-3.5" /> {error}
-        </div>
-      )}
-      {notice && (
-        <div role="status" className="flex items-center justify-between gap-2 border-b border-primary/30 bg-primary/10 px-3 py-1 text-xs text-primary">
-          <span>{notice}</span>
-          <button type="button" className="min-h-8 px-2 underline" onClick={() => setNotice(null)}>
-            بستن
-          </button>
-        </div>
-      )}
-
-      <main
-        ref={wrapRef}
-        aria-label="نشست ریموت"
-        className="remote-canvas-wrap relative flex min-h-0 flex-1 items-center justify-center overflow-hidden"
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-      >
-        <p id="remote-canvas-help" className="sr-only">
-          برای کنترل صفحه‌کلید ریموت، روی این ناحیه کلیک کنید یا با Tab به آن بروید. برای آزادسازی کیبورد و بازگشت به کنترل‌های صفحه، Escape بزنید.
-        </p>
-        {isDesktop ? (
-          remoteSurface
-        ) : (
-          <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[radial-gradient(circle_at_30%_20%,oklch(0.3_0.07_250),oklch(0.13_0.03_265)_52%,oklch(0.08_0.02_270))] p-4 pb-16">
-            <div className="pointer-events-none absolute inset-0 opacity-[0.06] [background-image:linear-gradient(oklch(1_0_0/0.5)_1px,transparent_1px),linear-gradient(90deg,oklch(1_0_0/0.5)_1px,transparent_1px)] [background-size:48px_48px]" />
-            <div
-              className={cn(
-                "relative flex max-h-full max-w-full flex-col overflow-hidden rounded-lg border border-white/15 bg-[#0d1320] shadow-2xl shadow-black/50",
-                resizingWindow && "select-none",
-              )}
-              style={{ width: windowSize.width, height: windowSize.height, display: windowMinimized ? "none" : undefined }}
-              role="dialog"
-              aria-label={`پنجره‌ی ${title}`}
-            >
-              <div className="flex h-9 shrink-0 items-center gap-2 border-b border-white/10 bg-[#1a2333] px-3">
-                <span className="size-2.5 rounded-full bg-[#ff5f57]" aria-hidden="true" />
-                <span className="size-2.5 rounded-full bg-[#febc2e]" aria-hidden="true" />
-                <span className="size-2.5 rounded-full bg-[#28c840]" aria-hidden="true" />
-                <span className="ms-2 min-w-0 flex-1 truncate text-xs font-medium text-white/85">{title}</span>
-                <button type="button" className="grid size-6 place-items-center rounded text-white/65 hover:bg-white/10 hover:text-white" onClick={() => setWindowMinimized(true)} aria-label="کوچک کردن پنجره">
-                  <Minus className="size-3.5" />
-                </button>
-                <button type="button" className="grid size-6 place-items-center rounded text-white/65 hover:bg-white/10 hover:text-white" onClick={maximizeWindow} aria-label={windowMaximized ? "بازگردانی اندازه‌ی پنجره" : "بزرگ کردن پنجره"}>
-                  {windowMaximized ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
-                </button>
-                <button type="button" className="grid size-6 place-items-center rounded text-white/65 hover:bg-red-500/80 hover:text-white" onClick={() => void endSession()} aria-label="بستن نشست">
-                  <X className="size-3.5" />
-                </button>
-              </div>
-              <div className="relative min-h-0 flex-1 bg-black">{remoteSurface}</div>
-              <div
-                role="separator"
-                aria-label="تغییر اندازه‌ی پنجره"
-                className="absolute bottom-0 end-0 z-10 size-4 cursor-nwse-resize touch-none bg-[linear-gradient(135deg,transparent_45%,rgba(255,255,255,0.45)_45%,rgba(255,255,255,0.45)_55%,transparent_55%)]"
-                onPointerDown={startWindowResize}
-                onPointerMove={moveWindowResize}
-                onPointerUp={endWindowResize}
-              />
+      {isDesktop && (
+        <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card/80 px-3 py-2 backdrop-blur">
+          <Button variant="ghost" size="sm" onClick={() => navigate("/")} aria-label={t("session.backToPortal")}>
+            <ArrowLeft className="size-4 rtl:rotate-180" />
+            {t("session.backToPortal")}
+          </Button>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <h1 className="truncate text-sm font-semibold">{title}</h1>
+              <Badge variant="warning">{t("session.desktop")}</Badge>
             </div>
-            <div className="absolute inset-x-0 bottom-0 z-30 flex h-11 items-center gap-2 border-t border-white/10 bg-[#0b111d]/95 px-3 text-xs text-white/80 shadow-[0_-8px_24px_rgba(0,0,0,0.25)] backdrop-blur">
-              <button type="button" className="flex h-7 items-center gap-2 rounded px-2 hover:bg-white/10" onClick={() => navigate("/")}>
-                <span className="grid size-4 place-items-center rounded-sm bg-primary text-[9px] font-bold text-primary-foreground">N</span>
-                برنامه‌ها
-              </button>
-              <Separator orientation="vertical" className="h-5 bg-white/15" />
-              <button
-                type="button"
-                className={cn("flex h-7 min-w-0 items-center gap-2 rounded px-2 text-start hover:bg-white/10", !windowMinimized && "bg-white/10")}
-                onClick={() => setWindowMinimized(false)}
-              >
-                <span className="grid size-4 place-items-center rounded-sm bg-primary/20 text-[9px] text-primary">{(title || "A").slice(0, 1)}</span>
-                <span className="max-w-48 truncate">{title}</span>
-              </button>
-              <span className="ms-auto font-mono text-[11px] text-white/55">
-                {new Date().toLocaleTimeString(locale === "fa" ? "fa-IR" : "en-US", { hour: "2-digit", minute: "2-digit" })}
-              </span>
-            </div>
+            <p className="terminal-label">
+              windows-desktop · {transport} · {dimensions.width ? `${dimensions.width}×${dimensions.height}` : "—"}
+            </p>
           </div>
-        )}
-        {dragActive && (
-          <div className="pointer-events-none absolute inset-3 z-10 grid place-items-center rounded-control border-2 border-dashed border-primary/70 bg-background/80 p-6 text-center backdrop-blur-sm">
-            <div>
-              <Files className="mx-auto size-8 text-primary" />
-              <p className="mt-2 text-sm font-semibold">فایل‌ها را برای چسباندن در کلیپ‌بورد نشست رها کنید</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                فایل‌ها ابتدا با سیاست انتقال بررسی و سپس در پوشه‌ی نشست قرار می‌گیرند.
-              </p>
-            </div>
-          </div>
-        )}
-        {filePasteBusy && (
-          <div
+          <Badge
+            variant={status === "connected" ? "success" : status === "reconnecting" ? "warning" : "destructive"}
+            className="gap-1"
             role="status"
             aria-live="polite"
-            className="absolute bottom-3 start-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-control border-line border-border bg-card/95 px-3 py-2 text-xs shadow-lg"
           >
-            <Loader2 className="size-3.5 animate-spin" /> {filePasteBusy}
+            <Signal className="size-3" /> {statusLabel(status, locale)}
+          </Badge>
+          <div className="hidden items-center gap-3 text-[11px] text-muted-foreground sm:flex">
+            <span className="mono">{fps} FPS</span>
+            <span className="mono">{latency === null ? "—" : `${latency} ms`}</span>
+            <span className="mono">{formatBytes(bandwidth)}/s</span>
           </div>
-        )}
-        {status !== "connected" && status !== "reconnecting" && (
-          <div className="absolute inset-0 grid place-items-center bg-background/85 p-6 text-center backdrop-blur-sm">
-            <div className="max-w-md">
-              <MonitorSmartphone className="mx-auto size-10 text-muted-foreground" />
-              <h2 className="mt-3 text-lg font-semibold">
-                {status === "ended" ? "نشست پایان یافت" : status === "disconnected" ? "اتصال نشست قطع شد" : "اتصال برقرار نشد"}
-              </h2>
-              <p className="mt-1 text-sm leading-7 text-muted-foreground">{error ?? "ممکن است میزبان آفلاین شده باشد یا دسترسی شما تغییر کرده باشد."}</p>
-              <div className="mt-4 flex justify-center gap-2">
-                <Button variant="outline" onClick={reconnectNow}>
-                  <RefreshCw /> تلاش دوباره
-                </Button>
-                <Button onClick={() => navigate("/")}>بازگشت به پرتال</Button>
-              </div>
-            </div>
-          </div>
-        )}
-      </main>
-
-      {keyboardOpen && (
-        <div className="border-t border-border bg-card/95 p-2">
-          <div className="mb-1 flex items-center justify-between text-[11px] text-muted-foreground">
-            <span>ورودی متنی برای صفحه‌های لمسی و صفحه‌کلید مجازی</span>
-            <button
-              type="button"
-              onClick={() => {
+          {monitors.length > 1 && (
+            <label className="flex items-center gap-1 text-[11px] text-muted-foreground">
+              <MonitorSmartphone className="size-3.5" aria-hidden="true" />
+              <span className="hidden md:inline">نمایشگر</span>
+              <Select
+                aria-label="نمایشگر نشست دسکتاپ"
+                value={monitorId === null ? "" : String(monitorId)}
+                onChange={(event) => changeMonitor(event.target.value)}
+                disabled={monitorBusy || status !== "connected"}
+                options={monitors.map((monitor, index) => ({
+                  value: String(monitor.id),
+                  label: `نمایشگر ${index + 1}${monitor.primary ? " (اصلی)" : ""} · ${monitor.width}×${monitor.height}`,
+                }))}
+                className="h-7 w-40 text-xs"
+              />
+            </label>
+          )}
+          <Separator orientation="vertical" className="hidden h-5 sm:block" />
+          <Button variant="ghost" size="icon" onClick={reconnectNow} aria-label="اتصال دوباره">
+            <RefreshCw className="size-4" />
+          </Button>
+          <Button variant="ghost" size="icon" onClick={() => setClipboardOpen(true)} aria-label="کلیپ‌بورد">
+            <Clipboard className="size-4" />
+          </Button>
+          <Button variant="ghost" size="icon" onClick={() => setFilesOpen(true)} aria-label="انتقال فایل">
+            <Files className="size-4" />
+          </Button>
+          <Button
+            id="session-keyboard-toggle"
+            variant="ghost"
+            size="icon"
+            onClick={() => {
+              if (keyboardOpen) {
                 setKeyboardOpen(false);
                 requestAnimationFrame(() => document.getElementById("session-keyboard-toggle")?.focus());
-              }}
-              className="min-h-8 px-2 underline"
-            >
-              بستن
-            </button>
+              } else {
+                setKeyboardOpen(true);
+              }
+            }}
+            aria-label="صفحه‌کلید"
+            aria-expanded={keyboardOpen}
+          >
+            <Keyboard className="size-4" aria-hidden="true" />
+          </Button>
+          <Button
+            variant={isFullscreen ? "outline" : "default"}
+            size="sm"
+            onClick={() => void toggleFullscreen()}
+            aria-label={isFullscreen ? t("session.exitFullscreen") : t("session.fullscreen")}
+            aria-pressed={isFullscreen}
+            title={isFullscreen ? t("session.exitFullscreen") : t("session.fullscreen")}
+          >
+            {isFullscreen ? <Minimize2 className="size-4" aria-hidden="true" /> : <Expand className="size-4" aria-hidden="true" />}
+            <span>{isFullscreen ? t("session.exitFullscreen") : t("session.fullscreen")}</span>
+          </Button>
+          <Button variant="destructive" size="sm" onClick={() => void endSession()}>
+            <Power className="size-4" /> پایان
+          </Button>
+        </header>
+      )}
+
+      {isDesktop ? (
+        <>
+          {status === "reconnecting" && (
+            <div className="flex items-center justify-center gap-2 border-b border-warning/30 bg-warning/10 px-3 py-1.5 text-xs text-warning">
+              <Loader2 className="size-3.5 animate-spin" /> تلاش برای اتصال دوباره به میزبان…
+            </div>
+          )}
+          {keyboardActive && (
+            <div role="status" className="flex items-center justify-center gap-2 border-b border-primary/30 bg-primary/10 px-3 py-1.5 text-xs text-primary">
+              <Keyboard className="size-3.5" aria-hidden="true" /> کیبورد به نشست متصل است؛ برای بازگشت به کنترل‌های صفحه <kbd className="rounded border border-primary/40 px-1">Esc</kbd> بزنید.
+            </div>
+          )}
+          {error && status !== "connected" && (
+            <div role="alert" className="flex items-center justify-center gap-2 border-b border-destructive/30 bg-destructive/10 px-3 py-1.5 text-xs text-destructive">
+              <WifiOff className="size-3.5" /> {error}
+            </div>
+          )}
+          {notice && (
+            <div role="status" className="flex items-center justify-between gap-2 border-b border-primary/30 bg-primary/10 px-3 py-1 text-xs text-primary">
+              <span>{notice}</span>
+              <button type="button" className="min-h-8 px-2 underline" onClick={() => setNotice(null)}>
+                بستن
+              </button>
+            </div>
+          )}
+
+          <main
+            ref={wrapRef}
+            aria-label="نشست ریموت"
+            className="remote-canvas-wrap relative flex min-h-0 flex-1 items-center justify-center overflow-hidden"
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+          >
+            <p id="remote-canvas-help" className="sr-only">
+              برای کنترل صفحه‌کلید ریموت، روی این ناحیه کلیک کنید یا با Tab به آن بروید. برای آزادی کیبورد و بازگشت به کنترل‌های صفحه، Escape بزنید.
+            </p>
+            {remoteSurface}
+            {dragActive && (
+              <div className="pointer-events-none absolute inset-3 z-10 grid place-items-center rounded-control border-2 border-dashed border-primary/70 bg-background/80 p-6 text-center backdrop-blur-sm">
+                <div>
+                  <Files className="mx-auto size-8 text-primary" />
+                  <p className="mt-2 text-sm font-semibold">فایل‌ها را برای چسباندن در کلیپ‌بورد نشست رها کنید</p>
+                  <p className="mt-1 text-xs text-muted-foreground">فایل‌ها ابتدا با سیاست انتقال بررسی و سپس در پوشه‌ی نشست قرار می‌گیرند.</p>
+                </div>
+              </div>
+            )}
+            {filePasteBusy && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="absolute bottom-3 start-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-control border-line border-border bg-card/95 px-3 py-2 text-xs shadow-lg"
+              >
+                <Loader2 className="size-3.5 animate-spin" /> {filePasteBusy}
+              </div>
+            )}
+            {status !== "connected" && status !== "reconnecting" && (
+              <div className="absolute inset-0 grid place-items-center bg-background/85 p-6 text-center backdrop-blur-sm">
+                <div className="max-w-md">
+                  <MonitorSmartphone className="mx-auto size-10 text-muted-foreground" />
+                  <h2 className="mt-3 text-lg font-semibold">
+                    {status === "ended" ? "نشست پایان یافت" : status === "disconnected" ? "اتصال نشست قطع شد" : "اتصال برقرار نشد"}
+                  </h2>
+                  <p className="mt-1 text-sm leading-7 text-muted-foreground">{error ?? "ممکن است میزبان آفلاین شده باشد یا دسترسی شما تغییر کرده باشد."}</p>
+                  <div className="mt-4 flex justify-center gap-2">
+                    <Button variant="outline" onClick={reconnectNow}>
+                      <RefreshCw /> تلاش دوباره
+                    </Button>
+                    <Button onClick={() => navigate("/")}>بازگشت به پرتال</Button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </main>
+
+          {keyboardOpen && <div className="border-t border-border bg-card/95 p-2">{keyboardPanel}</div>}
+        </>
+      ) : (
+        <main
+          ref={wrapRef}
+          aria-label="نشست ریموت"
+          className="relative min-h-0 flex-1 overflow-hidden"
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+        >
+          <p id="remote-canvas-help" className="sr-only">
+            برای کنترل صفحه‌کلید ریموت، روی ناحیه‌ی برنامه کلیک کنید یا با Tab به آن بروید. برای آزادسازی کیبورد و بازگشت به کنترل‌های نشست، Escape بزنید.
+          </p>
+          <RemoteAppDesktop
+            appId={appId || id}
+            appName={title}
+            appIcon={appMeta?.icon}
+            appCategory={appMeta?.category}
+            connected={status === "connected"}
+            statusLabel={statusLabel(status, locale)}
+            statusTone={statusTone}
+            metrics={{ fps, latency, bandwidth }}
+            quality={quality}
+            qualityOptions={qualityOptions}
+            onQualityChange={changeQuality}
+            isFullscreen={isFullscreen}
+            onToggleFullscreen={() => void toggleFullscreen()}
+            onBackToPortal={() => navigate("/")}
+            onOpenClipboard={() => setClipboardOpen(true)}
+            onOpenFiles={() => setFilesOpen(true)}
+            keyboardOpen={keyboardOpen}
+            onToggleKeyboard={() => setKeyboardOpen((open) => !open)}
+            onExit={() => void endSession()}
+            frame={dimensions}
+            captureScale={captureScale}
+            onRemoteResize={requestRemoteResize}
+          >
+            {remoteSurface}
+          </RemoteAppDesktop>
+
+          <div className="pointer-events-none absolute inset-x-3 top-3 z-40 flex flex-col items-center gap-2">
+            {status === "reconnecting" && (
+              <div role="status" className="pointer-events-auto flex items-center gap-2 rounded-control border border-warning/40 bg-card/95 px-3 py-1.5 text-xs text-warning shadow-lg backdrop-blur">
+                <Loader2 className="size-3.5 animate-spin" /> تلاش برای اتصال دوباره به میزبان…
+              </div>
+            )}
+            {keyboardActive && (
+              <div role="status" className="pointer-events-auto flex items-center gap-2 rounded-control border border-primary/40 bg-card/95 px-3 py-1.5 text-xs text-primary shadow-lg backdrop-blur">
+                <Keyboard className="size-3.5" aria-hidden="true" /> کیبورد به نشست متصل است؛ برای بازگشت به کنترل‌ها <kbd className="rounded border border-primary/40 px-1">Esc</kbd> بزنید.
+              </div>
+            )}
+            {notice && (
+              <div role="status" className="pointer-events-auto flex max-w-xl items-center justify-between gap-3 rounded-control border border-primary/40 bg-card/95 px-3 py-1.5 text-xs text-primary shadow-lg backdrop-blur">
+                <span>{notice}</span>
+                <button type="button" className="min-h-8 px-2 underline" onClick={() => setNotice(null)}>
+                  بستن
+                </button>
+              </div>
+            )}
           </div>
-          <textarea
-            id="session-keyboard-input"
-            autoFocus
-            aria-label="ورودی متنی ریموت"
-            className="h-16 w-full resize-none rounded-control border-line border-border bg-background p-2 text-sm"
-            dir="auto"
-            placeholder="متن را اینجا تایپ کنید و Enter بزنید؛ مستقیم به نشست ارسال می‌شود."
-            onKeyDown={(event) => {
-              event.stopPropagation();
-              if (event.key === "Enter") {
-                event.preventDefault();
-                send({ type: "input", event: { kind: "key", action: "down", code: "Enter", key: "Enter" } });
-                send({ type: "input", event: { kind: "key", action: "up", code: "Enter", key: "Enter" } });
-              }
-            }}
-            onInput={(event) => {
-              const text = (event.target as HTMLTextAreaElement).value;
-              if (text) {
-                send({ type: "input", event: { kind: "key", action: "down", code: "Unidentified", key: text, text } });
-                (event.target as HTMLTextAreaElement).value = "";
-              }
-            }}
-          />
-        </div>
+
+          {dragActive && (
+            <div className="pointer-events-none absolute inset-x-2 top-2 bottom-14 z-30 grid place-items-center rounded-control border-2 border-dashed border-primary/70 bg-background/80 p-6 text-center backdrop-blur-sm">
+              <div>
+                <Files className="mx-auto size-8 text-primary" />
+                <p className="mt-2 text-sm font-semibold">فایل‌ها را برای چسباندن در کلیپ‌بورد نشست رها کنید</p>
+                <p className="mt-1 text-xs text-muted-foreground">فایل‌ها ابتدا با سیاست انتقال بررسی و سپس در پوشه‌ی نشست قرار می‌گیرند.</p>
+              </div>
+            </div>
+          )}
+          {filePasteBusy && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="absolute bottom-14 start-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-control border-line border-border bg-card/95 px-3 py-2 text-xs shadow-lg"
+            >
+              <Loader2 className="size-3.5 animate-spin" /> {filePasteBusy}
+            </div>
+          )}
+          {keyboardOpen && (
+            <div className="absolute inset-x-3 bottom-14 z-40 rounded-surface border-line border-border bg-card/95 p-2 shadow-2xl backdrop-blur">
+              {keyboardPanel}
+            </div>
+          )}
+          {status !== "connected" && status !== "reconnecting" && (
+            <div className="absolute inset-x-0 top-0 bottom-12 z-40 grid place-items-center bg-background/85 p-6 text-center backdrop-blur-sm">
+              <div className="max-w-md rounded-surface border-line border-border bg-card/95 p-6 shadow-2xl">
+                <MonitorSmartphone className="mx-auto size-10 text-muted-foreground" />
+                <h2 className="mt-3 text-lg font-semibold">
+                  {status === "ended" ? "نشست پایان یافت" : status === "disconnected" ? "اتصال نشست قطع شد" : "اتصال برقرار نشد"}
+                </h2>
+                <p className="mt-1 text-sm leading-7 text-muted-foreground">{error ?? "ممکن است میزبان آفلاین شده باشد یا دسترسی شما تغییر کرده باشد."}</p>
+                <div className="mt-4 flex justify-center gap-2">
+                  <Button variant="outline" onClick={reconnectNow}>
+                    <RefreshCw /> تلاش دوباره
+                  </Button>
+                  <Button onClick={() => navigate("/")}>بازگشت به پرتال</Button>
+                </div>
+              </div>
+            </div>
+          )}
+        </main>
       )}
 
       <Dialog
@@ -1272,19 +1296,21 @@ export function SessionPage() {
 
       <SessionFilesDialog open={filesOpen} onOpenChange={setFilesOpen} sessionId={id} />
 
-      <footer className="hidden shrink-0 items-center justify-between border-t border-border bg-card/70 px-4 py-1.5 text-[10px] text-muted-foreground sm:flex">
-        <span className="flex items-center gap-2">
-          <Gauge className="size-3" /> کیفیت
-          <Select
-            aria-label="کیفیت نشست"
-            value={quality}
-            onChange={(event) => changeQuality(event.target.value)}
-            options={Object.entries(QUALITY_PRESETS).map(([value, preset]) => ({ value, label: preset.label }))}
-            className="h-7 w-32 text-xs"
-          />
-        </span>
-        <span>{isDesktop ? t("session.desktopSharedNote") : "پیکسل‌های ریموت هرگز برای RTL آینه نمی‌شوند · Frame transport: WebSocket fallback"}</span>
-      </footer>
+      {isDesktop && (
+        <footer className="hidden shrink-0 items-center justify-between border-t border-border bg-card/70 px-4 py-1.5 text-[10px] text-muted-foreground sm:flex">
+          <span className="flex items-center gap-2">
+            <Gauge className="size-3" /> کیفیت
+            <Select
+              aria-label="کیفیت نشست"
+              value={quality}
+              onChange={(event) => changeQuality(event.target.value)}
+              options={qualityOptions}
+              className="h-7 w-32 text-xs"
+            />
+          </span>
+          <span>{t("session.desktopSharedNote")}</span>
+        </footer>
+      )}
     </div>
   );
 }

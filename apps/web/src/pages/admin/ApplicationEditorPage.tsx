@@ -42,6 +42,7 @@ import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { EmptyPanel, ErrorPanel, LoadingPanel, PageHeader, StatusBadge } from "../../components/common";
+import { AppIcon } from "../../components/AppIcon";
 import type { AdminApplication, HostRow } from "../../lib/types";
 
 const DAYS = [
@@ -529,7 +530,10 @@ export function ApplicationEditorPage() {
                   </Field>
                 </div>
                 <Field label="نشانی آیکون (اختیاری)" htmlFor="app-icon" hint="https یا data:image/png/jpeg/webp">
-                  <Input id="app-icon" dir="ltr" value={form.icon} onChange={(e) => setForm({ ...form, icon: e.target.value })} />
+                  <div className="flex items-center gap-2">
+                    <AppIcon icon={form.icon} name={form.name || "N"} kind={form.kind} category={form.category} size="md" />
+                    <Input id="app-icon" dir="ltr" value={form.icon} onChange={(e) => setForm({ ...form, icon: e.target.value })} />
+                  </div>
                 </Field>
                 <Field label="وضعیت انتشار" htmlFor="app-enabled">
                   <div className="flex h-10 items-center gap-3 rounded-field border-line border-border px-3">
