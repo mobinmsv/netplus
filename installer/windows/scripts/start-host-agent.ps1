@@ -84,6 +84,18 @@ function Quote-ProcessArgument {
   return $Value
 }
 
+function Get-ComparableOrigin {
+  param([string]$Value)
+  try {
+    $uri = [Uri]$Value
+    $hostName = $uri.Host.ToLowerInvariant()
+    if ($hostName -eq 'localhost' -or $hostName -eq '::1' -or $hostName -eq '[::1]') { $hostName = '127.0.0.1' }
+    return ('{0}://{1}:{2}' -f $uri.Scheme.ToLowerInvariant(), $hostName, $uri.Port)
+  } catch {
+    return $Value.TrimEnd('/').ToLowerInvariant()
+  }
+}
+
 function Show-Status {
   Write-Host ''
   Write-Host 'NetPlus Host Agent status' -ForegroundColor Cyan
@@ -169,7 +181,7 @@ if ($configExists -and $manifestOrigin) {
   $existing = $null
   try { $existing = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json } catch { }
   $existingOrigin = if ($existing -and $existing.server) { ([string]$existing.server).TrimEnd('/') } else { '' }
-  if ($existingOrigin -and ($existingOrigin -ne $manifestOrigin)) {
+  if ($existingOrigin -and ((Get-ComparableOrigin $existingOrigin) -ne (Get-ComparableOrigin $manifestOrigin))) {
     if ($Autostart -or $NoPrompt) {
       Write-AgentLog ("Agent config points to " + $existingOrigin + " but installed server is " + $manifestOrigin + "; re-enrollment is required")
       Write-Host 'The saved agent config points to a different NetPlus server. Delete the config or run the Start Menu launcher and re-enroll.' -ForegroundColor Yellow
@@ -238,7 +250,7 @@ if ($serverUri.Scheme -eq 'http:' -and -not $AllowHttp) {
 # The beta agent runs without OS launch isolation. Require an explicit
 # acknowledgement for every manual start; autostart is allowed only after that
 # acknowledgement has been recorded for this Windows user.
-if (-not $IsolationOff -and -not $Autostart) {
+if (-not $IsolationOff -and -not $Autostart -and -not (Test-Path -LiteralPath $IsolationAckPath -PathType Leaf)) {
   Write-Host ''
   Write-Host 'BETA SECURITY NOTICE' -ForegroundColor Yellow
   Write-Host 'OS-level launch isolation is not complete. This agent will run with --isolation off.' -ForegroundColor Yellow
