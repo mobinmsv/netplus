@@ -179,7 +179,9 @@ Copy-Item -LiteralPath (Join-Path $ReleaseArtifacts 'api\dist\index.js') -Destin
 Copy-Item -Path (Join-Path $ReleaseArtifacts 'api\migrations\*.sql') -Destination (Join-Path $serverStage 'api\migrations')
 Copy-Item -LiteralPath (Join-Path $ReleaseArtifacts 'api\package.json') -Destination (Join-Path $serverStage 'api')
 Copy-Item -LiteralPath (Join-Path $ReleaseArtifacts 'host-agent\package.json') -Destination (Join-Path $agentStage 'app')
-Copy-Item -LiteralPath (Join-Path $ReleaseArtifacts 'host-agent\dist\index.js') -Destination (Join-Path $agentStage 'app\dist')
+# Include the Windows Graphics Capture helper and any other host-agent dist
+# assets, not only the Node entrypoint.
+Copy-Item -Path (Join-Path $ReleaseArtifacts 'host-agent\dist\*') -Destination (Join-Path $agentStage 'app\dist') -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $SourceSnapshot 'bootstrap.js') -Destination (Join-Path $serverStage 'api\dist')
 Copy-Item -LiteralPath (Join-Path $SourceSnapshot 'enroll-agent.js') -Destination (Join-Path $agentStage 'app')
 Copy-Item -Path (Join-Path $ReleaseArtifacts 'web\dist\*') -Destination (Join-Path $serverStage 'web\dist') -Recurse
