@@ -128,7 +128,7 @@ Host agent: files are stored under `NETPLUS_AGENT_FILE_TRANSFER_ROOT` when set, 
 - `tests/unit/file-transfer-token.test.ts` — HMAC round-trip, tamper, wrong secret, expiry, malformed claims.
 - `tests/unit/file-transfer-validation.test.ts` — shared filename/path/extension rules.
 - `tests/windows/file-transfer.test.ts` — opt-in real Windows NTFS smoke (`NETPLUS_REAL_FILE_TRANSFER=1`), passed on this host.
-- `tests/windows/clipboard-explorer.test.ts` — opt-in real Windows CF_HDROP acceptance (`NETPLUS_REAL_CLIPBOARD=1`), 3 passed on this host: native write/read round-trip, remote-list filtering against download roots, and a two-file agent-confined list pasted by Explorer into a real folder with content verification.
+- `tests/windows/clipboard-explorer.test.ts` — opt-in real Windows CF_HDROP acceptance (`NETPLUS_REAL_CLIPBOARD=1`), 3 passed on this host: native write/read round-trip, remote-list filtering against download roots, and a two-file agent-confined list pasted by Explorer into a real folder with content verification. Transcript and foreground limitation: `docs/evidence/clipboard-explorer-acceptance-2026-12-04.md`.
 
 Run:
 
