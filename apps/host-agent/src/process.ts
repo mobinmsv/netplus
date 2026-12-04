@@ -185,14 +185,11 @@ export function launchProcess(spec: LaunchSpec): LaunchedProcess {
     throw new Error("Process did not start");
   }
   assignToJob(job, child.pid);
-  // Regression: when the root process exits on its own, descendants it created
-  // (helpers, installers, launchers) may still be alive in the job. Without this
-  // handler the job handle stayed open forever, KILL_ON_JOB_CLOSE never fired,
-  // and the orphaned tree survived the session. Terminating/closing the job on
-  // natural exit makes the session's process tree end with the session.
-  child.once("exit", () => {
-    if (!terminated) disposeJob();
-  });
+  // Do not close the job when the root process exits. Firefox and some Electron
+  // launchers exit 0 immediately after handing off to a new process that inherits
+  // this job; closing it would kill the real application before its window
+  // appears. The session owner decides: keep the job while a delegated window is
+  // alive, and call terminate() when the session ends or the launch fails.
   const terminate = async () => {
     if (terminated) return;
     terminated = true;

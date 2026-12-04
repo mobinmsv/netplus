@@ -787,7 +787,7 @@ export class HostAgent {
           workingDirectory: app.workingDirectory,
           environment: app.environment,
         });
-        const window = await waitForWindow(process.pid, 20_000, () => this.stopped, app.executablePath);
+        const window = await waitForWindow(process.pid, 45_000, () => this.stopped, app.executablePath);
         if (!window) {
           await process.terminate();
           this.failSession(sessionId, "no_visible_window");
@@ -810,7 +810,7 @@ export class HostAgent {
           desktopMode: "none",
         });
         process = isolated;
-        const window = await waitForWindow(isolated.pid, 20_000, () => this.stopped, app.executablePath);
+        const window = await waitForWindow(isolated.pid, 45_000, () => this.stopped, app.executablePath);
         if (!window) {
           await isolated.terminate();
           this.failSession(sessionId, "no_visible_window");
@@ -869,6 +869,9 @@ export class HostAgent {
         }
         session.stopped = true;
         this.send({ type: "session.status", sessionId, status: "ended", reason: `process_exit_${code ?? "unknown"}` });
+        // The root process is gone but its job may still contain helper
+        // processes. There is no window to keep, so end the tree explicitly.
+        void process?.terminate().catch(() => undefined);
         this.cleanupSession(session);
       });
       this.send({

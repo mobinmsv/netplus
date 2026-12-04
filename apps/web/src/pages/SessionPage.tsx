@@ -557,12 +557,17 @@ export function SessionPage() {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
     const rect = canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return { x: 0, y: 0 };
-    // The canvas element itself is already the aspect-fit content box, so its
-    // border box maps 1:1 to the visible remote pixels. Letterboxing, when the
-    // remote window is fixed-size, lives outside this element.
-    const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-    const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+    if (!rect.width || !rect.height || !canvas.width || !canvas.height) return { x: 0, y: 0 };
+    // The canvas is displayed with object-fit: contain. Compute the real drawn
+    // rectangle (excluding letterbox bars) so a click on a fixed-aspect remote
+    // window maps to the same pixel instead of being stretched to the element.
+    const scale = Math.min(rect.width / canvas.width, rect.height / canvas.height);
+    const drawnWidth = canvas.width * scale;
+    const drawnHeight = canvas.height * scale;
+    const left = rect.left + (rect.width - drawnWidth) / 2;
+    const top = rect.top + (rect.height - drawnHeight) / 2;
+    const x = Math.max(0, Math.min(1, (event.clientX - left) / drawnWidth));
+    const y = Math.max(0, Math.min(1, (event.clientY - top) / drawnHeight));
     return { x, y };
   };
 
