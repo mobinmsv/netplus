@@ -8,7 +8,7 @@ export { analyzeFrameBlackness } from "./frame-analysis.js";
 export type { FrameBlackness, FrameBlacknessOptions } from "./frame-analysis.js";
 
 export type CaptureTarget =
-  | { kind: "window"; window: Window; hwnd: number; pid: number }
+  | { kind: "window"; window: Window; hwnd: number; pid: number; rootPid?: number; executablePath?: string }
   | { kind: "desktop"; monitor: Monitor };
 
 export type CaptureSource = "window" | "desktop" | "composited-screen";
@@ -82,6 +82,7 @@ export async function waitForWindow(
     const candidates = Window.all()
       .filter((window) => processIds.has(window.pid()))
       .filter((window) => !window.isMinimized())
+      .filter((window) => isWindowVisible(window.id()))
       .filter((window) => window.width() > 80 && window.height() > 50)
       .filter((window) => window.title().trim().length > 0)
       .sort((a, b) => b.z() - a.z());
@@ -93,17 +94,30 @@ export async function waitForWindow(
 
 export function refreshWindow(target: CaptureTarget): CaptureTarget {
   if (target.kind === "desktop") return target;
-  const candidates = Window.all()
-    .filter((window) => window.pid() === target.pid)
-    .filter((window) => !window.isMinimized())
-    .filter((window) => window.width() > 80 && window.height() > 50)
-    .sort((a, b) => b.z() - a.z());
+  const visibleCandidates = () =>
+    Window.all()
+      .filter((window) => !window.isMinimized())
+      .filter((window) => isWindowVisible(window.id()))
+      .filter((window) => window.width() > 80 && window.height() > 50)
+      .sort((a, b) => b.z() - a.z());
+  let candidates = visibleCandidates().filter((window) => window.pid() === target.pid);
   // Prefer the same HWND while it is still alive; otherwise take the top window
   // that belongs to the launched process. Windows of other processes are never
   // captured in application-only mode.
-  const same = candidates.find((window) => window.id() === target.hwnd);
-  const chosen = same ?? candidates[0];
-  return chosen ? { kind: "window", window: chosen, hwnd: chosen.id(), pid: target.pid } : target;
+  let chosen = candidates.find((window) => window.id() === target.hwnd) ?? candidates[0];
+  if (!chosen && target.rootPid) {
+    // A browser/Electron child window can disappear while another delegated
+    // instance remains. Try the root process tree and the authorized executable
+    // before declaring the session closed.
+    const pids = getProcessDescendants(target.rootPid);
+    if (target.executablePath) {
+      for (const id of getProcessIdsByExecutableName(target.executablePath)) pids.add(id);
+    }
+    chosen = visibleCandidates().find((window) => pids.has(window.pid()));
+  }
+  return chosen
+    ? { kind: "window", window: chosen, hwnd: chosen.id(), pid: chosen.pid(), rootPid: target.rootPid, executablePath: target.executablePath }
+    : target;
 }
 
 async function encodeFrame(

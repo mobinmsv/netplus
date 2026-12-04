@@ -763,7 +763,7 @@ export class HostAgent {
           this.failSession(sessionId, "no_visible_window");
           return;
         }
-        target = { kind: "window", window, hwnd: window.id(), pid: window.pid() };
+        target = { kind: "window", window, hwnd: window.id(), pid: window.pid(), rootPid: process.pid, executablePath: app.executablePath };
         focusWindow(window.id());
       } else {
         if (!this.isolationRoot) {
@@ -786,7 +786,7 @@ export class HostAgent {
           this.failSession(sessionId, "no_visible_window");
           return;
         }
-        target = { kind: "window", window, hwnd: window.id(), pid: window.pid() };
+        target = { kind: "window", window, hwnd: window.id(), pid: window.pid(), rootPid: process.pid, executablePath: app.executablePath };
         focusWindow(window.id());
       }
       const session: RunningSession = {
@@ -823,12 +823,7 @@ export class HostAgent {
         // Browsers and Electron launchers commonly exit 0 after handing the
         // visible window to an already-running instance. Do not end a valid
         // delegated-window session just because the launcher process exited.
-        if (
-          code === 0 &&
-          session.target.kind === "window" &&
-          session.target.pid !== process.pid &&
-          isWindowVisible(session.target.hwnd)
-        ) {
+        if (session.target.kind === "window" && isWindowVisible(session.target.hwnd)) {
           console.warn("[agent] launcher exited; delegated app window remains active");
           return;
         }
@@ -874,6 +869,10 @@ export class HostAgent {
       try {
         if (session.target.kind === "window") {
           session.target = refreshWindow(session.target);
+          if (session.target.kind === "window" && !isWindowVisible(session.target.hwnd)) {
+            void this.stopSession(session.id, "window_closed", true);
+            return;
+          }
           if (session.target.kind === "window" && session.target.window.title()) session.windowTitle = session.target.window.title();
         }
         if (this.ws?.readyState !== WebSocket.OPEN || (this.ws?.bufferedAmount ?? 0) > MAX_BUFFERED) {
