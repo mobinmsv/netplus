@@ -23,6 +23,7 @@ const healthyChecks: IsolationCheck[] = [
   { id: "job-object", ok: true },
   { id: "session-directory", ok: true },
   { id: "foreground-query", ok: true },
+  { id: "appcontainer-boundary", ok: true },
 ];
 
 function health(overrides: Partial<IsolationHealth> = {}): IsolationHealth {

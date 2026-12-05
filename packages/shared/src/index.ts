@@ -4,6 +4,7 @@ export * from "./schemas.js";
 export * from "./files.js";
 export * from "./protocol.js";
 export * from "./isolation.js";
+export * from "./rdp.js";
 
 export const PRODUCT = {
   name: "NetPlus",

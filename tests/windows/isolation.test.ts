@@ -102,9 +102,14 @@ describe.skipIf(!WINDOWS)("Windows isolation primitives (opt-in, harmless built-
     expect(byId.get("private-desktop")?.ok, byId.get("private-desktop")?.detail).toBe(true);
     expect(byId.get("session-directory")?.ok, byId.get("session-directory")?.detail).toBe(true);
     expect(byId.get("foreground-query")?.ok, byId.get("foreground-query")?.detail).toBe(true);
-    // The adapter is honest that the file boundary is ACL-only until an
-    // AppContainer launch adapter is verified. The production gate refuses it.
-    expect(health.fileBoundary).toBe("acl-only");
+    // The measured AppContainer launch probe applies the profile SID to a real
+    // child token, so the host may report the stronger boundary. If the probe
+    // fails, the adapter keeps the ACL-only value and the production gate
+    // refuses restricted launches.
+    expect(byId.get("appcontainer-boundary")?.ok, byId.get("appcontainer-boundary")?.detail).toBe(true);
+    expect(health.fileBoundary).toBe("appcontainer");
+    // The lab flag keeps the unconfigured approved-executables policy as a
+    // warning, so the healthy primitives are degraded rather than unhealthy.
     expect(health.status).toBe("degraded");
   }, 60_000);
 

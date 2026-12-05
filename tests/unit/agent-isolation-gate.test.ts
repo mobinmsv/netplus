@@ -61,6 +61,7 @@ function health(status: IsolationHealth["status"], code: string | null): Isolati
       { id: "job-object", ok: true },
       { id: "session-directory", ok: true },
       { id: "foreground-query", ok: true },
+      { id: "appcontainer-boundary", ok: true },
     ],
     privateDesktop: "not-used",
     fileBoundary: "appcontainer",

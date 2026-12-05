@@ -9,6 +9,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { PortalPage } from "./pages/PortalPage";
 import { MySessionsPage } from "./pages/MySessionsPage";
 import { SessionPage } from "./pages/SessionPage";
+import { RdpSessionPage } from "./pages/RdpSessionPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { OverviewPage } from "./pages/admin/OverviewPage";
 import { UsersPage } from "./pages/admin/UsersPage";
@@ -103,6 +104,14 @@ export function App() {
         element={
           <RequireAuth>
             <SessionPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/rdp/:targetId"
+        element={
+          <RequireAuth>
+            <RdpSessionPage />
           </RequireAuth>
         }
       />

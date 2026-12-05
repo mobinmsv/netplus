@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:555efe24-fbf1-5dbf-a959-a352cedd0a84",
+  "serialNumber": "urn:uuid:8dd01e37-081c-5e4c-a7bc-f0b51c94f1f8",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-02T21:22:49.963Z",
+    "timestamp": "2026-12-05T04:31:04.012Z",
     "tools": [
       {
         "vendor": "NetPlus",
@@ -21,7 +21,7 @@
     "properties": [
       {
         "name": "netplus:pnpmLockSha256",
-        "value": "555efe24fbf16dbfd959a352cedd0a84b7e40a72593a55a6ef777fd9287b088f"
+        "value": "8dd01e37081cbe4c17bcf0b51c94f1f8747a723dc0d4808b66e3c761d0ed88d9"
       },
       {
         "name": "netplus:scope",
@@ -2240,6 +2240,33 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/maxmind@5.1.1",
+      "name": "maxmind",
+      "version": "5.1.1",
+      "purl": "pkg:npm/maxmind@5.1.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "description": "IP lookup using Maxmind databases",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/runk/node-maxmind"
+        }
+      ],
+      "properties": [
+        {
+          "name": "netplus:licenseSource",
+          "value": "pnpm licenses list --json --prod"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/mime@3.0.0",
       "name": "mime",
       "version": "3.0.0",
@@ -2310,6 +2337,33 @@
         {
           "type": "website",
           "url": "https://github.com/isaacs/minipass#readme"
+        }
+      ],
+      "properties": [
+        {
+          "name": "netplus:licenseSource",
+          "value": "pnpm licenses list --json --prod"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/mmdb-lib@3.0.5",
+      "name": "mmdb-lib",
+      "version": "3.0.5",
+      "purl": "pkg:npm/mmdb-lib@3.0.5",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "description": "Maxmind DB (MMDB) Library",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/runk/mmdb-lib"
         }
       ],
       "properties": [
@@ -3714,6 +3768,33 @@
         {
           "type": "website",
           "url": "https://github.com/mcollina/thread-stream#readme"
+        }
+      ],
+      "properties": [
+        {
+          "name": "netplus:licenseSource",
+          "value": "pnpm licenses list --json --prod"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/tiny-lru@13.1.1",
+      "name": "tiny-lru",
+      "version": "13.1.1",
+      "purl": "pkg:npm/tiny-lru@13.1.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "description": "A fast, lightweight LRU (Least Recently Used) cache for JavaScript with O(1) operations and optional TTL support.",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/avoidwork/tiny-lru"
         }
       ],
       "properties": [

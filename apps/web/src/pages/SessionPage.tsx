@@ -25,6 +25,7 @@ import {
   type ClipboardFileInfo,
   type CursorShape,
   type MonitorInfo,
+  type RemoteWindowState,
   type ServerToClient,
 } from "@netplus/shared";
 import {
@@ -40,8 +41,10 @@ import {
   wsUrl,
 } from "../lib/api";
 import { useI18n } from "../lib/i18n";
+import { fitFrame, mapPointerToRemote } from "../lib/remote-pointer";
 import { SessionFilesDialog } from "../components/SessionFilesDialog";
 import { RemoteAppDesktop } from "../components/RemoteAppDesktop";
+import type { PortalApplication } from "../lib/types";
 
 type ConnectionStatus = "connecting" | "connected" | "reconnecting" | "disconnected" | "ended" | "error";
 
@@ -94,73 +97,94 @@ function captureSourceLabel(source: CaptureSource, locale: string): string {
   }
 }
 
-const CURSOR_STROKE = {
-  stroke: "white",
-  strokeWidth: 1.6,
-  strokeLinecap: "round",
-  strokeLinejoin: "round",
-  paintOrder: "stroke",
-} as const;
+const CURSOR_DARK = "#0b0f18";
+const CURSOR_LIGHT = "#ffffff";
+const ARROW_PATH = "M5 2.5 5 20.5l4.8-4.9 3.4 6.9 3-1.5-3.3-6.7h6.6Z";
 
-/** Small, self-contained glyphs. They are decorative; the local cursor stays visible. */
+/**
+ * A dark halo under a light stroke keeps line cursors legible on both light
+ * application windows and dark desktops. The arrow uses the Windows pointer
+ * convention instead: a white fill with a dark outline.
+ */
+function StrokedPath({ d }: { d: string }) {
+  return (
+    <>
+      <path d={d} fill="none" stroke={CURSOR_DARK} strokeWidth={3.4} strokeLinecap="round" strokeLinejoin="round" />
+      <path d={d} fill="none" stroke={CURSOR_LIGHT} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  );
+}
+
+/** Standard Windows-style remote pointer glyphs. */
 function RemoteCursorGlyph({ shape }: { shape: CursorShape }) {
-  const dark = "#0b0f18";
   let glyph: React.ReactNode;
   switch (shape) {
     case "ibeam":
-      glyph = <path d="M9 4h6M12 4v16M9 20h6" fill="none" {...CURSOR_STROKE} />;
+      glyph = <StrokedPath d="M9 4h6M12 4v16M9 20h6" />;
       break;
     case "hand":
       glyph = (
-        <path
-          d="M9 11V6.5a1.5 1.5 0 0 1 3 0V11m0-.5V5a1.5 1.5 0 0 1 3 0v6m0 0V7a1.5 1.5 0 0 1 3 0v7c0 4-2.5 7-6.5 7S6 18 6 14.5V11a1.5 1.5 0 0 1 3 0v2"
-          fill="none"
-          {...CURSOR_STROKE}
-        />
+        <StrokedPath d="M9 11V6.5a1.5 1.5 0 0 1 3 0V11m0-.5V5a1.5 1.5 0 0 1 3 0v6m0 0V7a1.5 1.5 0 0 1 3 0v7c0 4-2.5 7-6.5 7S6 18 6 14.5V11a1.5 1.5 0 0 1 3 0v2" />
       );
       break;
     case "sizeall":
-      glyph = <path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3" fill="none" {...CURSOR_STROKE} />;
+      glyph = <StrokedPath d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3" />;
       break;
     case "sizenesw":
-      glyph = <path d="M4 20 20 4M4 20v-5M4 20h5M20 4v5M20 4h-5" fill="none" {...CURSOR_STROKE} />;
+      glyph = <StrokedPath d="M4 20 20 4M4 20v-5M4 20h5M20 4v5M20 4h-5" />;
       break;
     case "sizens":
-      glyph = <path d="M12 3v18M9 6l3-3 3 3M9 18l3 3 3-3" fill="none" {...CURSOR_STROKE} />;
+      glyph = <StrokedPath d="M12 3v18M9 6l3-3 3 3M9 18l3 3 3-3" />;
       break;
     case "sizewe":
-      glyph = <path d="M3 12h18M6 9l-3 3 3 3M18 9l3 3-3 3" fill="none" {...CURSOR_STROKE} />;
+      glyph = <StrokedPath d="M3 12h18M6 9l-3 3 3 3M18 9l3 3-3 3" />;
       break;
     case "wait":
-      glyph = <path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9" fill="none" {...CURSOR_STROKE} />;
+      glyph = <StrokedPath d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9" />;
       break;
     case "cross":
-      glyph = <path d="M12 2v4M12 18v4M2 12h4M18 12h4" fill="none" {...CURSOR_STROKE} />;
+      glyph = <StrokedPath d="M12 2v4M12 18v4M2 12h4M18 12h4" />;
       break;
     case "help":
       glyph = (
         <>
-          <circle cx="12" cy="12" r="9" fill={dark} {...CURSOR_STROKE} />
-          <path d="M9.5 9.2a2.6 2.6 0 1 1 3.9 2.3c-.9.5-1.4 1.1-1.4 2.2" fill="none" {...CURSOR_STROKE} />
-          <circle cx="12" cy="17" r="0.9" fill="white" />
+          <circle cx="12" cy="12" r="9" fill={CURSOR_LIGHT} stroke={CURSOR_DARK} strokeWidth={1.6} />
+          <path
+            d="M9.5 9.2a2.6 2.6 0 1 1 3.9 2.3c-.9.5-1.4 1.1-1.4 2.2"
+            fill="none"
+            stroke={CURSOR_DARK}
+            strokeWidth={1.8}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="12" cy="17" r="1" fill={CURSOR_DARK} />
         </>
       );
       break;
     case "no":
       glyph = (
         <>
-          <circle cx="12" cy="12" r="9" fill="none" {...CURSOR_STROKE} />
-          <path d="M5.6 5.6 18.4 18.4" fill="none" {...CURSOR_STROKE} />
+          <circle cx="12" cy="12" r="9" fill={CURSOR_LIGHT} stroke={CURSOR_DARK} strokeWidth={1.6} />
+          <path d="M5.6 5.6 18.4 18.4" fill="none" stroke={CURSOR_DARK} strokeWidth={1.8} strokeLinecap="round" />
         </>
       );
       break;
     case "arrow":
     default:
-      glyph = <path d="M5 2.5 5 20.5l4.8-4.9 3.4 6.9 3-1.5-3.3-6.7h6.6Z" fill={dark} {...CURSOR_STROKE} />;
+      glyph = (
+        <path
+          d={ARROW_PATH}
+          fill={CURSOR_LIGHT}
+          stroke={CURSOR_DARK}
+          strokeWidth={2}
+          strokeLinejoin="round"
+          paintOrder="stroke"
+        />
+      );
       break;
   }
   return (
-    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" className="drop-shadow-[0_0_1px_rgba(255,255,255,0.9)] drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]">
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" className="drop-shadow-[0_1px_2px_rgba(0,0,0,0.55)]">
       {glyph}
     </svg>
   );
@@ -190,7 +214,8 @@ export function SessionPage() {
   const pingSentRef = React.useRef<number | null>(null);
   const bytesWindowRef = React.useRef<{ at: number; bytes: number }>({ at: Date.now(), bytes: 0 });
   const frameWindowRef = React.useRef({ at: Date.now(), frames: 0 });
-  const lastPointer = React.useRef<{ x: number; y: number; at: number } | null>(null);
+  const pendingPointer = React.useRef<{ x: number; y: number } | null>(null);
+  const pointerFrame = React.useRef<number | null>(null);
   const pasteWaiterRef = React.useRef<{
     resolve: (result: { ok: boolean; count?: number; error?: string }) => void;
     timer: number;
@@ -223,6 +248,11 @@ export function SessionPage() {
   const [monitorBusy, setMonitorBusy] = React.useState(false);
   const [transport, setTransport] = React.useState("websocket-frames");
   const [remoteCursor, setRemoteCursor] = React.useState<{ visible: boolean; x: number; y: number; shape: CursorShape } | null>(null);
+  const [remoteWindowState, setRemoteWindowState] = React.useState<RemoteWindowState | null>(null);
+  const [firstFrameReady, setFirstFrameReady] = React.useState(false);
+  const [desktopApps, setDesktopApps] = React.useState<PortalApplication[]>([]);
+  const firstFrameRef = React.useRef(false);
+  const firstFrameTimerRef = React.useRef<number | null>(null);
   const [isFullscreen, setIsFullscreen] = React.useState(false);
   const [fit, setFit] = React.useState<{ width: number; height: number } | null>(null);
   const [appMeta, setAppMeta] = React.useState<{ icon: string; category: string } | null>(() => {
@@ -271,6 +301,38 @@ export function SessionPage() {
       // prevents a stray sub-rectangle from leaving a permanent black band if
       // a future encoder rounds dimensions differently.
       ctx.drawImage(bitmap, 0, 0, header.width, header.height);
+      if (!firstFrameRef.current) {
+        // Do not reveal a black boot frame. Sample a tiny downscaled probe and
+        // wait until the app has painted something visible (bounded by the
+        // timer set on the `ready` message).
+        try {
+          const probe = document.createElement("canvas");
+          probe.width = 24;
+          probe.height = 14;
+          const probeCtx = probe.getContext("2d", { alpha: false });
+          if (probeCtx) {
+            probeCtx.drawImage(canvas, 0, 0, 24, 14);
+            const data = probeCtx.getImageData(0, 0, 24, 14).data;
+            let lit = false;
+            for (let i = 0; i < data.length; i += 4) {
+              if (data[i]! + data[i + 1]! + data[i + 2]! > 30) {
+                lit = true;
+                break;
+              }
+            }
+            if (lit) {
+              firstFrameRef.current = true;
+              setFirstFrameReady(true);
+              if (firstFrameTimerRef.current !== null) {
+                window.clearTimeout(firstFrameTimerRef.current);
+                firstFrameTimerRef.current = null;
+              }
+            }
+          }
+        } catch {
+          /* pixel probing is best-effort; the timeout still reveals the window */
+        }
+      }
     }
     bitmap.close();
     frameWindowRef.current.frames += 1;
@@ -302,6 +364,11 @@ export function SessionPage() {
             setStatus("connected");
             setError(null);
             setRemoteCursor(null);
+            setRemoteWindowState(null);
+            firstFrameRef.current = false;
+            setFirstFrameReady(false);
+            if (firstFrameTimerRef.current !== null) window.clearTimeout(firstFrameTimerRef.current);
+            firstFrameTimerRef.current = window.setTimeout(() => setFirstFrameReady(true), 5000);
             reconnectAttempts.current = 0;
             const preset = QUALITY_PRESETS[quality] ?? QUALITY_PRESETS.balanced!;
             send({ type: "quality", quality: { maxFps: preset.maxFps, quality: preset.quality, scale: preset.scale, preferredFormat: "jpeg" } });
@@ -324,6 +391,8 @@ export function SessionPage() {
             setClipboardOpen(true);
           } else if (message.type === "cursor") {
             setRemoteCursor({ visible: message.visible, x: message.x, y: message.y, shape: message.shape });
+          } else if (message.type === "windowState") {
+            setRemoteWindowState(message.state);
           } else if (message.type === "clipboard.files") {
             setClipboardFiles(message.files);
             setClipboardFilesCanDownload(message.canDownload);
@@ -464,12 +533,11 @@ export function SessionPage() {
     const update = () => {
       const rect = element.getBoundingClientRect();
       const { width, height } = dimensionsRef.current;
-      if (!rect.width || !rect.height || !width || !height) {
+      const next = fitFrame(rect.width, rect.height, width, height);
+      if (!next) {
         setFit(null);
         return;
       }
-      const scale = Math.min(rect.width / width, rect.height / height);
-      const next = { width: Math.max(1, width * scale), height: Math.max(1, height * scale) };
       setFit((previous) =>
         previous && Math.abs(previous.width - next.width) < 0.5 && Math.abs(previous.height - next.height) < 0.5 ? previous : next,
       );
@@ -502,6 +570,28 @@ export function SessionPage() {
       cancelled = true;
     };
   }, [appId]);
+
+  // The Windows 10 desktop shows every assigned app, even though the session
+  // itself launches only one. Switching apps tears down the current session
+  // first, preserving the single-window/no-multi-window rule.
+  React.useEffect(() => {
+    let cancelled = false;
+    void get<{ applications: PortalApplication[] }>("/portal/applications")
+      .then((result) => {
+        if (!cancelled) setDesktopApps(result.applications);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  React.useEffect(
+    () => () => {
+      if (firstFrameTimerRef.current !== null) window.clearTimeout(firstFrameTimerRef.current);
+    },
+    [],
+  );
 
   React.useEffect(() => {
     const onChange = () => setIsFullscreen(document.fullscreenElement === pageRef.current);
@@ -557,42 +647,60 @@ export function SessionPage() {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
     const rect = canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height || !canvas.width || !canvas.height) return { x: 0, y: 0 };
-    // The canvas is displayed with object-fit: contain. Compute the real drawn
-    // rectangle (excluding letterbox bars) so a click on a fixed-aspect remote
-    // window maps to the same pixel instead of being stretched to the element.
-    const scale = Math.min(rect.width / canvas.width, rect.height / canvas.height);
-    const drawnWidth = canvas.width * scale;
-    const drawnHeight = canvas.height * scale;
-    const left = rect.left + (rect.width - drawnWidth) / 2;
-    const top = rect.top + (rect.height - drawnHeight) / 2;
-    const x = Math.max(0, Math.min(1, (event.clientX - left) / drawnWidth));
-    const y = Math.max(0, Math.min(1, (event.clientY - top) / drawnHeight));
-    return { x, y };
+    return mapPointerToRemote(
+      event.clientX,
+      event.clientY,
+      { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+      canvas.width,
+      canvas.height,
+    );
   };
 
-  const onPointerMove = (event: React.PointerEvent) => {
-    const now = performance.now();
-    if (lastPointer.current && now - lastPointer.current.at < 16) return;
-    const point = mapPoint(event);
-    lastPointer.current = { ...point, at: now };
+  const flushPointer = React.useCallback(() => {
+    pointerFrame.current = null;
+    const point = pendingPointer.current;
+    pendingPointer.current = null;
+    if (!point) return;
     send({ type: "input", event: { kind: "mouse", action: "move", x: point.x, y: point.y } });
+  }, [send]);
+
+  const cancelPendingPointer = React.useCallback(() => {
+    pendingPointer.current = null;
+    if (pointerFrame.current !== null) {
+      window.cancelAnimationFrame(pointerFrame.current);
+      pointerFrame.current = null;
+    }
+  }, []);
+
+  React.useEffect(() => () => cancelPendingPointer(), [cancelPendingPointer]);
+
+  // Coalesce bursts into one input per animation frame, but always forward the
+  // latest position. The previous fixed 16 ms trailing throttle dropped the
+  // final event of a fast move, leaving the remote pointer at a stale point.
+  const onPointerMove = (event: React.PointerEvent) => {
+    pendingPointer.current = mapPoint(event);
+    if (pointerFrame.current === null) {
+      pointerFrame.current = window.requestAnimationFrame(flushPointer);
+    }
   };
 
-  const onPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+  const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
-    event.currentTarget.focus({ preventScroll: true });
+    canvasRef.current?.focus({ preventScroll: true });
+    cancelPendingPointer();
     const point = mapPoint(event);
     send({ type: "input", event: { kind: "mouse", action: "down", button: event.button, x: point.x, y: point.y } });
   };
 
   const onPointerUp = (event: React.PointerEvent) => {
+    cancelPendingPointer();
     const point = mapPoint(event);
     send({ type: "input", event: { kind: "mouse", action: "up", button: event.button, x: point.x, y: point.y } });
   };
 
   const onWheel = (event: React.WheelEvent) => {
     event.preventDefault();
+    cancelPendingPointer();
     const point = mapPoint(event);
     send({ type: "input", event: { kind: "wheel", x: point.x, y: point.y, deltaX: event.deltaX, deltaY: event.deltaY } });
   };
@@ -604,15 +712,59 @@ export function SessionPage() {
     send({ type: "quality", quality: { maxFps: preset.maxFps, quality: preset.quality, scale: preset.scale, preferredFormat: "jpeg" } });
   };
 
-  const endSession = async () => {
+  /**
+   * Ending a session must feel immediate. The server-side DELETE is sent in
+   * the background (keepalive so it can outlive a popup close); the UI never
+   * waits for it. A window opened by `window.open` closes itself, because
+   * navigating it to the portal would leave an orphaned child window.
+   */
+  const switchApp = async (targetId: string) => {
+    const target = desktopApps.find((entry) => entry.id === targetId);
+    if (!target || targetId === (appId || id)) return;
+    try {
+      stoppedRef.current = true;
+      socketRef.current?.close(1000, "switch_app");
+      sessionStorage.removeItem(`np.ws.${id}`);
+      await del(`/portal/sessions/${id}`, { keepalive: true }).catch(() => undefined);
+      const result = await post<{ sessionId: string; wsToken: string }>(`/portal/applications/${targetId}/launch`);
+      sessionStorage.setItem(`np.ws.${result.sessionId}`, result.wsToken);
+      navigate(
+        `/session/${result.sessionId}?title=${encodeURIComponent(target.name)}&kind=${target.kind}&app=${encodeURIComponent(target.id)}`,
+      );
+    } catch (switchError) {
+      stoppedRef.current = false;
+      toast({
+        title: "اجرای برنامه ناموفق بود",
+        description: switchError instanceof Error ? switchError.message : "خطای نامشخص",
+        variant: "error",
+      });
+      navigate("/", { replace: true });
+    }
+  };
+
+  const sendWindowAction = (action: "minimize" | "maximize" | "restore" | "close") => {
+    send({ type: "window", action });
+  };
+
+  const endSession = () => {
     stoppedRef.current = true;
     socketRef.current?.close(1000, "user_ended");
-    try {
-      await del(`/portal/sessions/${id}`);
-    } catch {
-      /* already ended */
-    }
     sessionStorage.removeItem(`np.ws.${id}`);
+    void del(`/portal/sessions/${id}`, { keepalive: true }).catch(() => undefined);
+
+    let openedAsPopup = false;
+    try {
+      openedAsPopup = Boolean(window.opener && !window.opener.closed);
+    } catch {
+      openedAsPopup = false;
+    }
+    if (openedAsPopup) {
+      // If the browser refuses to close a script-opened window, fall back to
+      // the portal after a short delay. Do not wait for the DELETE request.
+      window.setTimeout(() => navigate("/", { replace: true }), 300);
+      window.close();
+      return;
+    }
     navigate("/", { replace: true });
   };
 
@@ -905,36 +1057,42 @@ export function SessionPage() {
   };
 
   const remoteSurface = (
-    <div ref={surfaceRef} className="relative flex h-full w-full items-center justify-center overflow-hidden" data-testid="remote-surface">
-      <div
+    <div
+      ref={surfaceRef}
+      className="relative flex h-full w-full items-center justify-center overflow-hidden"
+      data-testid="remote-surface"
+      onPointerMove={onPointerMove}
+      onPointerDown={onPointerDown}
+      onPointerUp={onPointerUp}
+      onWheel={onWheel}
+      onContextMenu={(event) => event.preventDefault()}
+    >      <div
         className="relative max-h-full max-w-full"
         style={fit ? { width: `${fit.width}px`, height: `${fit.height}px` } : { width: "100%", height: "100%" }}
       >
         <canvas
           ref={canvasRef}
-          className="remote-canvas h-full w-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
+          className={`remote-canvas h-full w-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand${
+            status === "connected" && remoteWindowState !== "minimized" ? " remote-canvas--connected" : ""
+          }`}
           tabIndex={0}
           aria-label="سطح دسکتاپ یا برنامه‌ی ریموت"
           aria-describedby="remote-canvas-help"
           aria-keyshortcuts="Escape"
-          onPointerMove={onPointerMove}
-          onPointerDown={onPointerDown}
-          onPointerUp={onPointerUp}
-          onWheel={onWheel}
           onKeyDown={handleCanvasKeyDown}
           onKeyUp={handleCanvasKeyUp}
           onFocus={() => setKeyboardActive(true)}
           onBlur={() => setKeyboardActive(false)}
-          onContextMenu={(event) => event.preventDefault()}
         />
         {status === "connected" && remoteCursor?.visible && (
           <div
             aria-hidden="true"
+            data-testid="remote-cursor"
             className="pointer-events-none absolute z-20"
             style={{
               left: `${remoteCursor.x * 100}%`,
               top: `${remoteCursor.y * 100}%`,
-              transform: remoteCursor.shape === "arrow" ? "translate(-3px, -2px)" : "translate(-50%, -50%)",
+              transform: remoteCursor.shape === "arrow" ? "translate(-5px, -2px)" : "translate(-50%, -50%)",
             }}
           >
             <RemoteCursorGlyph shape={remoteCursor.shape} />
@@ -1153,6 +1311,17 @@ export function SessionPage() {
             captureScale={captureScale}
             onRemoteResize={requestRemoteResize}
             nativeWindowControls={Boolean(captureSource)}
+            desktopApps={desktopApps.map((entry) => ({
+              id: entry.id,
+              name: entry.name,
+              icon: entry.icon,
+              category: entry.category,
+              kind: entry.kind,
+            }))}
+            onLaunchApp={(targetId) => void switchApp(targetId)}
+            remoteWindowState={remoteWindowState}
+            onWindowAction={sendWindowAction}
+            firstFrameReady={firstFrameReady}
           >
             {remoteSurface}
           </RemoteAppDesktop>

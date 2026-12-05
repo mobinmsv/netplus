@@ -12,8 +12,9 @@ guest credentials and a one-time secret.
 
 The control plane currently binds 127.0.0.1 by default. A VM agent on the
 Default Switch cannot reach that listener. Use -RequireControlPlane to make
-that a hard blocker, or follow the printed operator instructions to bind the
-API to 172.29.0.1/0.0.0.0 and add a narrowly scoped firewall rule.
+that a hard blocker. By default the script discovers the Default Switch host
+address and prints it; follow the operator instructions to bind the API to that
+address (or 0.0.0.0) and add a narrowly scoped firewall rule.
 
 .EXAMPLE
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\lab\provision-netplus.ps1 -Confirm
@@ -30,7 +31,7 @@ param(
   [int]$MemoryMinimumGB = 2,
   [int]$MemoryMaximumGB = 4,
   [int]$Vcpu = 2,
-  [string]$ControlPlaneUrl = 'http://172.29.0.1:8080',
+  [string]$ControlPlaneUrl = '',
   [switch]$RequireControlPlane,
   [switch]$Force,
   [switch]$Start
@@ -54,6 +55,13 @@ try {
   if ($VmName -eq $BaseVmName) { throw 'NetPlus VM name must differ from the base VM name.' }
   if (-not $BaseVmName.StartsWith($VmPrefix, [StringComparison]::OrdinalIgnoreCase)) {
     throw "Base VM name '$BaseVmName' is outside the lab prefix '$VmPrefix'."
+  }
+  if (-not $ControlPlaneUrl) {
+    $switchHostAddress = Get-LabSwitchHostAddress -SwitchName $SwitchName
+    if (-not $switchHostAddress) {
+      throw "Cannot determine the host address on switch '$SwitchName'. Supply -ControlPlaneUrl explicitly."
+    }
+    $ControlPlaneUrl = "http://${switchHostAddress}:8080"
   }
   $controlUri = $null
   if (-not [Uri]::TryCreate($ControlPlaneUrl, [UriKind]::Absolute, [ref]$controlUri)) {
@@ -171,9 +179,10 @@ try {
   Write-Host ''
   Write-Host 'Control-plane reachability (must be done by an approved operator; not automated):'
   Write-Host '  - Current API default is HOST=127.0.0.1. A guest cannot reach loopback on the host.'
-  Write-Host '  - Preferred: set HOST=172.29.0.1 (the Default Switch host address) or HOST=0.0.0.0 in the API environment.'
+  Write-Host ("  - Preferred: set HOST={0} (the {1} host address) or HOST=0.0.0.0 in the API environment." -f $controlUri.Host, $SwitchName)
   Write-Host '  - Restrict inbound TCP 8080 to the Default Switch subnet only, for example:'
-  Write-Host '      New-NetFirewallRule -DisplayName "NetPlus Lab API (Default Switch)" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8080 -RemoteAddress 172.29.0.0/20 -Profile Private'
+  Write-Host ("      Get-NetIPAddress -IPAddress {0} | Select-Object IPAddress,PrefixLength" -f $controlUri.Host)
+  Write-Host '      New-NetFirewallRule -DisplayName "NetPlus Lab API (Default Switch)" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8080 -RemoteAddress <default-switch-subnet> -Profile Private'
   Write-Host '  - Confirm the Default Switch network category first with: Get-NetConnectionProfile'
   Write-Host '  - Never expose port 8080 to Wi-Fi, the internet or an untrusted network.'
   Write-Host ''

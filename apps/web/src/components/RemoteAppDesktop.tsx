@@ -16,11 +16,20 @@ import {
   X,
 } from "lucide-react";
 import { Separator, cn } from "@netplus/ui";
+import type { RemoteWindowState } from "@netplus/shared";
 import { formatBytes } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { AppIcon } from "./AppIcon";
 
 export type RemoteAppWindowMode = "normal" | "maximized" | "snapped-left" | "snapped-right";
+
+export interface DesktopApp {
+  id: string;
+  name: string;
+  icon: string;
+  category: string;
+  kind: string;
+}
 
 export interface RemoteAppMetrics {
   fps: number;
@@ -56,6 +65,16 @@ interface RemoteAppDesktopProps {
   onRemoteResize: (width: number, height: number) => void;
   /** Real Windows apps already expose their own min/max/close controls in the frame. */
   nativeWindowControls?: boolean;
+  /** Assigned applications shown on the Windows 10-style desktop. */
+  desktopApps?: DesktopApp[];
+  /** Switch the single session to another assigned app (no multi-window). */
+  onLaunchApp?: (appId: string) => void;
+  /** Native window state reported by the host agent. */
+  remoteWindowState?: RemoteWindowState | null;
+  /** Send a native window control action to the host. */
+  onWindowAction?: (action: "minimize" | "maximize" | "restore" | "close") => void;
+  /** False while the first captured frame is still black/loading. */
+  firstFrameReady?: boolean;
   children: React.ReactNode;
 }
 
@@ -77,12 +96,22 @@ type SnapTarget = "maximized" | "snapped-left" | "snapped-right";
 
 const TITLEBAR_HEIGHT = 36;
 const FRAME_BORDER = 1;
+/**
+ * Clear window frame around the remote pixels. Resize handles live in this
+ * frame, so they can never intercept pointer input aimed at the remote edges.
+ * The CSS `.remoteapp-content` margin must match this value.
+ */
+const CONTENT_FRAME = 8;
 const TASKBAR_HEIGHT = 48;
 const MIN_WIDTH = 360;
-const MIN_HEIGHT = 260;
+const MIN_HEIGHT = 300;
 const SNAP_EDGE = 22;
 const REMOTE_TOLERANCE = 8;
-const RESIZE_GRACE_MS = 1_600;
+const RESIZE_GRACE_MS = 2_500;
+// The shell must never fight a user-initiated resize. Automatic fit-to-frame is
+// disabled; a fixed-size app may letterbox, but the user's chosen window size
+// is preserved and pointer mapping still clamps to the remote frame.
+const AUTO_FIT_TO_FRAME = false;
 
 const COPY = {
   fa: {
@@ -196,10 +225,10 @@ const RESIZE_HANDLES: { direction: ResizeDirection; className: string; corner: b
   { direction: "s", className: "inset-x-3 bottom-0 h-2 cursor-s-resize", corner: false },
   { direction: "w", className: "inset-y-3 left-0 w-2 cursor-w-resize", corner: false },
   { direction: "e", className: "inset-y-3 right-0 w-2 cursor-e-resize", corner: false },
-  { direction: "nw", className: "left-0 top-0 size-3 cursor-nw-resize", corner: true },
-  { direction: "ne", className: "right-0 top-0 size-3 cursor-ne-resize", corner: true },
-  { direction: "sw", className: "left-0 bottom-0 size-3 cursor-sw-resize", corner: true },
-  { direction: "se", className: "right-0 bottom-0 size-3 cursor-se-resize", corner: true },
+  { direction: "nw", className: "left-0 top-0 size-2 cursor-nw-resize", corner: true },
+  { direction: "ne", className: "right-0 top-0 size-2 cursor-ne-resize", corner: true },
+  { direction: "sw", className: "left-0 bottom-0 size-2 cursor-sw-resize", corner: true },
+  { direction: "se", className: "right-0 bottom-0 size-2 cursor-se-resize", corner: true },
 ];
 
 function clamp(value: number, min: number, max: number): number {
@@ -217,8 +246,10 @@ function isFiniteRect(value: Partial<Rect> | undefined): value is Rect {
 }
 
 function clampRect(rect: Rect, work: Rect): Rect {
-  const width = Math.min(Math.max(160, rect.width), Math.max(160, work.width - 8));
-  const height = Math.min(Math.max(120, rect.height), Math.max(120, work.height - 8));
+  const maxWidth = Math.max(160, work.width - 8);
+  const maxHeight = Math.max(120, work.height - 8);
+  const width = Math.min(Math.max(MIN_WIDTH, rect.width), maxWidth);
+  const height = Math.min(Math.max(MIN_HEIGHT, rect.height), maxHeight);
   return {
     x: clamp(Math.round(rect.x), 0, Math.max(0, work.width - width)),
     y: clamp(Math.round(rect.y), 0, Math.max(0, work.height - height)),
@@ -311,12 +342,17 @@ export function RemoteAppDesktop({
   captureScale,
   onRemoteResize,
   nativeWindowControls = false,
+  desktopApps = [],
+  onLaunchApp,
+  remoteWindowState = null,
+  onWindowAction,
+  firstFrameReady = true,
   children,
 }: RemoteAppDesktopProps) {
   const { locale, digits } = useI18n();
   const copy = COPY[locale];
   const storageKey = React.useMemo(
-    () => `np.remoteapp.window.v2.${appId || appName.trim() || "session"}`,
+    () => `np.remoteapp.window.v3.${appId || appName.trim() || "session"}`,
     [appId, appName],
   );
 
@@ -379,8 +415,19 @@ export function RemoteAppDesktop({
     height: number;
     timer: number;
     attempts: number;
+    startedWidth: number;
+    startedHeight: number;
+    startedAt: number;
   } | null>(null);
   const lastSentRef = React.useRef<{ width: number; height: number } | null>(null);
+  // A user-initiated resize/maximize must never be undone by a late frame.
+  // Automatic fit-to-frame is only allowed once, on initial launch, before the
+  // user has touched the window.
+  const userAdjustedRef = React.useRef(false);
+  const initialFitDoneRef = React.useRef(false);
+  const remoteWindowStateRef = React.useRef<RemoteWindowState | null>(null);
+  const nativeMaximizedRef = React.useRef(false);
+  remoteWindowStateRef.current = remoteWindowState;
 
   geometryRef.current = geometry;
   modeRef.current = mode;
@@ -404,6 +451,48 @@ export function RemoteAppDesktop({
     [],
   );
 
+  /**
+   * Fits the shell window to the frame the host actually produced. Used when an
+   * application refuses a resize and when the captured frame settles at a
+   * different aspect ratio than the requested content (native titlebar/border
+   * changes, late window layout, clamped windows). Without this the canvas
+   * letterboxes even though the shell believes it is "fitted".
+   */
+  const fitWindowToFrame = React.useCallback(
+    (frameWidth: number, frameHeight: number) => {
+      const work = workArea();
+      const dpr = window.devicePixelRatio || 1;
+      const scale = captureScaleRef.current;
+      const fitted = clampRect(
+        {
+          x: geometryRef.current.x,
+          y: geometryRef.current.y,
+          width: Math.round(frameWidth / (dpr * scale)) + FRAME_BORDER * 2 + CONTENT_FRAME * 2,
+          height:
+            Math.round(frameHeight / (dpr * scale)) +
+            TITLEBAR_HEIGHT +
+            FRAME_BORDER * 2 +
+            CONTENT_FRAME,
+        },
+        work,
+      );
+      normalRectRef.current = fitted;
+      // The remote window is already at the captured size; remember it so the
+      // ResizeObserver does not immediately ask for another (oscillating)
+      // resize after the shell fits itself.
+      lastSentRef.current = {
+        width: Math.round(frameWidth / (dpr * scale)),
+        height: Math.round(frameHeight / (dpr * scale)),
+      };
+      setMode("normal");
+      setGeometry(fitted);
+      setFixedSize(true);
+      initialFitDoneRef.current = true;
+      announce(copy.adaptedLive);
+    },
+    [announce, copy.adaptedLive, workArea],
+  );
+
   // Restore window geometry once the stage has a measured size. Stored bounds
   // are validated against the current viewport so a smaller browser window or
   // a different device cannot place the window off-screen.
@@ -419,7 +508,7 @@ export function RemoteAppDesktop({
       const stored = readStored(storageKey);
       // New sessions open edge-to-edge. Users can still restore to the saved
       // normal rectangle; this avoids a small floating window on first launch.
-      const storedMode = parseMode(stored?.mode) ?? "maximized";
+      const storedMode = parseMode(stored?.mode) ?? "normal";
       const storedRectCandidate = isFiniteRect(stored?.rect) ? clampRect(stored.rect, work) : null;
       const storedNormal = isFiniteRect(stored?.normalRect)
         ? clampRect(stored.normalRect, work)
@@ -516,41 +605,46 @@ export function RemoteAppDesktop({
         const scale = captureScaleRef.current;
         const expectedWidth = width * scale;
         const expectedHeight = height * scale;
+        const elapsed = Date.now() - current.startedAt;
+        const frameUnchanged =
+          latest.width === current.startedWidth && latest.height === current.startedHeight;
+        if (frameUnchanged && elapsed < 9000) {
+          // The host has not produced a new frame yet (slow WGC encoder,
+          // minimized/occluded app, 1 fps dialog). Do not revert a resize the
+          // user just made just because the old frame is still on screen.
+          current.attempts += 1;
+          if (current.attempts <= 6) {
+            scheduleResolve(width, height);
+            return;
+          }
+        }
         pendingRef.current = null;
         setRemoteSizing(false);
-        if (Math.abs(latest.width - expectedWidth) <= REMOTE_TOLERANCE && Math.abs(latest.height - expectedHeight) <= REMOTE_TOLERANCE) return;
-
-        const stage = stageRef.current;
-        if (!stage) return;
-        const work = workArea();
-        const dpr = window.devicePixelRatio || 1;
-        const fitted = clampRect(
-          {
-            x: geometryRef.current.x,
-            y: geometryRef.current.y,
-            width: Math.round(latest.width / (dpr * scale)) + FRAME_BORDER * 2,
-            height: Math.round(latest.height / (dpr * scale)) + TITLEBAR_HEIGHT + FRAME_BORDER * 2,
-          },
-          work,
-        );
-        normalRectRef.current = fitted;
-        // The remote window is already at the captured size; remember it so the
-        // ResizeObserver does not immediately ask for another (oscillating)
-        // resize after the shell fits itself.
-        lastSentRef.current = {
-          width: Math.round(latest.width / (dpr * scale)),
-          height: Math.round(latest.height / (dpr * scale)),
-        };
-        setMode("normal");
-        setGeometry(fitted);
+        if (
+          Math.abs(latest.width - expectedWidth) <= REMOTE_TOLERANCE &&
+          Math.abs(latest.height - expectedHeight) <= REMOTE_TOLERANCE
+        ) {
+          initialFitDoneRef.current = true;
+          return;
+        }
+        if (AUTO_FIT_TO_FRAME && !userAdjustedRef.current && !initialFitDoneRef.current) {
+          fitWindowToFrame(latest.width, latest.height);
+          return;
+        }
+        // The user chose this window size. Keep it; the canvas may letterbox
+        // until the app accepts the new size, but never snap the window back.
         setFixedSize(true);
-        announce(copy.adaptedLive);
       }, RESIZE_GRACE_MS);
     };
 
     const measure = () => {
       if (!initializedRef.current || !readyRef.current || !connectedRef.current) return;
       if (minimizedRef.current) return;
+      // A natively maximized/minimized/closed window is controlled by Windows.
+      // Sending a shell resize here would call resizeWindow(), which restores a
+      // maximized window before applying the size and makes maximize bounce
+      // straight back to normal.
+      if (nativeMaximizedRef.current || remoteWindowStateRef.current === "minimized" || remoteWindowStateRef.current === "closed") return;
       if (interactingRef.current) return;
       const width = content.clientWidth;
       const height = content.clientHeight;
@@ -580,11 +674,15 @@ export function RemoteAppDesktop({
       const previous = pendingRef.current;
       if (previous) window.clearTimeout(previous.timer);
       lastSentRef.current = { width: remoteWidth, height: remoteHeight };
+      const started = frameRef.current;
       pendingRef.current = {
         width: remoteWidth,
         height: remoteHeight,
         timer: 0,
         attempts: 0,
+        startedWidth: started.width,
+        startedHeight: started.height,
+        startedAt: Date.now(),
       };
       setRemoteSizing(true);
       onRemoteResizeRef.current(remoteWidth, remoteHeight);
@@ -619,8 +717,47 @@ export function RemoteAppDesktop({
       lastSentRef.current = { width: pending.width, height: pending.height };
       setRemoteSizing(false);
       setFixedSize(false);
+      initialFitDoneRef.current = true;
     }
   }, [connected, frame.height, frame.width]);
+
+  // A frame can settle at a different aspect ratio than the content we asked
+  // for (native titlebar/border layout, an application that clamps its window,
+  // or a late size change after a resize was already acknowledged). The content
+  // ResizeObserver cannot see that change, so fit to the actual frame instead
+  // of leaving pillarbox/letterbox bars. The delay and the pending check keep
+  // an intermediate frame from causing a visible jump while a resize is in
+  // flight.
+  React.useEffect(() => {
+    if (!connected || !ready || minimized) return;
+    if (!AUTO_FIT_TO_FRAME) return;
+    if (userAdjustedRef.current || initialFitDoneRef.current) return;
+    if (frame.width < 32 || frame.height < 32) return;
+    const content = contentRef.current;
+    if (!content) return;
+    if (pendingRef.current || interactingRef.current) return;
+    const contentWidth = content.clientWidth;
+    const contentHeight = content.clientHeight;
+    if (contentWidth < 160 || contentHeight < 100) return;
+    const scale = captureScaleRef.current;
+    const sizeMismatch =
+      Math.abs(frame.width - contentWidth * scale) > REMOTE_TOLERANCE ||
+      Math.abs(frame.height - contentHeight * scale) > REMOTE_TOLERANCE;
+    const aspectMismatch = Math.abs(frame.width / frame.height - contentWidth / contentHeight) > 0.005;
+    if (!sizeMismatch && !aspectMismatch) return;
+    const timer = window.setTimeout(() => {
+      if (!connectedRef.current || minimizedRef.current || interactingRef.current) return;
+      if (pendingRef.current) return;
+      const latest = frameRef.current;
+      if (latest.width !== frame.width || latest.height !== frame.height) return;
+      const current = contentRef.current;
+      if (!current) return;
+      const currentAspect = current.clientWidth / current.clientHeight;
+      if (Math.abs(latest.width / latest.height - currentAspect) <= 0.005) return;
+      fitWindowToFrame(latest.width, latest.height);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [connected, fitWindowToFrame, frame.height, frame.width, minimized, ready]);
 
   // A reconnect gets a fresh WebSocket/agent state; force a new resize request
   // even when the shell geometry did not change.
@@ -694,6 +831,7 @@ export function RemoteAppDesktop({
   }, []);
 
   const restoreWindow = React.useCallback(() => {
+    userAdjustedRef.current = true;
     const work = workArea();
     const normal = clampRect(normalRectRef.current, work);
     normalRectRef.current = normal;
@@ -704,6 +842,8 @@ export function RemoteAppDesktop({
   }, [announce, copy.restoredLive, workArea]);
 
   const maximizeWindow = React.useCallback(() => {
+    userAdjustedRef.current = true;
+    onWindowAction?.("maximize");
     if (modeRef.current === "maximized") {
       restoreWindow();
       return;
@@ -716,8 +856,39 @@ export function RemoteAppDesktop({
     announce(copy.maximizedLive);
   }, [announce, copy.maximizedLive, restoreWindow, workArea]);
 
+  // Native Windows controls are authoritative. The host agent reports the real
+  // window state; mirror it onto the virtual desktop instead of drawing a
+  // second set of shell buttons.
+  React.useEffect(() => {
+    if (!remoteWindowState) return;
+    if (remoteWindowState === "closed") {
+      onExit();
+      return;
+    }
+    if (remoteWindowState === "minimized") {
+      nativeMaximizedRef.current = false;
+      setMinimized(true);
+      return;
+    }
+    if (remoteWindowState === "maximized") {
+      nativeMaximizedRef.current = true;
+      if (modeRef.current === "normal") normalRectRef.current = geometryRef.current;
+      setMinimized(false);
+      setMode("maximized");
+      setGeometry(snapRect("maximized", workArea()));
+      return;
+    }
+    nativeMaximizedRef.current = false;
+    setMinimized(false);
+    if (modeRef.current !== "normal") {
+      setGeometry(clampRect(normalRectRef.current, workArea()));
+      setMode("normal");
+    }
+  }, [onExit, remoteWindowState, workArea]);
+
   const applySnap = React.useCallback(
     (target: SnapTarget) => {
+      userAdjustedRef.current = true;
       if (modeRef.current === "normal") normalRectRef.current = geometryRef.current;
       const work = workArea();
       setMinimized(false);
@@ -733,13 +904,14 @@ export function RemoteAppDesktop({
   );
 
   const minimizeWindow = React.useCallback(() => {
+    onWindowAction?.("minimize");
     setMinimized(true);
     focusedRef.current = false;
     setWindowFocused(false);
     setStartOpen(false);
     announce(copy.minimizedLive);
     window.requestAnimationFrame(() => taskbarAppRef.current?.focus());
-  }, [announce, copy.minimizedLive]);
+  }, [announce, copy.minimizedLive, onWindowAction]);
 
   const activateTaskbarApp = React.useCallback(() => {
     const wasActive = taskbarClickWasActiveRef.current;
@@ -749,6 +921,7 @@ export function RemoteAppDesktop({
       return;
     }
     if (minimizedRef.current) {
+      onWindowAction?.("restore");
       focusWindow();
       measureRef.current?.();
       return;
@@ -769,6 +942,7 @@ export function RemoteAppDesktop({
 
   const startDrag = (event: React.PointerEvent<HTMLElement>) => {
     if (event.button !== 0) return;
+    userAdjustedRef.current = true;
     const target = event.target;
     if (target instanceof Element && target.closest("button, a, input, textarea, select, [data-window-control]")) return;
     if (minimizedRef.current) setMinimized(false);
@@ -868,9 +1042,19 @@ export function RemoteAppDesktop({
   };
 
   const startResize = (direction: ResizeDirection) => (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || modeRef.current !== "normal") return;
+    if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
+    userAdjustedRef.current = true;
+    // Dragging an edge of a maximized/snapped window restores it to a normal
+    // window as it resizes, matching Windows behaviour and keeping the edge
+    // affordance usable in every state.
+    if (modeRef.current !== "normal") {
+      nativeMaximizedRef.current = false;
+      onWindowAction?.("restore");
+      setMode("normal");
+      setMinimized(false);
+    }
     normalRectRef.current = geometryRef.current;
     resizeRef.current = {
       pointerId: event.pointerId,
@@ -919,6 +1103,7 @@ export function RemoteAppDesktop({
   };
 
   const resizeWithKeyboard = (direction: ResizeDirection, event: React.KeyboardEvent<HTMLDivElement>) => {
+    userAdjustedRef.current = true;
     const delta = event.shiftKey ? 64 : 16;
     let dx = 0;
     let dy = 0;
@@ -939,6 +1124,7 @@ export function RemoteAppDesktop({
 
   const moveWithKeyboard = (event: React.KeyboardEvent<HTMLElement>) => {
     if (event.target !== event.currentTarget) return;
+    userAdjustedRef.current = true;
     const delta = event.shiftKey ? 64 : 16;
     let dx = 0;
     let dy = 0;
@@ -981,23 +1167,50 @@ export function RemoteAppDesktop({
   const taskbarState = minimized ? copy.minimized : active ? copy.active : copy.inactive;
   const snapPreview = snapCandidate ? snapRect(snapCandidate, workArea()) : null;
   const titlebarBadge = fixedSize ? copy.fixedSize : remoteSizing ? copy.sizing : null;
+  const showWindow = ready && firstFrameReady;
+  const desktopEntries: DesktopApp[] = desktopApps.length
+    ? desktopApps
+    : [{ id: appId, name: appName, icon: appIcon ?? "", category: appCategory, kind: "application" }];
 
   return (
     <div
-      className="remoteapp-desktop"
+      className="remoteapp-desktop win10-desktop"
       dir={locale === "fa" ? "rtl" : "ltr"}
       data-testid="remoteapp-desktop"
     >
-      <div className="remoteapp-wallpaper" aria-hidden="true" />
-      <div className="remoteapp-desktop-brand" aria-hidden="true">
-        <span className="remoteapp-desktop-brand-mark">N</span>
-        <span>
-          <strong>{appName}</strong>
-          <span>{copy.desktopName} · {copy.assignedOnly}</span>
-        </span>
+      <div className="remoteapp-wallpaper win10-wallpaper" aria-hidden="true" />
+
+      <div className="win10-desktop-icons" role="list" aria-label={copy.apps}>
+        {desktopEntries.map((entry) => (
+          <button
+            key={entry.id}
+            type="button"
+            role="listitem"
+            className={cn("win10-desktop-icon", entry.id === appId && "win10-desktop-icon--current")}
+            title={entry.name}
+            onClick={() => {
+              if (entry.id === appId) {
+                onWindowAction?.("restore");
+                setMinimized(false);
+                window.requestAnimationFrame(() => windowRef.current?.focus({ preventScroll: true }));
+              } else {
+                onLaunchApp?.(entry.id);
+              }
+            }}
+          >
+            <AppIcon icon={entry.icon} name={entry.name} kind={entry.kind} category={entry.category} size="xl" />
+            <span>{entry.name}</span>
+          </button>
+        ))}
       </div>
 
       <div ref={stageRef} className="remoteapp-stage" data-testid="remoteapp-stage">
+        {!firstFrameReady && (
+          <div className="win10-boot" data-testid="win10-boot" role="status" aria-live="polite">
+            <span className="win10-boot-spinner" aria-hidden="true" />
+            <p>{locale === "fa" ? "در حال آماده‌سازی ویندوز…" : "Starting Windows…"}</p>
+          </div>
+        )}
         {snapPreview && (
           <div
             className="remoteapp-snap-preview"
@@ -1011,7 +1224,7 @@ export function RemoteAppDesktop({
           role="dialog"
           aria-labelledby="remoteapp-window-title"
           aria-describedby="remoteapp-window-help"
-          aria-hidden={minimized || !ready}
+          aria-hidden={minimized || !showWindow}
           tabIndex={-1}
           data-testid="remoteapp-window"
           data-window-state={mode}
@@ -1026,7 +1239,7 @@ export function RemoteAppDesktop({
             top: geometry.y,
             width: geometry.width,
             height: geometry.height,
-            visibility: ready ? "visible" : "hidden",
+            visibility: showWindow && !minimized ? "visible" : "hidden",
           }}
           onFocusCapture={() => {
             focusedRef.current = true;
@@ -1039,97 +1252,7 @@ export function RemoteAppDesktop({
             }
           }}
         >
-          <header
-            className="remoteapp-titlebar"
-            data-testid="remoteapp-titlebar"
-            tabIndex={0}
-            aria-label={copy.titlebar}
-            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
-            title={copy.titlebarHint}
-            onPointerDown={startDrag}
-            onPointerMove={moveDrag}
-            onPointerUp={endDrag}
-            onPointerCancel={endDrag}
-            onDoubleClick={(event) => {
-              const target = event.target;
-              if (target instanceof Element && target.closest("button, a, [data-window-control]")) return;
-              maximizeWindow();
-            }}
-            onKeyDown={moveWithKeyboard}
-          >
-            <AppIcon icon={appIcon} name={appName} category={appCategory} size="sm" className="size-6 rounded-[5px] border-0 text-[11px]" />
-            <span id="remoteapp-window-title" className="min-w-0 flex-1 truncate text-xs font-medium">
-              {appName}
-            </span>
-            {titlebarBadge && (
-              <span
-                className="hidden shrink-0 items-center gap-1 rounded-full border border-border/70 px-2 py-0.5 text-[10px] text-muted-foreground sm:flex"
-                title={fixedSize ? copy.fixedSizeHint : undefined}
-              >
-                {remoteSizing && !fixedSize && <Loader2 className="size-2.5 animate-spin" aria-hidden="true" />}
-                {titlebarBadge}
-              </span>
-            )}
-            {!nativeWindowControls && <div className="remoteapp-titlebar-controls flex items-center gap-0.5" data-window-control>
-              <div className="relative">
-                <button
-                  ref={snapButtonRef}
-                  type="button"
-                  className="remoteapp-titlebar-button"
-                  onClick={() => {
-                    setSnapOpen((open) => !open);
-                    setStartOpen(false);
-                  }}
-                  aria-label={copy.snapMenu}
-                  aria-haspopup="menu"
-                  aria-expanded={snapOpen}
-                  title={copy.snapMenu}
-                >
-                  <Grid2X2 className="size-3.5" aria-hidden="true" />
-                </button>
-                {snapOpen && (
-                  <div
-                    ref={snapPanelRef}
-                    role="menu"
-                    aria-label={copy.snapMenu}
-                    className="remoteapp-popover end-0 top-[calc(100%+4px)] w-44"
-                  >
-                    <button type="button" role="menuitem" className="remoteapp-popover-item" onClick={() => applySnap("snapped-left")}>
-                      <PanelLeft className="size-4" aria-hidden="true" /> {copy.snapLeft}
-                    </button>
-                    <button type="button" role="menuitem" className="remoteapp-popover-item" onClick={() => applySnap("snapped-right")}>
-                      <PanelRight className="size-4" aria-hidden="true" /> {copy.snapRight}
-                    </button>
-                    <button type="button" role="menuitem" className="remoteapp-popover-item" onClick={() => applySnap("maximized")}>
-                      <Maximize2 className="size-4" aria-hidden="true" /> {copy.snapMax}
-                    </button>
-                  </div>
-                )}
-              </div>
-              <button type="button" className="remoteapp-titlebar-button" onClick={minimizeWindow} aria-label={copy.minimize} title={copy.minimize}>
-                <Minus className="size-3.5" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className="remoteapp-titlebar-button"
-                onClick={maximizeWindow}
-                aria-label={mode === "maximized" ? copy.restore : copy.maximize}
-                title={mode === "maximized" ? copy.restore : copy.maximize}
-              >
-                {mode === "maximized" ? <Minimize2 className="size-3.5" aria-hidden="true" /> : <Maximize2 className="size-3.5" aria-hidden="true" />}
-              </button>
-              <button
-                type="button"
-                className="remoteapp-titlebar-button remoteapp-titlebar-button--close"
-                onClick={onExit}
-                aria-label={copy.close}
-                title={copy.close}
-              >
-                <X className="size-3.5" aria-hidden="true" />
-              </button>
-            </div>}
-          </header>
-
+          <h2 id="remoteapp-window-title" className="sr-only">{appName}</h2>
           <div id="remoteapp-window-help" className="sr-only">
             {copy.titlebarHint}
           </div>
@@ -1142,7 +1265,7 @@ export function RemoteAppDesktop({
             <div
               key={handle.direction}
               role="separator"
-              tabIndex={mode === "normal" ? 0 : -1}
+              tabIndex={0}
               aria-label={copy.resize(copy.dirs[handle.direction])}
               aria-orientation={handle.direction === "n" || handle.direction === "s" ? "horizontal" : "vertical"}
               aria-valuemin={handle.direction === "n" || handle.direction === "s" ? MIN_HEIGHT : MIN_WIDTH}
@@ -1160,7 +1283,6 @@ export function RemoteAppDesktop({
                 "remoteapp-resize-handle",
                 handle.className,
                 handle.corner ? "z-40" : "z-30",
-                mode !== "normal" && "pointer-events-none",
               )}
               onPointerDown={startResize(handle.direction)}
               onPointerMove={moveResize}
@@ -1189,13 +1311,17 @@ export function RemoteAppDesktop({
             aria-expanded={startOpen}
             data-testid="remoteapp-start"
           >
-            <span className="remoteapp-taskbar-logo" aria-hidden="true">N</span>
+            <span className="win10-logo" aria-hidden="true"><i /><i /><i /><i /></span>
             <span className="hidden sm:inline">{copy.apps}</span>
             <span className="sr-only"> — {copy.startMenu}</span>
           </button>
         </div>
 
-        <Separator orientation="vertical" className="mx-1 h-6 bg-border/70" />
+        <Separator orientation="vertical" className="mx-1 h-6 bg-white/15" />
+
+        <span className="win10-search" aria-hidden="true">
+          {locale === "fa" ? "جستجو در ویندوز" : "Search Windows"}
+        </span>
 
         <button
           ref={taskbarAppRef}
@@ -1290,31 +1416,42 @@ export function RemoteAppDesktop({
             data-testid="remoteapp-start-panel"
           >
             <div className="flex items-center gap-2 border-b border-border/70 px-3 py-2.5">
-              <span className="remoteapp-taskbar-logo" aria-hidden="true">N</span>
+              <span className="win10-logo" aria-hidden="true"><i /><i /><i /><i /></span>
               <div className="min-w-0">
-                <p className="text-xs font-semibold">NetPlus</p>
-                <p className="text-[10px] text-muted-foreground">{copy.assignedOnly}</p>
+                <p className="text-xs font-semibold">Windows</p>
+                <p className="text-[10px] opacity-70">NetPlus</p>
               </div>
             </div>
 
             <div className="p-2">
-              <p className="px-2 pb-1.5 text-[10px] font-medium text-muted-foreground">{copy.currentApp}</p>
-              <button
-                type="button"
-                className="flex w-full items-center gap-2 rounded-control px-2 py-2 text-start hover:bg-accent focus-visible:outline-2 focus-visible:outline-brand"
-                onClick={() => {
-                  setStartOpen(false);
-                  focusWindow();
-                  measureRef.current?.();
-                }}
-              >
-                <AppIcon icon={appIcon} name={appName} category={appCategory} size="sm" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs font-medium">{appName}</span>
-                  <span className="block text-[10px] text-muted-foreground">{statusLabel}</span>
-                </span>
-                {active && <span className="text-[9px] text-success" aria-hidden="true">●</span>}
-              </button>
+              <p className="px-2 pb-1.5 text-[10px] font-medium opacity-70">{copy.apps}</p>
+              {desktopEntries.map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded-control px-2 py-2 text-start hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white"
+                  onClick={() => {
+                    setStartOpen(false);
+                    if (entry.id === appId) {
+                      onWindowAction?.("restore");
+                      setMinimized(false);
+                      focusWindow();
+                      measureRef.current?.();
+                    } else {
+                      onLaunchApp?.(entry.id);
+                    }
+                  }}
+                >
+                  <AppIcon icon={entry.icon} name={entry.name} kind={entry.kind} category={entry.category} size="sm" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-xs font-medium">{entry.name}</span>
+                    <span className="block text-[10px] opacity-70">
+                      {entry.id === appId ? statusLabel : locale === "fa" ? "اجرا" : "Open"}
+                    </span>
+                  </span>
+                  {entry.id === appId && active && <span className="text-[9px] text-success" aria-hidden="true">●</span>}
+                </button>
+              ))}
             </div>
 
             <div className="border-t border-border/70 p-2">

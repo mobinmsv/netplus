@@ -1,6 +1,6 @@
 # Blockers and explicit non-claims
 
-Updated: 2026-12-02
+Updated: 2026-12-05
 
 Status meanings: **BLOCKED** means the required work cannot be completed in this environment, not that it is partially working. **IN_PROGRESS** means code exists but acceptance evidence is incomplete.
 
@@ -16,6 +16,7 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 - **Start blocker:** free RAM is 1.9-2.4 GB, below the 2.5 GB floor. Disk headroom is marginal (~57.7 GiB). Host-level feature/firewall changes still require elevation (error 740); VM management itself works under the Hyper-V Administrators token.
 - Consequence: feature inventory and static REA evidence exist, but runtime TSplus workflow screenshots and the comparative performance baseline remain **BLOCKED** until the VM is started/installed. Do not claim parity percentages beyond "inventory coverage."
 - **2026-12-02 update (REA):** the OpenCode REA MCP connection was repaired (connected, 207 tools) and lawful static analysis was performed: hashes/Authenticode, PE headers, six resources per bootstrapper, embedded manifest (`requireAdministrator`), managed CLI classification, and filtered installer strings. REA portable managed provider did not admit the CLI metadata (duplicate `#GUID` stream); no decompilation or protection bypass was attempted. Ghidra 12.1.4 + Temurin JDK 21 were installed user-local and checksum-verified; Ghidra is available for native PE but rejects the managed TSplus PE with managed_target_unsupported. Native GPL controls timed out at 330 s. No decompilation was produced. Runtime behavior remains **BLOCKED** for the reasons above. The 2FA URL returned a 976-byte Apache 404 HTML page, not a PE. Evidence: `research/evidence/rea-2026-12-02/`, `research/REA_EXECUTION_LOG.md`, `research/reports/TSPLUS_RUNTIME_BEHAVIOR.md`.
+- **2026-12-05 P-006 update:** elevated follow-up: `Mount-VHD` on the lab VHDX succeeds (Attached=True) and VDS is running, but elevated `Mount-DiskImage` of the Server Eval ISO fails on D: and C: with `0x80070079` (semaphore timeout), not disk health. The official ISO hash is verified. `sources\install.wim` was extracted with 7-Zip 26.06 (4,340,202,461 bytes; XML byte-identical; index 2 = Standard Desktop Experience). `prepare-image.ps1 -WimPath` and `provision.ps1 -WimPath` now avoid ISO mounting, require a recorded WIM SHA-256 metadata file, and fail closed without it. No WIM apply has run; WIM metadata is recorded at install.wim.metadata.json and its SHA-256 independently matches; no VM was started (RAM 0.45-2.39 GB, 1.77 GB at the final WIM check, below the 2.5 GB floor; D: 41.97 GB after WIM extraction; other agents active). No OS/RDS/`clean-os`. See `docs/WINDOWS_LAB_STATUS.md`.
 
 ### B-02 — RDP compatibility transport
 - Requires a vetted, maintained browser-to-RDP adapter (FreeRDP/Guacamole-class), a licensed Windows RDS/host environment, and a real session test.

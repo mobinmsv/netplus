@@ -27,9 +27,17 @@ import { registerHostRoutes } from "./routes/hosts.js";
 import { registerAdminSessionRoutes } from "./routes/admin-sessions.js";
 import { registerFileTransferRoutes } from "./routes/file-transfers.js";
 import { registerAuditRoutes } from "./routes/audit.js";
+import { registerNotificationRoutes } from "./routes/notifications.js";
+import type { NotificationTransport } from "./services/notifications.js";
+import { registerUpdateRoutes } from "./routes/updates.js";
+import type { UpdateKeyRing } from "./services/updates.js";
+import { registerRdpRoutes } from "./routes/rdp.js";
 import { registerSystemRoutes } from "./routes/system.js";
 import { registerGateway } from "./ws/gateway.js";
 import { startFileTransferSweeper } from "./services/file-transfer.js";
+import { createGeoResolver } from "./security/geo.js";
+import { NetworkAccessService } from "./security/network-access.js";
+import { registerAdminSecurityNetworkRoutes } from "./routes/admin-security-network.js";
 
 export interface BuildAppOptions {
   db?: Db;
@@ -37,6 +45,15 @@ export interface BuildAppOptions {
   runMigrations?: boolean;
   withStatic?: boolean;
   logger?: boolean;
+  /** Test-only injection; production uses the default SMTP/HTTP transport. */
+  notificationTransport?: NotificationTransport;
+  notificationStartMonitor?: boolean;
+  notificationProduction?: boolean;
+  notificationAllowPrivateWebhook?: boolean;
+  /** Test-only update key ring; production reads NETPLUS_UPDATE_PUBLIC_KEYS. */
+  updateKeyRing?: UpdateKeyRing;
+  updateEnv?: NodeJS.ProcessEnv;
+  updateAllowHttpArtifactUrl?: boolean;
 }
 
 export interface AppBundle {
@@ -91,6 +108,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
 
   const hub = new AgentHub();
   const startedAt = Date.now();
+  const geoResolver = await createGeoResolver({ mmdbPath: config.geoipMmdbPath });
+  const networkAccess = new NetworkAccessService(db, config, geoResolver);
 
   await app.register(cookie);
   await app.register(cors, {
@@ -167,6 +186,11 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
     }
   });
 
+  // SEC-002/SEC-003: every authenticated API/WS request and the password
+  // login are checked against the organization's access policy. The hook is
+  // registered before the routes so it covers all of them.
+  app.addHook("preHandler", networkAccess.guard);
+
   // Authenticated API payloads contain identity, policy and session data.
   // Never let a browser or intermediary cache them.
   app.addHook("onSend", async (req, reply, payload) => {
@@ -212,6 +236,22 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
   await registerAdminSessionRoutes(app, deps);
   await registerFileTransferRoutes(app, deps);
   await registerAuditRoutes(app, deps);
+  await registerNotificationRoutes(app, {
+    ...deps,
+    transport: options.notificationTransport,
+    startMonitor: options.notificationStartMonitor,
+    production: options.notificationProduction,
+    allowPrivateWebhook: options.notificationAllowPrivateWebhook,
+  });
+  await registerUpdateRoutes(app, {
+    db,
+    config,
+    keyRing: options.updateKeyRing,
+    env: options.updateEnv,
+    allowHttpArtifactUrl: options.updateAllowHttpArtifactUrl,
+  });
+  await registerRdpRoutes(app, { db, config });
+  await registerAdminSecurityNetworkRoutes(app, { networkAccess });
   await registerSystemRoutes(app, { ...deps, startedAt });
   await registerGateway(app, deps);
 

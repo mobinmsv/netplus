@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { generateKeyPairSync } from "node:crypto";
 import { parseServerToAgent, clampQuality } from "../../apps/host-agent/src/control-validation.js";
 import { HostAgent } from "../../apps/host-agent/src/agent.js";
+import { windowStateFromFlags } from "../../apps/host-agent/src/win32.js";
 import type { AgentConfig } from "../../apps/host-agent/src/config.js";
 
 function agentConfig(): AgentConfig {
@@ -30,6 +31,10 @@ describe("host-agent control message runtime validation", () => {
       { type: "session.input", sessionId: "session-1", event: { kind: "key", action: "down", code: "Enter", key: "Enter", modifiers: { shift: false } } },
       { type: "session.input", sessionId: "session-1", event: { kind: "key", action: "down", code: "Unidentified", key: "z", text: "z" } },
       { type: "session.window", sessionId: "session-1", action: "resize", width: 1024, height: 768 },
+      { type: "session.window", sessionId: "session-1", action: "minimize" },
+      { type: "session.window", sessionId: "session-1", action: "maximize" },
+      { type: "session.window", sessionId: "session-1", action: "restore" },
+      { type: "session.window", sessionId: "session-1", action: "close" },
       { type: "ping", ts: Date.now() },
       { type: "inventory.request", requestId: "request-1" },
       { type: "terminate", sessionId: "session-1", reason: "user_requested" },
@@ -68,8 +73,15 @@ describe("host-agent control message runtime validation", () => {
       JSON.stringify({ type: "session.input", sessionId: "s", event: { kind: "mouse", action: "click" } }),
       JSON.stringify({ type: "session.window", sessionId: "s", action: "resize", width: 319, height: 768 }),
       JSON.stringify({ type: "session.window", sessionId: "s", action: "resize", width: 1024, height: 239 }),
+      JSON.stringify({ type: "session.window", sessionId: "s", action: "resize", width: 1024 }),
       JSON.stringify({ type: "session.window", sessionId: "s", action: "maximize", width: 1024, height: 768 }),
+      JSON.stringify({ type: "session.window", sessionId: "s", action: "minimize", width: 800 }),
+      JSON.stringify({ type: "session.window", sessionId: "s", action: "restore", height: 600 }),
       JSON.stringify({ type: "session.window", sessionId: "s", action: "resize", width: 1024.5, height: 768 }),
+      JSON.stringify({ type: "session.window", sessionId: "s", action: "snap" }),
+      JSON.stringify({ type: "session.window", sessionId: "s", action: null }),
+      JSON.stringify({ type: "session.window", sessionId: "s" }),
+      JSON.stringify({ type: "session.window", sessionId: "s", action: "close", force: true }),
       JSON.stringify({ type: "launch", sessionId: "s", ticket: "np1.secret-ticket-material.signature", app: null }),
       JSON.stringify({ type: "terminate", sessionId: "s" }),
       JSON.stringify({ type: "terminate", reason: "x" }),
@@ -126,6 +138,9 @@ describe("host-agent control message runtime validation", () => {
     }
     // A valid but session-less quality message is ignored, not applied.
     expect(() => dispatch(JSON.stringify({ type: "session.quality", sessionId: "missing", quality: validQuality }))).not.toThrow();
+    // Valid control actions for an unknown session are ignored too.
+    expect(() => dispatch(JSON.stringify({ type: "session.window", sessionId: "missing", action: "minimize" }))).not.toThrow();
+    expect(() => dispatch(JSON.stringify({ type: "session.window", sessionId: "missing", action: "close" }))).not.toThrow();
     // A valid ping still works (no socket is open in this unit test).
     expect(() => dispatch(JSON.stringify({ type: "ping", ts: 1 }))).not.toThrow();
   });
@@ -143,5 +158,17 @@ describe("host-agent control message runtime validation", () => {
       scale: 1,
       preferredFormat: "jpeg",
     });
+  });
+});
+
+describe("host-agent native window state mapping", () => {
+  it("maps Win32 existence/minimized/maximized flags to protocol states", () => {
+    expect(windowStateFromFlags({ exists: false, minimized: false, maximized: false })).toBe("closed");
+    expect(windowStateFromFlags({ exists: false, minimized: true, maximized: true })).toBe("closed");
+    expect(windowStateFromFlags({ exists: true, minimized: true, maximized: false })).toBe("minimized");
+    // An iconic window can retain the maximized bit; minimized must win.
+    expect(windowStateFromFlags({ exists: true, minimized: true, maximized: true })).toBe("minimized");
+    expect(windowStateFromFlags({ exists: true, minimized: false, maximized: true })).toBe("maximized");
+    expect(windowStateFromFlags({ exists: true, minimized: false, maximized: false })).toBe("normal");
   });
 });

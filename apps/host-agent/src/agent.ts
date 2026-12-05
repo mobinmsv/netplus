@@ -9,6 +9,7 @@ import {
   type AgentToServer,
   type InputEvent,
   type QualitySettings,
+  type RemoteWindowState,
   type ServerToAgent,
 } from "@netplus/shared";
 import {
@@ -41,9 +42,11 @@ import {
 } from "./isolation.js";
 import {
   focusWindow,
+  controlWindow,
   getCursorState,
   getForegroundProcessId,
   getWindowProcessId,
+  getWindowState,
   isWindowVisible,
   keyDown,
   keyUp,
@@ -106,6 +109,10 @@ interface RunningSession {
   cursorTimer: NodeJS.Timeout | null;
   lastCursorSignature: string;
   lastCursorSentAt: number;
+  /** Coarse native window state polling (window sessions only). */
+  windowStateTimer: NodeJS.Timeout | null;
+  /** Last state sent to the control plane; null forces a fresh send. */
+  lastWindowState: RemoteWindowState | null;
   fallbackLogged: boolean;
   /** Windows Graphics Capture helper for this session, when available. */
   wgc: WgcCaptureSession | null;
@@ -228,6 +235,12 @@ export class HostAgent {
       for (const session of this.sessions.values()) {
         if (!session.stopped) {
           this.send({ type: "session.status", sessionId: session.id, status: "running", pid: session.process?.pid, windowTitle: session.windowTitle });
+          if (session.target.kind === "window") {
+            // A new control-plane connection means a new browser client may
+            // attach; force the current native state through even if unchanged.
+            session.lastWindowState = null;
+            this.sendWindowState(session, getWindowState(session.target.hwnd));
+          }
         }
       }
       this.flushOutbox();
@@ -382,21 +395,37 @@ export class HostAgent {
         break;
       }
       case "session.window": {
-        if (message.action !== "resize") return;
-        const session = this.sessions.get(message.sessionId);
-        if (!session) {
-          // Early ResizeObserver measurements arrive while the process is
-          // launching; apply the last one as soon as the window exists.
-          this.pendingWindowSize.set(message.sessionId, { width: message.width, height: message.height });
+        if (message.action === "resize") {
+          const session = this.sessions.get(message.sessionId);
+          if (!session) {
+            // Early ResizeObserver measurements arrive while the process is
+            // launching; apply the last one as soon as the window exists.
+            this.pendingWindowSize.set(message.sessionId, { width: message.width, height: message.height });
+            return;
+          }
+          if (session.stopped) return;
+          // Only the window this session launched may be resized. Desktop
+          // sessions are monitor captures and have no single app window.
+          if (session.target.kind !== "window") return;
+          if (!resizeWindow(session.target.hwnd, message.width, message.height)) {
+            console.warn("[agent] window resize refused by Windows");
+          }
           return;
         }
-        if (session.stopped) return;
-        // Only the window this session launched may be resized. Desktop
-        // sessions are monitor captures and have no single app window.
+        const session = this.sessions.get(message.sessionId);
+        if (!session || session.stopped) return;
+        // Control actions target the one app window this session owns; a
+        // desktop session has no such window and must be ignored.
         if (session.target.kind !== "window") return;
-        if (!resizeWindow(session.target.hwnd, message.width, message.height)) {
-          console.warn("[agent] window resize refused by Windows");
+        const hwnd = session.target.hwnd;
+        const applied = controlWindow(hwnd, message.action);
+        if (!applied) {
+          console.warn(`[agent] window ${message.action} refused by Windows`);
         }
+        // Record the actual native state after the action (or after a refused
+        // action, where the window may already be gone). The periodic poll
+        // reports any later transition such as a close confirmation dialog.
+        this.sendWindowState(session, getWindowState(hwnd));
         break;
       }
       case "session.clipboard": {
@@ -852,6 +881,8 @@ export class HostAgent {
         cursorTimer: null,
         lastCursorSignature: "",
         lastCursorSentAt: 0,
+        windowStateTimer: null,
+        lastWindowState: null,
         fallbackLogged: false,
         wgc: null,
         wgcStarting: false,
@@ -885,6 +916,7 @@ export class HostAgent {
       this.startWatchdog(session, limits);
       this.startCapture(session);
       this.startCursor(session);
+      this.startWindowState(session);
       this.startWgc(session);
     } catch (error) {
       const reason = error instanceof IsolationError ? error.code : (error as Error).message.slice(0, 300);
@@ -1069,6 +1101,32 @@ export class HostAgent {
     session.metricsTimer.unref();
   }
 
+  /** Sends a state transition once; unchanged polls are suppressed. */
+  private sendWindowState(session: RunningSession, state: RemoteWindowState): void {
+    if (session.stopped || session.lastWindowState === state) return;
+    session.lastWindowState = state;
+    this.send({ type: "session.windowState", sessionId: session.id, state });
+  }
+
+  /**
+   * Window sessions report the real native state (normal/maximized/minimized/
+   * closed) every 500 ms so the virtual desktop can mirror it. Desktop
+   * sessions are monitor captures and deliberately report no window state.
+   */
+  private startWindowState(session: RunningSession): void {
+    if (session.stopped || this.sessions.get(session.id) !== session) return;
+    if (session.target.kind !== "window") return;
+    const sample = (): void => {
+      if (session.stopped || this.sessions.get(session.id) !== session) return;
+      if (session.target.kind !== "window") return;
+      this.sendWindowState(session, getWindowState(session.target.hwnd));
+    };
+    // Report once at startup, even when the initial state is `normal`.
+    sample();
+    session.windowStateTimer = setInterval(sample, 500);
+    session.windowStateTimer.unref();
+  }
+
   /**
    * Sends coarse pointer metadata at most 10 Hz. Position is normalized
    * against the rectangle actually captured, so the browser can place the
@@ -1198,10 +1256,12 @@ export class HostAgent {
     if (session.watchdog) clearInterval(session.watchdog);
     if (session.metricsTimer) clearInterval(session.metricsTimer);
     if (session.cursorTimer) clearInterval(session.cursorTimer);
+    if (session.windowStateTimer) clearInterval(session.windowStateTimer);
     session.captureTimer = null;
     session.watchdog = null;
     session.metricsTimer = null;
     session.cursorTimer = null;
+    session.windowStateTimer = null;
     const wgc = session.wgc;
     session.wgc = null;
     if (wgc) void wgc.stop();

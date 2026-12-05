@@ -11,6 +11,10 @@ coverage/
 .env.*
 !.env.example
 .data/
+# Licensed GeoIP databases and downloader metadata are never committed.
+*.mmdb
+*.mmdb.gz
+GeoIP-*.tar.gz
 certificates/*.pem
 certificates/*.key
 *.pem

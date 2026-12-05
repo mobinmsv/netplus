@@ -78,6 +78,7 @@ export type ServerToAgent =
   | { type: "session.input"; sessionId: string; event: InputEvent }
   | { type: "session.quality"; sessionId: string; quality: QualitySettings }
   | { type: "session.window"; sessionId: string; action: "resize"; width: number; height: number }
+  | { type: "session.window"; sessionId: string; action: "minimize" | "maximize" | "restore" | "close" }
   | {
       type: "session.file";
       sessionId: string;
@@ -132,6 +133,9 @@ export type ServerToAgent =
   | { type: "pong"; ts: number };
 
 /** Coarse pointer shapes reported by the host agent; never a raw handle. */
+/** Native window state reported by the host agent, mirrored by the virtual desktop. */
+export type RemoteWindowState = "normal" | "maximized" | "minimized" | "closed";
+
 export type CursorShape =
   | "arrow"
   | "ibeam"
@@ -163,6 +167,7 @@ export type AgentToServer =
   | { type: "session.status"; sessionId: string; status: "launching" | "running" | "disconnected" | "ended" | "failed"; reason?: string; pid?: number; windowTitle?: string }
   | { type: "session.metrics"; sessionId: string; fps: number; encodeMs: number; width: number; height: number; bytesPerSecond: number; captureSource?: CaptureSource }
   | { type: "session.cursor"; sessionId: string; visible: boolean; x: number; y: number; shape: CursorShape }
+  | { type: "session.windowState"; sessionId: string; state: RemoteWindowState }
   | { type: "session.clipboard"; sessionId: string; text: string }
   | {
       type: "session.clipboard.files";
@@ -233,6 +238,8 @@ export type ClientToServer =
   | { type: "clipboard.files.read" }
   | { type: "display.set"; monitorId: number }
   | { type: "resize"; width: number; height: number }
+  /** Coarse native window control for the one application window a window session owns. */
+  | { type: "window"; action: "minimize" | "maximize" | "restore" | "close" }
   | { type: "ping"; ts: number };
 
 export type ServerToClient =
@@ -240,6 +247,7 @@ export type ServerToClient =
   | { type: "status"; status: string; reason?: string }
   | { type: "metrics"; fps: number; latencyMs: number; bandwidthBps: number; width: number; height: number; captureSource?: CaptureSource }
   | { type: "cursor"; visible: boolean; x: number; y: number; shape: CursorShape }
+  | { type: "windowState"; state: RemoteWindowState }
   | { type: "clipboard"; text: string }
   | { type: "clipboard.files"; files: ClipboardFileInfo[]; canDownload: boolean }
   | { type: "clipboard.files.result"; ok: boolean; count?: number; error?: string }

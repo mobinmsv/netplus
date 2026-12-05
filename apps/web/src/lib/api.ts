@@ -65,7 +65,8 @@ export const get = <T>(path: string) => api<T>(path);
 export const post = <T>(path: string, body?: unknown) => api<T>(path, { method: "POST", body });
 export const patch = <T>(path: string, body?: unknown) => api<T>(path, { method: "PATCH", body });
 export const put = <T>(path: string, body?: unknown) => api<T>(path, { method: "PUT", body });
-export const del = <T>(path: string) => api<T>(path, { method: "DELETE" });
+export const del = <T>(path: string, options: Omit<RequestOptions, "method"> = {}) =>
+  api<T>(path, { ...options, method: "DELETE" });
 
 export function wsUrl(path: string): string {
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";

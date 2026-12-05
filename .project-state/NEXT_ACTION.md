@@ -1,6 +1,29 @@
 # Next executable action
 
-Updated: 2026-12-04 (evening)
+Updated: 2026-12-05 (parity programme running)
+
+## Parity programme (2026-12-05)
+
+`docs/PARITY_ROADMAP.md` maps all 43 open FEATURE_MATRIX rows (28 BLOCKED, 12 IN_PROGRESS, 3 DISCOVERED). Board: `.project-state/PARITY_PROGRAM.md`.
+
+Running/parallel work:
+- **P-001** session cursor de-duplication, white Windows cursor, pointer mapping, restore/letterbox, end-session exit.
+- **P-002** IP allow/deny + geo-policy plumbing (migration 006).
+- **P-003** SMTP/webhook alerts + heartbeat thresholds (migration 007).
+- **P-006** offline Windows Server Eval image preparation in `NP-LAB-BASE` (lab-conditional, RAM-constrained).
+- **P-007** Authenticode pipeline + lab self-signed certificate (production CA cert still blocked).
+- **P-032** CI CVE/SBOM programme.
+- Follow-ups: DB-IP Lite GeoIP data path, local SMTP sink.
+
+Lab facts: `NP-LAB-BASE` exists (Gen2, 2 vCPU, 3 GB, Off); VHDX is ~4 MB so Windows Server is not installed; Server 2022 Eval ISO is present. Host: Windows 11 Pro, 7.9 GB RAM total, ~0.8 GB free. Do not boot the VM until free RAM is at least ~2.5 GB and Wave 1 tests are finished.
+
+Next executable actions:
+1. Merge Wave 1 only with typecheck + targeted tests + real-host evidence; serialise `pnpm test` because it drops `netplus_test`.
+2. Start P-040 (AppContainer launch adapter) and P-034 (LDAP/AD mock) after the Wave 1 hot files are merged.
+3. Install/snapshot Server Eval, then run RDS/clean-VM/isolation acceptance; production RDS CALs remain external.
+4. Rebuild the installer only after all merged changes; keep Authenticode unsigned until a CA certificate exists.
+
+## Phase 6 release status (2026-12-04)
 
 ## Phase 6 release status (2026-12-04)
 

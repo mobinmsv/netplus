@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { existsSync } from "node:fs";
 import { config as loadDotenv } from "dotenv";
 import { resolveRdpGatewayConfig, type RdpGatewayConfig } from "./transport/rdp-gateway/config.js";
+import { parseTrustedProxyList, type ParsedCidr } from "./lib/ip.js";
 
 // The monorepo scripts execute with cwd=apps/api, while operators usually keep
 // .env at the repository root. Load the first existing file without overriding
@@ -33,6 +34,21 @@ const EnvSchema = z.object({
     .string()
     .default("false")
     .transform((v) => v === "true"),
+  // X-Forwarded-For is honoured by the network access policy only when the TCP
+  // peer is in this list. TRUST_PROXY alone does not make an arbitrary header
+  // trusted for security decisions.
+  TRUSTED_PROXIES: z.string().default(""),
+  // Safe local-console bootstrap: loopback bypasses network policies unless an
+  // operator explicitly disables it. A save that would lock out the current
+  // administrator still requires confirmLockout.
+  ACCESS_CONTROL_LOOPBACK_BYPASS: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
+  ACCESS_CONTROL_CACHE_SECONDS: z.coerce.number().int().min(0).max(300).default(5),
+  // Optional local, licensed MaxMind MMDB. No download and no bundled data;
+  // the resolver reports unavailable until the operator supplies a real file.
+  GEOIP_MMDB_PATH: z.string().trim().max(4096).optional(),
   SEED_ADMIN_EMAIL: z.string().email().default("admin@netplus.local"),
   SEED_ADMIN_PASSWORD: z.string().default(""),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
@@ -134,6 +150,10 @@ export type AppConfig = z.infer<typeof EnvSchema> & {
   isolationProfile: "off" | "restricted" | "restricted-desktop";
   isolationRequireFileBoundary: boolean;
   rdpGateway: RdpGatewayConfig;
+  trustedProxies: ParsedCidr[];
+  accessControlLoopbackBypass: boolean;
+  accessControlCacheMs: number;
+  geoipMmdbPath: string | null;
 };
 
 /** Resolved, validated OIDC client settings. Never contains user tokens. */
@@ -288,6 +308,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const value = parsed.data;
   const webauthn = resolveWebAuthn(value);
   const oidc = resolveOidc(value);
+  const trustedProxies = parseTrustedProxyList(value.TRUSTED_PROXIES);
   if (value.NODE_ENV === "production" && /change[-_ ]?me|development|example|replace[-_ ]?with/i.test(value.SESSION_SECRET)) {
     throw new Error("SESSION_SECRET must be a real random secret in production (no development/example placeholder)");
   }
@@ -313,6 +334,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     isolationRequired: value.REQUIRE_APP_ISOLATION ?? value.NODE_ENV === "production",
     isolationProfile: value.ISOLATION_PROFILE,
     isolationRequireFileBoundary: value.ISOLATION_REQUIRE_FILE_BOUNDARY ?? true,
+    trustedProxies,
+    accessControlLoopbackBypass: value.ACCESS_CONTROL_LOOPBACK_BYPASS,
+    accessControlCacheMs: value.ACCESS_CONTROL_CACHE_SECONDS * 1000,
+    geoipMmdbPath: value.GEOIP_MMDB_PATH ? resolve(value.GEOIP_MMDB_PATH) : null,
     rdpGateway: resolveRdpGatewayConfig({
       RDP_GATEWAY_ENABLED: value.RDP_GATEWAY_ENABLED,
       RDP_GATEWAY_ID: value.RDP_GATEWAY_ID,

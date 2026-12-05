@@ -81,6 +81,27 @@ const launchApp = z.object({
   policy: launchPolicy,
 });
 
+/**
+ * Window commands are a nested discriminated union: `resize` must carry
+ * bounded integer dimensions and nothing else, while control actions must be
+ * exactly one of the four documented values with no dimensions. Unknown
+ * actions and mixed payloads are rejected.
+ */
+const sessionWindow = z.discriminatedUnion("action", [
+  z.strictObject({
+    type: z.literal("session.window"),
+    sessionId: identifier,
+    action: z.literal("resize"),
+    width: z.number().int().min(320).max(3840),
+    height: z.number().int().min(240).max(2160),
+  }),
+  z.strictObject({
+    type: z.literal("session.window"),
+    sessionId: identifier,
+    action: z.enum(["minimize", "maximize", "restore", "close"]),
+  }),
+]);
+
 export const ServerToAgentSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("hello"),
@@ -104,13 +125,7 @@ export const ServerToAgentSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("inventory.request"), requestId: z.string().min(1).max(256) }),
   z.object({ type: z.literal("session.input"), sessionId: identifier, event: InputEventSchema }),
   z.object({ type: z.literal("session.quality"), sessionId: identifier, quality: QualitySettingsSchema }),
-  z.object({
-    type: z.literal("session.window"),
-    sessionId: identifier,
-    action: z.literal("resize"),
-    width: z.number().int().min(320).max(3840),
-    height: z.number().int().min(240).max(2160),
-  }),
+  sessionWindow,
   z.object({
     type: z.literal("session.file"),
     sessionId: identifier,

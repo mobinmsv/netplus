@@ -13,6 +13,7 @@ import {
   type ClipboardFileInfo,
   type InputEvent,
   type QualitySettings,
+  type RemoteWindowState,
   type ServerToAgent,
   type ServerToClient,
 } from "@netplus/shared";
@@ -107,6 +108,12 @@ function isValidCursor(value: Record<string, unknown>): boolean {
   );
 }
 
+const WINDOW_STATES = new Set<string>(["normal", "maximized", "minimized", "closed"]);
+
+function isValidWindowState(value: unknown): value is RemoteWindowState {
+  return typeof value === "string" && WINDOW_STATES.has(value);
+}
+
 function verifyAgentSignature(host: HostRow, query: AgentQuery): string | null {
   if (!query.hostId || !query.ts || !query.nonce || !query.sig) return "missing_credentials";
   const ts = Number(query.ts);
@@ -126,10 +133,11 @@ export async function registerGateway(
 ): Promise<void> {
   const { db, config, hub } = deps;
   const sessionPolicyCache = new Map<string, { hostId: string; status: string; recording: boolean; checkedAt: number }>();
-  // Cursor metadata is high-frequency (10 Hz) but must still be scoped to the
-  // host that owns the session. Cache that ownership without touching the
-  // recording/policy cache, which would otherwise suppress frame recording.
-  const cursorSessionCache = new Map<string, { hostId: string; status: string; checkedAt: number }>();
+  // Cursor and window-state metadata are high-frequency but must still be
+  // scoped to the host that owns the session. Cache that ownership without
+  // touching the recording/policy cache, which would otherwise suppress frame
+  // recording.
+  const sessionMetaCache = new Map<string, { hostId: string; status: string; checkedAt: number }>();
   /**
    * In-flight browser-requested clipboard file operations. Only a result that
    * echoes a request the control plane made for this session is accepted, so an
@@ -209,6 +217,9 @@ export async function registerGateway(
       // Per-session cap so a compromised/buggy agent cannot flood browser
       // clients with cursor messages. 30/s is above the agent's 10 Hz rate.
       const cursorBudget = new Map<string, { at: number; count: number }>();
+      // Window state is polled by the agent at 2 Hz; 5/s leaves headroom for a
+      // control action immediately after a poll.
+      const windowStateBudget = new Map<string, { at: number; count: number }>();
 
       socket.on("message", (data: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => {
         void (async () => {
@@ -335,12 +346,12 @@ export async function registerGateway(
               }
               case "session.cursor": {
                 if (typeof message.sessionId !== "string" || !isValidCursor(message as unknown as Record<string, unknown>)) return;
-                let cached = cursorSessionCache.get(message.sessionId);
+                let cached = sessionMetaCache.get(message.sessionId);
                 if (!cached || Date.now() - cached.checkedAt > 30_000) {
                   const session = await getSession(db, message.sessionId);
                   if (!session) return;
                   cached = { hostId: session.host_id, status: session.status, checkedAt: Date.now() };
-                  cursorSessionCache.set(message.sessionId, cached);
+                  sessionMetaCache.set(message.sessionId, cached);
                 }
                 if (cached.hostId !== host.id || !["launching", "running", "disconnected"].includes(cached.status)) return;
                 const now = Date.now();
@@ -358,6 +369,29 @@ export async function registerGateway(
                   y: message.y,
                   shape: message.shape,
                 });
+                break;
+              }
+              case "session.windowState": {
+                if (typeof message.sessionId !== "string" || !isValidWindowState(message.state)) return;
+                let cached = sessionMetaCache.get(message.sessionId);
+                if (!cached || Date.now() - cached.checkedAt > 30_000) {
+                  const session = await getSession(db, message.sessionId);
+                  if (!session) return;
+                  cached = { hostId: session.host_id, status: session.status, checkedAt: Date.now() };
+                  sessionMetaCache.set(message.sessionId, cached);
+                }
+                if (cached.hostId !== host.id || !["launching", "running", "disconnected"].includes(cached.status)) return;
+                const now = Date.now();
+                const budget = windowStateBudget.get(message.sessionId);
+                if (!budget || now - budget.at > 1000) {
+                  windowStateBudget.set(message.sessionId, { at: now, count: 1 });
+                } else {
+                  if (budget.count >= 5) return;
+                  budget.count++;
+                }
+                // Forward only the coarse state: the browser never receives an
+                // HWND, flags, or any other host detail.
+                hub.sendToSessionClients(message.sessionId, { type: "windowState", state: message.state });
                 break;
               }
               case "session.clipboard": {
@@ -681,6 +715,7 @@ export async function registerGateway(
       sendJson(socket, { type: "status", status: session.status } satisfies ServerToClient);
       let inputBudget = 0;
       let qualityBudget = 0;
+      let windowControlBudget = 0;
       let clipboardBudget = 0;
       let displayBudget = 0;
       let clipboardFileBudget = 0;
@@ -698,6 +733,7 @@ export async function registerGateway(
       const budgetTimer = setInterval(() => {
         inputBudget = 0;
         qualityBudget = 0;
+        windowControlBudget = 0;
         clipboardBudget = 0;
         displayBudget = 0;
       }, 1000);
@@ -753,6 +789,16 @@ export async function registerGateway(
                 action: "resize",
                 width: message.width,
                 height: message.height,
+              });
+            } else if (message.type === "window") {
+              const action = message.action;
+              if (action !== "minimize" && action !== "maximize" && action !== "restore" && action !== "close") return;
+              windowControlBudget++;
+              if (windowControlBudget > 5) return;
+              hub.sendToAgent(session.host_id, {
+                type: "session.window",
+                sessionId: session.id,
+                action,
               });
             } else if (message.type === "clipboard.set") {
               if (typeof message.text !== "string") return;

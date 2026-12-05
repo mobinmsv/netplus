@@ -5,15 +5,21 @@ import { join } from "node:path";
 import pg from "pg";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../../apps/api/src/app.js";
+import type { RuntimeConfig } from "../../apps/api/src/config.js";
 import { createDb, type Db } from "../../apps/api/src/db/index.js";
 import { seedDatabase } from "../../apps/api/src/db/seed.js";
 import { hashPassword } from "../../apps/api/src/lib/crypto.js";
+import type { AgentHub } from "../../apps/api/src/services/agent-hub.js";
+import type { NotificationTransport } from "../../apps/api/src/services/notifications.js";
+import type { UpdateKeyRing } from "../../apps/api/src/services/updates.js";
 
 const TEST_DB = process.env.TEST_DATABASE_URL ?? "postgres://postgres@localhost:5432/netplus_test";
 
 export interface TestServer {
   app: FastifyInstance;
   db: Db;
+  config: RuntimeConfig;
+  hub: AgentHub;
   baseUrl: string;
   orgId: string;
   adminEmail: string;
@@ -24,7 +30,20 @@ export interface TestServer {
   close: () => Promise<void>;
 }
 
-export async function createTestServer(extraEnv: NodeJS.ProcessEnv = {}): Promise<TestServer> {
+export interface TestServerOptions {
+  /** Runs before app.listen so integration tests can add route plugins. */
+  beforeListen?: (deps: { app: FastifyInstance; db: Db; config: RuntimeConfig; hub: AgentHub }) => Promise<void>;
+  /** Inject a fake notification transport instead of SMTP/webhook. */
+  notificationTransport?: NotificationTransport;
+  notificationStartMonitor?: boolean;
+  notificationProduction?: boolean;
+  notificationAllowPrivateWebhook?: boolean;
+  updateKeyRing?: UpdateKeyRing;
+  updateEnv?: NodeJS.ProcessEnv;
+  updateAllowHttpArtifactUrl?: boolean;
+}
+
+export async function createTestServer(extraEnv: NodeJS.ProcessEnv = {}, options: TestServerOptions = {}): Promise<TestServer> {
   if (!/_test(?:\?|$)/.test(TEST_DB)) {
     throw new Error(`Refusing to run destructive tests against ${TEST_DB}; database name must end in _test`);
   }
@@ -71,7 +90,21 @@ export async function createTestServer(extraEnv: NodeJS.ProcessEnv = {}): Promis
     ...extraEnv,
   };
   const db = createDb(TEST_DB);
-  const { app, config } = await buildApp({ db, env, runMigrations: true, withStatic: false, logger: false });
+  const { app, config, hub } = await buildApp({
+    db,
+    env,
+    runMigrations: true,
+    withStatic: false,
+    logger: false,
+    notificationTransport: options.notificationTransport,
+    notificationStartMonitor: options.notificationStartMonitor,
+    notificationProduction: options.notificationProduction,
+    notificationAllowPrivateWebhook: options.notificationAllowPrivateWebhook,
+    updateKeyRing: options.updateKeyRing,
+    updateEnv: options.updateEnv,
+    updateAllowHttpArtifactUrl: options.updateAllowHttpArtifactUrl,
+  });
+  if (options.beforeListen) await options.beforeListen({ app, db, config, hub });
   await app.listen({ port: 0, host: "127.0.0.1" });
   const address = app.server.address();
   if (!address || typeof address === "string") throw new Error("Test server did not expose a TCP address");
@@ -87,6 +120,8 @@ export async function createTestServer(extraEnv: NodeJS.ProcessEnv = {}): Promis
   return {
     app,
     db,
+    config,
+    hub,
     baseUrl,
     orgId: seeded.orgId,
     adminEmail: "admin@netplus.test",

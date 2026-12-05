@@ -10,6 +10,9 @@
 export const ISOLATION_MODES = ["off", "restricted", "restricted-desktop"] as const;
 export type IsolationMode = (typeof ISOLATION_MODES)[number];
 
+/** The only file-boundary value backed by a measured AppContainer token. */
+export const APPCONTAINER_FILE_BOUNDARY: IsolationFileBoundary = "appcontainer";
+
 export type IsolationHealthStatus = "healthy" | "degraded" | "unhealthy" | "disabled";
 export type IsolationPrivateDesktop = "enforced" | "not-used" | "unavailable";
 export type IsolationFileBoundary = "appcontainer" | "acl-only" | "none" | "unknown";
@@ -186,6 +189,20 @@ export function summarizeIsolationHealth(input: {
 }
 
 /**
+ * A structured host report may only claim an AppContainer boundary when the
+ * host also reported the measured check. Legacy hello capability strings have
+ * no checks; they are accepted as a weaker compatibility path, but a
+ * structured report without evidence is refused.
+ */
+export function hasMeasuredAppContainerBoundary(health: IsolationHealth): boolean {
+  if (health.fileBoundary !== APPCONTAINER_FILE_BOUNDARY) return false;
+  // Only the legacy hello capability strings have no checks and platform
+  // "unknown"; a structured report that omits the measured check is refused.
+  if (health.checks.length === 0) return health.platform === "unknown";
+  return health.checks.some((check) => check.id === "appcontainer-boundary" && check.ok);
+}
+
+/**
  * Decides whether a launch may proceed. The caller must pass measured health,
  * never a hard-coded "healthy". Absence of a report fails closed whenever the
  * requirement is not explicitly off.
@@ -239,11 +256,11 @@ export function evaluateHostIsolationLaunch(health: IsolationHealth | null, requ
       degraded: false,
     };
   }
-  if (requirement.requireFileBoundary && health.fileBoundary !== "appcontainer") {
+  if (requirement.requireFileBoundary && !hasMeasuredAppContainerBoundary(health)) {
     return {
       allowed: false,
       code: ISOLATION_CODES.fileBoundaryUnverified,
-      message: `The host reports file boundary "${health.fileBoundary}", not an AppContainer boundary; restricted launches are refused.`,
+      message: `The host reports file boundary "${health.fileBoundary}" without a measured AppContainer token; restricted launches are refused.`,
       degraded: false,
     };
   }

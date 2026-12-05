@@ -9,6 +9,7 @@ import { launchApplication, reconnectSession, terminateSession, getSessionForUse
 import { badRequest, notFound, parseBody, forbidden, serviceUnavailable } from "../lib/errors.js";
 import { recordAudit } from "../lib/audit.js";
 import { defaultMonitor, monitorsFromCapabilities } from "../services/display.js";
+import { resolveApplicationIcon } from "../services/app-icon.js";
 
 const PreferencesSchema = z
   .object({
@@ -48,7 +49,7 @@ export async function registerPortalRoutes(
         description: application.description,
         category: application.category,
         kind: application.kind,
-        icon: application.icon,
+        icon: application.icon || `/api/v1/portal/applications/${application.id}/icon`,
         hostId: application.host_id,
         policy: decision.policy,
         favorite: favorites.has(application.id),
@@ -73,10 +74,29 @@ export async function registerPortalRoutes(
         description: found.application.description,
         category: found.application.category,
         kind: found.application.kind,
-        icon: found.application.icon,
+        icon: found.application.icon || `/api/v1/portal/applications/${found.application.id}/icon`,
         policy: found.decision.policy,
       },
     });
+  });
+
+  // Original executable icon for the portal/desktop. Local best-effort; the
+  // browser falls back to a letter tile when the executable is on a remote
+  // host or has no extractable icon.
+  app.get("/api/v1/portal/applications/:id/icon", async (req, reply) => {
+    const auth = requireAuth(req);
+    const params = req.params as { id: string };
+    const effective = await listEffectiveApplications(db, auth.user.orgId, auth.user.id);
+    const found = effective.find((entry) => entry.application.id === params.id);
+    if (!found) throw notFound("برنامه یافت نشد");
+    if (!found.decision.allowed) throw forbidden("دسترسی به این برنامه مجاز نیست", "APPLICATION_ACCESS_DENIED");
+    if (found.application.icon) {
+      // A configured icon is authoritative; do not bypass it with a local path.
+      throw notFound("آیکون اختصاصی است");
+    }
+    const png = await resolveApplicationIcon(found.application.executable_path);
+    if (!png) throw notFound("آیکون در دسترس نیست");
+    return reply.header("cache-control", "private, max-age=86400").type("image/png").send(png);
   });
 
   app.get("/api/v1/portal/applications/:id/displays", async (req, reply) => {

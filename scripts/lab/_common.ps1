@@ -115,6 +115,18 @@ function Get-LabFreeSpaceGB {
   }
 }
 
+function Get-LabFreeDriveLetter {
+  param([string[]]$Candidates = @('S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z', 'Q', 'R'))
+  $used = @()
+  try {
+    $used = @(Get-Volume -ErrorAction Stop | Where-Object { $_.DriveLetter } | ForEach-Object { [string]$_.DriveLetter })
+  } catch { }
+  foreach ($candidate in $Candidates) {
+    if ($used -notcontains $candidate) { return $candidate }
+  }
+  return $null
+}
+
 function Get-LabDiskMediaType {
   param([Parameter(Mandatory = $true)][string]$Path)
   try {
@@ -365,6 +377,7 @@ function Get-LabPrereqReport {
   $vmms = Get-Service -Name vmms -ErrorAction SilentlyContinue
   $vmHost = Get-LabVMHostInfo
   $vms = @(Get-LabVMs)
+  $baseVm = @($vms | Where-Object { $_.Name -eq $script:NetPlusLabDefaults.BaseVmName }) | Select-Object -First 1
   $switches = @(Get-LabVMSwitchInfo)
   $switchHostAddress = Get-LabSwitchHostAddress -SwitchName $SwitchName
   $defaultSwitch = @($switches | Where-Object { $_.Name -eq $SwitchName }) | Select-Object -First 1
@@ -401,6 +414,37 @@ function Get-LabPrereqReport {
     Add-LabCheck -Checks $checks -Id 'LAB-PRIV-003' -Status 'PASS' -Detail 'The current token can manage Hyper-V (member of Hyper-V Administrators or elevated).'
   } else {
     Add-LabCheck -Checks $checks -Id 'LAB-PRIV-003' -Status 'BLOCK' -Detail 'The current token is not in Hyper-V Administrators. Ask an administrator to add the account, then sign out and in; do not elevate silently.'
+  }
+  if ($account.Elevated) {
+    Add-LabCheck -Checks $checks -Id 'LAB-PRIV-004' -Status 'PASS' -Detail 'Elevated token present: offline VHDX mount/partition/DISM apply is permitted.'
+  } else {
+    Add-LabCheck -Checks $checks -Id 'LAB-PRIV-004' -Status 'WARN' -Detail 'Offline image preparation needs an elevated token. This filtered token cannot mount the VHDX (Mount-VHD 0x80070522) or run DISM (error 740); open an elevated PowerShell after human UAC approval. No bypass is used.'
+  }
+
+  # Existing base VM / VHDX / snapshot readiness
+  $baseVhdPath = Join-Path $LabRoot (Join-Path 'vhdx' ($script:NetPlusLabDefaults.BaseVmName + '.vhdx'))
+  if (Test-Path -LiteralPath $baseVhdPath -PathType Leaf) {
+    try {
+      $baseVhd = Get-VHD -Path $baseVhdPath -ErrorAction Stop
+      $baseVhdFile = Get-Item -LiteralPath $baseVhdPath -ErrorAction Stop
+      Add-LabCheck -Checks $checks -Id 'LAB-IMG-001' -Status 'INFO' -Detail ("Base VHDX: {0}; virtual {1} GB; allocated {2} bytes; format {3}/{4}." -f $baseVhdPath, [math]::Round($baseVhd.Size / 1GB, 2), $baseVhdFile.Length, $baseVhd.VhdFormat, $baseVhd.VhdType)
+    } catch {
+      Add-LabCheck -Checks $checks -Id 'LAB-IMG-001' -Status 'WARN' -Detail ("Base VHDX exists but could not be read: {0}" -f $_.Exception.Message)
+    }
+  } else {
+    Add-LabCheck -Checks $checks -Id 'LAB-IMG-001' -Status 'WARN' -Detail ("Base VHDX not found at {0}. Run provision.ps1 -Confirm first." -f $baseVhdPath)
+  }
+  if ($baseVm) {
+    Add-LabCheck -Checks $checks -Id 'LAB-IMG-002' -Status 'INFO' -Detail ("Base VM '{0}' state={1}; generation={2}; {3} vCPU; startup {4} GB." -f $baseVm.Name, $baseVm.State, $baseVm.Generation, $baseVm.ProcessorCount, [math]::Round($baseVm.MemoryStartup / 1GB, 2))
+    $cleanOs = Get-VMSnapshot -VMName $baseVm.Name -Name 'clean-os' -ErrorAction SilentlyContinue
+    if ($cleanOs) {
+      Add-LabCheck -Checks $checks -Id 'LAB-IMG-003' -Status 'PASS' -Detail ("The base VM has a clean-os checkpoint created {0}." -f $cleanOs.CreationTime)
+    } else {
+      Add-LabCheck -Checks $checks -Id 'LAB-IMG-003' -Status 'WARN' -Detail 'The base VM has no clean-os checkpoint. Windows/RDS is not installed or the first-boot snapshot has not been taken; lab-only VM acceptance is not ready.'
+    }
+  } else {
+    Add-LabCheck -Checks $checks -Id 'LAB-IMG-002' -Status 'WARN' -Detail ("Base VM '{0}' not found." -f $script:NetPlusLabDefaults.BaseVmName)
+    Add-LabCheck -Checks $checks -Id 'LAB-IMG-003' -Status 'WARN' -Detail 'No base VM, so no clean-os checkpoint exists.'
   }
 
   # Hyper-V
@@ -506,7 +550,7 @@ function Get-LabPrereqReport {
       $actualHash = Get-LabFileSha256 -Path $selectedIso.FullName
       if (-not $actualHash) {
         Add-LabCheck -Checks $checks -Id 'LAB-MEDIA-004' -Status 'BLOCK' -Detail 'Could not compute the ISO SHA-256.'
-      } elseif ($actualHash -ne $IsoSha256) {
+      } elseif ($actualHash.ToUpperInvariant() -ne $IsoSha256.ToUpperInvariant()) {
         Add-LabCheck -Checks $checks -Id 'LAB-MEDIA-004' -Status 'BLOCK' -Detail ("ISO SHA-256 mismatch. Expected {0}; actual {1}" -f $IsoSha256, $actualHash)
       } else {
         Add-LabCheck -Checks $checks -Id 'LAB-MEDIA-004' -Status 'PASS' -Detail 'ISO SHA-256 matches the supplied value.'
@@ -524,6 +568,25 @@ function Get-LabPrereqReport {
       } else {
         Add-LabCheck -Checks $checks -Id 'LAB-MEDIA-007' -Status 'PASS' -Detail ("Windows Server 2022 evaluation ISO size matches the official {0} bytes." -f $expectedBytes)
       }
+    }
+    $verificationPath = $selectedIso.FullName + '.verification.json'
+    if (Test-Path -LiteralPath $verificationPath -PathType Leaf) {
+      try {
+        $verification = Get-Content -LiteralPath $verificationPath -Raw -ErrorAction Stop | ConvertFrom-Json
+        $recordedBytes = [int64]$verification.bytes
+        if ($recordedBytes -ne $selectedIso.Length) {
+          Add-LabCheck -Checks $checks -Id 'LAB-MEDIA-008' -Status 'BLOCK' -Detail ("ISO verification record bytes ({0}) do not match the file ({1})." -f $recordedBytes, $selectedIso.Length)
+        } else {
+          Add-LabCheck -Checks $checks -Id 'LAB-MEDIA-008' -Status 'PASS' -Detail ("ISO verification record matches the file size; recorded SHA-256 {0} (pass -HashMedia or -IsoSha256 to recompute/compare)." -f $verification.sha256)
+        }
+        if ($IsoSha256 -and $verification.sha256 -and (([string]$verification.sha256).ToUpperInvariant() -ne $IsoSha256.ToUpperInvariant())) {
+          Add-LabCheck -Checks $checks -Id 'LAB-MEDIA-009' -Status 'BLOCK' -Detail ("ISO verification record SHA-256 does not match the supplied -IsoSha256 value.")
+        }
+      } catch {
+        Add-LabCheck -Checks $checks -Id 'LAB-MEDIA-008' -Status 'WARN' -Detail ("ISO verification record exists but could not be parsed: {0}" -f $_.Exception.Message)
+      }
+    } else {
+      Add-LabCheck -Checks $checks -Id 'LAB-MEDIA-008' -Status 'WARN' -Detail 'No .verification.json record next to the ISO. Verify the SHA-256 before use.'
     }
   } elseif ($RequireWindowsIso) {
     Add-LabCheck -Checks $checks -Id 'LAB-MEDIA-003' -Status 'BLOCK' -Detail ("No Windows Server/Windows 11 ISO found. Download official evaluation media manually from {0} or {1}; place it in {2}. Do not use the Arch Linux ISO." -f $script:NetPlusLabDefaults.WindowsServer2022EvalUrl, $script:NetPlusLabDefaults.WindowsServer2025EvalUrl, (Join-Path $LabRoot 'media'))
@@ -554,12 +617,12 @@ function Get-LabPrereqReport {
     Add-LabCheck -Checks $checks -Id 'LAB-NET-003' -Status 'INFO' -Detail ("TCP 8080 listeners: {0}" -f ($addresses -join ', '))
     if ($nonLoopback.Count -eq 0) {
       if ($RequireApiReachability) {
-        Add-LabCheck -Checks $checks -Id 'LAB-NET-004' -Status 'BLOCK' -Detail 'TCP 8080 is loopback-only. A VM agent cannot reach it without binding the API to 0.0.0.0 (or 172.29.0.1) and allowing inbound TCP 8080 from 172.29.0.0/20. This requires an approved elevated firewall change.'
+        Add-LabCheck -Checks $checks -Id 'LAB-NET-004' -Status 'BLOCK' -Detail ("TCP 8080 is loopback-only. A VM agent cannot reach it. Bind the API to the Default Switch host address ({0}) or 0.0.0.0 and allow inbound TCP 8080 from the Default Switch subnet only; this requires an approved elevated firewall change." -f $(if ($switchHostAddress) { $switchHostAddress } else { '<unknown>' }))
       } else {
         Add-LabCheck -Checks $checks -Id 'LAB-NET-004' -Status 'WARN' -Detail 'TCP 8080 is loopback-only; the NetPlus VM agent will not reach the host control plane until the listener/firewall is changed by an approved operator.'
       }
     } else {
-      Add-LabCheck -Checks $checks -Id 'LAB-NET-004' -Status 'PASS' -Detail 'TCP 8080 has a non-loopback listener. Confirm the firewall allows only the private Default Switch subnet 172.29.0.0/20.'
+      Add-LabCheck -Checks $checks -Id 'LAB-NET-004' -Status 'PASS' -Detail ("TCP 8080 has a non-loopback listener. Confirm the firewall allows only the Default Switch subnet (host address {0})." -f $(if ($switchHostAddress) { $switchHostAddress } else { '<unknown>' }))
     }
   }
 
@@ -582,6 +645,12 @@ function Get-LabPrereqReport {
     VmmsStatus         = if ($vmms) { [string]$vmms.Status } else { 'NotFound' }
     VMCount            = $vms.Count
     VMNames            = @($vms | ForEach-Object { $_.Name })
+    BaseVmState        = if ($baseVm) { [string]$baseVm.State } else { '' }
+    BaseVhdPath        = $baseVhdPath
+    BaseVhdAllocatedBytes = if (Test-Path -LiteralPath $baseVhdPath -PathType Leaf) { (Get-Item -LiteralPath $baseVhdPath).Length } else { 0 }
+    BaseVhdVirtualGB   = if ($baseVhd) { [math]::Round($baseVhd.Size / 1GB, 2) } else { 0 }
+    HasCleanOs         = [bool]$(if ($baseVm) { Get-VMSnapshot -VMName $baseVm.Name -Name 'clean-os' -ErrorAction SilentlyContinue })
+    Elevated           = $account.Elevated
     SwitchName         = $SwitchName
     Switches           = @($switches | ForEach-Object { "$($_.Name):$($_.SwitchType)" })
     SwitchHostAddress  = $switchHostAddress

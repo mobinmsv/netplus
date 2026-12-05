@@ -9,4 +9,5 @@
 - OS-level application isolation is incomplete; app-only capture is not a security boundary.
 - Firefox needs a clean profile in the test harness; dirty force-killed profiles can show the Troubleshoot prompt.
 - WGC is software-encoded, CPU-bound (~8–15 FPS on the acceptance host at 0.85 scale); protected/DRM surfaces may fail.
+- The remote cursor overlay is coarse metadata sampled at up to 10 Hz; custom application cursors collapse to the arrow. When Windows hides its cursor the overlay is hidden too (there is never a duplicate local pointer over the canvas).
 - One physical display only; multi-monitor is integration/fake-agent tested.

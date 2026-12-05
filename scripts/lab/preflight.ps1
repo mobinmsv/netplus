@@ -31,6 +31,7 @@ param(
   [int]$MinimumFreeDiskGB = 58,
   [double]$MinimumFreeMemoryGB = 2.5,
   [switch]$RequireElevation,
+  [switch]$OfflineImagePrep,
   [switch]$HashMedia,
   [switch]$Json,
   # Accepted for symmetry with the mutating scripts. Preflight is read-only,
@@ -43,6 +44,12 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $scriptDir '_common.ps1')
 
 try {
+  if ($OfflineImagePrep) {
+    # Preparing an existing dynamic VHDX needs far less headroom than creating
+    # a new 50 GB VM, but it still needs an elevated token.
+    if ($MinimumFreeDiskGB -eq 58) { $MinimumFreeDiskGB = 20 }
+    $RequireElevation = $true
+  }
   $report = Get-LabPrereqReport `
     -LabRoot $LabRoot `
     -IsoPath $IsoPath `

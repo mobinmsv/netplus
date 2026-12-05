@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "policy": "A high or critical production advisory blocks CI unless it is listed here with an owner, a concrete reason, an approval date and a future expiry. Expired exceptions fail validation and never suppress a finding. An exception is a temporary, owned risk decision, not a fix; record the compensating control or upgrade ticket in the reason.",
+  "exceptions": []
+}

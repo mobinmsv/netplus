@@ -75,6 +75,12 @@
   cursor: default;
   touch-action: none;
 }
+/* While frames are live the browser pointer is hidden over the remote pixels;
+   the agent's cursor overlay is the only pointer the user sees. Overlays and
+   the resize frame keep the normal local cursor. */
+.remote-canvas--connected {
+  cursor: none;
+}
 
 /* ---------------------------------------------------------------------------
    Application desktop (RemoteApp-style shell)
@@ -292,6 +298,11 @@
   position: relative;
   flex: 1;
   min-height: 0;
+  /* Matches CONTENT_FRAME in RemoteAppDesktop.tsx: the resize handles live in
+     this clear frame and never cover remote pixels. */
+  margin-inline: 8px;
+  margin-bottom: 8px;
+  overflow: hidden;
   background: #05070c;
 }
 
@@ -309,10 +320,10 @@
 .remoteapp-resize-grip {
   position: absolute;
   z-index: 20;
-  inset-inline-end: 3px;
-  bottom: 3px;
-  width: 10px;
-  height: 10px;
+  inset-inline-end: 1px;
+  bottom: 1px;
+  width: 6px;
+  height: 6px;
   pointer-events: none;
   opacity: 0.4;
   direction: ltr;
@@ -514,4 +525,202 @@
 }
 .np-enter {
   animation: np-fade-up 220ms var(--motion-ease) both;
+}
+
+/* ---------------------------------------------------------------------------
+   Windows 10 virtual desktop
+   A single-window Windows 10 desktop: wallpaper, desktop app icons, taskbar,
+   Start menu and a native-controls-only remote window. No multi-window shell.
+--------------------------------------------------------------------------- */
+.win10-desktop {
+  color: #fff;
+}
+.win10-wallpaper {
+  background:
+    radial-gradient(circle at 50% 42%, rgb(35 150 235 / 0.55), transparent 42%),
+    radial-gradient(circle at 18% 78%, rgb(18 80 140 / 0.5), transparent 45%),
+    linear-gradient(135deg, #06283d 0%, #0a4d7a 48%, #06283d 100%);
+}
+.win10-wallpaper::before {
+  opacity: 0.28;
+  background-image:
+    linear-gradient(115deg, transparent 0 46%, rgb(255 255 255 / 0.24) 47%, transparent 48%),
+    linear-gradient(115deg, transparent 0 58%, rgb(255 255 255 / 0.12) 59%, transparent 60%);
+  background-size: 420px 420px, 300px 300px;
+  mask-image: radial-gradient(circle at 52% 45%, black, transparent 78%);
+}
+.win10-wallpaper::after {
+  border-color: rgb(255 255 255 / 0.12);
+  box-shadow:
+    0 0 0 70px rgb(255 255 255 / 0.025),
+    0 0 0 150px rgb(255 255 255 / 0.018);
+}
+
+.win10-desktop-icons {
+  position: absolute;
+  inset-block-start: 14px;
+  inset-inline-start: 14px;
+  z-index: 2;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(auto-fill, 92px);
+  gap: 6px;
+  max-height: calc(100% - 76px);
+  padding: 6px;
+  overflow: hidden;
+}
+.win10-desktop-icon {
+  display: flex;
+  width: 86px;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  border-radius: 4px;
+  padding: 7px 4px;
+  color: #fff;
+  font-size: 11px;
+  line-height: 1.35;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.9);
+  transition: background 120ms ease;
+}
+.win10-desktop-icon:hover {
+  background: rgb(255 255 255 / 0.14);
+}
+.win10-desktop-icon:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+  background: rgb(255 255 255 / 0.18);
+}
+.win10-desktop-icon > span:last-child {
+  display: block;
+  width: 80px;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.win10-desktop-icon--current {
+  background: rgb(255 255 255 / 0.1);
+}
+
+.win10-boot {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  gap: 12px;
+  cursor: wait;
+  background: rgb(4 17 30 / 0.58);
+  color: #fff;
+  text-align: center;
+  backdrop-filter: blur(2px);
+}
+.win10-boot p {
+  margin: 0;
+  font-size: 13px;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.8);
+}
+.win10-boot-spinner {
+  width: 38px;
+  height: 38px;
+  border: 3px solid rgb(255 255 255 / 0.3);
+  border-top-color: #fff;
+  border-radius: 999px;
+  animation: np-spin 900ms linear infinite;
+}
+@keyframes np-spin {
+  to { transform: rotate(360deg); }
+}
+
+.win10-logo {
+  display: grid;
+  width: 16px;
+  height: 16px;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  flex: none;
+}
+.win10-logo i {
+  display: block;
+  background: #fff;
+}
+
+.win10-search {
+  display: none;
+  min-width: 180px;
+  align-items: center;
+  border-radius: 2px;
+  border-bottom: 2px solid rgb(255 255 255 / 0.35);
+  padding: 5px 10px 4px;
+  color: rgb(255 255 255 / 0.78);
+  font-size: 11px;
+}
+@media (min-width: 768px) {
+  .win10-search { display: flex; }
+}
+
+.win10-desktop .remoteapp-taskbar {
+  border-top: 1px solid rgb(255 255 255 / 0.12);
+  background: rgb(18 18 18 / 0.94);
+  color: #fff;
+  backdrop-filter: blur(14px);
+}
+.win10-desktop .remoteapp-taskbar-button,
+.win10-desktop .remoteapp-taskbar-app,
+.win10-desktop .remoteapp-tray-button,
+.win10-desktop .remoteapp-clock {
+  color: #fff;
+}
+.win10-desktop .remoteapp-taskbar-button:hover,
+.win10-desktop .remoteapp-tray-button:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+.win10-desktop .remoteapp-taskbar-app {
+  border-radius: 2px;
+  background: transparent;
+}
+.win10-desktop .remoteapp-taskbar-app[data-state="active"] {
+  background: rgb(255 255 255 / 0.14);
+}
+.win10-desktop .remoteapp-taskbar-app[data-state="minimized"] {
+  background: transparent;
+}
+.win10-desktop .remoteapp-start-panel {
+  border-color: rgb(255 255 255 / 0.14);
+  background: rgb(28 28 28 / 0.97);
+  color: #fff;
+  backdrop-filter: blur(18px);
+}
+.win10-desktop .remoteapp-window {
+  border-color: rgb(255 255 255 / 0.28);
+  border-radius: 6px;
+  box-shadow:
+    0 32px 80px -24px rgb(0 0 0 / 0.85),
+    0 8px 24px -12px rgb(0 0 0 / 0.7),
+    0 0 0 1px rgb(0 0 0 / 0.35);
+}
+.win10-desktop .remoteapp-content {
+  margin: 8px;
+  background: #000;
+}
+.win10-desktop .remoteapp-window {
+  background: #000;
+}
+.win10-desktop .remoteapp-resize-grip {
+  display: none;
+}
+.win10-desktop .remoteapp-stage {
+  pointer-events: none;
+}
+.win10-desktop .remoteapp-window,
+.win10-desktop .win10-boot {
+  pointer-events: auto;
+}
+.win10-desktop,
+.win10-desktop-icons {
+  cursor: default;
+}
+.win10-desktop-icon {
+  cursor: pointer;
 }

@@ -6,9 +6,10 @@ Create the NetPlus base Windows lab VM (idempotent, fail-closed).
 .DESCRIPTION
 Validates prerequisites, creates LabRoot directories, creates a generation-2
 Hyper-V VM with a dynamic VHDX and attaches an existing Windows Server/Windows
-11 evaluation ISO. It does not download media, install Windows, enable Windows
-features, change firewall rules or start the VM unless -Start is explicitly
-passed together with -Confirm.
+11 evaluation ISO. With -PrepareImage it can apply either the mounted ISO or a
+pre-extracted install.wim supplied with -WimPath. It does not download media,
+install Windows, enable Windows features, change firewall rules or start the VM
+unless -Start is explicitly passed together with -Confirm.
 
 The VM name must start with NP-LAB-. The script never edits non-lab VMs.
 Running it again without -Force is a no-op that reports the existing VM.
@@ -20,12 +21,27 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\lab\provision.ps1 `
 .EXAMPLE
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\lab\provision.ps1 `
   -IsoPath D:\NetPlusLab\media\SERVER_EVAL_x64FRE_en-us.iso -Confirm -Start
+
+.EXAMPLE
+# Elevated PowerShell: apply the Server Eval Desktop Experience image to the
+# existing blank NP-LAB-BASE VHDX without booting the VM. Refuses in a
+# UAC-filtered token because VHD mount and DISM require elevation.
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\lab\provision.ps1 `
+  -Confirm -PrepareImage -VerifyHash
+
+.EXAMPLE
+# Fallback when Mount-DiskImage fails: use a pre-extracted install.wim and its
+# recorded <WimPath>.sha256.json metadata. No ISO mount is attempted.
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\lab\provision.ps1 `
+  -Confirm -PrepareImage `
+  -WimPath D:\NetPlusLab\media\wim\sources\install.wim
 #>
 [CmdletBinding()]
 param(
   [switch]$Confirm,
   [string]$LabRoot = 'D:\NetPlusLab',
   [string]$IsoPath = '',
+  [string]$WimPath = '',
   [string]$IsoSha256 = '',
   [string]$VmName = 'NP-LAB-BASE',
   [string]$VmPrefix = 'NP-LAB-',
@@ -38,7 +54,14 @@ param(
   [switch]$EnableVtpm,
   [switch]$DisableSecureBoot,
   [switch]$Force,
-  [switch]$Start
+  [switch]$Start,
+  [switch]$PrepareImage,
+  [string]$AdminPasswordFile = '',
+  [int]$ImageIndex = 0,
+  [string]$ComputerName = 'NP-LAB-RDS',
+  [string]$TimeZone = 'UTC',
+  [switch]$VerifyHash,
+  [switch]$AllowNonDesktopImage
 )
 
 $ErrorActionPreference = 'Stop'
@@ -49,6 +72,33 @@ if (-not $Confirm) {
   Write-Host 'REFUSED: provision.ps1 can create lab directories and a Hyper-V VM.' -ForegroundColor Red
   Write-Host 'Re-run with -Confirm after reviewing preflight.ps1. No changes were made.'
   exit 2
+}
+
+if ($PrepareImage) {
+  if ($Start) {
+    Write-Host 'REFUSED: -PrepareImage does not start the VM. Prepare offline, review, then start it deliberately after free RAM is at least 2.5 GB.' -ForegroundColor Red
+    exit 2
+  }
+  $worker = Join-Path $scriptDir 'prepare-image.ps1'
+  if (-not (Test-Path -LiteralPath $worker -PathType Leaf)) {
+    Write-Error "Offline image worker not found at $worker."
+    exit 1
+  }
+  $workerArgs = @(
+    '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $worker,
+    '-Confirm', '-LabRoot', $LabRoot, '-VmName', $VmName, '-VmPrefix', $VmPrefix,
+    '-ComputerName', $ComputerName, '-TimeZone', $TimeZone
+  )
+  if ($IsoPath) { $workerArgs += @('-IsoPath', $IsoPath) }
+  if ($WimPath) { $workerArgs += @('-WimPath', $WimPath) }
+  if ($IsoSha256) { $workerArgs += @('-ExpectedSha256', $IsoSha256) }
+  if ($AdminPasswordFile) { $workerArgs += @('-AdminPasswordFile', $AdminPasswordFile) }
+  if ($ImageIndex -gt 0) { $workerArgs += @('-ImageIndex', [string]$ImageIndex) }
+  if ($VerifyHash) { $workerArgs += '-VerifyHash' }
+  if ($Force) { $workerArgs += '-Force' }
+  if ($AllowNonDesktopImage) { $workerArgs += '-AllowNonDesktopImage' }
+  & powershell.exe @workerArgs
+  exit $LASTEXITCODE
 }
 
 try {

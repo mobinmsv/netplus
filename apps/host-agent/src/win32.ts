@@ -1,6 +1,6 @@
 import koffi from "koffi";
 import { execFileSync, spawn } from "node:child_process";
-import type { CursorShape } from "@netplus/shared";
+import type { CursorShape, RemoteWindowState } from "@netplus/shared";
 import {
   cursorShapeFromHandle,
   normalizeCursorPosition,
@@ -56,7 +56,14 @@ const SetWindowPos = user32.func(
   "bool __stdcall SetWindowPos(uintptr_t hWnd, uintptr_t hWndInsertAfter, int X, int Y, int cx, int cy, uint32 uFlags)",
 );
 const ShowWindow = user32.func("bool __stdcall ShowWindow(uintptr_t hWnd, int nCmdShow)");
+const IsWindow = user32.func("bool __stdcall IsWindow(uintptr_t hWnd)");
 const IsZoomed = user32.func("bool __stdcall IsZoomed(uintptr_t hWnd)");
+const IsIconic = user32.func("bool __stdcall IsIconic(uintptr_t hWnd)");
+const PostMessageW = user32.func("bool __stdcall PostMessageW(uintptr_t hWnd, uint32 Msg, uintptr_t wParam, intptr_t lParam)");
+const SW_MINIMIZE = 6;
+const SW_MAXIMIZE = 3;
+const SW_RESTORE = 9;
+const WM_CLOSE = 0x0010;
 const DwmGetWindowAttribute = dwmapi.func(
   "long __stdcall DwmGetWindowAttribute(uintptr_t hwnd, uint32 dwAttribute, _Out_ RECT *pvAttribute, uint32 cbAttribute)",
 );
@@ -304,6 +311,63 @@ export function setCursor(x: number, y: number): void {
 }
 
 /**
+ * Pure mapping from raw Win32 flags to the protocol's coarse window state.
+ * `minimized` wins over `maximized` because an iconic window must be restored
+ * before it can be maximized; `closed` wins over both. Exported for unit tests
+ * that must not touch a real window.
+ */
+export function windowStateFromFlags(flags: {
+  exists: boolean;
+  minimized: boolean;
+  maximized: boolean;
+}): RemoteWindowState {
+  if (!flags.exists) return "closed";
+  if (flags.minimized) return "minimized";
+  if (flags.maximized) return "maximized";
+  return "normal";
+}
+
+/**
+ * Reads the coarse state of the session-owned top-level window. The agent
+ * passes an HWND it captured itself; the browser never supplies one.
+ */
+export function getWindowState(hwnd: number): RemoteWindowState {
+  if (!hwnd || !Number.isFinite(hwnd)) return "closed";
+  try {
+    if (!IsWindow(hwnd)) return "closed";
+    return windowStateFromFlags({
+      exists: true,
+      minimized: Boolean(IsIconic(hwnd)),
+      maximized: Boolean(IsZoomed(hwnd)),
+    });
+  } catch {
+    return "closed";
+  }
+}
+
+export type WindowControlAction = "minimize" | "maximize" | "restore" | "close";
+
+/**
+ * Applies a coarse control action to the session-owned window. `close` posts
+ * WM_CLOSE instead of terminating the process, so the application still runs
+ * its normal save/confirm flow. Returns false when Windows rejected the call.
+ */
+export function controlWindow(hwnd: number, action: WindowControlAction): boolean {
+  if (!hwnd || !Number.isFinite(hwnd)) return false;
+  try {
+    if (!IsWindow(hwnd)) return false;
+    if (action === "close") {
+      return Boolean(PostMessageW(hwnd, WM_CLOSE, 0, 0));
+    }
+    const command = action === "minimize" ? SW_MINIMIZE : action === "maximize" ? SW_MAXIMIZE : SW_RESTORE;
+    ShowWindow(hwnd, command);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Resizes the session-owned top-level window. The caller supplies the HWND
  * from its own captured target; no browser-provided window handle is accepted.
  * Returns false when Windows rejected the request (fixed-size dialogs, etc.).
@@ -314,7 +378,7 @@ export function resizeWindow(hwnd: number, width: number, height: number): boole
   const h = Math.max(240, Math.min(2160, Math.round(height)));
   // SetWindowPos on a maximized window keeps the maximized state on some apps
   // (notably Firefox/Electron). Restore it first so the requested size is real.
-  if (IsZoomed(hwnd)) ShowWindow(hwnd, 9); // SW_RESTORE
+  if (IsZoomed(hwnd)) ShowWindow(hwnd, SW_RESTORE);
   const rect = { left: 0, top: 0, right: 0, bottom: 0 };
   if (!GetWindowRect(hwnd, rect)) return false;
   // The remote view shows the window's visible frame. Windows reserves an

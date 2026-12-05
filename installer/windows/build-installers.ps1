@@ -16,9 +16,9 @@
   * compiles NetPlus-Host-Agent-x64.msi with WiX;
   * writes SHA256SUMS and installer-manifest.json.
 
-  Nothing is signed. The script never installs a service or changes the
-  firewall. The installers are BUILD ONLY and must be tested on a disposable
-  Windows VM before use.
+  Nothing is signed unless -Sign is passed. The script never installs a
+  service or changes the firewall. The installers are BUILD ONLY and must be
+  tested on a disposable Windows VM before use.
 
 .PARAMETER ReleaseDir
   Release bundle directory. Defaults to the newest release\netplus-* folder.
@@ -29,6 +29,25 @@
 
 .PARAMETER SkipCompile
   Stage everything but do not run Inno Setup or WiX.
+
+.PARAMETER Sign
+  Sign the compiled installers with Authenticode after compilation. Off by
+  default; default builds remain unsigned.
+
+.PARAMETER SignToolPath
+  Optional explicit signtool.exe path passed to the signing script.
+
+.PARAMETER SignPfxPath
+  PFX path for -Sign. Defaults to NETPLUS_SIGN_PFX in the signing script.
+
+.PARAMETER SignPfxPasswordFile
+  Password file for -Sign. Defaults to NETPLUS_SIGN_PFX_PASSWORD_FILE.
+
+.PARAMETER TimestampUrl
+  RFC3161 timestamp URL for -Sign.
+
+.PARAMETER AllowUntrustedLab
+  Allow an untrusted self-signed lab chain during -Sign. Never use for release.
 #>
 [CmdletBinding()]
 param(
@@ -39,7 +58,13 @@ param(
   [switch]$ReuseDeps,
   [switch]$SkipCompile,
   [switch]$Beta,
-  [switch]$BuildMsi
+  [switch]$BuildMsi,
+  [switch]$Sign,
+  [string]$SignToolPath = '',
+  [string]$SignPfxPath = '',
+  [string]$SignPfxPasswordFile = '',
+  [string]$TimestampUrl = '',
+  [switch]$AllowUntrustedLab
 )
 
 $ErrorActionPreference = 'Stop'
@@ -269,6 +294,36 @@ if (-not $SkipCompile) {
   }
 }
 
+$signingPerformed = [bool]$Sign
+$signatureByPath = @{}
+$signatureTrusted = $false
+if ($Sign) {
+  Write-Step 'Signing compiled installers with Authenticode (optional)'
+  $signTargets = @()
+  $serverExe = Join-Path $OutputDir $(if ($Beta) { 'NetPlus-Beta-Setup-x64.exe' } else { 'NetPlus-Server-Setup-x64.exe' })
+  if (Test-Path -LiteralPath $serverExe -PathType Leaf) { $signTargets += $serverExe }
+  if ($BuildMsi) {
+    $msiPath = Join-Path $OutputDir 'NetPlus-Host-Agent-x64.msi'
+    if (Test-Path -LiteralPath $msiPath -PathType Leaf) { $signTargets += $msiPath }
+  }
+  if ($signTargets.Count -eq 0) {
+    throw '-Sign was passed but no compiled installers were found. Run without -SkipCompile first.'
+  }
+  $signArguments = @{ Files = $signTargets }
+  if (-not [string]::IsNullOrWhiteSpace($SignToolPath)) { $signArguments.SignToolPath = $SignToolPath }
+  if (-not [string]::IsNullOrWhiteSpace($SignPfxPath)) { $signArguments.PfxPath = $SignPfxPath }
+  if (-not [string]::IsNullOrWhiteSpace($SignPfxPasswordFile)) { $signArguments.PfxPasswordFile = $SignPfxPasswordFile }
+  if (-not [string]::IsNullOrWhiteSpace($TimestampUrl)) { $signArguments.TimestampUrl = $TimestampUrl }
+  if ($AllowUntrustedLab) { $signArguments.AllowUntrustedLab = $true }
+  & (Join-Path $PSScriptRoot 'scripts\sign-windows-artifacts.ps1') @signArguments
+  foreach ($target in $signTargets) {
+    $signatureByPath[[System.IO.Path]::GetFullPath($target)] = Get-AuthenticodeSignature -LiteralPath $target
+  }
+  $compiledSignatures = @($signatureByPath.Values)
+  $trustedSignatures = @($compiledSignatures | Where-Object { $_.Status -eq 'Valid' }).Count
+  $signatureTrusted = ($compiledSignatures.Count -gt 0 -and $trustedSignatures -eq $compiledSignatures.Count)
+}
+
 Write-Step 'Writing SHA256SUMS and installer-manifest.json'
 $artifacts = @(
   @{ Name = $(if ($Beta) { 'NetPlus-Beta-Setup-x64.exe' } else { 'NetPlus-Server-Setup-x64.exe' }); Path = (Join-Path $OutputDir $(if ($Beta) { 'NetPlus-Beta-Setup-x64.exe' } else { 'NetPlus-Server-Setup-x64.exe' })); Kind = 'server-inno-exe' }
@@ -295,15 +350,40 @@ foreach ($artifact in $artifacts) {
   if (-not $isLocal -and $fullPath.StartsWith($RepoRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
     $location = $fullPath.Substring($RepoRoot.Length).TrimStart('\').Replace('\', '/')
   }
-  $artifactRecords += [ordered]@{
+  $signature = $null
+  if ($signingPerformed -and $isLocal) {
+    $signatureKey = [System.IO.Path]::GetFullPath($artifact.Path)
+    if ($signatureByPath.ContainsKey($signatureKey)) { $signature = $signatureByPath[$signatureKey] }
+  }
+  $artifactSigned = $false
+  $artifactTrusted = $false
+  $artifactTimestamped = $false
+  $artifactSigner = $null
+  $artifactStatus = 'UNSIGNED/BUILD_ONLY'
+  if ($signature -and $signature.Status -ne 'NotSigned') {
+    $artifactSigned = $true
+    $artifactTrusted = ($signature.Status -eq 'Valid')
+    $artifactTimestamped = ($null -ne $signature.TimeStamperCertificate)
+    if ($signature.SignerCertificate) { $artifactSigner = $signature.SignerCertificate.Thumbprint }
+    if ($artifactTrusted) { $artifactStatus = 'SIGNED/TRUSTED' }
+    elseif ($AllowUntrustedLab) { $artifactStatus = 'SIGNED/UNTRUSTED_LAB' }
+    else { $artifactStatus = 'SIGNED/UNTRUSTED' }
+  }
+  $record = [ordered]@{
     file      = $artifact.Name
     location  = $location
     kind      = $artifact.Kind
     sizeBytes = $size
     sha256    = $hash
-    signed    = $false
-    status    = 'UNSIGNED/BUILD_ONLY'
+    signed    = $artifactSigned
+    status    = $artifactStatus
   }
+  if ($signingPerformed) {
+    $record['signatureTrusted'] = $artifactTrusted
+    $record['timestamped'] = $artifactTimestamped
+    $record['signerThumbprint'] = $artifactSigner
+  }
+  $artifactRecords += $record
 }
 [System.IO.File]::WriteAllText((Join-Path $OutputDir 'SHA256SUMS'), (($hashLines -join "`n") + "`n"), $script:Utf8NoBom)
 
@@ -326,6 +406,28 @@ if ($Beta) {
 if ($BuildMsi) {
   $tested += 'WiX compilation and host-agent MSI administrative extraction'
 }
+$notTested = @(
+  'clean Windows VM install',
+  'elevated service start/stop after a clean-machine reboot',
+  'HTTPS certificate trust and browser login from a second machine',
+  'supported upgrade and rollback from an older beta',
+  'code signing'
+)
+$blockers = @(
+  'Unsigned: no Authenticode certificate.',
+  'Beta host agent runs in the interactive user session with --isolation off; OS-level launch isolation is not complete.',
+  'No clean-machine install or reboot/service-recovery test has been performed yet.',
+  'HTTP loopback evaluation mode is not a production deployment mode.'
+)
+if ($Sign) {
+  $notTested = @($notTested | Where-Object { $_ -ne 'code signing' })
+  $blockers = @($blockers | Where-Object { $_ -ne 'Unsigned: no Authenticode certificate.' })
+  if (-not $signatureTrusted) {
+    $notTested += 'publicly trusted code signing (the lab certificate is untrusted)'
+    $blockers += 'Windows artifacts are signed with an untrusted lab certificate; a public CA certificate is still required for release.'
+  }
+}
+
 $manifest = [ordered]@{
   schemaVersion = 1
   generatedAtUtc = [DateTime]::UtcNow.ToString('o')
@@ -333,7 +435,7 @@ $manifest = [ordered]@{
   version        = $productVersion
   releaseType    = $releaseType
   buildOnly      = $true
-  signed         = $false
+  signed         = [bool]$signingPerformed
   sourceRelease  = (Split-Path $ReleaseDir -Leaf)
   tools          = [ordered]@{
     innoSetup     = $innoVersion
@@ -346,19 +448,16 @@ $manifest = [ordered]@{
   }
   artifacts      = $artifactRecords
   tested         = $tested
-  notTested      = @(
-    'clean Windows VM install',
-    'elevated service start/stop after a clean-machine reboot',
-    'HTTPS certificate trust and browser login from a second machine',
-    'supported upgrade and rollback from an older beta',
-    'code signing'
-  )
-  blockers       = @(
-    'Unsigned: no Authenticode certificate.',
-    'Beta host agent runs in the interactive user session with --isolation off; OS-level launch isolation is not complete.',
-    'No clean-machine install or reboot/service-recovery test has been performed yet.',
-    'HTTP loopback evaluation mode is not a production deployment mode.'
-  )
+  notTested      = $notTested
+  blockers       = $blockers
+}
+if ($Sign) {
+  $manifest['signatureTrusted'] = $signatureTrusted
+  if ($signatureTrusted) {
+    $manifest['signatureNote'] = 'Compiled installers signed with a trusted Authenticode certificate and verified.'
+  } else {
+    $manifest['signatureNote'] = 'Compiled installers signed with an untrusted lab certificate; NOT release-ready.'
+  }
 }
 $manifestJson = $manifest | ConvertTo-Json -Depth 10
 [System.IO.File]::WriteAllText((Join-Path $OutputDir 'installer-manifest.json'), $manifestJson + [Environment]::NewLine, $script:Utf8NoBom)

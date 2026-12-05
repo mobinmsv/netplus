@@ -1,0 +1,113 @@
+name: supply-chain
+
+# Maintained CVE/SBOM programme (SEC-013 / P-032).
+# Runs on every push to main, every pull request, weekly on a schedule, and on
+# demand. No secrets, no paid services: the OSV step uses the free public API.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "37 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supply-chain-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  audit:
+    name: pnpm audit + exceptions
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 8.6.11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install from the committed lockfile
+        run: pnpm install --frozen-lockfile
+      - name: Validate the versioned exception file
+        run: node scripts/release/validate-audit-exceptions.mjs
+      - name: Production dependency audit (high/critical gated)
+        # Equivalent to `pnpm audit --prod --audit-level high`, with a dated,
+        # owned exception file and a machine-readable artifact.
+        run: node scripts/release/audit-prod.mjs --json-report artifacts/pnpm-audit.json
+      - name: Upload audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pnpm-audit-report
+          path: artifacts/pnpm-audit.json
+          if-no-files-found: warn
+          retention-days: 90
+
+  osv:
+    name: OSV scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # No pnpm install is needed: the scan reads the committed SBOM and uses
+      # Node's built-in fetch against https://api.osv.dev (free, no token).
+      - name: Validate the versioned exception file
+        run: node scripts/release/validate-audit-exceptions.mjs
+      - name: OSV scan of the production SBOM
+        run: node scripts/release/osv-scan.mjs --fail-on-unknown --json-report artifacts/osv-report.json
+      - name: Upload OSV report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: osv-report
+          path: artifacts/osv-report.json
+          if-no-files-found: warn
+          retention-days: 90
+
+  sbom:
+    name: SBOM regeneration + diff
+    # The committed SBOM is generated from the Windows production tree, which
+    # includes win32-x64 optional packages (sharp, koffi, node-screenshots).
+    # Regenerating on Linux would report those packages as drift, so this job
+    # runs on the same platform as the product host agent.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 8.6.11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install from the committed lockfile
+        run: pnpm install --frozen-lockfile
+      - name: Regenerate SBOM from the installed production tree
+        run: node scripts/release/generate-sbom.mjs --output artifacts/SBOM.generated.json --summary
+      - name: Diff committed SBOM against the regenerated one
+        # Writes the diff artifact before failing, so a stale SBOM is reviewable.
+        run: >
+          node scripts/release/sbom-diff.mjs
+          --base docs/SBOM.json
+          --head artifacts/SBOM.generated.json
+          --json-out artifacts/sbom-diff.json
+          --markdown-out artifacts/sbom-diff.md
+          --fail-on-diff
+      - name: Upload SBOM and diff artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-and-diff
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 90

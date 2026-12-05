@@ -21,6 +21,7 @@ import {
   type IsolationPolicyFile,
   type PolicyValidationResult,
 } from "./isolation-policy.js";
+import { appContainerBoundaryValue, measureAppContainerBoundary } from "./appcontainer.js";
 
 /**
  * Windows isolation primitives for the host agent.
@@ -914,17 +915,53 @@ export function runIsolationHealthCheck(config: IsolationHostConfig): IsolationH
       : { detail: "Not required by the selected profile." }),
   });
 
-  // AppContainer is the supported per-session file boundary. The API is
-  // present, but the AppContainer launch adapter is not wired into the
-  // restricted-token launcher yet, so the measured boundary is explicitly
-  // ACL-only. This is a warning here and a hard refusal in the production gate.
+  // AppContainer is the supported per-session file boundary. The API check
+  // above only proves userenv is loadable; this check creates a profile,
+  // starts a real child suspended with the security-capabilities attribute and
+  // reads the child token. The boundary is reported as AppContainer only when
+  // that measurement succeeds.
+  let appContainerMeasured = false;
+  let appContainerDetail = "AppContainer launch was not measured.";
+  let appContainerCode = "ISOLATION_FILE_BOUNDARY_UNVERIFIED";
+  try {
+    const measurement = measureAppContainerBoundary({ root: config.root });
+    appContainerMeasured = measurement.ok;
+    appContainerDetail = measurement.detail;
+    appContainerCode = measurement.code;
+    checks.push({
+      id: "appcontainer-boundary",
+      ok: measurement.ok,
+      ...(measurement.ok ? { detail: measurement.detail } : { code: measurement.code, detail: measurement.detail }),
+    });
+    if (measurement.ok && measurement.cleanup !== "deleted") {
+      checks.push({
+        id: "appcontainer-cleanup",
+        ok: false,
+        code: "APPCONTAINER_PROFILE_CLEANUP_FAILED",
+        detail: "The AppContainer probe profile could not be deleted; a stale per-user profile may remain.",
+      });
+    }
+  } catch (error) {
+    appContainerDetail = "The AppContainer probe threw an unexpected error; see the agent diagnostic log.";
+    checks.push({
+      id: "appcontainer-boundary",
+      ok: false,
+      code: "APPCONTAINER_PROBE_FAILED",
+      detail: appContainerDetail,
+    });
+    appContainerCode = "APPCONTAINER_PROBE_FAILED";
+  }
   checks.push({
     id: "file-boundary",
-    ok: false,
-    code: "ISOLATION_FILE_BOUNDARY_UNVERIFIED",
-    detail: appContainerApi
-      ? "AppContainer APIs are present, but the AppContainer launch adapter is not wired; file boundary is ACL-only."
-      : "AppContainer APIs are unavailable; file boundary is ACL-only.",
+    ok: appContainerMeasured,
+    ...(appContainerMeasured
+      ? { detail: "Measured AppContainer token/SID boundary; the session directory is the only host path this adapter grants to the package SID." }
+      : {
+          code: "ISOLATION_FILE_BOUNDARY_UNVERIFIED",
+          detail: appContainerApi
+            ? `AppContainer APIs are present, but the measured launch probe failed (${appContainerCode}): ${appContainerDetail}`
+            : "AppContainer APIs are unavailable; file boundary is ACL-only.",
+        }),
   });
 
   const policy = probePolicyFiles(config);
@@ -962,7 +999,7 @@ export function runIsolationHealthCheck(config: IsolationHostConfig): IsolationH
     platform,
     checks,
     privateDesktop: desktopUsable ? (mode === "restricted-desktop" ? "enforced" : "not-used") : "unavailable",
-    fileBoundary: "acl-only",
+    fileBoundary: appContainerBoundaryValue(appContainerMeasured),
     appLockerPolicy: policy.appLocker,
     wdacPolicy: policy.wdac,
     fatalCheckIds,
