@@ -36,7 +36,7 @@ internal static class NetPlusWgcCapture
     private const int D3D11MapRead = 2;
     private const int D3D11UsageStaging = 3;
     private const uint D3D11CpuAccessRead = 0x10000;
-    private const int DefaultFps = 20;
+    private const int DefaultFps = 30;
     private const int PipeConnectTimeoutMs = 5000;
     private const int MaxFramePayload = 64 * 1024 * 1024;
 
@@ -319,7 +319,7 @@ internal static class NetPlusWgcCapture
                     options.PipeName = value;
                     break;
                 case "--fps":
-                    options.Fps = Math.Max(1, Math.Min(30, int.Parse(value, CultureInfo.InvariantCulture)));
+                    options.Fps = Math.Max(1, Math.Min(60, int.Parse(value, CultureInfo.InvariantCulture)));
                     break;
                 case "--cursor":
                     options.Cursor = value == "1";

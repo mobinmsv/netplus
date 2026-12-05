@@ -56,9 +56,9 @@ interface QualityPreset {
 }
 
 const QUALITY_PRESETS: Record<string, QualityPreset> = {
-  low: { label: "کم‌مصرف", maxFps: 15, quality: 52, scale: 0.6 },
-  balanced: { label: "متعادل", maxFps: 30, quality: 70, scale: 0.85 },
-  high: { label: "کیفیت بالا", maxFps: 60, quality: 84, scale: 1 },
+  low: { label: "کم‌مصرف", maxFps: 15, quality: 50, scale: 0.7 },
+  balanced: { label: "متعادل", maxFps: 30, quality: 65, scale: 1 },
+  high: { label: "کیفیت بالا", maxFps: 60, quality: 80, scale: 1 },
 };
 
 function statusLabel(status: ConnectionStatus, locale: "fa" | "en" = "fa"): string {
@@ -247,7 +247,13 @@ export function SessionPage() {
   const [monitorId, setMonitorId] = React.useState<number | null>(null);
   const [monitorBusy, setMonitorBusy] = React.useState(false);
   const [transport, setTransport] = React.useState("websocket-frames");
-  const [remoteCursor, setRemoteCursor] = React.useState<{ visible: boolean; x: number; y: number; shape: CursorShape } | null>(null);
+  // The cursor moves at up to 30 Hz; keep its position out of React state so
+  // frames are not competing with a full page re-render. Only visibility and
+  // shape (rare changes) re-render.
+  const [cursorVisible, setCursorVisible] = React.useState(false);
+  const [cursorShape, setCursorShape] = React.useState<CursorShape>("arrow");
+  const cursorElRef = React.useRef<HTMLDivElement | null>(null);
+  const cursorPosRef = React.useRef({ x: 0, y: 0 });
   const [remoteWindowState, setRemoteWindowState] = React.useState<RemoteWindowState | null>(null);
   const [firstFrameReady, setFirstFrameReady] = React.useState(false);
   const [desktopApps, setDesktopApps] = React.useState<PortalApplication[]>([]);
@@ -363,7 +369,7 @@ export function SessionPage() {
             setTransport(message.transport);
             setStatus("connected");
             setError(null);
-            setRemoteCursor(null);
+            setCursorVisible(false);
             setRemoteWindowState(null);
             firstFrameRef.current = false;
             setFirstFrameReady(false);
@@ -376,7 +382,7 @@ export function SessionPage() {
             if (message.status === "ended") {
               endedRef.current = true;
               setStatus("ended");
-              setRemoteCursor(null);
+              setCursorVisible(false);
             } else if (message.status === "disconnected") setStatus("disconnected");
             else if (message.status === "running") {
               endedRef.current = false;
@@ -390,7 +396,14 @@ export function SessionPage() {
             setClipboardText(message.text);
             setClipboardOpen(true);
           } else if (message.type === "cursor") {
-            setRemoteCursor({ visible: message.visible, x: message.x, y: message.y, shape: message.shape });
+            cursorPosRef.current = { x: message.x, y: message.y };
+            const el = cursorElRef.current;
+            if (el) {
+              el.style.left = `${message.x * 100}%`;
+              el.style.top = `${message.y * 100}%`;
+            }
+            setCursorShape((current) => (current === message.shape ? current : message.shape));
+            setCursorVisible((current) => (current === message.visible ? current : message.visible));
           } else if (message.type === "windowState") {
             setRemoteWindowState(message.state);
           } else if (message.type === "clipboard.files") {
@@ -1084,18 +1097,23 @@ export function SessionPage() {
           onFocus={() => setKeyboardActive(true)}
           onBlur={() => setKeyboardActive(false)}
         />
-        {status === "connected" && remoteCursor?.visible && (
+        {status === "connected" && cursorVisible && (
           <div
+            ref={(el) => {
+              cursorElRef.current = el;
+              if (el) {
+                el.style.left = `${cursorPosRef.current.x * 100}%`;
+                el.style.top = `${cursorPosRef.current.y * 100}%`;
+              }
+            }}
             aria-hidden="true"
             data-testid="remote-cursor"
             className="pointer-events-none absolute z-20"
             style={{
-              left: `${remoteCursor.x * 100}%`,
-              top: `${remoteCursor.y * 100}%`,
-              transform: remoteCursor.shape === "arrow" ? "translate(-5px, -2px)" : "translate(-50%, -50%)",
+              transform: cursorShape === "arrow" ? "translate(-5px, -2px)" : "translate(-50%, -50%)",
             }}
           >
-            <RemoteCursorGlyph shape={remoteCursor.shape} />
+            <RemoteCursorGlyph shape={cursorShape} />
           </div>
         )}
       </div>

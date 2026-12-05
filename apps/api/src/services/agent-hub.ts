@@ -107,7 +107,11 @@ export class AgentHub {
 
   sendBinaryToSessionClients(sessionId: string, data: Uint8Array): void {
     for (const client of this.sessionClients.get(sessionId) ?? []) {
-      if (client.readyState === WebSocket.OPEN) client.send(data, { binary: true });
+      if (client.readyState !== WebSocket.OPEN) continue;
+      // A slow client must lose frames, not accumulate latency. ws queues
+      // everything sent here; past this backlog the next frame is stale anyway.
+      if (client.bufferedAmount > 512 * 1024) continue;
+      client.send(data, { binary: true });
     }
   }
 

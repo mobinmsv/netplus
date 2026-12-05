@@ -215,7 +215,7 @@ export async function registerGateway(
       });
 
       // Per-session cap so a compromised/buggy agent cannot flood browser
-      // clients with cursor messages. 30/s is above the agent's 10 Hz rate.
+      // clients with cursor messages. 60/s is above the agent's 30 Hz rate.
       const cursorBudget = new Map<string, { at: number; count: number }>();
       // Window state is polled by the agent at 2 Hz; 5/s leaves headroom for a
       // control action immediately after a poll.
@@ -359,7 +359,7 @@ export async function registerGateway(
                 if (!budget || now - budget.at > 1000) {
                   cursorBudget.set(message.sessionId, { at: now, count: 1 });
                 } else {
-                  if (budget.count >= 30) return;
+                  if (budget.count >= 60) return;
                   budget.count++;
                 }
                 hub.sendToSessionClients(message.sessionId, {

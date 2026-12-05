@@ -158,7 +158,7 @@ export class WgcCaptureSession {
       throw new WgcUnavailableError("helper_spawn_failed", `cannot create capture pipe: ${(error as Error).message}`);
     }
 
-    const fps = Math.max(5, Math.min(30, Math.round(options.fps ?? 20)));
+    const fps = Math.max(5, Math.min(60, Math.round(options.fps ?? 30)));
     const child = spawn(helperPath, [
       "--hwnd", options.hwnd.toString(16),
       "--pid", String(options.pid),

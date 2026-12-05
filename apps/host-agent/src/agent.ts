@@ -120,8 +120,9 @@ interface RunningSession {
   captureSource: CaptureSource;
 }
 
-const DEFAULT_QUALITY: QualitySettings = { maxFps: 20, quality: 70, scale: 1, preferredFormat: "jpeg" };
-const MAX_BUFFERED = 2 * 1024 * 1024;
+const DEFAULT_QUALITY: QualitySettings = { maxFps: 30, quality: 65, scale: 1, preferredFormat: "jpeg" };
+// Two to three frames of backlog at most: stale frames are worse than dropped frames.
+const MAX_BUFFERED = 512 * 1024;
 
 export interface HostAgentOptions {
   /** Durable launch-ticket replay state; defaults to in-memory only for tests. */
@@ -944,7 +945,7 @@ export class HostAgent {
     session.wgcStarting = true;
     const hwnd = session.target.hwnd;
     const pid = session.target.pid;
-    void WgcCaptureSession.start({ hwnd, pid, fps: 30 })
+    void WgcCaptureSession.start({ hwnd, pid, fps: 60 })
       .then((wgc) => {
         if (session.stopped || this.sessions.get(session.id) !== session || session.target.kind !== "window" || session.target.hwnd !== hwnd) {
           void wgc.stop();
@@ -1128,7 +1129,7 @@ export class HostAgent {
   }
 
   /**
-   * Sends coarse pointer metadata at most 10 Hz. Position is normalized
+   * Sends pointer metadata at most 30 Hz. Position is normalized
    * against the rectangle actually captured, so the browser can place the
    * remote cursor on the canvas without knowing screen coordinates. Only
    * changed states are sent (plus a one-second keepalive).
@@ -1156,7 +1157,7 @@ export class HostAgent {
         y: state.y,
         shape: state.shape,
       });
-    }, 100);
+    }, 33);
     session.cursorTimer.unref();
   }
 

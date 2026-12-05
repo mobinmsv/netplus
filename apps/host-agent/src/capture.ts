@@ -143,8 +143,14 @@ export async function encodeRawFrame(
   const factor = Math.min(1, Math.max(0.25, scale));
   const targetWidth = Math.max(320, Math.round(width * factor));
   const targetHeight = Math.max(200, Math.round(height * factor));
-  const jpeg = await sharp(raw, { raw: { width, height, channels } })
-    .resize({ width: targetWidth, height: targetHeight, fit: "fill" })
+  let pipeline = sharp(raw, { raw: { width, height, channels } });
+  if (targetWidth !== width || targetHeight !== height) {
+    // Downscaling a raw frame costs more CPU than encoding it at native size.
+    // cubic is the cheapest kernel that keeps UI text readable; use lanczos3
+    // only if someone reports soft text on a downscaled preset.
+    pipeline = pipeline.resize({ width: targetWidth, height: targetHeight, fit: "fill", kernel: "cubic" });
+  }
+  const jpeg = await pipeline
     .jpeg({ quality: Math.min(95, Math.max(30, quality)), chromaSubsampling: "4:2:0", mozjpeg: false })
     .toBuffer();
   return { jpeg, width: targetWidth, height: targetHeight, sourceRect, source };
