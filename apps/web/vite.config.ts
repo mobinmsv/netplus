@@ -14,6 +14,13 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    // A dev tunnel (Cloudflare quick tunnel, etc.) sends a public Host header
+    // that Vite rejects by default. Opt in per run:
+    //   VITE_ALLOWED_HOSTS=.trycloudflare.com
+    allowedHosts: (process.env.VITE_ALLOWED_HOSTS ?? "")
+      .split(",")
+      .map((host) => host.trim())
+      .filter(Boolean),
     proxy: {
       "/api": { target: "http://127.0.0.1:8080", changeOrigin: false },
       "/ws": { target: "ws://127.0.0.1:8080", ws: true },
