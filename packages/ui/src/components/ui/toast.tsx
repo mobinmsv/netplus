@@ -54,7 +54,7 @@ export function ToastProvider({ children, max = 3, position = "bottom-start" }: 
       <div
         aria-live="polite"
         aria-relevant="additions text"
-        className={cn("pointer-events-none fixed z-[60] flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2", pos, fromTop ? "" : "flex-col-reverse")}
+        className={cn("pointer-events-none fixed z-[120] flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2", pos, fromTop ? "" : "flex-col-reverse")}
       >
         {items.map((item) => <ToastCard key={item.id} toast={item} onClose={() => dismiss(item.id)} />)}
         {items.length > 1 && (

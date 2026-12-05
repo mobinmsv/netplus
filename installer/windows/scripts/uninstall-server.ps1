@@ -70,6 +70,13 @@ if (Get-Service -Name 'NetPlusPostgres' -ErrorAction SilentlyContinue) {
   }
 }
 
+# Remove the per-user Startup shortcut created by start-host-agent.ps1.
+$startupPattern = Join-Path $env:SystemDrive 'Users\*\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\NetPlus Host Agent.lnk'
+foreach ($link in (Get-ChildItem -Path $startupPattern -ErrorAction SilentlyContinue)) {
+  Remove-Item -LiteralPath $link.FullName -Force -ErrorAction SilentlyContinue
+  Write-Log ('Removed startup shortcut ' + $link.FullName)
+}
+
 foreach ($rule in (Get-NetFirewallRule -DisplayName 'NetPlus Beta*' -ErrorAction SilentlyContinue)) {
   Remove-NetFirewallRule -InputObject $rule -ErrorAction SilentlyContinue
   Write-Log ('Removed firewall rule ' + $rule.DisplayName)

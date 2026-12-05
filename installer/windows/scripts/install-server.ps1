@@ -735,8 +735,7 @@ try {
   # -------------------------------------------------------------------------
   # Runtime configuration
   # -------------------------------------------------------------------------
-  $sessionSecret = $null
-  if ($Repair) { $sessionSecret = Get-EnvValue $EnvPath 'SESSION_SECRET' }
+  $sessionSecret = Get-EnvValue $EnvPath 'SESSION_SECRET'
   if ([string]::IsNullOrWhiteSpace($sessionSecret)) { $sessionSecret = New-RandomHex 48 }
   if ($sessionSecret.Length -lt 32) { $sessionSecret = New-RandomHex 48 }
 
@@ -749,7 +748,7 @@ try {
   if ($effectivePort -ne $defaultPort) { $portSuffix = ':' + $effectivePort }
   $publicOrigin = '{0}://{1}{2}' -f $scheme, $hostForUrl, $portSuffix
 
-  $apiHost = if ($bindAll) { '0.0.0.0' } else { '127.0.0.1' }
+  $apiHost = if ($lanHttp) { '0.0.0.0' } else { '127.0.0.1' }
   $nodeEnv = 'production'
   $cookieSecure = 'true'
   $trustProxy = 'true'
@@ -776,10 +775,22 @@ try {
   Write-EnvLine $envLines 'CONTROL_KEY_DIR' ($KeysDir.Replace('\', '/'))
   Write-EnvLine $envLines 'TRUST_PROXY' $trustProxy
   Write-EnvLine $envLines 'COOKIE_SECURE' $cookieSecure
+  Write-EnvLine $envLines 'REQUIRE_APP_ISOLATION' 'false'
   Write-EnvLine $envLines 'LOG_LEVEL' 'info'
   Write-EnvLine $envLines 'RECORDING_DIR' ($RecordingsDir.Replace('\', '/'))
   Write-EnvLine $envLines 'FILE_TRANSFER_DIR' ($TransfersDir.Replace('\', '/'))
   if (-not [string]::IsNullOrWhiteSpace($adminEmail)) { Write-EnvLine $envLines 'SEED_ADMIN_EMAIL' $adminEmail }
+
+  # Preserve operator-only settings (OIDC, custom log levels, etc.) across
+  # upgrades and repair. Managed keys are rewritten above; unknown keys survive.
+  $managedKeys = @('NODE_ENV','PORT','HOST','PUBLIC_ORIGIN','DATABASE_URL','SESSION_TTL_HOURS','SESSION_SECRET','CONTROL_KEY_DIR','TRUST_PROXY','COOKIE_SECURE','LOG_LEVEL','RECORDING_DIR','FILE_TRANSFER_DIR','SEED_ADMIN_EMAIL')
+  if (Test-Path -LiteralPath $EnvPath -PathType Leaf) {
+    foreach ($line in (Get-Content -LiteralPath $EnvPath -ErrorAction SilentlyContinue)) {
+      if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=') {
+        if ($managedKeys -notcontains $matches[1]) { $envLines.Add($line) }
+      }
+    }
+  }
   [System.IO.File]::WriteAllLines($EnvPath, [string[]]$envLines, $script:Utf8NoBom)
   Set-RestrictedAcl $EnvPath
   Write-Log "Wrote $EnvPath"
@@ -826,6 +837,16 @@ try {
         -Environment @{ 'XDG_DATA_HOME' = $CaddyDataDir; 'XDG_CONFIG_HOME' = (Join-Path $script:DataDir 'caddy-config') }
       Set-RestrictedAcl (Join-Path $ServiceDir 'NetPlusTLS.xml')
       Install-WinSWService -Name 'NetPlusTLS' -ExePath $tlsServiceExe -Start $startService -Dependency 'NetPlusAPI'
+      if (-not $DryRun) {
+        # The Caddy root certificate is public material. The interactive agent
+        # runs as a normal user and needs to read it for NODE_EXTRA_CA_CERTS.
+        $rootCrt = Join-Path $CaddyDataDir 'pki\authorities\local\root.crt'
+        for ($i = 0; $i -lt 20 -and -not (Test-Path -LiteralPath $rootCrt); $i++) { Start-Sleep -Milliseconds 500 }
+        if (Test-Path -LiteralPath $rootCrt) {
+          & icacls.exe $rootCrt /grant '*S-1-5-32-545:R' | Out-Null
+          Write-Log 'Granted Users read access to the public Caddy root certificate'
+        }
+      }
     } else {
       throw 'NetPlusTLS.exe service wrapper is missing from the payload.'
     }
@@ -862,14 +883,15 @@ try {
   # -------------------------------------------------------------------------
   # Firewall (explicit LAN opt-in only, private/domain profiles only)
   # -------------------------------------------------------------------------
-  if ($allowFirewall -and ($useHttps -or $bindAll)) {
-    $rulePort = if ($useHttps) { $tlsPort } else { $httpPort }
-    $ruleName = 'NetPlus Beta (TCP {0})' -f $rulePort
-    if ($DryRun) {
-      Write-Log "DRY RUN: would add firewall rule $ruleName" 'WARN'
-    } else {
+  if ($DryRun) {
+    if ($allowFirewall) { Write-Log ("DRY RUN: would replace NetPlus Beta firewall rules for TCP " + $(if ($useHttps) { $tlsPort } else { $httpPort })) 'WARN' }
+  } else {
+    # Remove any rule from a previous mode/port before opening the current one.
+    Get-NetFirewallRule -DisplayName 'NetPlus Beta*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
+    if ($allowFirewall -and ($useHttps -or $bindAll)) {
+      $rulePort = if ($useHttps) { $tlsPort } else { $httpPort }
+      $ruleName = 'NetPlus Beta (TCP {0})' -f $rulePort
       try {
-        Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
         # LAN HTTP/HTTPS must work even when Windows classifies Wi-Fi as Public.
         # Scope the rule to directly connected subnets instead of opening it to
         # the internet; this is the least surprising behavior for a LAN install.
@@ -966,7 +988,7 @@ catch {
 }
 finally {
   if ($startedPostgres -and -not $startService) { Stop-PostgresService }
-  if (Test-Path -LiteralPath $ConfigPath -PathType Leaf) {
+  if (-not $Repair -and (Test-Path -LiteralPath $ConfigPath -PathType Leaf)) {
     Remove-Item -LiteralPath $ConfigPath -Force -ErrorAction SilentlyContinue
   }
   if ($env:NETPLUS_DB_PASSWORD) { Remove-Item Env:\NETPLUS_DB_PASSWORD -ErrorAction SilentlyContinue }

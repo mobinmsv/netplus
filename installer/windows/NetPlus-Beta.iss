@@ -68,7 +68,11 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
-Name: "autostartagent"; Description: "Start NetPlus Host Agent automatically at sign-in (after enrollment)"; GroupDescription: "Host agent:"; Flags: checkedonce
+
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\server\web\dist"
+Type: filesandordirs; Name: "{app}\server\api\dist"
+Type: filesandordirs; Name: "{app}\server\api\migrations"
 
 [Files]
 Source: "{#PayloadDir}\server\api\*"; DestDir: "{app}\server\api"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -90,8 +94,7 @@ Name: "{group}\NetPlus User Portal"; Filename: "{app}\NetPlus Portal.url"
 Name: "{group}\NetPlus Service Manager"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\manage-server.ps1"""; WorkingDir: "{app}"
 Name: "{group}\NetPlus Diagnostics"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\diagnostics.ps1"""; WorkingDir: "{app}"
 Name: "{group}\Repair NetPlus"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\install-server.ps1"" -ConfigPath ""{commonappdata}\NetPlus\repair.json"" -Repair"; WorkingDir: "{app}"
-Name: "{group}\NetPlus Host Agent (this Windows session)"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\start-host-agent.ps1"""; WorkingDir: "{app}"
-Name: "{userstartup}\NetPlus Host Agent"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\start-host-agent.ps1"" -Autostart"; WorkingDir: "{app}"; Tasks: autostartagent
+Name: "{group}\NetPlus Host Agent (this Windows session)"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\start-host-agent.ps1"" -AllowHttp"; WorkingDir: "{app}"
 Name: "{group}\Stop NetPlus Host Agent"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\start-host-agent.ps1"" -Stop"; WorkingDir: "{app}"
 Name: "{group}\NetPlus Documentation"; Filename: "{app}\docs"
 Name: "{group}\Uninstall NetPlus"; Filename: "{uninstallexe}"
@@ -100,13 +103,16 @@ Name: "{autodesktop}\NetPlus Portal"; Filename: "{app}\NetPlus Portal.url"; Task
 [Run]
 Filename: "{app}\NetPlus Portal.url"; Description: "Open the NetPlus portal"; Flags: shellexec nowait postinstall skipifsilent; Check: InstallSucceeded
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\install-server.ps1"" -ConfigPath ""{tmp}\netplus-install.json"""; StatusMsg: "Installing NetPlus: PostgreSQL, migrations, administrator and Windows services..."; Flags: runhidden waituntilterminated; Check: NotRepair
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\install-server.ps1"" -ConfigPath ""{tmp}\netplus-install.json"" -Repair"; StatusMsg: "Repairing NetPlus services and configuration..."; Flags: runhidden waituntilterminated; Check: IsRepair
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\install-server.ps1"" -ConfigPath ""{commonappdata}\NetPlus\repair.json"" -Repair"; StatusMsg: "Repairing NetPlus services and configuration..."; Flags: runhidden waituntilterminated; Check: IsRepair
 
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\start-host-agent.ps1"" -Stop"; Flags: runhidden waituntilterminated; RunOnceId: "NetPlusBetaHostAgent"
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\uninstall-server.ps1"" -InstallDir ""{app}"""; Flags: runhidden waituntilterminated; RunOnceId: "NetPlusBetaServices"
 
 [UninstallDelete]
+Type: files; Name: "{app}\server\api\.env"
+Type: files; Name: "{app}\service\NetPlusAPI.xml"
+Type: files; Name: "{app}\service\NetPlusTLS.xml"
 Type: files; Name: "{app}\NetPlus Portal.url"
 Type: files; Name: "{app}\install-manifest.json"
 Type: files; Name: "{app}\install-result.json"
@@ -131,7 +137,7 @@ function JsonEscape(S: String): String;
 begin
   Result := S;
   StringChangeEx(Result, '\', '\\', True);
-  StringChangeEx(Result, '"', '\"', True);
+  StringChangeEx(Result, '"', '"', True);
   StringChangeEx(Result, #13#10, '\n', True);
   StringChangeEx(Result, #10, '\n', True);
   StringChangeEx(Result, #13, '\n', True);
@@ -177,8 +183,13 @@ var
 begin
   AgentScript := ExpandConstant('{app}\scripts\start-host-agent.ps1');
   if FileExists(AgentScript) then
-    Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -File "' + AgentScript + '" -Stop', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Exec('cmd.exe', '/c sc stop NetPlusTLS >nul 2>&1 & sc stop NetPlusAPI >nul 2>&1 & sc stop NetPlusPostgres >nul 2>&1', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), '-NoProfile -ExecutionPolicy Bypass -File "' + AgentScript + '" -Stop', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), '-NoProfile -Command "$names=@(''NetPlusTLS'',''NetPlusAPI'',''NetPlusPostgres''); foreach($n in $names){$s=Get-Service $n -ErrorAction SilentlyContinue; if($s){Stop-Service $n -Force -ErrorAction SilentlyContinue}}; Get-CimInstance Win32_Process -Filter "Name=''node.exe''" | Where-Object { $_.CommandLine -like ''*NetPlus*host-agent*'' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Get-Process NetPlusWgcCapture -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 3"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
+function GetCustomSetupExitCode: Integer;
+begin
+  if InstallSucceeded then Result := 0 else Result := 1;
 end;
 
 function InstallSucceeded: Boolean;
@@ -369,7 +380,6 @@ var
   Json, ConfigPath: String;
 begin
   Result := '';
-  StopNetPlusForUpgrade;
   if WizardSilent and (SilentIni = '') then begin
     Result := 'Silent installation requires /SILENTINI=<path> containing [admin] email and password.';
     Exit;
@@ -383,6 +393,13 @@ begin
     Result := 'A public hostname or IP address is required for LAN mode.';
     Exit;
   end;
+  DeleteFile(ExpandConstant('{app}\install-result.json'));
+  if IsRepair and (not FileExists(ExpandConstant('{commonappdata}\NetPlus\repair.json'))) then begin
+    Result := 'Repair requires the installed Repair NetPlus shortcut or a previous successful install. Reinstall NetPlus instead.';
+    Exit;
+  end;
+
+  StopNetPlusForUpgrade;
 
   Json := '{' + #13#10;
   Json := Json + '  "installDir": "' + JsonEscape(ExpandConstant('{app}')) + '",' + #13#10;
@@ -459,6 +476,10 @@ begin
                 'This action cannot be undone.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then begin
         FlagPath := ExpandConstant('{app}\remove-data.flag');
         SaveStringToFile(FlagPath, '1', False);
+      end else begin
+        // A previous /REMOVEDATA=1 parameter must not survive an explicit No.
+        FlagPath := ExpandConstant('{app}\remove-data.flag');
+        DeleteFile(FlagPath);
       end;
     end;
   end;

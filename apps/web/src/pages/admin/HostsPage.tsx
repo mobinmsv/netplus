@@ -222,20 +222,22 @@ $server = '${baseUrl}'
 $token = '${tokenDialog.token}'
 $agent = 'C:\Program Files\NetPlus\scripts\start-host-agent.ps1'
 if (-not (Test-Path -LiteralPath $agent)) { throw 'NetPlus Host Agent is not installed on this machine. Install the beta setup or the Host Agent MSI first.' }
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $agent -ServerUrl $server -Token $token -Name $env:COMPUTERNAME -AllowHttp
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $agent -ServerUrl $server -Token $token -Name $env:COMPUTERNAME -AllowHttp -IsolationOff
 `;
                     const url = URL.createObjectURL(new Blob([script], { type: 'text/plain;charset=utf-8' }));
                     const link = document.createElement('a');
                     link.href = url;
                     link.download = 'activate-netplus-agent.ps1';
+                    document.body.appendChild(link);
                     link.click();
-                    URL.revokeObjectURL(url);
+                    link.remove();
+                    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
                   }}
                 >
                   <Download /> دانلود فایل فعال‌سازی
                 </Button>
               </div>
-              <pre dir="ltr" className="mono scrollbar-thin overflow-x-auto rounded-control border border-border bg-background p-3 text-[11px] leading-6">{`powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files\NetPlus\scripts\start-host-agent.ps1" -ServerUrl "${baseUrl}" -Token "${tokenDialog.token}" -Name "HOST-01" -AllowHttp`}</pre>
+              <pre dir="ltr" className="mono scrollbar-thin overflow-x-auto rounded-control border border-border bg-background p-3 text-[11px] leading-6">{`powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files\NetPlus\scripts\start-host-agent.ps1" -ServerUrl "${baseUrl}" -Token "${tokenDialog.token}" -Name "HOST-01" -AllowHttp -IsolationOff`}</pre>
               <p className="mt-2 text-[10px] leading-5 text-muted-foreground">
                 پس از یک‌بار فعال‌سازی، عامل در ورود بعدی به‌صورت خودکار اجرا می‌شود. برای میزبان جداگانه، ابتدا بسته‌ی Host Agent را نصب کنید.
               </p>
