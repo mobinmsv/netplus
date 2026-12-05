@@ -1,12 +1,12 @@
 {
     "schemaVersion":  1,
-    "generatedAtUtc":  "2026-12-05T02:48:48.5989508Z",
+    "generatedAtUtc":  "2026-12-05T12:26:42.7349762Z",
     "product":  "NetPlus",
     "version":  "0.1.0-beta.1",
     "releaseType":  "internal-evaluation-beta",
     "buildOnly":  true,
     "signed":  false,
-    "sourceRelease":  "netplus-0.1.0-pre-2090b563d875-20261205T015713Z",
+    "sourceRelease":  "netplus-0.1.0-pre-52e204c8893f-20261205T121339Z",
     "tools":  {
                   "innoSetup":  "7.1.1",
                   "wix":  "5.0.2+aa65968c",
@@ -21,14 +21,14 @@
                           "file":  "NetPlus-Beta-Setup-x64.exe",
                           "location":  "NetPlus-Beta-Setup-x64.exe",
                           "kind":  "server-inno-exe",
-                          "sizeBytes":  137448018,
-                          "sha256":  "faba7c00a697546d612d1477ddb9042e4fc4e380842813ee908bb74d2cc37c76",
+                          "sizeBytes":  137661031,
+                          "sha256":  "4eb86ff7011ac70eb7845929f25a7865e46fffbd0b157190751bccd127001ec5",
                           "signed":  false,
                           "status":  "UNSIGNED/BUILD_ONLY"
                       },
                       {
                           "file":  "NetPlus-Client-Setup-x64.exe",
-                          "location":  "release/netplus-0.1.0-pre-2090b563d875-20261205T015713Z/artifacts/electron/NetPlus-Client-Setup-x64.exe",
+                          "location":  "release/netplus-0.1.0-pre-52e204c8893f-20261205T121339Z/artifacts/electron/NetPlus-Client-Setup-x64.exe",
                           "kind":  "electron-existing",
                           "sizeBytes":  115308037,
                           "sha256":  "d5dc3356148e2e5ac2ef949adb4309b9868330cf735fada24f37f921778b1f25",
@@ -37,7 +37,7 @@
                       },
                       {
                           "file":  "NetPlus-Client-Portable-x64.exe",
-                          "location":  "release/netplus-0.1.0-pre-2090b563d875-20261205T015713Z/artifacts/electron/NetPlus-Client-Portable-x64.exe",
+                          "location":  "release/netplus-0.1.0-pre-52e204c8893f-20261205T121339Z/artifacts/electron/NetPlus-Client-Portable-x64.exe",
                           "kind":  "electron-existing",
                           "sizeBytes":  115094793,
                           "sha256":  "5abdadc614f946ce3d9f32c7d730155a90dc6c6e9abb714bd962801c08094e7e",

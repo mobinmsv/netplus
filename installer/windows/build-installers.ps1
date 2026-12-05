@@ -278,7 +278,7 @@ Copy-Item -LiteralPath (Join-Path $RepoRoot 'installer\windows\assets\WinSW-LICE
 if (-not $SkipCompile) {
   if ($Beta) {
     Write-Step 'Compiling NetPlus-Beta-Setup-x64.exe (Inno Setup)'
-    & $Inno "--define=PayloadDir=$StageDir" "--define=OutputDir=$OutputDir" "--define=BuildOutputBase=NetPlus-Beta-Setup-x64" "--define=BuildCompression=lzma2/normal" (Join-Path $PSScriptRoot 'NetPlus-Beta.iss')
+    & $Inno "--define=PayloadDir=$StageDir" "--define=OutputDir=$OutputDir" "--define=BuildOutputBase=NetPlus-Beta-Setup-x64" "--define=BuildCompression=lzma2/fast" (Join-Path $PSScriptRoot 'NetPlus-Beta.iss')
     if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed' }
   } else {
     Write-Step 'Compiling NetPlus-Server-Setup-x64.exe (Inno Setup)'
