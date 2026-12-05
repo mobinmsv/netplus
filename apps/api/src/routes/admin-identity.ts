@@ -185,7 +185,7 @@ export async function registerAdminIdentityRoutes(
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO users (org_id, email, username, display_name, password_hash, status, must_change_password)
          VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-        [auth.user.orgId, body.email.toLowerCase(), body.username, body.displayName, passwordHash, body.status, generated ? true : body.mustChangePassword],
+        [auth.user.orgId, body.email.toLowerCase(), body.username, body.displayName, passwordHash, body.status, false],
       );
       userId = inserted.rows[0]!.id;
       await client.query("INSERT INTO user_roles (user_id, role_id) VALUES ($1,$2)", [userId, body.roleId]);
@@ -300,7 +300,7 @@ export async function registerAdminIdentityRoutes(
     if (params.id === auth.user.id) throw badRequest("برای تغییر رمز خودتان از صفحه‌ی پروفایل استفاده کنید");
     await assertCanManageTarget(db, auth, auth.user.orgId, params.id);
     const temporaryPassword = generateTemporaryPassword();
-    await db.query("UPDATE users SET password_hash=$2, must_change_password=true, failed_login_count=0, locked_until=NULL, updated_at=now() WHERE id=$1", [
+    await db.query("UPDATE users SET password_hash=$2, must_change_password=false, failed_login_count=0, locked_until=NULL, updated_at=now() WHERE id=$1", [
       params.id,
       await hashPassword(temporaryPassword),
     ]);

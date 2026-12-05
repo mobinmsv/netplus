@@ -31,11 +31,12 @@ INSTALLATION_TEST_REPORT.md
 1. فایل setup را با دسترسی Administrator اجرا کنید.
 2. **Evaluation mode**:
    - `This computer only` → HTTP روی `127.0.0.1:8080`؛ ساده‌ترین حالت ارزیابی.
-   - `Private LAN` → HTTPS روی `8443` با Caddy؛ برای کلاینت‌های دیگر در شبکه‌ی خصوصی.
+   - `Private LAN (HTTPS)` → HTTPS روی `8443` با Caddy؛ برای کلاینت‌های دیگر در شبکه‌ی خصوصی.
+   - `Private LAN HTTP` → HTTP مستقیم روی IP ویندوز و پورت HTTP؛ فقط برای شبکه‌ی آزمایشی مطمئن و بدون گواهی. ترافیک رمزنگاری نمی‌شود.
 3. **Network**: پورت API و نام میزبان عمومی.
 4. **Initial administrator**: ایمیل و رمز حداقل ۱۲ کاراکتری.
 5. **Embedded PostgreSQL**: پورت پایگاه‌داده (پیش‌فرض `55432`).
-6. **Private LAN HTTPS**: در حالت LAN، پورت TLS و گواهی اختیاری.
+6. **Private LAN HTTPS**: در حالت LAN، پورت TLS و گواهی اختیاری. برای نصب Silent می‌توانید در `[network]` مقدار `mode=lan-http` یا `lan=1`، `publicHost` و `tlsPort` را بدهید.
 7. **Installation options**: شروع سرویس‌ها و اعتماد به CA داخلی Caddy.
 8. نصب.
 
@@ -111,7 +112,7 @@ C:\ProgramData\NetPlus\
 1. `http://127.0.0.1:8080` (یا آدرس LAN) را باز کنید.
 2. با حساب مدیر وارد شوید.
 3. در **Hosts** یک enrollment token بسازید.
-4. `NetPlus Host Agent (this Windows session)` را از منوی Start اجرا کنید.
+4. در **Admin > Hosts** توکن بسازید و فایل فعال‌سازی را یک‌بار اجرا کنید؛ پس از آن عامل در ورود بعدی خودکار اجرا می‌شود.
 5. برنامه‌ها را در **Applications** منتشر و assign کنید.
 
 ### بررسی سلامت
@@ -136,6 +137,7 @@ Invoke-WebRequest http://127.0.0.1:8080/health
 | پورت اشغال است | پورت API/DB را در نصب عوض کنید یا سرویس متضاد را متوقف کنید |
 | مرورگر گواهی را قبول نمی‌کند | CA داخلی Caddy را روی کلاینت نصب کنید؛ بررسی گواهی را غیرفعال نکنید |
 | عامل online نمی‌شود | لاگ `%LOCALAPPDATA%\NetPlus\logs\agent-*.out.log` و آدرس/توکن |
+| ارتقا/تعمیر | دوباره Setup را اجرا کنید؛ برای Repair از Start Menu > `Repair NetPlus` یا `/REPAIR=1` استفاده کنید. |
 | برنامه اجرا نمی‌شود | assignment، وضعیت host، مسیر executable و لاگ عامل |
 
 ## ۷. محدودیت‌های پذیرش

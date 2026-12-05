@@ -1,4 +1,39 @@
-# NetPlus 0.1.0-beta.1 — Installation test report
+# NetPlus 0.1.0-beta.1 — Phase 6 installation addendum
+
+**Classification:** BETA CANDIDATE — REAL-HOST UPGRADE ACCEPTANCE — UNSIGNED — NOT STABLE  
+**Date:** 2026-12-04  
+**Installer:** `installer/windows/NetPlus-Beta-Setup-x64.exe`  
+**Size:** 111,318,798 bytes  
+**SHA-256:** `41c7d019a5920dec5ca01bd1dfc0a4c3177572c75ac38050458405d3bfd379ad`  
+**Authenticode:** `NotSigned`  
+**Source:** `9c2dfff` + release bundle `release/netplus-0.1.0-pre-9c2dfff615bd-20261204T183021Z` (44 files, 351,228,023 bytes, clean worktree at packaging time, audit 0 advisories point-in-time)
+
+## What was tested
+
+| Test | Result | Evidence |
+|---|---|---|
+| Inno Setup compiles with the WGC helper included | **PASS** | Build log compresses `host-agent/app/dist/native/NetPlusWgcCapture.exe`; installer manifest lists it |
+| Silent upgrade over the existing beta installation | **PASS** | `install-result.json` `status: ok`, log `install-20261204-221618.log`, finished `2026-12-04T18:46:40Z` |
+| Services after upgrade | **PASS** | `NetPlusPostgres` Running, `NetPlusAPI` Running; `/health` returns `{"status":"ok","database":"ok"}` |
+| Installed payload matches the release bundle | **PASS** | SHA-256 match for API `index.js`, host-agent `index.js`, `NetPlusWgcCapture.exe` and the web main bundle |
+| Host agent reconnects with the installed config | **PASS** | `/health` `agentsOnline: 1`; signed handshake in `agent-phase6-final.out.log` |
+| Real Firefox session from the installed product | **PASS** | fresh profile, WGC source, 904×489 frame, 56.3% non-black sample, resize changed frame to 768×404, session running; process gone after end |
+| Real Chrome session from the installed product | **PASS** | WGC source, 904×489 frame, 11.2–13 FPS, resize/maximize/snap/minimize/taskbar/close; launched PID gone |
+| Clean Windows VM install/reboot/uninstall | **NOT TESTED** | Lab VM remains unbooted; this was an in-place upgrade on the build host |
+| Authenticode signing | **NOT TESTED** | No certificate; helper, installer and Electron binaries are unsigned |
+
+Raw evidence: `docs/evidence/phase6-real-app-acceptance-2026-12-04.md`; installer checksums: `installer/windows/SHA256SUMS`; manifest: `installer/windows/installer-manifest.json`.
+
+## Honest limits of this addendum
+
+- The upgrade ran on the same Windows 11 host that built the installer, not a clean VM.
+- Uninstall of the Phase 6 build, reboot recovery and downgrade were not exercised.
+- The WGC helper is a locally built, unsigned .NET Framework EXE; no AV/EDR matrix or independent signing check exists.
+- This addendum does not claim browser RDP, printing, audio/microphone, drive redirection, true RDP multi-monitor, Desktop Duplication for desktop sessions, Windows 11 packaged-app discovery or OS isolation.
+
+---
+
+# Earlier beta acceptance (2026-12-03)
 
 **Classification:** BETA_CANDIDATE — PARTIAL ACCEPTANCE — UNSIGNED — NOT STABLE  
 **Test host:** Windows 11 x64 development host (the same machine that built the installer)  

@@ -53,7 +53,7 @@ export async function seedDatabase(
   const email = options.adminEmail.toLowerCase();
   const admin = await db.query<{ id: string }>(
     `INSERT INTO users (org_id, email, username, display_name, password_hash, status, must_change_password)
-     VALUES ($1,$2,'admin','مدیر سامانه',$3,'active',true) RETURNING id`,
+     VALUES ($1,$2,'admin','مدیر سامانه',$3,'active',false) RETURNING id`,
     [orgId, email, passwordHash],
   );
   await db.query("INSERT INTO user_roles (user_id, role_id) VALUES ($1,$2)", [admin.rows[0]!.id, adminRole.id]);

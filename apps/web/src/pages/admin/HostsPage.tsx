@@ -210,14 +210,35 @@ export function HostsPage() {
               </div>
             </div>
             <div>
-              <p className="mb-1 text-xs text-muted-foreground">دستور نصب/اجرا روی ویندوز</p>
-              <pre dir="ltr" className="mono scrollbar-thin overflow-x-auto rounded-control border border-border bg-background p-3 text-[11px] leading-6">{`# نصب وابستگی‌ها
-pnpm --filter @netplus/host-agent install
-# اجرای عامل در حالت توسعه
-pnpm --filter @netplus/host-agent start -- --server ${baseUrl} --token ${tokenDialog.token}
-
-# پس از نصب بسته‌ی ویندوز:
-netplus-host-agent.exe enroll --server ${baseUrl} --token ${tokenDialog.token} --name "HOST-01"`}</pre>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">فعال‌سازی روی ویندوز (یک‌بار)</p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    const script = `# NetPlus Host Agent activation
+$ErrorActionPreference = 'Stop'
+$server = '${baseUrl}'
+$token = '${tokenDialog.token}'
+$agent = 'C:\Program Files\NetPlus\scripts\start-host-agent.ps1'
+if (-not (Test-Path -LiteralPath $agent)) { throw 'NetPlus Host Agent is not installed on this machine. Install the beta setup or the Host Agent MSI first.' }
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $agent -ServerUrl $server -Token $token -Name $env:COMPUTERNAME -AllowHttp
+`;
+                    const url = URL.createObjectURL(new Blob([script], { type: 'text/plain;charset=utf-8' }));
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.download = 'activate-netplus-agent.ps1';
+                    link.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                >
+                  <Download /> دانلود فایل فعال‌سازی
+                </Button>
+              </div>
+              <pre dir="ltr" className="mono scrollbar-thin overflow-x-auto rounded-control border border-border bg-background p-3 text-[11px] leading-6">{`powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files\NetPlus\scripts\start-host-agent.ps1" -ServerUrl "${baseUrl}" -Token "${tokenDialog.token}" -Name "HOST-01" -AllowHttp`}</pre>
+              <p className="mt-2 text-[10px] leading-5 text-muted-foreground">
+                پس از یک‌بار فعال‌سازی، عامل در ورود بعدی به‌صورت خودکار اجرا می‌شود. برای میزبان جداگانه، ابتدا بسته‌ی Host Agent را نصب کنید.
+              </p>
             </div>
             <p className="text-[11px] leading-6 text-muted-foreground">
               پس از اتصال، وضعیت میزبان به «آنلاین» تغییر می‌کند. اگر از HTTPS استفاده می‌کنید، گواهی معتبر نصب کنید؛ عامل تأیید گواهی را رد نمی‌کند.

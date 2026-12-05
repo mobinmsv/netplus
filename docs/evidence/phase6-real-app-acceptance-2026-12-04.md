@@ -7,9 +7,10 @@ is not a multi-host, multi-monitor or clean-VM acceptance.
 
 **Build under test:** commits `f59aac3` (delegated job + letterbox input),
 `2a5319d` (early quality/resize, visible-frame resize), `186eeff` (real WGC),
-`20c4ba6` (installer includes the WGC helper), deployed as a hotpatch to the
-installed beta product. The final installer is rebuilt after this record; see
-`docs/INSTALLATION_TEST_REPORT.md` for its hash.
+`20c4ba6` (installer includes the WGC helper). The hotpatch acceptance was
+repeated on the final installer `41c7d019a5920dec5ca01bd1dfc0a4c3177572c75ac38050458405d3bfd379ad`
+(111,318,798 bytes, unsigned) after an in-place upgrade; see
+`docs/INSTALLATION_TEST_REPORT.md`.
 
 ## Host
 

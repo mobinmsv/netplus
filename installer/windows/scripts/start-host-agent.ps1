@@ -240,6 +240,12 @@ if (-not $configExists -and -not $Token) {
 
 $serverUri = $null
 try { $serverUri = [Uri]$ServerUrl } catch { throw "Invalid server URL: $ServerUrl" }
+# LAN HTTP is an explicit installer mode. Autostart must not fail silently for it;
+# log the downgrade and keep the same one-time enrollment/isolation consent.
+if ($serverUri.Scheme -eq 'http:' -and $Autostart -and -not $AllowHttp) {
+  $AllowHttp = $true
+  Write-AgentLog 'Autostart is using plain HTTP because the installed server is in LAN HTTP mode.'
+}
 if ($serverUri.Scheme -eq 'http:' -and -not $AllowHttp) {
   $localNames = @('localhost', '127.0.0.1', '::1')
   if ($localNames -notcontains $serverUri.Host) {

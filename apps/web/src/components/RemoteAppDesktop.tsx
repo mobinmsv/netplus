@@ -313,7 +313,7 @@ export function RemoteAppDesktop({
   const { locale, digits } = useI18n();
   const copy = COPY[locale];
   const storageKey = React.useMemo(
-    () => `np.remoteapp.window.v1.${appId || appName.trim() || "session"}`,
+    () => `np.remoteapp.window.v2.${appId || appName.trim() || "session"}`,
     [appId, appName],
   );
 
@@ -414,7 +414,9 @@ export function RemoteAppDesktop({
       if (work.width < 2 || work.height < 2) return false;
       initializedRef.current = true;
       const stored = readStored(storageKey);
-      const storedMode = parseMode(stored?.mode) ?? "normal";
+      // New sessions open edge-to-edge. Users can still restore to the saved
+      // normal rectangle; this avoids a small floating window on first launch.
+      const storedMode = parseMode(stored?.mode) ?? "maximized";
       const storedRectCandidate = isFiniteRect(stored?.rect) ? clampRect(stored.rect, work) : null;
       const storedNormal = isFiniteRect(stored?.normalRect)
         ? clampRect(stored.normalRect, work)

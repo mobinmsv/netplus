@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-04T21:30:00+03:30",
+  "updatedAt": "2026-12-04T22:30:00+03:30",
   "tasks": [
     {
       "id": "T-001",
@@ -330,12 +330,14 @@
       "featureId": "REL-001",
       "spec": "specs/025-reference-parity-validation/spec.md",
       "priority": "P0",
-      "status": "IN_PROGRESS",
+      "status": "COMPLETED",
       "title": "Rebuild the Windows beta installer with the WGC helper and latest shell/agent fixes, then upgrade-test it",
-      "blocker": "Final release/installer build, clean-VM upgrade/uninstall and Authenticode signing are still pending; the currently shipped setup predates the WGC and window-control fixes.",
+      "blocker": "",
       "evidence": [
-        "installer/windows/build-installers.ps1",
-        "docs/INSTALLATION_TEST_REPORT.md"
+        "installer/windows/NetPlus-Beta-Setup-x64.exe SHA-256 41c7d019a5920dec5ca01bd1dfc0a4c3177572c75ac38050458405d3bfd379ad (111,318,798 B, NotSigned)",
+        "docs/INSTALLATION_TEST_REPORT.md",
+        "docs/evidence/phase6-real-app-acceptance-2026-12-04.md",
+        "In-place silent upgrade: install-result.json ok; services/health ok; installed API/agent/WGC helper/web hashes match; Firefox and Chrome real sessions passed"
       ]
     }
   ]

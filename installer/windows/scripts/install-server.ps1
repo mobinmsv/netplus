@@ -618,6 +618,7 @@ $httpPort = [int](Get-ConfigValue $config 'httpPort' 8080)
 $bindAll = [bool](Get-ConfigValue $config 'bindAll' $false)
 $allowFirewall = [bool](Get-ConfigValue $config 'allowFirewall' $false)
 $useHttps = [bool](Get-ConfigValue $config 'useHttps' $false)
+$lanHttp = [bool](Get-ConfigValue $config 'lanHttp' $false)
 $tlsPort = [int](Get-ConfigValue $config 'tlsPort' 8443)
 $certFile = [string](Get-ConfigValue $config 'certFile' '')
 $keyFile = [string](Get-ConfigValue $config 'keyFile' '')
@@ -632,6 +633,8 @@ $adminPassword = [string](Get-ConfigValue $config 'adminPassword' '')
 
 if ($databasePort -lt 1 -or $databasePort -gt 65535) { throw 'databasePort must be between 1 and 65535' }
 if ($httpPort -lt 1 -or $httpPort -gt 65535) { throw 'httpPort must be between 1 and 65535' }
+if ($lanHttp -and $useHttps) { throw 'lanHttp and useHttps are mutually exclusive.' }
+if ($lanHttp) { $bindAll = $true; $allowFirewall = $true }
 if (-not $useHttps -and $databasePort -eq $httpPort) { throw 'The database port must differ from the API port in HTTP mode.' }
 
 $script:PgPort = $databasePort
@@ -672,7 +675,7 @@ foreach ($dir in @($KeysDir, $StateDir, $RecordingsDir, $TransfersDir, $CaddyDat
 Write-Log 'NetPlus Beta installer started'
 Write-Log ("Install directory: {0}" -f $script:InstallDir)
 Write-Log ("Data directory: {0}" -f $script:DataDir)
-Write-Log ("Mode: {0}; API port {1}; TLS port {2}; bindAll={3}; embeddedDB={4}; DB port {5}" -f $(if ($useHttps) { 'HTTPS (Caddy)' } else { 'HTTP (loopback evaluation)' }), $httpPort, $tlsPort, $bindAll, $embeddedDatabase, $databasePort)
+Write-Log ("Mode: {0}; API port {1}; TLS port {2}; bindAll={3}; embeddedDB={4}; DB port {5}" -f $(if ($useHttps) { 'HTTPS (Caddy)' } elseif ($bindAll) { 'HTTP (LAN, insecure lab)' } else { 'HTTP (loopback evaluation)' }), $httpPort, $tlsPort, $bindAll, $embeddedDatabase, $databasePort)
 
 $startedPostgres = $false
 try {
@@ -746,7 +749,7 @@ try {
   if ($effectivePort -ne $defaultPort) { $portSuffix = ':' + $effectivePort }
   $publicOrigin = '{0}://{1}{2}' -f $scheme, $hostForUrl, $portSuffix
 
-  $apiHost = '127.0.0.1'
+  $apiHost = if ($bindAll) { '0.0.0.0' } else { '127.0.0.1' }
   $nodeEnv = 'production'
   $cookieSecure = 'true'
   $trustProxy = 'true'
@@ -754,8 +757,11 @@ try {
     $nodeEnv = 'development'
     $cookieSecure = 'false'
     $trustProxy = 'false'
-    $apiHost = '127.0.0.1'
-    Write-Log 'WARNING: HTTP loopback mode runs the API in development mode. Use it only on the evaluation machine; LAN mode requires HTTPS.' 'WARN'
+    if ($bindAll) {
+      Write-Log 'WARNING: LAN HTTP mode is an insecure trusted-lab option. Do not expose this port to the public internet.' 'WARN'
+    } else {
+      Write-Log 'WARNING: HTTP loopback mode runs the API in development mode. Use it only on the evaluation machine.' 'WARN'
+    }
   }
 
   $envLines = New-Object System.Collections.Generic.List[string]
@@ -856,8 +862,8 @@ try {
   # -------------------------------------------------------------------------
   # Firewall (explicit LAN opt-in only, private/domain profiles only)
   # -------------------------------------------------------------------------
-  if ($allowFirewall -and $useHttps) {
-    $rulePort = $tlsPort
+  if ($allowFirewall -and ($useHttps -or $bindAll)) {
+    $rulePort = if ($useHttps) { $tlsPort } else { $httpPort }
     $ruleName = 'NetPlus Beta (TCP {0})' -f $rulePort
     if ($DryRun) {
       Write-Log "DRY RUN: would add firewall rule $ruleName" 'WARN'
@@ -878,6 +884,32 @@ try {
   $portalUrl = $publicOrigin.TrimEnd('/') + '/'
   $urlContent = "[InternetShortcut]`r`nURL=$portalUrl`r`n"
   [System.IO.File]::WriteAllText((Join-Path $script:InstallDir 'NetPlus Portal.url'), $urlContent, $script:Utf8NoBom)
+
+  # Sanitized repair intent: no administrator password, token or session secret.
+  # The Repair shortcut uses this to reapply services/configuration without a reinstall.
+  $repairPath = Join-Path $script:DataDir 'repair.json'
+  $repairConfig = [ordered]@{
+    installDir       = $script:InstallDir
+    dataDir          = $script:DataDir
+    publicHost       = $publicHost
+    httpPort         = $httpPort
+    bindAll          = $bindAll
+    allowFirewall    = $allowFirewall
+    embeddedDatabase = $embeddedDatabase
+    databasePort     = $databasePort
+    useHttps         = $useHttps
+    lanHttp          = $lanHttp
+    tlsPort          = $tlsPort
+    certFile         = $certFile
+    keyFile          = $keyFile
+    trustLocalCa     = $trustLocalCa
+    startService     = $true
+    createDatabase   = $false
+    runSeed          = $false
+    buildOnly        = $true
+  }
+  [System.IO.File]::WriteAllText($repairPath, ($repairConfig | ConvertTo-Json -Depth 4), $script:Utf8NoBom)
+  Set-RestrictedAcl $repairPath
 
   $dbHost = ''
   $dbName = ''
@@ -901,6 +933,7 @@ try {
     httpPort         = $httpPort
     bindAll          = $bindAll
     useHttps         = $useHttps
+    lanHttp          = $lanHttp
     tlsPort          = $tlsPort
     certFile         = $certFile
     keyFile          = $keyFile

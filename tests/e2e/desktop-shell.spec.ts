@@ -146,7 +146,11 @@ test("application session renders an accessible RemoteApp desktop with working w
   expect(stageBox?.height).toBe(752);
 
   const titlebar = page.getByTestId("remoteapp-titlebar");
+  // New sessions start edge-to-edge; double-click restores the normal rectangle.
+  await expect(window).toHaveAttribute("data-window-state", "maximized");
   await titlebar.dblclick({ position: { x: 180, y: 18 } });
+  await expect(window).toHaveAttribute("data-window-state", "normal");
+  await page.getByRole("button", { name: "Maximize window" }).click();
   await expect(window).toHaveAttribute("data-window-state", "maximized");
   await expect(page.getByRole("button", { name: "Restore window size" })).toBeVisible();
 
@@ -222,7 +226,7 @@ test("application session renders an accessible RemoteApp desktop with working w
   // Placement is remembered per published application.
   await page.waitForTimeout(350);
   const stored = await page.evaluate(() => {
-    const raw = localStorage.getItem("np.remoteapp.window.v1.app1");
+    const raw = localStorage.getItem("np.remoteapp.window.v2.app1");
     return raw ? (JSON.parse(raw) as { mode?: string; rect?: { width: number; height: number } }) : null;
   });
   expect(stored?.mode).toBe("normal");
@@ -240,7 +244,7 @@ test("application session renders an accessible RemoteApp desktop with working w
   expect(await page.evaluate(() => document.documentElement.dir)).toBe("ltr");
 
   // Reset to the first-use placement for clean evidence screenshots.
-  await page.evaluate(() => localStorage.removeItem("np.remoteapp.window.v1.app1"));
+  await page.evaluate(() => localStorage.removeItem("np.remoteapp.window.v2.app1"));
   await page.reload();
   await expect(page.getByTestId("remoteapp-window")).toBeVisible();
   await expect(page.getByTestId("remoteapp-titlebar")).toContainText("Demo App");

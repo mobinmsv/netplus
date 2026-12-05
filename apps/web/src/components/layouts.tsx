@@ -100,19 +100,6 @@ function UserMenu() {
   );
 }
 
-function MustChangePasswordBanner() {
-  const { user } = useAuth();
-  const { t } = useI18n();
-  if (!user?.mustChangePassword) return null;
-  return (
-    <div className="border-b border-warning/40 bg-warning/10 px-4 py-2 text-center text-xs text-warning">
-      {t("profile.mustChange")}{" "}
-      <Link to="/profile" className="font-semibold underline underline-offset-4">
-        {t("profile.changePassword")}
-      </Link>
-    </div>
-  );
-}
 
 const PORTAL_NAV = [
   { to: "/", labelKey: "nav.portal", icon: AppWindow, end: true },
@@ -165,7 +152,6 @@ export function PortalLayout() {
           </div>
         </div>
       </header>
-      <MustChangePasswordBanner />
       <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-7xl px-4 py-6">
         <Outlet />
       </main>
@@ -312,8 +298,7 @@ export function AdminLayout() {
             <UserMenu />
           </div>
         </header>
-        <MustChangePasswordBanner />
-        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[100rem] px-4 py-5">
+          <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[100rem] px-4 py-5">
           <Outlet />
         </main>
       </div>

@@ -327,11 +327,6 @@ export function ProfilePage() {
             </p>
           ) : (
             <>
-              {user.mustChangePassword && (
-                <p className="mt-4 rounded-control border-line border-warning/40 bg-warning/10 p-3 text-xs leading-6 text-warning">
-                  {t("profile.mustChange")}
-                </p>
-              )}
               <div className="mt-4 rounded-surface border-line border-border bg-background/60 p-3">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
                   <div className="flex-1">
@@ -350,7 +345,7 @@ export function ProfilePage() {
                       />
                     </Field>
                   </div>
-                  <Button onClick={() => void addPasskey()} disabled={passkeyBusy || user.mustChangePassword}>
+                  <Button onClick={() => void addPasskey()} disabled={passkeyBusy}>
                     {passkeyBusy ? <Loader2 className="animate-spin" /> : <Fingerprint />} {t("profile.addPasskey")}
                   </Button>
                 </div>

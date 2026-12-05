@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { cn } from "@ui/lib/utils";
 import { focusFirstWithin, trapTabKey } from "@ui/lib/focus";
@@ -26,9 +27,12 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
   const panel = React.useRef<HTMLDivElement>(null);
   const titleId = React.useId();
   const descId = React.useId();
+  const [mounted, setMounted] = React.useState(false);
+
+  React.useEffect(() => setMounted(true), []);
 
   React.useEffect(() => {
-    if (!open) return;
+    if (!open || !mounted) return;
     const prev = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -43,13 +47,13 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
       document.body.style.overflow = prevOverflow;
       if (prev?.isConnected) prev.focus({ preventScroll: true });
     };
-  }, [open, onOpenChange]);
+  }, [open, mounted, onOpenChange]);
 
-  if (!open) return null;
+  if (!open || !mounted) return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 backdrop-blur-sm sm:items-center"
+      className="fixed inset-0 z-[100] flex items-end justify-center overflow-y-auto bg-black/60 p-4 backdrop-blur-sm sm:items-center"
       onClick={() => role === "dialog" && onOpenChange(false)}
     >
       <div
@@ -62,7 +66,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
         onKeyDown={(event) => trapTabKey(event, panel.current)}
         onClick={(event) => event.stopPropagation()}
         className={cn(
-          "w-full max-w-md rounded-surface border-line border-border bg-popover p-5 text-popover-foreground shadow-overlay focus:outline-none",
+          "my-auto max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-surface border border-border bg-popover p-5 text-popover-foreground shadow-overlay focus:outline-none",
           "animate-fade-up [animation-duration:250ms]",
           className,
         )}
@@ -83,6 +87,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
         {children && <div className="mt-4">{children}</div>}
         {footer && <div className="mt-5 flex flex-row-reverse justify-start gap-2 sm:flex-row">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

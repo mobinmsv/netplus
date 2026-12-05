@@ -68,6 +68,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
+Name: "autostartagent"; Description: "Start NetPlus Host Agent automatically at sign-in (after enrollment)"; GroupDescription: "Host agent:"; Flags: checkedonce
 
 [Files]
 Source: "{#PayloadDir}\server\api\*"; DestDir: "{app}\server\api"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -88,7 +89,9 @@ Name: "{group}\NetPlus Administration"; Filename: "{app}\NetPlus Portal.url"
 Name: "{group}\NetPlus User Portal"; Filename: "{app}\NetPlus Portal.url"
 Name: "{group}\NetPlus Service Manager"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\manage-server.ps1"""; WorkingDir: "{app}"
 Name: "{group}\NetPlus Diagnostics"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\diagnostics.ps1"""; WorkingDir: "{app}"
+Name: "{group}\Repair NetPlus"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\install-server.ps1"" -ConfigPath ""{commonappdata}\NetPlus\repair.json"" -Repair"; WorkingDir: "{app}"
 Name: "{group}\NetPlus Host Agent (this Windows session)"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\start-host-agent.ps1"""; WorkingDir: "{app}"
+Name: "{userstartup}\NetPlus Host Agent"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\start-host-agent.ps1"" -Autostart"; WorkingDir: "{app}"; Tasks: autostartagent
 Name: "{group}\Stop NetPlus Host Agent"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\start-host-agent.ps1"" -Stop"; WorkingDir: "{app}"
 Name: "{group}\NetPlus Documentation"; Filename: "{app}\docs"
 Name: "{group}\Uninstall NetPlus"; Filename: "{uninstallexe}"
@@ -96,9 +99,11 @@ Name: "{autodesktop}\NetPlus Portal"; Filename: "{app}\NetPlus Portal.url"; Task
 
 [Run]
 Filename: "{app}\NetPlus Portal.url"; Description: "Open the NetPlus portal"; Flags: shellexec nowait postinstall skipifsilent; Check: InstallSucceeded
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\install-server.ps1"" -ConfigPath ""{tmp}\netplus-install.json"""; StatusMsg: "Installing NetPlus: PostgreSQL, migrations, administrator and Windows services..."; Flags: runhidden waituntilterminated
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\install-server.ps1"" -ConfigPath ""{tmp}\netplus-install.json"""; StatusMsg: "Installing NetPlus: PostgreSQL, migrations, administrator and Windows services..."; Flags: runhidden waituntilterminated; Check: NotRepair
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\install-server.ps1"" -ConfigPath ""{tmp}\netplus-install.json"" -Repair"; StatusMsg: "Repairing NetPlus services and configuration..."; Flags: runhidden waituntilterminated; Check: IsRepair
 
 [UninstallRun]
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\start-host-agent.ps1"" -Stop"; Flags: runhidden waituntilterminated; RunOnceId: "NetPlusBetaHostAgent"
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\uninstall-server.ps1"" -InstallDir ""{app}"""; Flags: runhidden waituntilterminated; RunOnceId: "NetPlusBetaServices"
 
 [UninstallDelete]
@@ -119,7 +124,7 @@ var
   PublicHost, HttpPort, DatabasePort: String;
   AdminEmail, AdminPassword, AdminPasswordConfirm: String;
   TlsPort, CertFile, KeyFile: String;
-  UseHttps, BindAll, TrustLocalCa, StartService, AllowFirewall: Boolean;
+  UseHttps, LanHttp, BindAll, TrustLocalCa, StartService, AllowFirewall: Boolean;
   SilentIni: String;
 
 function JsonEscape(S: String): String;
@@ -155,6 +160,27 @@ begin
   Result := (AtPos > 1) and (DotPos > AtPos + 1) and (Pos(' ', S) = 0);
 end;
 
+function IsRepair: Boolean;
+begin
+  Result := ExpandConstant('{param:REPAIR|0}') = '1';
+end;
+
+function NotRepair: Boolean;
+begin
+  Result := not IsRepair;
+end;
+
+procedure StopNetPlusForUpgrade;
+var
+  ResultCode: Integer;
+  AgentScript: String;
+begin
+  AgentScript := ExpandConstant('{app}\scripts\start-host-agent.ps1');
+  if FileExists(AgentScript) then
+    Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -File "' + AgentScript + '" -Stop', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('cmd.exe', '/c sc stop NetPlusTLS >nul 2>&1 & sc stop NetPlusAPI >nul 2>&1 & sc stop NetPlusPostgres >nul 2>&1', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
 function InstallSucceeded: Boolean;
 var
   TextAnsi: AnsiString;
@@ -176,6 +202,7 @@ begin
   DatabasePort := '55432';
   TlsPort := '8443';
   UseHttps := False;
+  LanHttp := False;
   BindAll := False;
   TrustLocalCa := True;
   StartService := True;
@@ -190,7 +217,12 @@ begin
     AdminPassword := GetIniString('admin', 'password', '', SilentIni);
     HttpPort := GetIniString('network', 'httpPort', HttpPort, SilentIni);
     DatabasePort := GetIniString('network', 'databasePort', DatabasePort, SilentIni);
-    UseHttps := GetIniString('network', 'lan', '0', SilentIni) = '1';
+    PublicHost := GetIniString('network', 'publicHost', PublicHost, SilentIni);
+    TlsPort := GetIniString('network', 'tlsPort', TlsPort, SilentIni);
+    LanHttp := (LowerCase(GetIniString('network', 'mode', '', SilentIni)) = 'lan-http') or (GetIniString('network', 'lanHttp', '0', SilentIni) = '1');
+    UseHttps := (not LanHttp) and (GetIniString('network', 'lan', '0', SilentIni) = '1');
+    BindAll := UseHttps or LanHttp;
+    AllowFirewall := UseHttps or LanHttp;
     TrustLocalCa := GetIniString('options', 'trustLocalCa', '1', SilentIni) <> '0';
     StartService := GetIniString('options', 'startService', '1', SilentIni) <> '0';
   end;
@@ -198,16 +230,17 @@ begin
   LanPage := CreateInputOptionPage(wpSelectDir,
     'Evaluation mode',
     'Where will the portal be reachable?',
-    'Loopback HTTP is the simplest trusted-machine evaluation mode. Private LAN uses HTTPS through the bundled Caddy proxy and opens only Domain/Private firewall profiles. Never expose an unsigned beta directly to the public internet.',
+    'Loopback HTTP is the simplest trusted-machine evaluation mode. Private LAN HTTPS uses the bundled Caddy proxy. Private LAN HTTP is an explicit insecure lab mode that works with the server IP but must never be exposed to the public internet.',
     True, False);
   LanPage.Add('This computer only (HTTP on 127.0.0.1, recommended for evaluation)');
   LanPage.Add('Private LAN (HTTPS through Caddy; requires a trusted certificate/CA)');
-  if UseHttps then LanPage.Values[1] := True else LanPage.Values[0] := True;
+  LanPage.Add('Private LAN HTTP (insecure; trusted lab only, no certificate)');
+  if LanHttp then LanPage.Values[2] := True else if UseHttps then LanPage.Values[1] := True else LanPage.Values[0] := True;
 
   NetworkPage := CreateInputQueryPage(LanPage.ID,
     'Network',
     'Local port and hostname',
-    'The API listens internally on 127.0.0.1. In LAN mode Caddy publishes HTTPS on the TLS port below. Do not include http:// or https:// in the hostname.');
+    'Loopback mode binds only 127.0.0.1. LAN HTTPS publishes through Caddy on the TLS port. LAN HTTP binds the API directly to all interfaces on the HTTP port. Do not include http:// or https:// in the hostname.');
   NetworkPage.Add('HTTP/API port:', False);
   NetworkPage.Add('Public hostname:', False);
   NetworkPage.Values[0] := HttpPort;
@@ -216,7 +249,7 @@ begin
   AdminPage := CreateInputQueryPage(NetworkPage.ID,
     'Initial administrator',
     'First NetPlus administrator',
-    'This account is created only when the database has no users. The password is used once to seed the account; it is not written to the installed configuration or the installation log. It must be changed at first login.');
+    'This account is created only when the database has no users. The password is used once to seed the account; it is not written to the installed configuration or the installation log. Changing it later is optional.');
   AdminPage.Add('Email address:', False);
   AdminPage.Add('Password (at least 12 characters):', True);
   AdminPage.Add('Confirm password:', True);
@@ -253,6 +286,8 @@ function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := False;
   if PageID = TlsPage.ID then Result := not UseHttps;
+  if PageID = AdminPage.ID then Result := IsRepair;
+  if PageID = DatabasePage.ID then Result := IsRepair;
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -261,9 +296,10 @@ begin
   if WizardSilent then Exit;
   if CurPageID = LanPage.ID then begin
     UseHttps := LanPage.Values[1];
-    BindAll := UseHttps;
-    AllowFirewall := UseHttps;
-    if UseHttps and (Trim(NetworkPage.Values[1]) = '') then
+    LanHttp := LanPage.Values[2];
+    BindAll := UseHttps or LanHttp;
+    AllowFirewall := UseHttps or LanHttp;
+    if (UseHttps or LanHttp) and (Trim(NetworkPage.Values[1]) = '') then
       NetworkPage.Values[1] := ExpandConstant('{computername}');
   end else if CurPageID = NetworkPage.ID then begin
     PublicHost := Trim(NetworkPage.Values[1]);
@@ -274,9 +310,9 @@ begin
     end else if (not ValidEmail('x@y.z')) then begin
       Result := False;
     end;
-    if not UseHttps and ((PublicHost = '') or (LowerCase(PublicHost) = 'localhost') or (PublicHost = '127.0.0.1')) then
+    if (not UseHttps) and (not LanHttp) and ((PublicHost = '') or (LowerCase(PublicHost) = 'localhost') or (PublicHost = '127.0.0.1')) then
       PublicHost := 'localhost';
-    if UseHttps and (PublicHost = '') then begin
+    if (UseHttps or LanHttp) and (PublicHost = '') then begin
       MsgBox('Enter the DNS name or IP address evaluation clients will use.', mbError, MB_OK);
       Result := False;
     end;
@@ -333,15 +369,20 @@ var
   Json, ConfigPath: String;
 begin
   Result := '';
+  StopNetPlusForUpgrade;
   if WizardSilent and (SilentIni = '') then begin
     Result := 'Silent installation requires /SILENTINI=<path> containing [admin] email and password.';
     Exit;
   end;
-  if Length(AdminPassword) < 12 then begin
+  if (not IsRepair) and (Length(AdminPassword) < 12) then begin
     Result := 'A password of at least 12 characters for the initial administrator is required.';
     Exit;
   end;
-  if (not UseHttps) and (Trim(PublicHost) = '') then PublicHost := 'localhost';
+  if (not UseHttps) and (not LanHttp) and (Trim(PublicHost) = '') then PublicHost := 'localhost';
+  if (UseHttps or LanHttp) and (Trim(PublicHost) = '') then begin
+    Result := 'A public hostname or IP address is required for LAN mode.';
+    Exit;
+  end;
 
   Json := '{' + #13#10;
   Json := Json + '  "installDir": "' + JsonEscape(ExpandConstant('{app}')) + '",' + #13#10;
@@ -352,11 +393,12 @@ begin
   Json := Json + '  "allowFirewall": ' + JsonBool(AllowFirewall) + ',' + #13#10;
   Json := Json + '  "embeddedDatabase": true,' + #13#10;
   Json := Json + '  "databasePort": ' + DatabasePort + ',' + #13#10;
-  Json := Json + '  "createDatabase": true,' + #13#10;
-  Json := Json + '  "runSeed": true,' + #13#10;
+  Json := Json + '  "createDatabase": ' + JsonBool(not IsRepair) + ',' + #13#10;
+  Json := Json + '  "runSeed": ' + JsonBool(not IsRepair) + ',' + #13#10;
   Json := Json + '  "adminEmail": "' + JsonEscape(AdminEmail) + '",' + #13#10;
   Json := Json + '  "adminPassword": "' + JsonEscape(AdminPassword) + '",' + #13#10;
   Json := Json + '  "useHttps": ' + JsonBool(UseHttps) + ',' + #13#10;
+  Json := Json + '  "lanHttp": ' + JsonBool(LanHttp) + ',' + #13#10;
   Json := Json + '  "tlsPort": ' + TlsPort + ',' + #13#10;
   Json := Json + '  "certFile": "' + JsonEscape(CertFile) + '",' + #13#10;
   Json := Json + '  "keyFile": "' + JsonEscape(KeyFile) + '",' + #13#10;

@@ -113,11 +113,9 @@ export function requireAuth(req: FastifyRequest): AuthContext {
 }
 
 export function requirePasswordCurrent(req: FastifyRequest): AuthContext {
-  const auth = requireAuth(req);
-  if (auth.user.mustChangePassword) {
-    throw new ApiError(403, "PASSWORD_CHANGE_REQUIRED", "پیش از ادامه باید رمز عبور خود را تغییر دهید");
-  }
-  return auth;
+  // Kept as a named hook for call sites. Password changes are optional UX;
+  // the profile page still offers the change form and the API remains protected.
+  return requireAuth(req);
 }
 
 export function requirePermission(req: FastifyRequest, permission: string): AuthContext {

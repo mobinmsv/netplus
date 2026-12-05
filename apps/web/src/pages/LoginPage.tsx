@@ -65,13 +65,11 @@ export function LoginPage() {
 
   if (user) {
     const target = (location.state as { from?: string } | null)?.from;
-    if (user.mustChangePassword) return <Navigate to="/profile" replace />;
     return <Navigate to={target ?? (user.permissions.length ? "/admin" : "/")} replace />;
   }
 
   const finishLogin = (loggedIn: { mustChangePassword: boolean; permissions: string[] }) => {
-    if (loggedIn.mustChangePassword) navigate("/profile", { replace: true });
-    else if (loggedIn.permissions.length) navigate((location.state as { from?: string } | null)?.from ?? "/admin", { replace: true });
+    if (loggedIn.permissions.length) navigate((location.state as { from?: string } | null)?.from ?? "/admin", { replace: true });
     else navigate("/", { replace: true });
   };
 

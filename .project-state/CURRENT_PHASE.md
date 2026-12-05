@@ -108,7 +108,8 @@ Persian-first RTL, English LTR infrastructure, Lapis/light themes, real API call
 - Delegated launchers fixed: the Job Object is kept open when Firefox/Electron launchers exit 0, so the real app survives; it is terminated on session end or no-window failure. Window selection prefers the largest visible process-tree window over splash/alert dialogs.
 - Real-host acceptance: Firefox fresh profile (904×489 live), Chrome animated page (13.4 FPS, 904×489), VLC video (8.6–10.2 FPS), OpenCode Electron (12.3–15.2 FPS), Character Map (mouse click selected a glyph). Resize/maximize/restore/snap/minimize/taskbar/drag/close verified; launched process trees gone after close.
 - Evidence: `docs/evidence/phase6-real-app-acceptance-2026-12-04.md`; `docs/WGC_CAPTURE.md`; `docs/REMOTEAPP_DESKTOP.md`.
-- NOT DONE: Desktop Duplication for desktop sessions, protected/DRM capture, hardware encoder, RDP browser runtime, printing, audio/microphone, drive redirection, true multi-monitor acceptance, Windows 11 packaged-app discovery (Notepad), clean-VM install acceptance and Authenticode signing.
+- Final installer built from clean `9c2dfff`: `installer/windows/NetPlus-Beta-Setup-x64.exe`, 111,318,798 B, SHA-256 `41c7d019a5920dec5ca01bd1dfc0a4c3177572c75ac38050458405d3bfd379ad`, Authenticode `NotSigned`. In-place silent upgrade passed; services/health OK; installed API/agent/WGC helper/web hashes match the release bundle; Firefox and Chrome sessions passed from the installed product.
+- NOT DONE: Desktop Duplication for desktop sessions, protected/DRM capture, hardware encoder, RDP browser runtime, printing, audio/microphone, drive redirection, true multi-monitor acceptance, Windows 11 packaged-app discovery (Notepad), clean-VM install/reboot/uninstall acceptance and Authenticode signing.
 
 ## Evidence
 

@@ -323,7 +323,7 @@ export function UsersPage() {
                           </>
                         )}
                         {user.totpEnabled && <Badge variant="success">MFA</Badge>}
-                        {user.mustChangePassword && <Badge variant="warning">تغییر رمز</Badge>}
+                        
                       </div>
                     </td>
                   </tr>

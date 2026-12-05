@@ -2,17 +2,25 @@
 
 Updated: 2026-12-04 (evening)
 
-## Phase 6 release finish (next executable work)
+## Phase 6 release status (2026-12-04)
 
-Native WGC and the RemoteApp desktop shell are merged and real-host verified; the installed beta was hotpatched during acceptance, but the shipped installer is still the pre-fix build.
+Final Phase 6 installer built and upgrade-tested:
 
-1. Run `scripts/release/build-release.ps1` from clean HEAD and confirm the new release bundle contains `artifacts/host-agent/dist/native/NetPlusWgcCapture.exe` and the latest web/API bundles.
-2. Build `NetPlus-Beta-Setup-x64.exe` with `installer/windows/build-installers.ps1 -Beta -ReuseDeps -SkipCompile`, then compile the Inno Setup payload (the previous full build took ~8 minutes).
-3. Upgrade-install the new setup on this host (or a disposable VM when available), verify health, HOST-01 agent online, WGC helper present and one real Firefox/Chrome session with resize + close.
-4. Record the final SHA-256, file size, manifest and installer evidence in `docs/INSTALLATION_TEST_REPORT.md` and the release notes. Do not sign or claim signing.
-5. Keep these visible as blocked/partial: browser RDP runtime, printing, audio/microphone, drive redirection, true RDP multi-monitor, Desktop Duplication for desktop sessions, Windows 11 packaged-app discovery, clean-VM install/upgrade/uninstall, Authenticode, 24/7 lab hardware.
+- `installer/windows/NetPlus-Beta-Setup-x64.exe`
+- 111,318,798 bytes
+- SHA-256 `41c7d019a5920dec5ca01bd1dfc0a4c3177572c75ac38050458405d3bfd379ad`
+- Authenticode `NotSigned`
+- Release bundle `release/netplus-0.1.0-pre-9c2dfff615bd-20261204T183021Z` (clean worktree, 44 files, 351,228,023 B)
+- In-place silent upgrade: `install-result.json` ok, services/health ok, installed API/agent/WGC helper/web hashes match, Firefox and Chrome real sessions pass.
+- Evidence: `docs/INSTALLATION_TEST_REPORT.md`, `docs/evidence/phase6-real-app-acceptance-2026-12-04.md`.
 
-The hotpatch and acceptance details are in `docs/evidence/phase6-real-app-acceptance-2026-12-04.md`.
+Next executable actions (not started):
+
+1. Clean-VM install/reboot/upgrade/uninstall acceptance on a disposable Windows VM; the current evidence is an in-place upgrade on the build host.
+2. Authenticode signing and timestamping for the setup, host-agent helper/MSI and Electron binaries; do not bypass SmartScreen.
+3. Windows package/UWP launcher resolver so Store apps such as Windows 11 Notepad can be discovered; keep `no_visible_window` honest until then.
+4. Browser RDP/printing/audio/microphone/drive and true RDP multi-monitor remain BLOCKED on a licensed RDS host + guacd; Desktop Duplication for desktop sessions is not implemented.
+5. 24/7 lab hardware and a controlled network/performance matrix.
 
 ## Phase 6 result (RDP/device scaffold)
 
