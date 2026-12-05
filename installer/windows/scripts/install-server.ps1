@@ -870,8 +870,11 @@ try {
     } else {
       try {
         Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
-        New-NetFirewallRule -DisplayName $ruleName -Direction Inbound -Action Allow -Protocol TCP -LocalPort $rulePort -Profile Domain,Private | Out-Null
-        Write-Log "Added firewall rule $ruleName (Domain, Private profiles only)"
+        # LAN HTTP/HTTPS must work even when Windows classifies Wi-Fi as Public.
+        # Scope the rule to directly connected subnets instead of opening it to
+        # the internet; this is the least surprising behavior for a LAN install.
+        New-NetFirewallRule -DisplayName $ruleName -Direction Inbound -Action Allow -Protocol TCP -LocalPort $rulePort -Profile Any -RemoteAddress LocalSubnet | Out-Null
+        Write-Log "Added firewall rule $ruleName (LocalSubnet only)"
       } catch {
         Write-Log ("WARN: could not add firewall rule: " + $_.Exception.Message) 'WARN'
       }
