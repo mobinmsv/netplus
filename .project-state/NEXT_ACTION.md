@@ -1,6 +1,32 @@
 # Next executable action
 
-Updated: 2026-12-05 (parity programme running)
+Updated: 2026-12-05 20:00 (session-performance build)
+
+## Session performance build (2026-12-05)
+
+Commit `1d59de2` — stale-frame backpressure, 30 Hz cursor, 60 fps WGC, cheaper
+encode, 8 MiB WS payload. See `.project-state/PARALLEL_EXECUTION.md` for the
+measurements that motivated each change.
+
+- Release bundle: `release/netplus-0.1.0-pre-1d59de2fb356-20261205T161908Z`
+  (50 files, 352,082,281 B, audit NO_KNOWN_VULNERABILITIES)
+- Setup: `installer/windows/NetPlus-Beta-Setup-x64.exe` and a copy in the bundle
+  - 137,661,420 bytes
+  - SHA-256 `75bf7e5006eac4eaa7cf6e977181799789e8cdf57d190a8bd39d2d4374d42511`
+  - Authenticode `NotSigned`, ProductVersion `0.1.0.1`
+- Verified in staging: new `dist/index.js` (512 KiB agent backlog, WGC fps 60)
+  and the rebuilt `NetPlusWgcCapture.exe` (sha256 `65f3ecbe…`).
+- Not verified: install/upgrade on the second computer, real FPS/latency numbers,
+  and whether WGC (not the composited fallback) is active there.
+
+Next executable actions:
+1. Run the setup on the test host, confirm `Windows Graphics Capture` in the
+   session HUD and read the FPS/latency values back; if it still feels slow,
+   capture the host-agent log line `WGC unavailable (code)`.
+2. Only then consider H.264/WebCodecs hardware transport — JPEG at 30 fps is the
+   practical ceiling of this path.
+3. Wave A cards (LDAP, shadowing, posture, backup) stay parked in
+   `.data/wip/wave-a-2026-12-05/` until they can be integrated and accepted.
 
 ## Parity programme (2026-12-05)
 
