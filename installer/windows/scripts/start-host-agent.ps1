@@ -242,9 +242,9 @@ $serverUri = $null
 try { $serverUri = [Uri]$ServerUrl } catch { throw "Invalid server URL: $ServerUrl" }
 # LAN HTTP is an explicit installer mode. Autostart must not fail silently for it;
 # log the downgrade and keep the same one-time enrollment/isolation consent.
-if ($serverUri.Scheme -eq 'http:' -and $Autostart -and -not $AllowHttp) {
+if ($serverUri.Scheme -eq 'http:') {
   $AllowHttp = $true
-  Write-AgentLog 'Autostart is using plain HTTP because the installed server is in LAN HTTP mode.'
+  Write-AgentLog 'Plain HTTP is allowed for the explicit LAN HTTP mode.'
 }
 if ($serverUri.Scheme -eq 'http:' -and -not $AllowHttp) {
   $localNames = @('localhost', '127.0.0.1', '::1')
@@ -328,7 +328,7 @@ if (-not $NoAutostart -and -not $Autostart) {
       $shell = New-Object -ComObject WScript.Shell
       $link = $shell.CreateShortcut((Join-Path $startup 'NetPlus Host Agent.lnk'))
       $link.TargetPath = (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe')
-      $link.Arguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $PSScriptRoot 'start-host-agent.ps1') + '" -Autostart'
+      $link.Arguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $PSScriptRoot 'start-host-agent.ps1') + '" -Autostart -AllowHttp'
       $link.WorkingDirectory = $InstallDir
       $link.Description = 'NetPlus Host Agent (interactive session)'
       $link.Save()

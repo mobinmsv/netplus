@@ -1,3 +1,37 @@
+# Phase 6.1 — LAN HTTP, installer repair and UI acceptance (2026-12-05)
+
+**Installer:** `installer/windows/NetPlus-Beta-Setup-x64.exe` (137,448,018 bytes)  
+**SHA-256:** `faba7c00a697546d612d1477ddb9042e4fc4e380842813ee908bb74d2cc37c76`  
+**Authenticode:** `NotSigned`  
+**Source:** `2090b56` + final installer source
+
+## Results
+
+| Test | Result | Evidence |
+|---|---|---|
+| Silent upgrade from loopback to LAN HTTP | **PASS** | `install-result.json` `status: ok`; API listens on `0.0.0.0:18080` |
+| LAN address from ipconfig | **PASS** | `http://192.168.1.74:18080/health` → `{"status":"ok","database":"ok"}` |
+| Windows firewall on a Public Wi-Fi profile | **PASS** | Rule `NetPlus Beta (TCP 18080)`, `RemoteAddress=LocalSubnet`, `Profile=Any` |
+| HTTP asset loading / CSP | **PASS** | No HSTS and no `upgrade-insecure-requests`; portal scripts and CSS load over HTTP |
+| Host agent activation with one-time token | **PASS** | `HOST-LAN` enrolled, `/health` `agentsOnline: 1`, WGC session live |
+| Real session window fills the browser | **PASS** | Character Map shell box `1440×852`, frame `1222×692` at 1440×900 |
+| Duplicate window controls | **PASS** | For real captures the shell min/max/close buttons are hidden; only the Windows-native controls remain |
+| VibeFarsi dialog portal | **PASS** | Enrollment dialog `448×411`, centered above the backdrop, computed parent z-index `100` |
+| Forced password change removed | **PASS** | Login 200; `mustChangePassword=false`; normal portal/admin destination |
+| Repair shortcut / repair command | **PASS** | Repair ran twice with exit 0; `repair.json` remained and services/health recovered |
+| Upgrade stops services and agents before copy | **PASS** | Silent upgrade completed without file-lock failure; agent was restarted after |
+| Stale API/web/migrations removed on upgrade | **PASS** | `[InstallDelete]` covers dist/migrations; new payload copied |
+
+## Honest limits
+
+- **LAN HTTP is plaintext** and intentionally a trusted-lab mode. It uses `NODE_ENV=development` with secure cookies disabled; never expose it to the public internet. Use LAN HTTPS for a real deployment.
+- The firewall rule is scoped to **LocalSubnet**, but a host firewall/EDR policy can still override it.
+- The production administrator on this test database is `networkpulse2025@gmail.com`; acceptance used a temporary super-admin, which was removed after testing.
+- Clean-VM uninstall/reboot, Authenticode signing and a second physical client remain untested.
+- The final installer hash is recorded in `installer/windows/SHA256SUMS` after the last build.
+
+---
+
 # NetPlus 0.1.0-beta.1 — Phase 6 installation addendum
 
 **Classification:** BETA CANDIDATE — REAL-HOST UPGRADE ACCEPTANCE — UNSIGNED — NOT STABLE  
