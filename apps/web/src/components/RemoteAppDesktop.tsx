@@ -54,6 +54,8 @@ interface RemoteAppDesktopProps {
   captureScale: number;
   /** Request a resize of the remote application window. Width/height are physical pixels. */
   onRemoteResize: (width: number, height: number) => void;
+  /** Real Windows apps already expose their own min/max/close controls in the frame. */
+  nativeWindowControls?: boolean;
   children: React.ReactNode;
 }
 
@@ -308,6 +310,7 @@ export function RemoteAppDesktop({
   frame,
   captureScale,
   onRemoteResize,
+  nativeWindowControls = false,
   children,
 }: RemoteAppDesktopProps) {
   const { locale, digits } = useI18n();
@@ -1067,7 +1070,7 @@ export function RemoteAppDesktop({
                 {titlebarBadge}
               </span>
             )}
-            <div className="remoteapp-titlebar-controls flex items-center gap-0.5" data-window-control>
+            {!nativeWindowControls && <div className="remoteapp-titlebar-controls flex items-center gap-0.5" data-window-control>
               <div className="relative">
                 <button
                   ref={snapButtonRef}
@@ -1124,7 +1127,7 @@ export function RemoteAppDesktop({
               >
                 <X className="size-3.5" aria-hidden="true" />
               </button>
-            </div>
+            </div>}
           </header>
 
           <div id="remoteapp-window-help" className="sr-only">

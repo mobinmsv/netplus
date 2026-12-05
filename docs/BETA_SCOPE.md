@@ -35,7 +35,7 @@
 - LAN mode: HTTPS through Caddy on a configurable port, firewall only Domain/Private.
 - The host agent requires explicit acknowledgement that isolation is disabled; it never receives an arbitrary executable path from the browser.
 - Application authorization remains server-side; hiding UI is not enforcement.
-- No default administrator password; the installer requires at least 12 characters and the account must change it at first login.
+- No default administrator password; the installer requires at least 12 characters. Changing it later is optional and available from the profile page.
 - No automatic Windows logon or stored Windows password.
 
 ## Evidence required before calling the beta complete

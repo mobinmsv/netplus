@@ -1152,6 +1152,7 @@ export function SessionPage() {
             frame={dimensions}
             captureScale={captureScale}
             onRemoteResize={requestRemoteResize}
+            nativeWindowControls={Boolean(captureSource)}
           >
             {remoteSurface}
           </RemoteAppDesktop>

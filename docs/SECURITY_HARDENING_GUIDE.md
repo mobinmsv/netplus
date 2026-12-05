@@ -11,7 +11,7 @@ This build is pre-release. Follow every item; do not expose it directly to the p
 
 ## 2. Secrets and configuration
 - Generate a 32+ byte random `SESSION_SECRET`; never reuse the example.
-- Set a unique bootstrap admin password; change it at first login. Remove the `.env` secret from shell history.
+- Set a unique bootstrap admin password; changing it after first login is optional. Remove the `.env` secret from shell history.
 - Protect `CONTROL_KEY_DIR` (control signing key) and agent config directories with OS ACLs; only the service account should read them.
 - Do not commit `.env`, `.data/`, backups or host private keys.
 - Rotate the control key only with a planned re-enrollment of hosts (agents pin the key).

@@ -237,7 +237,7 @@ if (-not (Test-Path -LiteralPath $agent)) { throw 'NetPlus Host Agent is not ins
                   <Download /> دانلود فایل فعال‌سازی
                 </Button>
               </div>
-              <pre dir="ltr" className="mono scrollbar-thin overflow-x-auto rounded-control border border-border bg-background p-3 text-[11px] leading-6">{`powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files\NetPlus\scripts\start-host-agent.ps1" -ServerUrl "${baseUrl}" -Token "${tokenDialog.token}" -Name "HOST-01" -AllowHttp -IsolationOff`}</pre>
+              <pre dir="ltr" className="mono whitespace-pre-wrap break-all rounded-control border border-border bg-background p-3 text-[11px] leading-6">{`powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files\NetPlus\scripts\start-host-agent.ps1" -ServerUrl "${baseUrl}" -Token "${tokenDialog.token}" -Name "HOST-01" -AllowHttp -IsolationOff`}</pre>
               <p className="mt-2 text-[10px] leading-5 text-muted-foreground">
                 پس از یک‌بار فعال‌سازی، عامل در ورود بعدی به‌صورت خودکار اجرا می‌شود. برای میزبان جداگانه، ابتدا بسته‌ی Host Agent را نصب کنید.
               </p>

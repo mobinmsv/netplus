@@ -127,7 +127,7 @@ var
   TlsPage: TInputQueryWizardPage;
   OptionsPage: TInputOptionWizardPage;
 
-  PublicHost, HttpPort, DatabasePort: String;
+  PublicHost, LanMode, HttpPort, DatabasePort: String;
   AdminEmail, AdminPassword, AdminPasswordConfirm: String;
   TlsPort, CertFile, KeyFile: String;
   UseHttps, LanHttp, BindAll, TrustLocalCa, StartService, AllowFirewall: Boolean;
@@ -184,12 +184,7 @@ begin
   AgentScript := ExpandConstant('{app}\scripts\start-host-agent.ps1');
   if FileExists(AgentScript) then
     Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), '-NoProfile -ExecutionPolicy Bypass -File "' + AgentScript + '" -Stop', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), '-NoProfile -Command "$names=@(''NetPlusTLS'',''NetPlusAPI'',''NetPlusPostgres''); foreach($n in $names){$s=Get-Service $n -ErrorAction SilentlyContinue; if($s){Stop-Service $n -Force -ErrorAction SilentlyContinue}}; Get-CimInstance Win32_Process -Filter "Name=''node.exe''" | Where-Object { $_.CommandLine -like ''*NetPlus*host-agent*'' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Get-Process NetPlusWgcCapture -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 3"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-end;
-
-function GetCustomSetupExitCode: Integer;
-begin
-  if InstallSucceeded then Result := 0 else Result := 1;
+  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), '-NoProfile -Command "$names=@(''NetPlusTLS'',''NetPlusAPI'',''NetPlusPostgres''); foreach($n in $names){$s=Get-Service $n -ErrorAction SilentlyContinue; if($s){Stop-Service $n -Force -ErrorAction SilentlyContinue}}; Get-CimInstance Win32_Process | Where-Object { $_.Name -eq ''node.exe'' -and $_.CommandLine -like ''*NetPlus*host-agent*'' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Get-Process NetPlusWgcCapture -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep -Seconds 3"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
 function InstallSucceeded: Boolean;
@@ -206,9 +201,14 @@ begin
   Result := (Pos('"status"', Text) > 0) and (Pos('"ok"', Text) > 0);
 end;
 
+function GetCustomSetupExitCode: Integer;
+begin
+  if InstallSucceeded then Result := 0 else Result := 1;
+end;
+
 procedure InitializeWizard;
 begin
-  PublicHost := 'localhost';
+  PublicHost := '';
   HttpPort := '8080';
   DatabasePort := '55432';
   TlsPort := '8443';
@@ -228,12 +228,16 @@ begin
     AdminPassword := GetIniString('admin', 'password', '', SilentIni);
     HttpPort := GetIniString('network', 'httpPort', HttpPort, SilentIni);
     DatabasePort := GetIniString('network', 'databasePort', DatabasePort, SilentIni);
-    PublicHost := GetIniString('network', 'publicHost', PublicHost, SilentIni);
+    PublicHost := GetIniString('network', 'publicHost', '', SilentIni);
     TlsPort := GetIniString('network', 'tlsPort', TlsPort, SilentIni);
-    LanHttp := (LowerCase(GetIniString('network', 'mode', '', SilentIni)) = 'lan-http') or (GetIniString('network', 'lanHttp', '0', SilentIni) = '1');
-    UseHttps := (not LanHttp) and (GetIniString('network', 'lan', '0', SilentIni) = '1');
+    CertFile := GetIniString('network', 'certFile', '', SilentIni);
+    KeyFile := GetIniString('network', 'keyFile', '', SilentIni);
+    LanMode := LowerCase(GetIniString('network', 'mode', '', SilentIni));
+    LanHttp := (LanMode = 'lan-http') or (GetIniString('network', 'lanHttp', '0', SilentIni) = '1');
+    UseHttps := (not LanHttp) and ((LanMode = 'lan-https') or (LanMode = 'https') or (LanMode = 'lan') or (GetIniString('network', 'lan', '0', SilentIni) = '1'));
     BindAll := UseHttps or LanHttp;
     AllowFirewall := UseHttps or LanHttp;
+    if (not UseHttps) and (not LanHttp) and (Trim(PublicHost) = '') then PublicHost := 'localhost';
     TrustLocalCa := GetIniString('options', 'trustLocalCa', '1', SilentIni) <> '0';
     StartService := GetIniString('options', 'startService', '1', SilentIni) <> '0';
   end;
@@ -389,6 +393,14 @@ begin
     Exit;
   end;
   if (not UseHttps) and (not LanHttp) and (Trim(PublicHost) = '') then PublicHost := 'localhost';
+  if not ValidPort(HttpPort) then begin
+    Result := 'Enter a valid API port between 1 and 65535.';
+    Exit;
+  end;
+  if UseHttps and (not ValidPort(TlsPort)) then begin
+    Result := 'Enter a valid HTTPS port between 1 and 65535.';
+    Exit;
+  end;
   if (UseHttps or LanHttp) and (Trim(PublicHost) = '') then begin
     Result := 'A public hostname or IP address is required for LAN mode.';
     Exit;

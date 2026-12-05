@@ -122,8 +122,16 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
         "object-src": ["'none'"],
         "frame-ancestors": ["'none'"],
         "base-uri": ["'self'"],
+        // `upgrade-insecure-requests` is correct behind HTTPS but breaks every
+        // asset on a plain-HTTP LAN install by rewriting it to https://.
+        "upgrade-insecure-requests": config.secureCookies ? [] : null,
       },
     },
+    // HSTS on a plain-HTTP origin is both ignored and harmful; only send it
+    // when the deployment actually terminates TLS.
+    strictTransportSecurity: config.secureCookies
+      ? { maxAge: 31_536_000, includeSubDomains: true }
+      : false,
     crossOriginEmbedderPolicy: false,
   });
   await app.register(rateLimit, {

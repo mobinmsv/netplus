@@ -783,7 +783,7 @@ try {
 
   # Preserve operator-only settings (OIDC, custom log levels, etc.) across
   # upgrades and repair. Managed keys are rewritten above; unknown keys survive.
-  $managedKeys = @('NODE_ENV','PORT','HOST','PUBLIC_ORIGIN','DATABASE_URL','SESSION_TTL_HOURS','SESSION_SECRET','CONTROL_KEY_DIR','TRUST_PROXY','COOKIE_SECURE','LOG_LEVEL','RECORDING_DIR','FILE_TRANSFER_DIR','SEED_ADMIN_EMAIL')
+  $managedKeys = @('NODE_ENV','PORT','HOST','PUBLIC_ORIGIN','DATABASE_URL','SESSION_TTL_HOURS','SESSION_SECRET','CONTROL_KEY_DIR','TRUST_PROXY','COOKIE_SECURE','REQUIRE_APP_ISOLATION','LOG_LEVEL','RECORDING_DIR','FILE_TRANSFER_DIR','SEED_ADMIN_EMAIL')
   if (Test-Path -LiteralPath $EnvPath -PathType Leaf) {
     foreach ($line in (Get-Content -LiteralPath $EnvPath -ErrorAction SilentlyContinue)) {
       if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=') {
