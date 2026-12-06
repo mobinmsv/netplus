@@ -1,6 +1,13 @@
 # Current phase
 
-Updated: 2026-12-04 (Asia/Tehran)
+Updated: 2026-12-06 (Asia/Tehran)
+
+## Phase S — Session shadowing (SES-007): TESTED (2026-12-06)
+
+- Migration `012_session_observers.sql` (`session_observers` org-scoped, expiry); `services/session-observer.ts` observer registry + one-time ticket; gateway observer-ticket socket branch; admin CRUD `/api/v1/admin/sessions/:id/shadow`; observer page + owner notice + `shadow.stop`.
+- Read-only, one-time 60 s ticket, 15 min window, max 2 observers. Input refused (`OBSERVER_READ_ONLY`) and audited. End on owner disconnect / session end / admin DELETE / owner stop / expiry.
+- Evidence: unit 21 passed, integration 11 passed, real-agent session 77 KB frame delivered, `OBSERVER_READ_ONLY` refusal, audit chain `shadow_requested/started/input_denied/ended`; full suite 441 passed / 1 skipped; typecheck green.
+- Not done: no pre-attach approval prompt (notification-first), process-local observer registry, observer page not yet in axe sweep.
 
 ## Phase L — Abuse controls: expiring IP denials (SEC-B): TESTED (2026-12-05)
 

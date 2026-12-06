@@ -1,5 +1,18 @@
 # Next executable action
 
+## After SES-007 shadowing (2026-12-06)
+
+- Landed: read-only session shadowing with consent/notification. Migration `012_session_observers.sql`,
+  `services/session-observer.ts`, gateway observer-ticket branch, admin `POST/DELETE /api/v1/admin/sessions/:id/shadow`,
+  observer page + admin eye action + owner notice banner, `shadow.stop` owner stop. Evidence: unit 21,
+  integration 11, real-agent session 77 KB frame with `OBSERVER_READ_ONLY`, audit chain
+  `shadow_requested/started/input_denied/ended`; full suite 441 passed/1 skipped.
+- Next executable actions:
+  1. Decide whether the boundary sweep should terminate running sessions at the working-hours edge, or record that as accepted (reconnect-only today).
+  2. Add the observer page to the accessibility sweep (axe on `/admin/sessions/:id/observe`).
+  3. Continue Wave 1 with SEC-B abuse controls (flood/ticket-guessing limits, honeypot) or SEC-C trusted devices; do not open a third card while two are unproven.
+  4. Keep `docs/TRUTH_PASS_2026-12-05.md` and `prompts/` untracked until their provenance audit is done.
+
 ## Lab VM (2026-12-05)
 
 - `NP-LAB-BASE` is Off, healthy, with checkpoint `pre-first-boot-2026-12-05`; dynamic
