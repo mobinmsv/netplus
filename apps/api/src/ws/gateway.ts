@@ -39,6 +39,7 @@ import { recordFrame } from "../services/recording.js";
 import { recordAudit, recordSessionEvent } from "../lib/audit.js";
 import { verifyCompactToken } from "../lib/crypto.js";
 import { registerSessionSocket } from "./session-sockets.js";
+import { nextRung, rungQuality } from "../services/adaptive-quality.js";
 
 interface AgentQuery {
   hostId?: string;
@@ -133,6 +134,11 @@ export async function registerGateway(
 ): Promise<void> {
   const { db, config, hub } = deps;
   const sessionPolicyCache = new Map<string, { hostId: string; status: string; recording: boolean; checkedAt: number }>();
+  /**
+   * Adaptive quality state per session: the browser's preset is the ceiling,
+   * and `applied` is what the agent was last told to encode.
+   */
+  const adaptive = new Map<string, { ceiling: QualitySettings; rung: number; cleanWindows: number; applied: QualitySettings }>();
   // Cursor and window-state metadata are high-frequency but must still be
   // scoped to the host that owns the session. Cache that ownership without
   // touching the recording/policy cache, which would otherwise suppress frame
@@ -309,6 +315,7 @@ export async function registerGateway(
                   await recordSessionEvent(db, session.id, status, { reason: message.reason ?? null });
                   hub.sendToSessionClients(session.id, { type: "status", status: "ended", reason: message.reason ?? "failed" });
                   hub.closeSessionClients(session.id, 4000, message.reason ?? "failed");
+                  adaptive.delete(session.id);
                   await recordAudit(db, {
                     orgId: host.org_id,
                     category: "session",
@@ -329,6 +336,31 @@ export async function registerGateway(
               case "session.metrics": {
                 const session = await getSession(db, message.sessionId);
                 if (!session || session.host_id !== host.id) return;
+                // One decision per agent metrics window (5 s): the agent's own
+                // socket is a LAN hop, so the browser's queue is the real signal.
+                const stats = hub.takeSessionDeliveryStats(session.id);
+                const state = adaptive.get(session.id);
+                if (state) {
+                  const decided = nextRung({
+                    rung: state.rung,
+                    sent: stats.sent,
+                    dropped: stats.dropped,
+                    cleanWindows: state.cleanWindows,
+                  });
+                  state.cleanWindows = decided.cleanWindows;
+                  if (decided.rung !== state.rung) {
+                    state.rung = decided.rung;
+                    state.applied = rungQuality(state.ceiling, decided.rung);
+                    hub.sendToAgent(session.host_id, {
+                      type: "session.quality",
+                      sessionId: session.id,
+                      quality: state.applied,
+                    });
+                    console.info(
+                      `[gateway] session ${session.id}: adaptive quality rung ${decided.rung} (${state.applied.maxFps}fps/q${state.applied.quality}/x${state.applied.scale})`,
+                    );
+                  }
+                }
                 await db.query("UPDATE sessions SET last_heartbeat_at=now(), metadata = metadata || $2::jsonb WHERE id=$1", [
                   session.id,
                   JSON.stringify({ fps: message.fps, encodeMs: message.encodeMs, width: message.width, height: message.height, bytesPerSecond: message.bytesPerSecond, captureSource: message.captureSource ?? null }),
@@ -341,6 +373,8 @@ export async function registerGateway(
                   width: message.width,
                   height: message.height,
                   captureSource: message.captureSource,
+                  quality: state?.applied,
+                  auto: (state?.rung ?? 0) > 0,
                 });
                 break;
               }
@@ -769,6 +803,8 @@ export async function registerGateway(
               if (!isValidQuality(message.quality)) return;
               qualityBudget++;
               if (qualityBudget > 30) return;
+              // A human preset resets the ladder and becomes the new ceiling.
+              adaptive.set(session.id, { ceiling: message.quality, rung: 0, cleanWindows: 0, applied: message.quality });
               hub.sendToAgent(session.host_id, { type: "session.quality", sessionId: session.id, quality: message.quality });
             } else if (message.type === "resize") {
               if (
@@ -1010,7 +1046,7 @@ export async function registerGateway(
       socket.on("close", () => {
         clearInterval(budgetTimer);
         clearInterval(authTimer);
-        hub.detachSessionClient(session.id, socket);
+        if (hub.detachSessionClient(session.id, socket) === 0) adaptive.delete(session.id);
       });
     })();
   });

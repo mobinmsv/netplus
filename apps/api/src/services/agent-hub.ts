@@ -28,6 +28,8 @@ export class AgentHub {
   private readonly sessionClients = new Map<string, Set<WebSocket>>();
   private readonly sessionHosts = new Map<string, string>();
   private readonly inventoryWaiters = new Map<string, InventoryWaiter>();
+  /** Frame delivery counters per session, consumed by the adaptive ladder. */
+  private readonly deliveryStats = new Map<string, { sent: number; dropped: number }>();
   private readonly nonceCache = new Map<string, number>();
 
   register(hostId: string, orgId: string, socket: WebSocket): void {
@@ -88,14 +90,17 @@ export class AgentHub {
     set.add(socket);
   }
 
-  detachSessionClient(sessionId: string, socket: WebSocket): void {
+  /** Returns how many browser clients remain attached to the session. */
+  detachSessionClient(sessionId: string, socket: WebSocket): number {
     const set = this.sessionClients.get(sessionId);
-    if (!set) return;
+    if (!set) return 0;
     set.delete(socket);
     if (set.size === 0) {
       this.sessionClients.delete(sessionId);
       this.sessionHosts.delete(sessionId);
+      this.deliveryStats.delete(sessionId);
     }
+    return set.size;
   }
 
   sendToSessionClients(sessionId: string, message: unknown): void {
@@ -106,13 +111,30 @@ export class AgentHub {
   }
 
   sendBinaryToSessionClients(sessionId: string, data: Uint8Array): void {
+    const stats = this.deliveryStats.get(sessionId) ?? { sent: 0, dropped: 0 };
     for (const client of this.sessionClients.get(sessionId) ?? []) {
       if (client.readyState !== WebSocket.OPEN) continue;
       // A slow client must lose frames, not accumulate latency. ws queues
       // everything sent here; past this backlog the next frame is stale anyway.
-      if (client.bufferedAmount > 512 * 1024) continue;
+      if (client.bufferedAmount > 512 * 1024) {
+        stats.dropped++;
+        continue;
+      }
       client.send(data, { binary: true });
+      stats.sent++;
     }
+    this.deliveryStats.set(sessionId, stats);
+  }
+
+  /**
+   * Per-session frame delivery counters since the last call. The control plane
+   * uses this as the congestion signal; the map is bounded by session count and
+   * cleared when the session's clients all detach.
+   */
+  takeSessionDeliveryStats(sessionId: string): { sent: number; dropped: number } {
+    const stats = this.deliveryStats.get(sessionId) ?? { sent: 0, dropped: 0 };
+    this.deliveryStats.delete(sessionId);
+    return stats;
   }
 
   closeSessionClients(sessionId: string, code = 4000, reason = "session_ended"): void {

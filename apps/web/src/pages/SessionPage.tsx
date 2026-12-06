@@ -228,6 +228,7 @@ export function SessionPage() {
   const [dimensions, setDimensions] = React.useState({ width: 0, height: 0 });
   const [latency, setLatency] = React.useState<number | null>(null);
   const [fps, setFps] = React.useState(0);
+  const [autoQuality, setAutoQuality] = React.useState(false);
   const [bandwidth, setBandwidth] = React.useState(0);
   const [captureSource, setCaptureSource] = React.useState<CaptureSource | null>(null);
   const [quality, setQuality] = React.useState<string>(() => localStorage.getItem("np.quality") ?? "balanced");
@@ -391,6 +392,7 @@ export function SessionPage() {
           } else if (message.type === "metrics") {
             setFps(Math.round(message.fps));
             setBandwidth(message.bandwidthBps);
+            setAutoQuality(message.auto === true);
             if (message.captureSource) setCaptureSource(message.captureSource);
           } else if (message.type === "clipboard") {
             setClipboardText(message.text);
@@ -1147,6 +1149,11 @@ export function SessionPage() {
           </Badge>
           <div className="hidden items-center gap-3 text-[11px] text-muted-foreground sm:flex">
             <span className="mono">{fps} FPS</span>
+            {autoQuality && (
+              <span className="mono" title={locale === "fa" ? "کیفیت خودکار تطبیقی" : "Adaptive quality"}>
+                {locale === "fa" ? "خودکار" : "auto"}
+              </span>
+            )}
             <span className="mono">{latency === null ? "—" : `${latency} ms`}</span>
             <span className="mono">{formatBytes(bandwidth)}/s</span>
           </div>

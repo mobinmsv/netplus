@@ -165,7 +165,7 @@ export type AgentToServer =
   | { type: "pong"; ts: number }
   | { type: "inventory.result"; requestId: string; apps: { name: string; executablePath: string; version: string; publisher: string }[]; scannedAt: string }
   | { type: "session.status"; sessionId: string; status: "launching" | "running" | "disconnected" | "ended" | "failed"; reason?: string; pid?: number; windowTitle?: string }
-  | { type: "session.metrics"; sessionId: string; fps: number; encodeMs: number; width: number; height: number; bytesPerSecond: number; captureSource?: CaptureSource }
+  | { type: "session.metrics"; sessionId: string; fps: number; encodeMs: number; width: number; height: number; bytesPerSecond: number; captureSource?: CaptureSource; quality?: QualitySettings; auto?: boolean }
   | { type: "session.cursor"; sessionId: string; visible: boolean; x: number; y: number; shape: CursorShape }
   | { type: "session.windowState"; sessionId: string; state: RemoteWindowState }
   | { type: "session.clipboard"; sessionId: string; text: string }
@@ -245,7 +245,7 @@ export type ClientToServer =
 export type ServerToClient =
   | { type: "ready"; sessionId: string; width: number; height: number; transport: "websocket-frames" }
   | { type: "status"; status: string; reason?: string }
-  | { type: "metrics"; fps: number; latencyMs: number; bandwidthBps: number; width: number; height: number; captureSource?: CaptureSource }
+  | { type: "metrics"; fps: number; latencyMs: number; bandwidthBps: number; width: number; height: number; captureSource?: CaptureSource; quality?: QualitySettings; auto?: boolean }
   | { type: "cursor"; visible: boolean; x: number; y: number; shape: CursorShape }
   | { type: "windowState"; state: RemoteWindowState }
   | { type: "clipboard"; text: string }

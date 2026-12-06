@@ -13,3 +13,30 @@
 - SEC-002/SEC-003 network access controls (2026-12-05): org-scoped IPv4/IPv6 allow/deny + optional country policy enforced on login/WebAuthn/OIDC and every authenticated API/launch/reconnect; trusted-proxy-only X-Forwarded-For, loopback bootstrap, lockout confirmation, audited denials; optional local MMDB reader and DB-IP/MaxMind downloader with checksum + attribution. Evidence: `docs/NETWORK_ACCESS_CONTROL.md`; unit/integration/axe passing. Real licensed feed remains P-025.
 
 Do not treat the installer/authorization matrix as production-ready.
+
+## 2026-12-05 — Wave 0 truth pass + SEC-004 working hours
+
+- Matrix regenerated from `scripts/docs/generate_matrix.py` after aligning it to verified
+  evidence; `docs/TRUTH_PASS_2026-12-05.md` records the discrepancies.
+- SEC-004: org/group/user working hours, stricter wins; enforced at launch and reconnect;
+  admin CRUD + Security-page panel; unit 8 + integration 4 passing.
+
+## 2026-12-05 — SEC-B expiring IP denials + lab VM guard
+
+- `security_ip_denials` (migration 011) with auto-expiry; enforced in the access guard
+  before allow policy and loopback bootstrap; admin CRUD audited.
+- Evidence: unit 3, integration 2, typecheck green; docs/NETWORK_ACCESS_CONTROL.md.
+- VM `NP-LAB-BASE` prepared (checkpoint pre-first-boot, 2.5GB start, auto-shutdown) and
+  armed via scripts/windows/vm-boot-when-safe.ps1; not booted at 1.2GB free RAM.
+
+## 2026-12-06 — TR-002 adaptive quality ladder
+
+- The browser preset is the encoding ceiling; the control plane steps down when more than
+  20% of frames in a 5 s window were skipped for a backed-up client socket, and steps back
+  up after two clean windows (rungs: 30/65 → 23/55 → 15/50 → 15/45/x0.75).
+- `AgentHub` now keeps per-session sent/dropped counters; `services/adaptive-quality.ts` holds
+  the pure decision logic; session-page HUD shows `auto` while the ladder is below the ceiling.
+- Evidence: unit 10 (adaptive ladder + hub counters), typecheck green, real agent session with a
+  non-reading client stepped down through rungs 1–2; `docs/FEATURE_MATRIX.md` TR-002 now TESTED.
+- Ceiling: the signal is send-side socket backlog only (no RTT/loss/fairness), JPEG only, and
+  no P95 input-to-photon benchmark yet.
