@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { Building2, Fingerprint, KeyRound, Loader2, LockKeyhole, ShieldCheck, Terminal, UserRound } from "lucide-react";
+import { Building2, Fingerprint, KeyRound, Loader2, LockKeyhole, Network, ShieldCheck, Terminal, UserRound } from "lucide-react";
 import { Badge, Button, Field, Input } from "@netplus/ui";
 import { ApiError, get } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -12,13 +12,14 @@ import { passkeyErrorMessage, passkeysSupported } from "../lib/webauthn";
 type MfaMode = "totp" | "recovery";
 
 export function LoginPage() {
-  const { user, login, loginWithPasskey } = useAuth();
+  const { user, login, loginWithDirectory, loginWithPasskey } = useAuth();
   const { t, locale, setLocale } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const [branding, setBranding] = React.useState<Branding | null>(null);
   const [sso, setSso] = React.useState<OidcStatus | null>(null);
+  const [directory, setDirectory] = React.useState<{ enabled: boolean; providerName: string | null } | null>(null);
   const [identifier, setIdentifier] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [totp, setTotp] = React.useState("");
@@ -29,6 +30,7 @@ export function LoginPage() {
   const [ssoError, setSsoError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [passkeyBusy, setPasskeyBusy] = React.useState(false);
+  const [directoryBusy, setDirectoryBusy] = React.useState(false);
   const [passkeySupported] = React.useState(() => passkeysSupported());
 
   React.useEffect(() => {
@@ -37,6 +39,9 @@ export function LoginPage() {
       .catch(() => undefined);
     get<OidcStatus>("/auth/oidc/status")
       .then(setSso)
+      .catch(() => undefined);
+    get<{ enabled: boolean; providerName: string | null }>("/auth/directory/status")
+      .then(setDirectory)
       .catch(() => undefined);
   }, []);
 
@@ -94,6 +99,18 @@ export function LoginPage() {
       }
     } finally {
       setBusy(false);
+    }
+  };
+
+  const submitDirectory = async () => {
+    setDirectoryBusy(true);
+    setError(null);
+    try {
+      finishLogin(await loginWithDirectory({ identifier: identifier.trim(), password }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("login.error"));
+    } finally {
+      setDirectoryBusy(false);
     }
   };
 
@@ -303,6 +320,25 @@ export function LoginPage() {
               >
                 {mfaMode === "totp" ? t("login.useRecovery") : t("login.useTotp")}
               </button>
+            )}
+
+            {directory?.enabled && (
+              <div className="space-y-2 border-t border-border pt-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  size="lg"
+                  onClick={() => void submitDirectory()}
+                  disabled={busy || directoryBusy || !identifier || !password}
+                >
+                  {directoryBusy ? <Loader2 className="animate-spin" /> : <Network />}
+                  ورود با حساب دایرکتوری{directory.providerName ? ` (${directory.providerName})` : ""}
+                </Button>
+                <p className="text-center text-[11px] leading-5 text-muted-foreground">
+                  ورود با حساب LDAP / Active Directory سازمان. حساب‌های دارای تأیید دومرحله‌ای محلی از این مسیر پشتیبانی نمی‌شوند.
+                </p>
+              </div>
             )}
 
             {passkeySupported && (

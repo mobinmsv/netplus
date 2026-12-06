@@ -50,7 +50,7 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 - Full Electron admin/native multi-window/printing parity and code signing require a signing certificate and more implementation; do not treat the shell as client parity.
 
 ### B-08 — Identity federation
-- LDAP, AD, Entra ID, OIDC and SAML are not implemented. No IdP/domain test environment is available.
+- OIDC is implemented and tested against a loopback mock IdP. LDAP/AD simple bind, admin config, group→role mapping and JIT provisioning are implemented and tested against an injected fake directory client (`docs/LDAP_AD.md`). SAML, Kerberos/WIA, Entra-specific claims and real-AD/commercial-IdP acceptance remain; no real IdP/domain test environment is available.
 - WebAuthn/passkeys are now implemented (server, DB migration `002_webauthn.sql`, browser UI, 9 integration tests, Chromium CDP virtual-authenticator E2E). Remaining: a physical authenticator test and an attestation/MDS trust policy. See `docs/WEBAUTHN.md`.
 
 ### B-09 — Advanced security product parity

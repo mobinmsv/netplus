@@ -193,7 +193,7 @@ export async function issueSessionForUser(
   config: AppConfig,
   userId: string,
   meta: { ip: string; userAgent: string },
-  method: "password" | "passkey" | "oidc",
+  method: "password" | "passkey" | "oidc" | "directory",
 ): Promise<LoginResult> {
   const user = (
     await db.query<UserRow>(

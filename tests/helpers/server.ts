@@ -12,6 +12,7 @@ import { hashPassword } from "../../apps/api/src/lib/crypto.js";
 import type { AgentHub } from "../../apps/api/src/services/agent-hub.js";
 import type { NotificationTransport } from "../../apps/api/src/services/notifications.js";
 import type { UpdateKeyRing } from "../../apps/api/src/services/updates.js";
+import type { DirectoryAdapterFactory } from "../../apps/api/src/auth/directory/types.js";
 
 const TEST_DB = process.env.TEST_DATABASE_URL ?? "postgres://postgres@localhost:5432/netplus_test";
 
@@ -41,6 +42,8 @@ export interface TestServerOptions {
   updateKeyRing?: UpdateKeyRing;
   updateEnv?: NodeJS.ProcessEnv;
   updateAllowHttpArtifactUrl?: boolean;
+  /** Test-only LDAP client seam instead of a real directory server. */
+  directoryAdapterFactory?: DirectoryAdapterFactory;
 }
 
 export async function createTestServer(extraEnv: NodeJS.ProcessEnv = {}, options: TestServerOptions = {}): Promise<TestServer> {
@@ -103,6 +106,7 @@ export async function createTestServer(extraEnv: NodeJS.ProcessEnv = {}, options
     updateKeyRing: options.updateKeyRing,
     updateEnv: options.updateEnv,
     updateAllowHttpArtifactUrl: options.updateAllowHttpArtifactUrl,
+    directoryAdapterFactory: options.directoryAdapterFactory,
   });
   if (options.beforeListen) await options.beforeListen({ app, db, config, hub });
   await app.listen({ port: 0, host: "127.0.0.1" });

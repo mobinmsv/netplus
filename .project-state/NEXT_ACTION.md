@@ -1,5 +1,36 @@
 # Next executable action
 
+## AUTH-009 LDAP/AD simple bind, admin config and JIT provisioning (2026-12-06)
+
+- The parked adapter is wired into the product: migration `013_directory.sql`
+  (`directory_providers`, `directory_identities`), `auth/directory/ldap.ts`,
+  `routes/auth-directory.ts` (public status + login), `routes/admin-directory.ts`
+  (read/update/test) and `pages/admin/IdentityProvidersPage.tsx` at
+  `/admin/identity`. The login page shows a directory button only when a
+  provider is configured and enabled.
+- Security properties: RFC 4515 escaping, one-expression filter template, a
+  single search result, a separate connection for the user bind, AES-256-GCM
+  bind-password storage (never returned), explicit group-to-role mapping
+  (full DN or RDN, case-insensitive), no auto-link of an existing local email,
+  and a hard refusal when the linked account has local TOTP/lockout/suspension.
+- JIT provisioning creates a local account only when no local account with the
+  directory email exists; the stored password hash is `!directory-password-not-set`
+  so password login stays impossible until an administrator sets one.
+- Evidence: `tests/unit/ldap-filter.test.ts` (15), `ldap-config.test.ts` (10),
+  `ldap-adapter.test.ts` (18), `tests/integration/directory-auth.test.ts` (5).
+  `pnpm -r typecheck` green, `pnpm test` 582 passed / 2 skipped across 77 files,
+  web build green.
+- Honest limits: no real AD/Entra/OpenLDAP acceptance (fake client only), no
+  Kerberos/WIA, no nested/primary AD group expansion, no directory MFA step-up,
+  and the server resolves the first organization (single-tenant).
+- Next executable actions:
+  1. `ENF-005`: effective AppLocker/WDAC readback with fail-closed health, or
+     keep it BLOCKED; do not claim enforcement.
+  2. Repair the two stale Playwright suites (session canvas + desktop-shell).
+  3. `COMP-003`: run a real compatibility pass with the apps actually installed.
+  4. If a real AD/Entra lab becomes available, run acceptance and move AUTH-009
+     to TESTED-with-real-directory; SAML remains BLOCKED.
+
 ## REF-006 chunked resume, cancellation and inert preview (2026-12-06)
 
 - Uploads are now chunked and resumable: `POST /files/uploads` creates or resumes
@@ -23,8 +54,7 @@
   no AV/DLP; the offset check is stat-then-open, so concurrent appends rely on
   the final SHA-256 check to reject interleaving.
 - Next executable actions:
-  1. `AUTH-009` LDAP/AD from the parked `.data/wip` adapter (migration, routes,
-     admin UI, tests) — the largest feasible remaining slice.
+  1. `AUTH-009` LDAP/AD — done 2026-12-06 (see the top section).
   2. `ENF-005`: either effective AppLocker/WDAC readback with fail-closed health
      or keep it BLOCKED; do not claim enforcement.
   3. Repair the two stale Playwright suites (session canvas + desktop-shell).

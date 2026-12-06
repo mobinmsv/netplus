@@ -75,11 +75,11 @@
 - [x] T002-37 [US3] Integration tests in `tests/integration/oidc.test.ts` (10 passed) and config tests in `tests/unit/oidc-config.test.ts` (7 passed).
 - [x] T002-38 [US3] Document configuration, mapping rules, rollback and residual gaps in `docs/OIDC_SSO.md`.
 - [ ] T002-39 [US3] Commercial IdP acceptance (Entra ID, Keycloak, Okta, Auth0, Iranian enterprise IdP).
-- [ ] T002-40 [US3] SAML, LDAP/Active Directory and WS-Federation.
+- [ ] T002-40 [US3] SAML and WS-Federation. (2026-12-06: LDAP/AD simple bind, admin config, group-to-role mapping and JIT provisioning delivered and tested against a fake directory; real AD/Entra, Kerberos/WIA and nested groups remain.)
 - [ ] T002-41 [US3] Group/role claim mapping, IdP-initiated login, single logout and refresh tokens.
 - [ ] T002-42 [US3] Multi-tenant issuer routing (current server resolves the first organization).
 
-**Checkpoint:** Generic OIDC is tested against a real loopback mock provider; no commercial or SAML/LDAP claim is made.
+**Checkpoint:** Generic OIDC is tested against a real loopback mock provider and LDAP/AD against an injected fake directory client; no commercial-IdP, real-AD/Entra or SAML claim is made.
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 

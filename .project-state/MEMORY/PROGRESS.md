@@ -127,3 +127,22 @@ Do not treat the installer/authorization matrix as production-ready.
   audited as `file.previewed`. HTML/SVG/PDF remain attachments.
 - Tests: 3 new integration tests (11 total in the file), zero-file roundtrip
   covered; `pnpm test` 534 passed / 2 skipped; typecheck green.
+
+## 2026-12-06 — AUTH-009 LDAP/AD simple bind
+
+- Wired the parked directory slice into the product: migration 013, the LDAP
+  adapter, public status/login routes, admin read/update/test routes and the
+  `/admin/identity` page. The login page offers a directory button only when a
+  provider is configured and enabled.
+- Added RFC 4515 escaping, single-expression filter validation, unique-result
+  search, a separate user bind, encrypted bind password, explicit group→role
+  mapping (full DN or RDN), JIT provisioning with a no-local-email conflict
+  guard, and refusal when the linked account has local TOTP/lockout/suspension.
+  Fixed the parked group-mapping code so an `attr=value` mapping such as
+  `CN=NetPlus Admins` matches the group DN's RDN.
+- Tests: 43 new unit tests (filter/config/adapter) + 5 integration tests
+  (password non-leak, invalid mapping, JIT once + role + audit, disabled
+  provider, TOTP refusal). `pnpm test` 582 passed / 2 skipped across 77 files;
+  typecheck and web build green.
+- Honest limits: fake directory client only, no real AD/Entra acceptance,
+  Kerberos/WIA, nested/primary AD groups or directory MFA step-up; single-org.

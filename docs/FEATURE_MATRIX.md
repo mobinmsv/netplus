@@ -4,7 +4,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 
 > **Important:** runtime TSplus analysis is blocked by the absence of an isolated VM. `VERIFIED`/`TESTED` below describe **our** evidence. `verifiedOrTestedPercent` is not a claim of runtime parity with TSplus.
 
-Generated at: **2026-12-06T21:42:40+03:30**.
+Generated at: **2026-12-06T23:20:37+03:30**.
 
 ## Status legend
 
@@ -44,7 +44,7 @@ Generated at: **2026-12-06T21:42:40+03:30**.
 | AUTH-006 | CSRF protection for cookie sessions | TSplus Remote Access | P1 | **TESTED** | 002-identity-authentication | Missing CSRF header rejected |
 | AUTH-007 | Immediate session revocation | TSplus Remote Access | P1 | **TESTED** | 002-identity-authentication | Suspended user's cookie becomes invalid; password reset revokes |
 | AUTH-008 | Windows local account integration | TSplus Remote Access | P1 | **DISCOVERED** | 002-identity-authentication | docs.tsplus.net/tsplus (TSplus creates local users)<br>⚠ Portal identities are separate from Windows execution identities |
-| AUTH-009 | Active Directory / LDAP / Entra ID / SAML / OIDC SSO | TSplus Remote Access | P1 | **IN_PROGRESS** | 002-identity-authentication | docs.tsplus.net/tsplus/enable-windows-integrated-auth; web-portal-with-sso; docs/OIDC_SSO.md<br>⚠ OIDC only; no SAML, LDAP/AD, Entra-specific claim mapping, group/role claim mapping, IdP-initiated/SLO or commercial-IdP acceptance |
+| AUTH-009 | Active Directory / LDAP / Entra ID / SAML / OIDC SSO | TSplus Remote Access | P1 | **IN_PROGRESS** | 002-identity-authentication | docs.tsplus.net/tsplus/enable-windows-integrated-auth; web-portal-with-sso; docs/OIDC_SSO.md; docs/LDAP_AD.md<br>⚠ No SAML, Entra-specific claims, Kerberos/WIA, nested or primary AD groups, directory MFA step-up or real AD/Entra acceptance; single-org resolution |
 | AUTH-010 | WebAuthn / passkeys | TSplus Advanced Security | P1 | **TESTED** | 002-identity-authentication;015-advanced-security | 9 integration + 5 unit with real ES256 soft authenticator + 1 CDP virtual-authenticator E2E; docs/WEBAUTHN.md<br>⚠ Physical authenticator/platform passkey, attestation/MDS trust policy, conditional UI and admin revocation of other users' passkeys not tested |
 | AUTH-011 | Helpdesk/security/auditor roles | TSplus Remote Access | P1 | **IMPLEMENTED** | 003-users-groups-rbac | Seeded roles and permission checks exist; delegated administrators cannot grant permissions beyond their own<br>⚠ Custom role management UI limited |
 | AUTH-012 | Per-organization tenant isolation | TSplus Remote Access | P1 | **IMPLEMENTED** | 003-users-groups-rbac | All control-plane queries are org-scoped<br>⚠ No multi-tenant onboarding UI; single seeded org |

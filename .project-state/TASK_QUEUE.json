@@ -142,9 +142,9 @@
       "featureId": "AUTH-009",
       "spec": "specs/002-identity-authentication/spec.md",
       "priority": "P1",
-      "status": "BLOCKED",
-      "title": "LDAP/Active Directory/Entra ID/SAML/OIDC federation",
-      "blocker": "No directory or IdP test environment available. Do not add untested federation code."
+      "status": "IN_PROGRESS",
+      "title": "LDAP/Active Directory/Entra ID/SAML/OIDC federation (OIDC + LDAP/AD simple bind done and mock-tested; SAML and real AD/Entra remain)",
+      "blocker": "No real directory/IdP test environment. SAML, Kerberos/WIA and real-AD/commercial-IdP acceptance remain unverified."
     },
     {
       "id": "T-015",

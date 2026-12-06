@@ -18,6 +18,9 @@ import { getAuthContext } from "./auth/context.js";
 import { AgentHub } from "./services/agent-hub.js";
 import { startSessionSweeper } from "./services/sessions.js";
 import { registerAuthRoutes } from "./routes/auth.js";
+import { registerDirectoryAuthRoutes } from "./routes/auth-directory.js";
+import { registerAdminDirectoryRoutes } from "./routes/admin-directory.js";
+import type { DirectoryAdapterFactory } from "./auth/directory/types.js";
 import { registerOidcRoutes } from "./routes/auth-oidc.js";
 import { registerWebAuthnRoutes } from "./routes/auth-webauthn.js";
 import { registerPortalRoutes } from "./routes/portal.js";
@@ -56,6 +59,8 @@ export interface BuildAppOptions {
   updateKeyRing?: UpdateKeyRing;
   updateEnv?: NodeJS.ProcessEnv;
   updateAllowHttpArtifactUrl?: boolean;
+  /** Test-only LDAP client seam; production uses the real ldapts client. */
+  directoryAdapterFactory?: DirectoryAdapterFactory;
 }
 
 export interface AppBundle {
@@ -230,6 +235,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
 
   const deps = { db, config, hub };
   await registerAuthRoutes(app, deps);
+  await registerDirectoryAuthRoutes(app, { ...deps, adapterFactory: options.directoryAdapterFactory });
+  await registerAdminDirectoryRoutes(app, { ...deps, adapterFactory: options.directoryAdapterFactory });
   await registerOidcRoutes(app, deps);
   await registerWebAuthnRoutes(app, deps);
   await registerPortalRoutes(app, deps);

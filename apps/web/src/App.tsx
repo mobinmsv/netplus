@@ -24,6 +24,7 @@ import { AuditPage } from "./pages/admin/AuditPage";
 import { SecurityPage } from "./pages/admin/SecurityPage";
 import { ReportsPage } from "./pages/admin/ReportsPage";
 import { SettingsPage } from "./pages/admin/SettingsPage";
+import { IdentityProvidersPage } from "./pages/admin/IdentityProvidersPage";
 import { MonitoringPage } from "./pages/admin/MonitoringPage";
 
 /** WCAG 2.4.2: every view gets a title that describes its topic, not just the product name. */
@@ -38,6 +39,7 @@ function DocumentTitle() {
       ["/admin/applications", t("nav.applications")],
       ["/admin/monitoring", t("nav.monitoring")],
       ["/admin/settings", t("nav.settings")],
+      ["/admin/identity", t("nav.identity")],
       ["/admin/security", t("nav.security")],
       ["/admin/reports", t("nav.reports")],
       ["/admin/sessions", t("nav.liveSessions")],
@@ -233,6 +235,14 @@ export function App() {
           element={
             <RequirePermission permission="settings.read">
               <SettingsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="identity"
+          element={
+            <RequirePermission permission="settings.read">
+              <IdentityProvidersPage />
             </RequirePermission>
           }
         />

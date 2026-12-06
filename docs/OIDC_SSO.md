@@ -16,7 +16,7 @@ Implemented:
 - Login button, error states, linked-identity list and guarded unlink in the portal.
 - Audit events for success, failure, provisioning, linking and unlinking.
 
-Not implemented: SAML, LDAP/Active Directory, WS-Federation, SCIM, IdP-initiated login, back-channel/front-channel logout, refresh tokens, token introspection, group/role claim mapping, manual admin linking UI, and vendor-specific Entra/Keycloak claim profiles. See [Residual gaps](#residual-gaps).
+Not implemented: SAML, WS-Federation, SCIM, IdP-initiated login, back-channel/front-channel logout, refresh tokens, token introspection, group/role claim mapping, manual admin linking UI, and vendor-specific Entra/Keycloak claim profiles. LDAP/Active Directory simple bind is a separate, additive path documented in [LDAP_AD.md](LDAP_AD.md). See [Residual gaps](#residual-gaps).
 
 ## Configuration
 
@@ -158,7 +158,7 @@ The integration suite proves:
 
 ## Residual gaps
 
-- **SAML, LDAP/AD/Entra-specific integration**: not implemented. Generic OIDC is the only federation protocol.
+- **SAML and Entra-specific OIDC integration**: not implemented. LDAP/AD simple bind is implemented and mock-verified (`docs/LDAP_AD.md`); generic OIDC remains the only browser-redirect federation protocol.
 - **Group/role claim mapping**: no `groups`/`roles` claim → NetPlus role synchronization. Auto-provisioned users get one configured default role; changing roles remains an admin action.
 - **IdP-initiated login, single logout, back-channel logout, refresh/offline access**: not implemented. Logout is local only.
 - **Manual admin link/unlink UI**: not built; auto-provisioning/email linking and self-service unlink are the current paths.

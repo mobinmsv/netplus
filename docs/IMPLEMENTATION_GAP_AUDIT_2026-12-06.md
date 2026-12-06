@@ -34,7 +34,7 @@ evidence snapshot for this date).
 | PERF-002, PERF-003 | P95 input-to-photon / codec benchmarks | no instrumented baseline |
 | COMP-004 | Windows Server / RDS compatibility | no Server/RDS environment |
 | REF-004, REF-019 | Reference runtime analysis / full parity audit | lab VM has never booted (B-01) |
-| AUTH-009 | LDAP/AD (partial) | 1,134-line adapter parked in `.data/wip/wave-a-2026-12-05/directory/`, not wired into the app |
+| AUTH-009 | LDAP/AD | The parked adapter is now wired: migration 013, `auth/directory/ldap.ts`, admin + login routes, admin page and login button. 43 unit + 5 integration tests pass against an injected fake directory; real AD/Entra, Kerberos/WIA and nested groups remain unverified |
 
 ## 2. Code exists but is incomplete
 
@@ -61,10 +61,10 @@ Previously corrected in the same pass (2026-12-06): `TR-008` multi-monitor → `
 
 ## 4. What can still be finished on this host
 
-Feasible without new hardware, licences or external services: AUTH-009 LDAP/AD (parked adapter),
-REF-006 resume/quota/cancel, UI-011 axe coverage, ENF-010 AppContainer launch adapter (high risk,
-needs a real probe), COMP-003 compatibility matrix (run real apps), REF-013 QR handoff,
-SES-010 sticky/failover within one control-plane instance, AUTH-008 Windows identity mapping.
+Feasible without new hardware, licences or external services: ENF-010 AppContainer launch adapter
+(high risk, needs a real probe), COMP-003 compatibility matrix (run real apps), REF-013 QR handoff,
+SES-010 sticky/failover within one control-plane instance, AUTH-008 Windows identity mapping,
+ENF-005 effective-policy readback with fail-closed health.
 
 Not feasible here, keep visible as BLOCKED: RDS/CAL, clean-VM install and Authenticode,
 commercial IdP acceptance, physical passkey/mobile, GeoIP/SMTP/webhook production feeds,

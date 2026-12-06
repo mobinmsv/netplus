@@ -18,6 +18,7 @@ import {
   Menu,
   Monitor,
   Moon,
+  Network,
   Search,
   Server,
   Settings,
@@ -216,6 +217,7 @@ const ADMIN_GROUPS = [
     title: "سامانه",
     items: [
       { to: "/admin/settings", labelKey: "nav.settings", icon: Settings, permission: "settings.read" },
+      { to: "/admin/identity", labelKey: "nav.identity", icon: Network, permission: "settings.read" },
       { to: "/admin/monitoring", labelKey: "nav.monitoring", icon: Activity, permission: "users.read" },
     ],
   },

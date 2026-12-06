@@ -25,7 +25,7 @@ Status values: backlog → ready → running → review → merged | blocked.
 | Card | Scope | Owner | State | Merge gate |
 |---|---|---|---|---|
 | P-040 | AppContainer launch adapter + AppContainer file boundary; PROBE-01 adversarial app; honest `appcontainer` boundary only when measured (ENF-004/ENF-006) | `isolation` implementer | ready | unit + opt-in Windows probe denies file/registry/shell/desktop; real Win32 app still launches; no RDS claim; matrix rows stay BLOCKED until E1 |
-| P-034 | LDAP/Active Directory bind/search/group→role/JIT + admin config, fail-closed (AUTH-009/REF-011) | `identity-directory` implementer | ready | mock-LDAP integration; filter escaping; encrypted secret; real AD remains E3 |
+| P-034 | LDAP/Active Directory bind/search/group→role/JIT + admin config, fail-closed (AUTH-009/REF-011) | `identity-directory` implementer | done 2026-12-06 (TESTED with a fake directory; real AD remains E3) | migration 013 + admin/login routes + page; 43 unit + 5 integration tests; filter escaping; encrypted secret; real AD remains E3 |
 | P-011 | Session shadowing with consent/notification, read-only observer, audit, no hidden mode (SES-007) | `session-shadow` implementer | done 2026-12-06 (TESTED) | owner notice + instant owner stop; observer input rejected; org isolation; audit; auto-expiry; pre-attach approval prompt still missing |
 | P-032 | Maintained CVE/SBOM programme: audit, OSV, SBOM refresh/diff, exception file, schedule (SEC-013) | `supply-chain` implementer | ready | CI fails on high/critical without dated exception; SBOM diff artifact; no secret |
 

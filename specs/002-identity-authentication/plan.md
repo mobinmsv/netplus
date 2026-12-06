@@ -91,7 +91,7 @@ tests/
 3. **OIDC:** add external-identity/transaction schema, discovery, PKCE, encrypted verifier, browser binding, strict claim validation, provisioning/linking rules, admin settings and login/profile UI.
 4. **Fail-closed behavior:** partial OIDC configuration aborts startup; missing/expired/replayed ceremony state is rejected with a stable code.
 5. **Evidence:** real ES256 test authenticator, Chromium CDP virtual authenticator, real loopback mock IdP, and negative security tests.
-6. **Disclosure:** keep physical-authenticator, attestation/MDS, conditional UI, admin revocation, SAML/LDAP/AD and commercial-IdP gaps visible.
+6. **Disclosure:** keep physical-authenticator, attestation/MDS, conditional UI, admin revocation, SAML, real-AD/Entra and commercial-IdP gaps visible.
 
 ## Verification
 
@@ -115,4 +115,4 @@ No constitution violations. The mock OIDC provider and soft authenticator are is
 - Attestation/MDS trust policy and authenticator allow/deny lists.
 - Conditional UI/autofill and an admin screen to revoke another user's passkeys.
 - Commercial IdP acceptance (Entra ID, Keycloak, Okta, Auth0, Iranian enterprise IdP).
-- SAML, LDAP/Active Directory, group/role claim mapping, IdP-initiated login and single logout.
+- SAML, real Active Directory/Entra acceptance, Kerberos/WIA, nested AD groups, OIDC group/role claim mapping, IdP-initiated login and single logout.

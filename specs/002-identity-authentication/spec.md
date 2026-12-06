@@ -1,9 +1,9 @@
 # Feature Specification: Identity and Authentication
 
 **Feature Branch:** `002-identity-authentication`  
-**Status:** LOCAL AUTH TESTED; WEBAUTHN TESTED WITH A VIRTUAL AUTHENTICATOR; GENERIC OIDC IN PROGRESS (MOCK IdP ONLY); SAML/LDAP/AD BLOCKED  
+**Status:** LOCAL AUTH TESTED; WEBAUTHN TESTED WITH A VIRTUAL AUTHENTICATOR; GENERIC OIDC IN PROGRESS (MOCK IdP ONLY); LDAP/AD TESTED WITH A FAKE DIRECTORY CLIENT (NO REAL AD ACCEPTANCE); SAML BLOCKED  
 **Created:** 2026-12-02  
-**Updated:** 2026-12-03  
+**Updated:** 2026-12-06  
 **Input:** Phase 4 identity work: WebAuthn/passkeys and generic OIDC SSO, additive to the existing password/TOTP/recovery authentication.
 
 ## Summary
@@ -13,7 +13,7 @@ Local password login, TOTP MFA, recovery codes, cookie sessions, CSRF, lockout a
 - WebAuthn/passkeys for browser-based, phishing-resistant sign-in.
 - Generic OpenID Connect 1.0 Authorization Code + PKCE SSO against a configured provider.
 
-The two new paths reuse the same session-issuance, audit and cookie code as password login. SAML, LDAP/Active Directory, Entra-specific claim mapping, commercial-IdP acceptance and physical-authenticator acceptance remain out of scope and visibly blocked.
+The additive paths reuse the same session-issuance, audit and cookie code as password login. LDAP/Active Directory simple bind (escaped search, explicit group-to-role mapping, optional JIT provisioning, admin config) is implemented and tested against a fake directory client. SAML, Kerberos/WIA, Entra-specific claim mapping, real-AD/commercial-IdP acceptance and physical-authenticator acceptance remain out of scope and visibly blocked.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -94,7 +94,8 @@ A user clicks the SSO button on the login page, authenticates at a configured Op
 - **FR-012**: System MUST link external identities by `(issuer, subject)`, MUST NOT trust an email unless it is explicitly verified, and MUST fail closed when provisioning/linking is disabled.
 - **FR-013**: System MUST NOT store authorization codes, access tokens, refresh tokens, ID tokens or client secrets in the database, API responses or audit details.
 - **FR-014**: System MUST fail startup when OIDC configuration is partial.
-- **FR-015**: SAML, LDAP/Active Directory, WS-Federation, SCIM, IdP-initiated login, single logout and group/role claim mapping MUST remain visibly unimplemented until real acceptance evidence exists.
+- **FR-015**: SAML, WS-Federation, SCIM, IdP-initiated login, single logout and group/role claim mapping MUST remain visibly unimplemented until real acceptance evidence exists. LDAP/AD simple bind, admin configuration, group-to-role mapping and JIT provisioning ARE delivered and tested against a fake directory (FR-016).
+- **FR-016**: Directory login MUST escape the login value with RFC 4515, require exactly one search result, bind separately with the user password, fail closed on local suspension/lockout/TOTP, and never return or audit the bind password, DN, group values or LDAP error text.
 
 ### Key Entities
 
@@ -112,7 +113,7 @@ A user clicks the SSO button on the login page, authenticates at a configured Op
 - **SC-002**: WebAuthn passes 5 unit + 9 integration tests with a real ES256 soft authenticator, plus 1 Chromium CDP virtual-authenticator E2E. **No physical authenticator claim is made.**
 - **SC-003**: Generic OIDC passes 7 unit + 10 integration tests against a real loopback mock IdP. **No commercial-IdP claim is made.**
 - **SC-004**: No challenge, credential, public key, authorization code, access token, ID token or client secret appears in audit rows or API responses.
-- **SC-005**: SAML/LDAP/AD, physical authenticators, attestation trust policy, conditional UI, admin passkey revocation and commercial IdP acceptance remain listed as gaps rather than being counted as complete.
+- **SC-005**: SAML, real-AD/Entra acceptance, Kerberos/WIA, nested/primary AD groups, physical authenticators, attestation trust policy, conditional UI, admin passkey revocation and commercial IdP acceptance remain listed as gaps rather than being counted as complete. LDAP/AD is tested with a fake directory only.
 
 ## Assumptions
 
@@ -130,7 +131,7 @@ A user clicks the SSO button on the login page, authenticates at a configured Op
 - **No secret logging:** challenges, credentials, public keys, signatures, authorization codes, tokens and client secrets are excluded from logs and audit details.
 - **No custom cryptography:** WebAuthn uses `@simplewebauthn/server` and OIDC uses `openid-client`; AES-256-GCM and HMAC use the project's existing primitives.
 - **Fail closed:** partial OIDC config aborts startup; missing/invalid transaction, challenge or binding produces a stable error, never a session.
-- **Honest scope:** physical authenticators, attestation/MDS trust, conditional UI, admin passkey revocation, SAML/LDAP/AD, group-claim mapping, IdP-initiated/SLO and commercial-IdP acceptance are not claimed.
+- **Honest scope:** physical authenticators, attestation/MDS trust, conditional UI, admin passkey revocation, SAML, real-AD/Entra or Kerberos acceptance, OIDC group-claim mapping, IdP-initiated/SLO and commercial-IdP acceptance are not claimed.
 
 ## Acceptance evidence
 
