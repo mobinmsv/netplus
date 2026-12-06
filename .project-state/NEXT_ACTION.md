@@ -4,7 +4,10 @@
 
 - Landed: `TR-008` multi-monitor and `PUB-007` EXE icon rows corrected, `BLOCKERS.md` B-11/B-13
   rewritten, recovery-code login test and admin↔user message test added, shared `tests/helpers/ws.ts`.
+- Gap audit: `docs/IMPLEMENTATION_GAP_AUDIT_2026-12-06.md` (what has no code, what is partial,
+  and two stale matrix rows: SEC-012 and TR-003).
 - Next executable actions:
+  0. Correct the two stale rows in `scripts/docs/generate_matrix.py` (`SEC-012` → TESTED, `TR-003` → IN_PROGRESS) and regenerate.
   1. Continue with LDAP/AD (`AUTH-009`) from the parked `.data/wip` adapter, then file-transfer resume/quota (`REF-006`).
   2. Add the observer page and admin routes to the axe sweep (`UI-011`).
   3. Decide whether the boundary sweep should terminate running sessions at the working-hours edge.

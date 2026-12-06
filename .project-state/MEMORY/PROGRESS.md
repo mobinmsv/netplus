@@ -41,6 +41,16 @@ Do not treat the installer/authorization matrix as production-ready.
 - Ceiling: the signal is send-side socket backlog only (no RTT/loss/fairness), JPEG only, and
   no P95 input-to-photon benchmark yet.
 
+## 2026-12-06 — Implementation gap audit
+
+- Full-suite audit against code, not the matrix: `docs/IMPLEMENTATION_GAP_AUDIT_2026-12-06.md`.
+  It separates "no code at all" (RDS, VM isolation, audio, WebRTC, printer, SAML, farm, benchmarks),
+  "code exists but incomplete" (AppContainer launch, AppLocker enforcement, ACL-only file boundary,
+  unsigned installers, file-transfer resume/preview) and two stale matrix rows (SEC-012 already implemented
+  + 70 passing tests; TR-003 has RDP page/gateway + 18 transport tests, only real guacd missing).
+- Real suite count corrected: `pnpm test` = 529 passed / 2 skipped across 72 files (earlier 444
+  counted only unit+integration and missed transport/security/performance).
+
 ## 2026-12-06 — Document truth pass + two missing evidence tests
 
 - Matrix drift fixed: `TR-008` multi-monitor was `BLOCKED/"primary monitor only"` while monitor
