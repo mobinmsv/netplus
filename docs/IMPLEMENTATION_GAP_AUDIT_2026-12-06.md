@@ -41,9 +41,9 @@ evidence snapshot for this date).
 | ID | What exists | What is missing |
 |---|---|---|
 | ENF-004 | `appcontainer.ts` adapter (now wired into `agent.ts`), measured health, opt-in token/window/adversarial tests, real portal launch captured a frame | Only compatible executables run inside AppContainer (charmap/notepad/mspaint/regedit fail); no per-desktop session worker; full OS isolation acceptance not met |
-| ENF-005 | `isolation-policy.ts` generates AppLocker + WDAC XML | No machine enforcement, deployment, signing or effective-policy readback |
+| ENF-005 | `isolation-policy.ts` generates AppLocker + WDAC XML; effective AppLocker policy is read back and compared (empty/partial/AuditOnly -> not enforced) | No machine enforcement, policy deployment, signing or WDAC readback |
 | ENF-006 | Restricted launches now use the AppContainer file boundary; per-session directory DACL provisioning remains | The ACL-only lab fallback still shares the user SID; Open/Save dialogs and same-user access outside the session directory are not separately verified |
-| HOST-009, HOST-010 | WiX MSI with `ServiceInstall`, NSIS setup/portable builds | Unsigned, never installed on a clean VM, service start/stop/enroll unverified; Session-0 supervisor still parked (`.data/wip/p041`) |
+| HOST-009, HOST-010 | WiX MSI with `ServiceInstall`, NSIS setup/portable builds; lab signing pipeline rehearsed on copies of the real EXE/MSI | No CA-signed/timestamped artifact, never installed on a clean VM, service start/stop/enroll unverified; Session-0 supervisor still parked (`.data/wip/p041`) |
 | REF-017, REF-018 | Sandboxed Electron shell + unsigned installers | Code signing, auto-update/rollback, clean-VM install matrix |
 | REF-006 | Server-mediated upload/download, one-time tokens, path confinement; chunked resumable upload, owner cancellation and a 512 KB inert text/image preview added 2026-12-06 (11 integration tests) | No AV/DLP/content scanning, drive letters, shared spool or admin transfer browser; resume needs the file to be re-selected after a reload |
 | UI-011 | supplemental axe sweep now covers 15 routes incl. `/admin/sessions/:id/observe` and passes; observer warning strip fixed to `--warning` tokens after axe found a contrast violation | No screen-reader audit; the session-canvas keyboard-capture test is stale after the RemoteApp shell change and currently fails |
@@ -64,7 +64,6 @@ Previously corrected in the same pass (2026-12-06): `TR-008` multi-monitor → `
 Feasible without new hardware, licences or external services: ENF-010 AppContainer launch adapter
 (high risk, needs a real probe), COMP-003 compatibility matrix (run real apps), REF-013 QR handoff,
 SES-010 sticky/failover within one control-plane instance, AUTH-008 Windows identity mapping,
-ENF-005 effective-policy readback with fail-closed health.
 
 Not feasible here, keep visible as BLOCKED: RDS/CAL, clean-VM install and Authenticode,
 commercial IdP acceptance, physical passkey/mobile, GeoIP/SMTP/webhook production feeds,

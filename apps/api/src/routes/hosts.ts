@@ -9,6 +9,7 @@ import { assertCsrf, clientIp, requirePermission, userAgent } from "../auth/cont
 import { badRequest, conflict, notFound, parseBody } from "../lib/errors.js";
 import { recordAudit } from "../lib/audit.js";
 import { randomToken, sha256Hex } from "../lib/crypto.js";
+import { hostIsolationSummary, type HostCapabilities } from "../services/isolation.js";
 
 const TokenCreateSchema = z.object({ expiresMinutes: z.number().int().min(5).max(1440).default(15) }).strict();
 
@@ -122,6 +123,8 @@ export async function registerHostRoutes(
         ...h,
         online: hub.isOnline(String(h.id)),
         inventoryCount: Array.isArray((h.inventory as { apps?: unknown[] })?.apps) ? (h.inventory as { apps: unknown[] }).apps.length : 0,
+        isolation: hostIsolationSummary(h.capabilities as HostCapabilities | null),
+        capabilities: undefined,
         inventory: undefined,
       })),
       meta: { page: query.page, pageSize: query.pageSize, total: Number(total.rows[0]?.count ?? 0) },

@@ -1,5 +1,41 @@
 # Next executable action
 
+## ENF-005 effective AppLocker readback + HOST-010 real-artifact signing rehearsal (2026-12-07)
+
+- ENF-005: `classifyAppLockerReadback`/`readAppLockerPolicyXml` in
+  `apps/host-agent/src/isolation-policy.ts` compare the generated AppLocker
+  intent with `Get-AppLockerPolicy -Effective -Xml` from the machine. Only an
+  exact `Enforced` match is `validated`; empty is `not-configured`; partial or
+  `AuditOnly` is `invalid`; cmdlet failure is `invalid`. The probe needs no
+  elevation and is non-fatal (`applocker-effective-policy` degrades health;
+  AppContainer remains the only fatal file boundary). Real-host result:
+  `not-configured` — no policy is deployed.
+- `GET /admin/hosts` now returns `isolation: { reported, health }` through the
+  existing `hostIsolationSummary` and no longer echoes raw `capabilities`; the
+  hosts card shows isolation status, AppLocker readback and the file boundary.
+- HOST-010: the lab signing pipeline was rehearsed on copies of the three real
+  delivery artifacts: Server EXE, Host-Agent MSI and Beta EXE all verified
+  `SIGNED_UNTRUSTED_LAB` (untrusted root, no RFC3161 timestamp). Delivery files
+  remain `NotSigned`. Beta workspace hash `75bf7e50…` (137,661,420 B) resolves
+  truth-pass item W0-07.
+- Evidence: `tests/unit/isolation-effective-policy.test.ts` (7);
+  `pnpm test` 589 passed / 2 skipped across 78 files; typecheck and web build
+  green; `.data/code-signing/real-artifacts/report.json` (git-ignored);
+  `docs/CODE_SIGNING.md` §5.2 and `installer/windows/BUILD_EVIDENCE.md`.
+- Honest limits: readback only — no AppLocker deployment/enforcement, no WDAC
+  readback (needs elevation), no CA certificate or timestamp, no clean-VM
+  install or service start/stop. ENF-005 and HOST-010 stay BLOCKED.
+- Not done, deliberately: REF-018 apply/rollback is P-041 (service-safe apply,
+  restart, previous-version restore), a feature slice rather than evidence.
+- Next executable actions:
+  1. One elevated run to install/start/stop/enroll the WinSW host-agent service
+     (HOST-009) and, in a VM, deploy a test AppLocker policy and prove a probe
+     denial (ENF-005 enforcement).
+  2. Repair the two stale Playwright suites (session canvas + desktop-shell).
+  3. `COMP-003`: run a real compatibility pass with the apps actually installed.
+  4. Decide REF-018: implement P-041 apply/rollback or keep it BLOCKED.
+
+
 ## AUTH-009 LDAP/AD simple bind, admin config and JIT provisioning (2026-12-06)
 
 - The parked adapter is wired into the product: migration `013_directory.sql`

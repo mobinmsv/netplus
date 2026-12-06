@@ -6,7 +6,7 @@ import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { formatDate } from "../../lib/format";
-import type { HostRow } from "../../lib/types";
+import type { HostIsolationHealth, HostRow } from "../../lib/types";
 import { CopyButton, EmptyPanel, ErrorPanel, LoadingPanel, PageHeader, StatusBadge } from "../../components/common";
 
 interface InventoryApp {
@@ -169,6 +169,7 @@ export function HostsPage() {
               <p className="mt-2 text-[10px] text-muted-foreground">
                 آخرین اتصال: {formatDate(host.connected_at, locale)} · آخرین سیگنال: {formatDate(host.last_seen_at, locale)}
               </p>
+              {host.isolation?.health && <IsolationBadges health={host.isolation.health} digits={digits} />}
               <div className="mt-3 flex flex-wrap gap-1.5">
                 <Button variant="outline" size="sm" onClick={() => void scan(host)} disabled={!host.online || scanBusy === host.id}>
                   {scanBusy === host.id ? <Loader2 className="animate-spin" /> : <Download />} اسکن برنامه‌ها
@@ -291,6 +292,37 @@ if (-not (Test-Path -LiteralPath $agent)) { throw 'NetPlus Host Agent is not ins
       >
         <p className="text-sm text-muted-foreground">میزبان «{deleteHost?.name}» از فهرست حذف می‌شود. عامل نصب‌شده دیگر نمی‌تواند متصل شود.</p>
       </Dialog>
+    </div>
+  );
+}
+
+const ISOLATION_STATUS_LABEL: Record<string, string> = {
+  healthy: "سالم",
+  degraded: "کاهش‌یافته",
+  unhealthy: "ناسالم",
+  disabled: "غیرفعال",
+};
+
+const APP_LOCKER_LABEL: Record<string, string> = {
+  validated: "اعمال‌شده",
+  generated: "فقط تولیدشده",
+  "not-configured": "اعمال‌نشده",
+  invalid: "نامعتبر",
+};
+
+/** Reports only what the agent measured; AppLocker is a report, not an enforcement claim. */
+function IsolationBadges({ health, digits }: { health: HostIsolationHealth; digits: (value: string | number) => string }) {
+  const variant =
+    health.status === "healthy" ? "success" : health.status === "degraded" ? "warning" : health.status === "unhealthy" ? "destructive" : "outline";
+  const failed = health.checks.filter((check) => !check.ok).length;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      <Badge variant={variant}>جداسازی: {ISOLATION_STATUS_LABEL[health.status] ?? health.status}</Badge>
+      <Badge variant="outline" title="کنترل فرایند فرزند AppLocker؛ فقط خوانده‌شده از ماشین">
+        AppLocker: {APP_LOCKER_LABEL[health.appLockerPolicy] ?? health.appLockerPolicy}
+      </Badge>
+      <Badge variant="outline">مرز فایل: {health.fileBoundary}</Badge>
+      {failed > 0 && <span className="text-[10px] text-muted-foreground">{digits(failed)} بررسی ناموفق</span>}
     </div>
   );
 }

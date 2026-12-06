@@ -32,6 +32,7 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 - **2026-12-04:** the Phase 6 gateway maps `enable-printing`/`printer-name` only when deployment printing, `RDP_PRINTING_LICENSE_ACKNOWLEDGED=true` and application policy all allow it. No print job, PostScript->PDF conversion, PDF delivery, spool cleanup, `print_jobs` write or Persian PDF test exists. Ghostscript (AGPL/commercial) is a hard licensing gate. Not implemented or claimed; UI labels must not pretend otherwise.
 
 ### B-05 — OS-level application isolation (the critical acceptance gap)
+- **2026-12-07 progress:** the agent now reads the machine's effective AppLocker policy (`Get-AppLockerPolicy -Effective`, no elevation) and reports `not-configured`/`invalid`/`validated` with a non-fatal `applocker-effective-policy` check; on this host it honestly reports that no policy is applied. It still does not deploy or enforce a policy.
 - **2026-12-06 progress:** restricted launches now run inside the measured AppContainer boundary (real child token, session-directory-only file grant, per-launch profile deleted on exit). The adversarial probe measured file/registry/network/desktop denials, and a real portal launch of `winver.exe` produced a captured frame. This closes the file-boundary part only; the desktop/shell isolation gaps below remain, and only compatible executables run inside AppContainer.
 - This is the hardest unresolved requirement. The current agent captures a single launched process window and kills its process tree, but does **not** provide a Windows security boundary against:
   - shell escapes, file-dialog access to other users' files,
@@ -110,10 +111,9 @@ Full record: `docs/TRUTH_PASS_2026-12-05.md`. Matrix regenerated from
   updated; the roadmap body still lists SEC-002/SEC-003/OPS-007 for history.
 - **W0-04 / W0-05 (open, documentation drift):** `GAP_ANALYSIS_2026-12-05.md` overstates
   test counts (SEC-002 "35 unit", OPS-007 "21 unit"). Measured: 27 and 18 unit tests.
-- **W0-07 (open, release evidence):** two different installer hashes are recorded
-  (`4eb86ff7…` 137,661,031 B in the gap analysis; `75bf7e50…` 137,661,420 B in
-  `NEXT_ACTION.md`). Neither was re-verified in this pass; the release artefact must be
-  re-hashed before any release claim.
+- **W0-07 (resolved 2026-12-07):** the workspace Beta artifact is
+  `75bf7e50…` (137,661,420 B), matching `NEXT_ACTION.md`; `4eb86ff7…` and the
+  `faba7c00…` value in `CODE_SIGNING.md` are older builds no longer on disk.
 - **Resolved:** committed JSON lagged its generator (SEC-002/003, OPS-007, HOST-011,
   HOST-007, TR-008); generator aligned to verified evidence and regenerated. TR-008
   multi-monitor was honestly downgraded IMPLEMENTED → BLOCKED (primary monitor only).

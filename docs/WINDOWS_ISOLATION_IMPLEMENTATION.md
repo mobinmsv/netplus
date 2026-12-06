@@ -81,6 +81,18 @@ recorded instead of faking enforcement.
 - The agent **never** applies machine-wide policy, edits the local AppLocker
   store, signs a WDAC policy or elevates. Deployment remains an explicit
   administrator action in an isolated lab.
+- Effective-policy readback (2026-12-07): `readAppLockerPolicyXml` and
+  `classifyAppLockerReadback` compare the generated document with
+  `Get-AppLockerPolicy -Effective -Xml` on the running machine. Only an exact
+  match with `EnforcementMode="Enforced"` is `validated`; an empty policy is
+  `not-configured`; a partially applied or `AuditOnly` policy is `invalid`;
+  cmdlet failure is `invalid`, never "fine". The probe needs no elevation,
+  runs only when a policy file was configured and validated, and is
+  **non-fatal**: AppContainer remains the only fatal file boundary, so a
+  missing AppLocker policy degrades health instead of blocking a launch.
+- On this host (2026-12-07) the probe returned `not-configured` ("none of the
+  N NetPlus rules; child-process control is not applied"), which is the
+  correct honest result: no AppLocker policy is deployed.
 
 ### Agent launch gate
 
@@ -154,6 +166,9 @@ restricted launches in this state.
   approved-identity schema/path/hash validation, approval decisions, AppLocker
   and WDAC intent generation, XML escaping, deterministic IDs and review-file
   writing.
+- `tests/unit/isolation-effective-policy.test.ts` — 7 unit tests covering the
+  empty/partial/AuditOnly/garbage readback cases, generated-policy roundtrip
+  and the degraded health projection.
 - `tests/unit/agent-isolation-gate.test.ts` — 3 unit tests proving the agent
   refuses an unhealthy/unreported restricted launch with the measured code and
   preserves explicit demo behavior.

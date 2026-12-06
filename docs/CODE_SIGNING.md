@@ -195,11 +195,16 @@ Rechecked on 2026-12-05 with `Get-AuthenticodeSignature`:
 |---|---:|---|---|
 | `installer/windows/NetPlus-Server-Setup-x64.exe` | 65,555,862 | `2d1a279b75553de9d1de00e93cda4538f23c4e911e19f06f4b6960b59f496ea0` | `NotSigned` |
 | `installer/windows/NetPlus-Host-Agent-x64.msi` | 53,249,806 | `379d00961559394ff50bf8a5eb55f372a56180f9f22f571e71de312a8dba23db` | `NotSigned` |
-| `installer/windows/NetPlus-Beta-Setup-x64.exe` | 137,448,018 | `faba7c00a697546d612d1477ddb9042e4fc4e380842813ee908bb74d2cc37c76` | `NotSigned` |
+| `installer/windows/NetPlus-Beta-Setup-x64.exe` | 137,661,420 | `75bf7e5006eac4eaa7cf6e977181799789e8cdf57d190a8bd39d2d4374d42511` | `NotSigned` |
 
 These hashes are the current workspace values; they are not a new release
 manifest. No signature, timestamp, SmartScreen bypass or download URL is
 claimed for them.
+
+The Beta row was corrected on 2026-12-07: the workspace artifact is
+`75bf7e50…` (137,661,420 B), which matches `NEXT_ACTION.md`. The earlier
+`faba7c00…` and `4eb86ff7…` values are older builds that are no longer on
+disk (this resolves truth-pass item W0-07 for the Beta artifact).
 
 ## 5.1 Build `-Sign` integration test (isolated dummy, not a delivery artifact)
 
@@ -238,6 +243,34 @@ Because the test used `-SkipCompile`, it exercised the real signing, hash and
 manifest code path but not a fresh Inno/WiX compile. A full compile-plus-sign
 run on the delivery installers was not performed; those installers remain
 `NotSigned` as recorded in section 5.
+
+## 5.2 Real-artifact signing rehearsal (2026-12-07)
+
+The same pipeline was run against **copies** of the three current delivery
+artifacts, to prove they are signable and verify as such without touching the
+delivery files. The delivery files above remain `NotSigned`.
+
+- Certificate: existing throwaway lab certificate, thumbprint
+  `2BD5C3521A77D94F854249C3638EBD0B9215075D`, `CN=NetPlus Lab Code Signing (UNTRUSTED)`,
+  valid 2026-12-05 → 2026-12-12.
+- Tool: `signtool.exe` 10.0.26100.9457 from the extracted
+  `Microsoft.Windows.SDK.BuildTools` package.
+- Flags: `-AllowUntrustedLab -SkipTimestamp` (offline; no RFC3161 timestamp).
+- Command wrapper: `.data/sign-real.ps1` →
+  `installer/windows/scripts/sign-windows-artifacts.ps1`.
+- Report: `.data/code-signing/real-artifacts/report.json` (git-ignored).
+
+| Artifact copy | Signed bytes | Signed SHA-256 | Result |
+|---|---:|---|---|
+| `NetPlus-Server-Setup-x64.exe` | 65,557,712 | `e2bb6dd6d4ae26e74fbf5194d4cba6f…` | `SIGNED_UNTRUSTED_LAB` |
+| `NetPlus-Host-Agent-x64.msi` | 53,256,192 | `b4207df5942031bd2f093a25d9ca538c…` | `SIGNED_UNTRUSTED_LAB` |
+| `NetPlus-Beta-Setup-x64.exe` | 137,663,272 | `1f4c765cffe7a99cf1e7f2a3fc479071…` | `SIGNED_UNTRUSTED_LAB` |
+
+All three reported `trusted=false` and `timestamped=false`; the script's own
+verification refused to call them release-ready. This proves the WiX MSI SIP
+path as well as the Inno EXE path, and it removes "the real artifacts might not
+be signable" from the unknown list. It does **not** replace a CA certificate, a
+timestamp, or a clean-VM install, so HOST-010 stays blocked.
 
 ## 6. Production signing procedure
 

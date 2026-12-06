@@ -146,3 +146,32 @@ Do not treat the installer/authorization matrix as production-ready.
   typecheck and web build green.
 - Honest limits: fake directory client only, no real AD/Entra acceptance,
   Kerberos/WIA, nested/primary AD groups or directory MFA step-up; single-org.
+
+## 2026-12-07 — Bucket 1 evidence slices (ENF-005 readback, HOST-010 signing rehearsal)
+
+- ENF-005: the host agent now reads the machine's effective AppLocker policy
+  (`Get-AppLockerPolicy -Effective -Xml`, no elevation) and compares it with the
+  generated intent document. Only an exact `Enforced` match is `validated`;
+  empty → `not-configured`; partial or `AuditOnly` → `invalid`; cmdlet failure →
+  `invalid`. A non-fatal `applocker-effective-policy` check degrades health;
+  AppContainer stays the only fatal file boundary. Verified on this host:
+  `not-configured` ("none of the N NetPlus rules; child-process control is not
+  applied"), which is correct because no policy is deployed.
+- Admin: `GET /admin/hosts` now returns `isolation: { reported, health }` via the
+  already-existing `hostIsolationSummary`, drops raw `capabilities` from the
+  list response, and the hosts card shows isolation status, AppLocker readback
+  state and the file boundary.
+- HOST-010: the existing lab signing pipeline was run against copies of the
+  three real delivery artifacts. All three verified `SIGNED_UNTRUSTED_LAB`
+  (untrusted root, no RFC3161 timestamp); the delivery files remain `NotSigned`.
+  Current unsigned hashes: Server `2d1a279b…`, MSI `379d0096…`, Beta
+  `75bf7e50…` (137,661,420 B) — the Beta value resolves truth-pass item W0-07.
+- Real restricted-mode wiring was exercised with a generated policy file:
+  `runIsolationHealthCheck` returned `degraded` with
+  `applocker-effective-policy:ISOLATION_APPLOCKER_NOT_ENFORCED`,
+  `appLockerPolicy: not-configured`, `approved-executables: ok` — so the
+  missing policy degrades health without blocking a launch.
+- Tests: 7 new unit tests; `pnpm test` 589 passed / 2 skipped across 78 files;
+  typecheck and web build green.
+- REF-018 apply/rollback was NOT done: it is P-041 (service-safe apply, restart,
+  previous-version restore), a real feature, not evidence work.

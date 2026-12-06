@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import { z } from "zod";
 import { restrictFilePermissionsSync } from "./secret-store.js";
+import type { IsolationPolicyState } from "@netplus/shared";
 
 /**
  * AppLocker/WDAC intent generation and approved executable validation.
@@ -148,6 +149,58 @@ export interface AppLockerPolicyDocument {
     sha256: string;
     publisher?: string;
   }[];
+}
+
+export interface AppLockerPolicyXmlShape {
+  ruleIds: string[];
+  exeEnforced: boolean;
+}
+
+/**
+ * Reads the parts of an AppLocker XML document that a readback comparison
+ * needs. Returns null when the text is not an AppLocker policy document, so a
+ * cmdlet error is never mistaken for an empty policy.
+ */
+export function readAppLockerPolicyXml(xml: string): AppLockerPolicyXmlShape | null {
+  if (typeof xml !== "string" || !/<AppLockerPolicy\b/i.test(xml)) return null;
+  const ruleIds: string[] = [];
+  for (const match of xml.matchAll(/<FileHashRule\b[^>]*\bId="([^"]+)"/gi)) ruleIds.push(match[1]!.toLowerCase());
+  const exeCollection = /<RuleCollection\b[^>]*\bType="Exe"[^>]*>/i.exec(xml);
+  const exeEnforced = Boolean(exeCollection && /\bEnforcementMode="Enforced"/i.test(exeCollection[0]!));
+  return { ruleIds, exeEnforced };
+}
+
+/**
+ * Compares the generated intent document with the machine's effective policy.
+ * Only an exact, enforced match may claim the policy is applied.
+ */
+export function classifyAppLockerReadback(
+  generatedXml: string,
+  effectiveXml: string,
+): { state: IsolationPolicyState; detail: string } {
+  const generated = readAppLockerPolicyXml(generatedXml);
+  const effective = readAppLockerPolicyXml(effectiveXml);
+  if (!generated || generated.ruleIds.length === 0) {
+    return { state: "invalid", detail: "The generated policy contains no executable rules; nothing can be verified." };
+  }
+  if (!effective) {
+    return { state: "invalid", detail: "The machine did not return an AppLocker policy document." };
+  }
+  const total = generated.ruleIds.length;
+  const present = generated.ruleIds.filter((id) => effective.ruleIds.includes(id)).length;
+  if (present === 0) {
+    return {
+      state: "not-configured",
+      detail: `The machine policy contains none of the ${total} NetPlus rules; child-process control is not applied.`,
+    };
+  }
+  if (present < total) {
+    return { state: "invalid", detail: `Only ${present}/${total} NetPlus rules are applied; the machine policy has drifted.` };
+  }
+  if (!effective.exeEnforced) {
+    return { state: "invalid", detail: `All ${total} NetPlus rules are present but the Exe collection is not Enforced (AuditOnly).` };
+  }
+  return { state: "validated", detail: `All ${present}/${total} NetPlus rules are present and enforced.` };
 }
 
 export function buildAppLockerPolicy(policy: IsolationPolicyFile, userOrGroupSid: string): { document: AppLockerPolicyDocument; xml: string } {

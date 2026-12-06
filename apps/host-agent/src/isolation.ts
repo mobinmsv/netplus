@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { release } from "node:os";
@@ -11,10 +12,12 @@ import {
   type IsolationCheck,
   type IsolationHealth,
   type IsolationMode,
+  type IsolationPolicyState,
 } from "@netplus/shared";
 import {
   buildAppLockerPolicy,
   buildWdacPolicy,
+  classifyAppLockerReadback,
   evaluateExecutableApproval,
   loadIsolationPolicy,
   validatePolicyDocuments,
@@ -784,6 +787,33 @@ function probePolicyFiles(config: IsolationHostConfig): {
   }
 }
 
+const EFFECTIVE_POLICY_TIMEOUT_MS = 8000;
+
+/**
+ * Reads the machine's effective AppLocker policy. The in-box cmdlet works
+ * without elevation and returns an empty document when no policy is applied;
+ * every failure is reported as `invalid` instead of being treated as success.
+ */
+function probeEffectiveAppLockerPolicy(generatedXml: string): { state: IsolationPolicyState; detail: string } {
+  if (process.platform !== "win32") {
+    return { state: "invalid", detail: "Effective-policy readback is supported on Windows only." };
+  }
+  let xml: string;
+  try {
+    xml = execFileSync(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", "Get-AppLockerPolicy -Effective -Xml"],
+      { encoding: "utf8", timeout: EFFECTIVE_POLICY_TIMEOUT_MS, windowsHide: true },
+    );
+  } catch {
+    return {
+      state: "invalid",
+      detail: "Get-AppLockerPolicy -Effective returned no policy (cmdlet or policy service unavailable).",
+    };
+  }
+  return classifyAppLockerReadback(generatedXml, xml);
+}
+
 function currentUserSidOrPlaceholder(): string {
   try {
     const api = loadApi();
@@ -965,6 +995,29 @@ export function runIsolationHealthCheck(config: IsolationHostConfig): IsolationH
   });
 
   const policy = probePolicyFiles(config);
+  // The generated document proves intent; the machine's effective policy proves
+  // whether child-process control is actually applied. Readback failures never
+  // block a launch (AppContainer is the measured file boundary) but they must
+  // degrade health and stay visible.
+  let appLockerPolicy: IsolationPolicyState = policy.appLocker;
+  if (config.policyPath && policy.policy && policy.result?.ok) {
+    const generatedXml = buildAppLockerPolicy(policy.policy, currentUserSidOrPlaceholder()).xml;
+    const readback = probeEffectiveAppLockerPolicy(generatedXml);
+    appLockerPolicy = readback.state;
+    checks.push({
+      id: "applocker-effective-policy",
+      ok: readback.state === "validated",
+      ...(readback.state === "validated"
+        ? { detail: readback.detail }
+        : {
+            code:
+              readback.state === "not-configured"
+                ? "ISOLATION_APPLOCKER_NOT_ENFORCED"
+                : "ISOLATION_APPLOCKER_POLICY_DRIFT",
+            detail: readback.detail,
+          }),
+    });
+  }
   if (config.policyPath) {
     const policyOk = Boolean(policy.result?.ok);
     checks.push({
@@ -1000,7 +1053,7 @@ export function runIsolationHealthCheck(config: IsolationHostConfig): IsolationH
     checks,
     privateDesktop: desktopUsable ? (mode === "restricted-desktop" ? "enforced" : "not-used") : "unavailable",
     fileBoundary: appContainerBoundaryValue(appContainerMeasured),
-    appLockerPolicy: policy.appLocker,
+    appLockerPolicy,
     wdacPolicy: policy.wdac,
     fatalCheckIds,
   });

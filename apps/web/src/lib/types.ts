@@ -141,6 +141,16 @@ export interface AdminApplication {
   updated_at: string;
 }
 
+export interface HostIsolationHealth {
+  mode: string;
+  status: string;
+  code: string | null;
+  fileBoundary: string;
+  appLockerPolicy: string;
+  wdacPolicy: string;
+  checks: { id: string; ok: boolean; code?: string; detail?: string }[];
+}
+
 export interface HostRow {
   id: string;
   name: string;
@@ -155,6 +165,7 @@ export interface HostRow {
   active_sessions: number;
   online: boolean;
   inventoryCount: number;
+  isolation?: { reported: boolean; health: HostIsolationHealth | null };
 }
 
 export interface AuditEvent {

@@ -104,6 +104,27 @@ repository-relative paths and hashes. No services were created by this work
 extraction directories were removed. The build cache under
 `.data/installer-build` remains only as local, gitignored build evidence/cache.
 
+## Real-artifact signing rehearsal (2026-12-07)
+
+`sign-windows-artifacts.ps1` was run against copies of the three delivery
+artifacts (originals untouched, still `NotSigned`). Tool: `signtool.exe`
+10.0.26100.9457; throwaway lab certificate
+`CN=NetPlus Lab Code Signing (UNTRUSTED)`, thumbprint
+`2BD5C3521A77D94F854249C3638EBD0B9215075D`, `-AllowUntrustedLab -SkipTimestamp`
+(no RFC3161 timestamp, self-signed root not trusted).
+
+| Artifact copy | Signed bytes | Signed SHA-256 (truncated) | Result |
+|---|---:|---|---|
+| `NetPlus-Server-Setup-x64.exe` | 65,557,712 | `e2bb6dd6d4ae26e7…` | `SIGNED_UNTRUSTED_LAB` |
+| `NetPlus-Host-Agent-x64.msi` | 53,256,192 | `b4207df5942031bd…` | `SIGNED_UNTRUSTED_LAB` |
+| `NetPlus-Beta-Setup-x64.exe` | 137,663,272 | `1f4c765cffe7a99c…` | `SIGNED_UNTRUSTED_LAB` |
+
+Report (git-ignored): `.data/code-signing/real-artifacts/report.json`.
+Current delivery hashes for the unsigned originals:
+`NetPlus-Server-Setup-x64.exe` `2d1a279b…`, MSI `379d0096…`, Beta
+`75bf7e50…` (137,661,420 B). This is pipeline evidence only: no trusted
+signature, timestamp or clean-VM install exists.
+
 ## Not tested
 
 - clean Windows VM install or uninstall;
