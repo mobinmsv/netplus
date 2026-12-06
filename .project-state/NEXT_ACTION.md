@@ -1,5 +1,25 @@
 # Next executable action
 
+## UI-011 observer axe coverage + real contrast fix (2026-12-06)
+
+- The supplementary sweep (`E2E_A11Y_FULL=1`) now includes
+  `/admin/sessions/:id/observe` and passes on all 15 routes with 0 serious/critical violations.
+- It found a genuine WCAG contrast violation on the observer notice strip (hardcoded
+  `text-amber-800` on a dark tint because Lapis is dark while `prefers-color-scheme` is light).
+  The observer strip and two equivalent `SessionPage` notices now use `text-warning` /
+  `bg-warning/10` tokens tuned per theme.
+- E2E drift found and recorded, not hidden: the accessibility session-canvas keyboard test fails
+  because the RemoteApp shell hides the canvas until the first real frame, and
+  `tests/e2e/desktop-shell.spec.ts` fails 9/9 because the mocked pages are redirected to /login.
+  Both suites predate the RemoteApp desktop/auth changes; they need their own repair pass before
+  the AGENTS.md "E2E passing" claim can be restored.
+- Next executable actions:
+  1. Repair the two Playwright suites (seed a real auth cookie for desktop-shell; mock the WS frame
+     for the session-canvas test) or move their invariants to component tests.
+  2. `REF-006` file-transfer resume/cancel/preview.
+  3. LDAP/AD (`AUTH-009`) from the parked `.data/wip` adapter.
+  4. Keep `docs/TRUTH_PASS_2026-12-05.md` and `prompts/` untracked until their provenance audit is done.
+
 ## ENF-004 AppContainer launch wired (2026-12-06)
 
 - Landed: restricted application launches now use the measured AppContainer adapter

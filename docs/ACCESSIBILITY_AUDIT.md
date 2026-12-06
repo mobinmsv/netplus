@@ -157,9 +157,9 @@ These were found by axe or by manual keyboard/focus checks and fixed in source (
    remote session; Escape releases focus and is announced in the description. This is a remote-access
    convention, not a page-level focus trap, but a user must know to press Escape. Verified by the regression
    test.
-3. **No live Windows host in this run.** The session regression renders the real page shell and verifies
-   focus/capture DOM behaviour and zero global listeners. Actual remote keystroke delivery is covered by the
-   manual Windows acceptance evidence, not this automated suite.
+3. **No live Windows host in this run.** (Superseded 2026-12-06: the RemoteApp desktop now hides the canvas
+   until the first real frame, so the old focus/capture regression no longer runs; see the update below.
+   Actual remote keystroke delivery is covered by the manual Windows acceptance evidence.)
 4. **Branding colour validation is partial.** The primary button foreground is derived automatically, but
    arbitrary operator colours are not fully contrast-validated for every decorative accent.
 5. **English locale** was manually scanned during this audit (login, admin, portal) with zero
@@ -174,3 +174,20 @@ These were found by axe or by manual keyboard/focus checks and fixed in source (
 9. **Electron client, API, host agent** are out of scope and were not modified.
 10. Automated rules cannot prove full WCAG 2.2 AA conformance. This report claims only what the listed
     automated scans and manual keyboard/focus checks demonstrate.
+
+## Update 2026-12-06 — observer route and a real contrast fix
+
+- The supplemental sweep (`E2E_A11Y_FULL=1`) now lists 15 routes including
+  `/admin/sessions/:id/observe` and passes with 0 serious/critical violations on every route.
+- The sweep found a real violation on the observer page: the amber notice strip used
+  `text-amber-800 dark:text-amber-200` while the default Lapis theme is dark but the browser's
+  `prefers-color-scheme` is light, so `text-amber-800` was measured on a dark tint (color-contrast,
+  serious). The strip and the two equivalent notices in `SessionPage.tsx` now use the semantic
+  `border-warning/40 bg-warning/10 text-warning` tokens, whose light value is already tuned to
+  ≥4.5:1 on its 10% tint.
+- axe still reports one `incomplete` on the observer error overlay button (`.max-w-md > button`) because
+  it cannot compute contrast over the `bg-black/70` overlay; this is recorded, not suppressed.
+- The session-canvas keyboard regression remains stale after the RemoteApp shell change: with no live
+  agent the canvas is hidden until `ready && firstFrameReady`, so the test fails at "canvas visible".
+  Remote keyboard capture is therefore **not** covered by the E2E suite today; this is tracked in
+  `docs/FEATURE_MATRIX.json` (UI-011) and the gap audit.

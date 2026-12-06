@@ -4,7 +4,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 
 > **Important:** runtime TSplus analysis is blocked by the absence of an isolated VM. `VERIFIED`/`TESTED` below describe **our** evidence. `verifiedOrTestedPercent` is not a claim of runtime parity with TSplus.
 
-Generated at: **2026-12-06T19:40:22+03:30**.
+Generated at: **2026-12-06T20:22:17+03:30**.
 
 ## Status legend
 
@@ -113,7 +113,7 @@ Generated at: **2026-12-06T19:40:22+03:30**.
 | UI-008 | Admin center modules (users/groups/apps/hosts/sessions/audit/security/reports/settings/monitoring) | TSplus Remote Access | P1 | **IMPLEMENTED** | 012-admin-center | All pages call real APIs; build succeeds; manual screenshots<br>⚠ Not all mutations E2E automated; role editor limited |
 | UI-009 | Web portal customization/branding | TSplus Remote Access | P1 | **IMPLEMENTED** | 012-admin-center | docs.tsplus.net/tsplus/webportal-customization<br>⚠ Custom domain and full page templates not implemented |
 | UI-010 | Maintenance mode / announcements | TSplus Remote Access | P1 | **IMPLEMENTED** | 012-admin-center | Maintenance blocks non-super-admin launches; announcement shown<br>⚠ Not E2E tested |
-| UI-011 | Accessibility (keyboard/focus/labels/validation) | TSplus Remote Access | P1 | **IN_PROGRESS** | 024-production-hardening | Axe WCAG 2.2 A/AA: 0 serious/critical on login, admin overview, portal (dark/light, desktop+mobile), dialog focus trap and canvas keyboard capture<br>⚠ Supplemental admin-route sweep skipped; no screen-reader or physical-device audit; one mobile contrast incomplete manually checked |
+| UI-011 | Accessibility (keyboard/focus/labels/validation) | TSplus Remote Access | P1 | **IN_PROGRESS** | 024-production-hardening | Axe WCAG 2.2 A/AA: 0 serious/critical on login, admin overview/portal (dark/light, desktop+mobile), dialog focus trap and every admin route including the observer page; the observer warning strip now uses --warning tokens after axe found a real contrast violation<br>⚠ No screen-reader or physical-device audit; the session-canvas keyboard-capture test is stale after the RemoteApp shell change (canvas hidden until the first real frame) and currently fails, so remote keyboard capture is not covered by E2E |
 | UI-012 | TSplus Web App / PWA native-like client | TSplus Remote Access | P1 | **IMPLEMENTED** | 010-web-client | docs.tsplus.net/tsplus/web-app<br>⚠ Not packaged as store app |
 | SEC-001 | Brute-force protection / progressive lockout | TSplus Advanced Security | P1 | **TESTED** | 015-advanced-security | TSplus Advanced Security docs; local implementation<br>⚠ No global distributed rate limiter/Redis |
 | SEC-002 | IP blocking/allowlist/denylist | TSplus Advanced Security | P1 | **TESTED** | 015-advanced-security | docs/NETWORK_ACCESS_CONTROL.md; migration 011_ip_denials.sql<br>⚠ Not a host firewall; Windows Firewall integration is separate; no connection-flood limiter or honeypot listener yet |

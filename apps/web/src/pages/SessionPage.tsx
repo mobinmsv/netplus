@@ -1249,7 +1249,7 @@ export function SessionPage() {
             </div>
           )}
           {watcher && (
-            <div role="status" className="flex items-center justify-between gap-2 border-b border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-200">
+            <div role="status" className="flex items-center justify-between gap-2 border-b border-warning/40 bg-warning/10 px-3 py-1.5 text-xs text-warning">
               <span>{watcher}</span>
               <Button
                 variant="outline"
@@ -1387,7 +1387,7 @@ export function SessionPage() {
               </div>
             )}
             {watcher && (
-              <div role="status" className="pointer-events-auto flex max-w-xl items-center justify-between gap-3 rounded-control border border-amber-500/40 bg-card/95 px-3 py-1.5 text-xs text-amber-700 shadow-lg backdrop-blur dark:text-amber-200">
+              <div role="status" className="pointer-events-auto flex max-w-xl items-center justify-between gap-3 rounded-control border border-warning/40 bg-card/95 px-3 py-1.5 text-xs text-warning shadow-lg backdrop-blur">
                 <span>{watcher}</span>
                 <Button
                   variant="outline"

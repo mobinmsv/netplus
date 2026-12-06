@@ -371,6 +371,7 @@ test("supplemental: every admin route has no serious/critical WCAG 2.2 A/AA viol
     "/admin/monitoring",
     "/sessions",
     "/profile",
+    "/admin/sessions/00000000-0000-4000-8000-000000000000/observe",
   ]) {
     await page.goto(route);
     await page.waitForTimeout(500);

@@ -271,7 +271,7 @@ export function SessionObserverPage() {
         </div>
       </header>
 
-      <div role="status" className="flex items-start gap-2 border-b border-amber-500/40 bg-amber-500/10 px-4 py-2 text-xs text-amber-800 dark:text-amber-200">
+      <div role="status" className="flex items-start gap-2 border-b border-warning/40 bg-warning/10 px-4 py-2 text-xs text-warning">
         <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <p>
           این پنجره فقط تصویر نشست را نمایش می‌دهد. ورودی، کلیپ‌بورد، فایل و کنترل پنجره ارسال نمی‌شود؛ هر تلاش از این نوع

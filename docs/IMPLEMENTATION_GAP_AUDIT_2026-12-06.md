@@ -46,7 +46,7 @@ evidence snapshot for this date).
 | HOST-009, HOST-010 | WiX MSI with `ServiceInstall`, NSIS setup/portable builds | Unsigned, never installed on a clean VM, service start/stop/enroll unverified; Session-0 supervisor still parked (`.data/wip/p041`) |
 | REF-017, REF-018 | Sandboxed Electron shell + unsigned installers | Code signing, auto-update/rollback, clean-VM install matrix |
 | REF-006 | Server-mediated upload/download, one-time tokens, path confinement, 8 integration tests | No resume/cancel, preview, AV/DLP, drive letters, shared spool, admin transfer browser |
-| UI-011 | axe sweep over ~14 admin/portal routes | Observer page and the new admin sub-routes are not in the sweep; no screen-reader audit |
+| UI-011 | supplemental axe sweep now covers 15 routes incl. `/admin/sessions/:id/observe` and passes; observer warning strip fixed to `--warning` tokens after axe found a contrast violation | No screen-reader audit; the session-canvas keyboard-capture test is stale after the RemoteApp shell change and currently fails |
 | COMP-003 | `docs/COMPATIBILITY_MATRIX.md` | Most classes (Office, .NET/WPF, Electron, UWP) are `NOT TESTED` |
 
 ## 3. Documented as BLOCKED, but the claim is stale (drift found this date)

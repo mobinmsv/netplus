@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T19:40:22+03:30",
+  "generatedAt": "2026-12-06T20:22:17+03:30",
   "referenceProduct": "TSplus Remote Access",
   "referenceVersion": "19.50.0.0 (docs v19)",
   "securityReference": "TSplus Advanced Security 7.5.0.0",
@@ -1655,10 +1655,10 @@
       "status": "IN_PROGRESS",
       "unitTest": "",
       "integrationTest": "",
-      "e2eTest": "tests/e2e/accessibility.spec.ts (5 passed, 1 skipped)",
+      "e2eTest": "tests/e2e/accessibility.spec.ts (login, admin/portal dark+light, dialog, mobile; supplemental 15-route sweep incl. /admin/sessions/:id/observe passes with E2E_A11Y_FULL=1, 2026-12-06)",
       "securityTest": "",
-      "acceptance": "Axe WCAG 2.2 A/AA: 0 serious/critical on login, admin overview, portal (dark/light, desktop+mobile), dialog focus trap and canvas keyboard capture",
-      "limitations": "Supplemental admin-route sweep skipped; no screen-reader or physical-device audit; one mobile contrast incomplete manually checked",
+      "acceptance": "Axe WCAG 2.2 A/AA: 0 serious/critical on login, admin overview/portal (dark/light, desktop+mobile), dialog focus trap and every admin route including the observer page; the observer warning strip now uses --warning tokens after axe found a real contrast violation",
+      "limitations": "No screen-reader or physical-device audit; the session-canvas keyboard-capture test is stale after the RemoteApp shell change (canvas hidden until the first real frame) and currently fails, so remote keyboard capture is not covered by E2E",
       "blocker": "",
       "parity": "Incomplete"
     },

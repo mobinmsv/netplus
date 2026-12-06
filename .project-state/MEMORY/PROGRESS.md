@@ -97,3 +97,17 @@ Do not treat the installer/authorization matrix as production-ready.
   crashes; mspaint/regedit fail process creation. Restricted sessions therefore work only for
   compatible executables; full OS/desktop/shell isolation and a per-desktop worker remain open.
 - Matrix: ENF-004 and ENF-006 moved from BLOCKED to IN_PROGRESS with the updated evidence.
+
+## 2026-12-06 — UI-011 observer axe coverage and contrast fix
+
+- The supplemental accessibility sweep now covers 15 admin/portal routes including
+  `/admin/sessions/:id/observe`; `E2E_A11Y_FULL=1 pnpm exec playwright test tests/e2e/accessibility.spec.ts`
+  reports 0 serious/critical violations on every route.
+- The sweep found a real contrast bug: the observer notice strip (and two equivalent notices in
+  `SessionPage.tsx`) used `text-amber-800 dark:text-amber-200` on a tinted strip. Lapis is the dark
+  theme while the browser scheme is light, so the dark text was measured on a dark tint. They now use
+  the semantic `warning` tokens.
+- Known E2E drift recorded honestly: the accessibility session-canvas keyboard test fails because the
+  RemoteApp shell hides the canvas until the first real frame, and `tests/e2e/desktop-shell.spec.ts`
+  fails 9/9 because its mocked pages redirect to /login. Both need a repair pass; the AGENTS.md
+  "8 E2E passing" claim is stale until then.
