@@ -41,6 +41,20 @@ Do not treat the installer/authorization matrix as production-ready.
 - Ceiling: the signal is send-side socket backlog only (no RTT/loss/fairness), JPEG only, and
   no P95 input-to-photon benchmark yet.
 
+## 2026-12-06 — Document truth pass + two missing evidence tests
+
+- Matrix drift fixed: `TR-008` multi-monitor was `BLOCKED/"primary monitor only"` while monitor
+  enumeration, launch placement, live switching and 5 integration tests existed; now `TESTED`
+  (physical multi-head and per-monitor DPI still unverified). `PUB-007` claimed no EXE icon
+  extraction while `services/app-icon.ts` is wired into `portal.ts`; limitations corrected.
+- `BLOCKERS.md` B-11 (said shadowing absent) and B-13 (said multi-monitor absent) rewritten to
+  match the code.
+- New evidence: `tests/integration/auth-security.test.ts` recovery-code login (normalised code,
+  single use, replay rejected, audited) and `tests/integration/session-messaging.test.ts`
+  (admin message delivered as notice, session event + audit, 403 without `sessions.manage`).
+- Shared `tests/helpers/ws.ts`; the shadowing spec now imports it instead of duplicating helpers.
+- Suite: 328 unit + 116 integration = 444 passed, 1 skipped; typecheck green.
+
 ## 2026-12-06 — SES-007 read-only session observation (P-011)
 
 - Admin with `sessions.manage` (or scoped `sessions.shadow`) starts a one-time, 60 s signed

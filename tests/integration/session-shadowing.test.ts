@@ -5,69 +5,12 @@ import type { ServerToClient, SessionShadowTicket } from "@netplus/shared";
 import { hashPassword } from "../../apps/api/src/lib/crypto.js";
 import { expireObservers } from "../../apps/api/src/services/session-observer.js";
 import { FakeAgent, FAKE_MONITORS } from "../helpers/fake-agent.js";
+import { delay, waitForBinary, waitForClose, waitForMessage } from "../helpers/ws.js";
 import { TestClient } from "../helpers/http.js";
 import { assign, createApplication, createTestServer, createUserViaAdmin, type TestServer } from "../helpers/server.js";
 
 const USER_PASSWORD = "User!Pass2026";
 const OTHER_PASSWORD = "Other!Pass2026";
-
-function waitForMessage(
-  socket: WebSocket,
-  predicate: (message: ServerToClient) => boolean,
-  timeoutMs = 8000,
-): Promise<ServerToClient> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      socket.off("message", onMessage);
-      reject(new Error(`message not received within ${timeoutMs}ms`));
-    }, timeoutMs);
-    const onMessage = (data: RawData, isBinary: boolean): void => {
-      if (isBinary) return;
-      let message: ServerToClient;
-      try {
-        message = JSON.parse(data.toString()) as ServerToClient;
-      } catch {
-        return;
-      }
-      if (!predicate(message)) return;
-      clearTimeout(timer);
-      socket.off("message", onMessage);
-      resolve(message);
-    };
-    socket.on("message", onMessage);
-  });
-}
-
-function waitForBinary(socket: WebSocket, timeoutMs = 8000): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      socket.off("message", onMessage);
-      reject(new Error(`binary frame not received within ${timeoutMs}ms`));
-    }, timeoutMs);
-    const onMessage = (data: RawData, isBinary: boolean): void => {
-      if (!isBinary) return;
-      clearTimeout(timer);
-      socket.off("message", onMessage);
-      const bytes = Array.isArray(data) ? Buffer.concat(data) : Buffer.isBuffer(data) ? data : Buffer.from(data);
-      resolve(bytes);
-    };
-    socket.on("message", onMessage);
-  });
-}
-
-function waitForClose(socket: WebSocket, timeoutMs = 8000): Promise<{ code: number; reason: string }> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`socket did not close within ${timeoutMs}ms`)), timeoutMs);
-    socket.once("close", (code, reason) => {
-      clearTimeout(timer);
-      resolve({ code, reason: reason.toString() });
-    });
-  });
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 describe("session shadowing is read-only, notified and org-scoped", () => {
   let server: TestServer;

@@ -1,12 +1,22 @@
 # Next executable action
 
+## After the document truth pass (2026-12-06)
+
+- Landed: `TR-008` multi-monitor and `PUB-007` EXE icon rows corrected, `BLOCKERS.md` B-11/B-13
+  rewritten, recovery-code login test and admin↔user message test added, shared `tests/helpers/ws.ts`.
+- Next executable actions:
+  1. Continue with LDAP/AD (`AUTH-009`) from the parked `.data/wip` adapter, then file-transfer resume/quota (`REF-006`).
+  2. Add the observer page and admin routes to the axe sweep (`UI-011`).
+  3. Decide whether the boundary sweep should terminate running sessions at the working-hours edge.
+  4. Keep `docs/TRUTH_PASS_2026-12-05.md` and `prompts/` untracked until their provenance audit is done.
+
 ## After SES-007 shadowing (2026-12-06)
 
 - Landed: read-only session shadowing with consent/notification. Migration `012_session_observers.sql`,
   `services/session-observer.ts`, gateway observer-ticket branch, admin `POST/DELETE /api/v1/admin/sessions/:id/shadow`,
   observer page + admin eye action + owner notice banner, `shadow.stop` owner stop. Evidence: unit 21,
   integration 11, real-agent session 77 KB frame with `OBSERVER_READ_ONLY`, audit chain
-  `shadow_requested/started/input_denied/ended`; full suite 441 passed/1 skipped.
+  `shadow_requested/started/input_denied/ended`; full suite 444 passed/1 skipped.
 - Next executable actions:
   1. Decide whether the boundary sweep should terminate running sessions at the working-hours edge, or record that as accepted (reconnect-only today).
   2. Add the observer page to the accessibility sweep (axe on `/admin/sessions/:id/observe`).

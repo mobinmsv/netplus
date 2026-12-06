@@ -61,7 +61,9 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 - Cookie `Secure` is enabled in production config, but production deployment must provide HTTPS.
 
 ### B-11 — Session recording / shadowing
-- Not implemented; no hidden monitoring. Only explicit session events, admin termination and user-visible messages exist.
+- **Implemented (2026-12-06):** opt-in throttled frame recording with retention, admin list/download and audit; read-only live observation (`SES-007`) with a one-time 60 s ticket, a 15 min window, at most 2 observers, a visible owner notice, an instant owner stop, refusal and audit of every observer control message, and persistent start/end/expiry audit.
+- **Consent model is notification-first:** the owner is notified and can stop observation, but there is no blocking pre-attach accept/deny prompt. No hidden monitoring exists.
+- **Still absent:** shared observer registry for a multi-instance control plane (the registry is process-local), recording of observed sessions, and an axe sweep of the observer page.
 
 ### B-12 — File transfer / drive redirection
 - **Partial (2026-12-03):** server-mediated upload/download is implemented for a running session: API policy enforcement, one-time HMAC URLs, agent path confinement under the per-session folder and `allowedDirectories`, hash/size checks, audit and the session-page dialog. Evidence: `docs/FILE_TRANSFER.md`, `tests/integration/file-transfer.test.ts` (6 passed), host-agent unit tests and a real Windows filesystem smoke.
@@ -69,8 +71,9 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 - **2026-12-04 Phase 6:** parameter mapping for a Guacamole RDPDR virtual drive (`enable-drive`, per-session `drive-path`, upload/download direction flags) is implemented and tested. No guacd drive, directory provisioning, quota, cleanup or browser file manager exists; `create-drive-path` is forced false.
 
 ### B-13 — Audio/microphone/multi-monitor
-- Audio output, microphone redirection, multi-monitor and WebRTC media are not implemented.
-- **2026-12-04 Phase 6:** `disable-audio` and `enable-audio-input` parameter gates are tested; no browser playback, `getUserMedia`, consent/mute UI or latency evidence exists. Guacamole 1.6.x has **no** true RDP multi-monitor (`GUACAMOLE-288` open, updated 2026-07-20); a `multiMonitor: true` policy is denied. Agent-mode monitor selection is separate and not implemented.
+- Audio output, microphone redirection and WebRTC media are not implemented.
+- **Agent-mode multi-monitor is implemented (2026-12-06):** the host reports every display, a desktop launch targets a chosen monitor, and a running desktop session can switch monitors over the session socket without relaunch (`tests/integration/multi-monitor.test.ts`, 5 tests). Physical multi-head and per-monitor DPI acceptance has not been run, so the claim is protocol/UI level only.
+- **2026-12-04 Phase 6:** `disable-audio` and `enable-audio-input` parameter gates are tested; no browser playback, `getUserMedia`, consent/mute UI or latency evidence exists. Guacamole 1.6.x has **no** true RDP multi-monitor (`GUACAMOLE-288` open, updated 2026-07-20); a `multiMonitor: true` policy is denied.
 
 ### B-14 — Windows packaged/UWP application discovery
 - Windows 11 Notepad (`C:/Windows/System32/notepad.exe`) is a launcher for the Store package; the real process runs from `WindowsApps` and the starter exits. The agent process-tree/executable-path discovery returns `no_visible_window` for this class of app. Classic Win32 apps, Chrome, VLC, Firefox and Electron apps passed real-host capture. Do not claim universal application compatibility; a package/app-user-model launcher resolver is future work.

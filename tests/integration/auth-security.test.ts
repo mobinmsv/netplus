@@ -86,6 +86,39 @@ describe("authentication and session security", () => {
     expect((replay.data as { error?: { code?: string } }).error?.code).toBe("MFA_REQUIRED");
   });
 
+  it("logs in with a single-use recovery code and rejects the replay", async () => {
+    const email = "mfa-recovery@test.local";
+    await createUserViaAdmin(admin, { email, displayName: "MFA Recovery", roleId: userRoleId, password: PASSWORD });
+    const client = new TestClient(server.baseUrl);
+    expect((await client.login(email, PASSWORD)).status).toBe(200);
+    const setup = await client.post<{ secret: string }>("/api/v1/auth/mfa/setup", {});
+    const step = Math.floor(Date.now() / 30_000);
+    const enable = await client.post<{ recoveryCodes: string[] }>("/api/v1/auth/mfa/enable", {
+      code: totpCode(setup.data.secret, step),
+    });
+    expect(enable.status, JSON.stringify(enable.data)).toBe(200);
+    const code = enable.data.recoveryCodes[0]!;
+    expect(code).toMatch(/^[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}-[A-Z0-9]{5}$/);
+    await client.post("/api/v1/auth/logout", {});
+
+    // Verification normalises case and separators, so a hand-typed code works.
+    const recovered = new TestClient(server.baseUrl);
+    const login = await recovered.login(email, PASSWORD, { recoveryCode: code.toLowerCase().replace(/-/g, " ") });
+    expect(login.status, JSON.stringify(login.data)).toBe(200);
+
+    const replayClient = new TestClient(server.baseUrl);
+    const replay = await replayClient.login(email, PASSWORD, { recoveryCode: code });
+    expect(replay.status).toBe(401);
+    expect((replay.data as { error?: { code?: string } }).error?.code).toBe("MFA_REQUIRED");
+
+    const audited = await server.db.query<{ count: string }>(
+      `SELECT count(*)::text AS count FROM audit_events
+        WHERE action='auth.recovery_code_used' AND actor_id=(SELECT id FROM users WHERE email=$1)`,
+      [email],
+    );
+    expect(audited.rows[0]?.count).toBe("1");
+  });
+
   it("allows only one of two concurrent logins with the same TOTP step", async () => {
     const email = "mfa-race@test.local";
     await createUserViaAdmin(admin, { email, displayName: "MFA Race", roleId: userRoleId, password: PASSWORD });

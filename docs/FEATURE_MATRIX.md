@@ -4,7 +4,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 
 > **Important:** runtime TSplus analysis is blocked by the absence of an isolated VM. `VERIFIED`/`TESTED` below describe **our** evidence. `verifiedOrTestedPercent` is not a claim of runtime parity with TSplus.
 
-Generated at: **2026-12-06T04:48:49+03:30**.
+Generated at: **2026-12-06T16:06:51+03:30**.
 
 ## Status legend
 
@@ -18,15 +18,15 @@ Generated at: **2026-12-06T04:48:49+03:30**.
 
 ## Summary
 
-- BLOCKED: **26**
+- BLOCKED: **25**
 - DISCOVERED: **2**
-- IMPLEMENTED: **29**
+- IMPLEMENTED: **27**
 - IN_PROGRESS: **12**
 - NOT_APPLICABLE: **1**
-- TESTED: **38**
+- TESTED: **41**
 - VERIFIED: **20**
 - Total tracked features: **128**
-- Verified or tested: **58** (45.3% of tracked scope)
+- Verified or tested: **61** (47.7% of tracked scope)
 
 ## Matrix
 
@@ -40,7 +40,7 @@ Generated at: **2026-12-06T04:48:49+03:30**.
 | AUTH-002 | Users/groups and role administration | TSplus Remote Access | P1 | **TESTED** | 003-users-groups-rbac | docs.tsplus.net/tsplus/quickstart-guide (Users and Groups); tests<br>⚠ No AD sync; role editor UI partial |
 | AUTH-003 | Password policies, account lockout | TSplus Remote Access | P1 | **TESTED** | 002-identity-authentication | docs.tsplus.net/tsplus/web-lockout; tests<br>⚠ Policy values not per-organization configurable yet |
 | AUTH-004 | TOTP two-factor authentication | TSplus Two-Factor Authentication | P1 | **TESTED** | 002-identity-authentication | docs.tsplus.net/tsplus/twofactorauthentication; implementation + tests<br>⚠ No email/SMS OTP; TOTP only |
-| AUTH-005 | Recovery codes for MFA | TSplus Remote Access | P1 | **IMPLEMENTED** | 002-identity-authentication | Codes generated once, hashed, one-time use code path implemented<br>⚠ Recovery login not covered by an automated test yet |
+| AUTH-005 | Recovery codes for MFA | TSplus Remote Access | P1 | **TESTED** | 002-identity-authentication | Ten codes generated once and stored hashed; login accepts a normalised (case/separator-insensitive) code exactly once, rejects replay, audits auth.recovery_code_used and counts wrong codes toward lockout<br>⚠ No recovery-code regeneration UI test in the browser |
 | AUTH-006 | CSRF protection for cookie sessions | TSplus Remote Access | P1 | **TESTED** | 002-identity-authentication | Missing CSRF header rejected |
 | AUTH-007 | Immediate session revocation | TSplus Remote Access | P1 | **TESTED** | 002-identity-authentication | Suspended user's cookie becomes invalid; password reset revokes |
 | AUTH-008 | Windows local account integration | TSplus Remote Access | P1 | **DISCOVERED** | 002-identity-authentication | docs.tsplus.net/tsplus (TSplus creates local users)<br>⚠ Portal identities are separate from Windows execution identities |
@@ -54,7 +54,7 @@ Generated at: **2026-12-06T04:48:49+03:30**.
 | PUB-004 | Explicit deny precedence | TSplus Remote Access | P1 | **TESTED** | 004-application-publishing | Group deny beats user allow |
 | PUB-005 | Effective access preview | TSplus Remote Access | P1 | **IMPLEMENTED** | 004-application-publishing | API returns allow/reason/policy; UI displays<br>⚠ No E2E screenshot assertion |
 | PUB-006 | Application categories, search, favorites | TSplus Remote Access | P1 | **IMPLEMENTED** | 010-web-client | Portal search/category/favorites persist<br>⚠ Favorites E2E not automated |
-| PUB-007 | Application icon/display metadata | TSplus Remote Access | P1 | **IMPLEMENTED** | 004-application-publishing | Safe data/https icon URL support<br>⚠ No automatic EXE icon extraction yet |
+| PUB-007 | Application icon/display metadata | TSplus Remote Access | P1 | **IMPLEMENTED** | 004-application-publishing | Safe data/https icon URL support; best-effort original EXE icon extracted and served for portal tiles and desktop icons<br>⚠ Icon extraction only when the published executable exists on the control-plane host (single-host deployments); no unit test of the extractor itself; falls back to the configured icon or a letter tile |
 | PUB-008 | Command-line arguments/environment/working directory | TSplus Remote Access | P1 | **IMPLEMENTED** | 004-application-publishing | Fixed admin values only; no user-supplied path/args<br>⚠ No signature/hash pinning of executable yet |
 | PUB-009 | Schedules and availability windows | TSplus Remote Access | P1 | **TESTED** | 004-application-publishing | Timezone and overnight windows evaluated; reconnect refused and live session terminated after schedule exclusion<br>⚠ UI schedule editor not E2E tested |
 | PUB-010 | Per-user/application policy overrides (clipboard/file/print) | TSplus Remote Access | P1 | **TESTED** | 004-application-publishing | Overrides tighten only; clipboard enforced server-side<br>⚠ File/print/audio policies are not enforced because those features are blocked |
@@ -88,7 +88,7 @@ Generated at: **2026-12-06T04:48:49+03:30**.
 | SES-003 | Session owner binding and cross-user denial | TSplus Remote Access | P1 | **TESTED** | 007-session-broker | USER_B cannot delete USER_A session; session WS token carries the auth-session id and is rejected after logout<br>⚠ Auth-session expiry is not re-checked on an already-attached socket; no socket/token cap |
 | SES-004 | Reconnect after browser/host interruption | TSplus Remote Access | P1 | **IMPLEMENTED** | 007-session-broker | Reconnect endpoint rotates WS token and reattaches<br>⚠ Agent process must survive; no live migration |
 | SES-005 | Administrator session termination | TSplus Remote Access | P1 | **TESTED** | 007-session-broker | Admin termination sends terminate to agent and ends DB session<br>⚠ Shadowing not available |
-| SES-006 | Session messaging | TSplus Remote Access | P1 | **IMPLEMENTED** | 007-session-broker | Message delivered to connected browser, audited<br>⚠ Not E2E tested |
+| SES-006 | Session messaging | TSplus Remote Access | P1 | **TESTED** | 007-session-broker | Operator message reaches the connected owner socket as a notice, is recorded as a session event and audited; caller without sessions.manage is refused<br>⚠ No acknowledgement from the user; read-only observers do not receive operator messages |
 | SES-007 | Session shadowing with consent/notification | TSplus Remote Access | P1 | **TESTED** | 015-advanced-security | tests/unit/session-shadow-policy.test.ts; tests/integration/session-shadowing.test.ts; real agent session: observer ready, 77 KB frame delivered, observer input refused, audit chain requested/started/input_denied/ended<br>⚠ Notification-first: the owner is notified and can stop it, but there is no pre-attach approval prompt; max 2 observers; process-local socket registry (single control-plane instance); no recording of observed sessions |
 | SES-008 | Session recording | TSplus Remote Access | P1 | **TESTED** | 015-advanced-security | docs/SESSION_RECORDING.md; tests/integration/recording.test.ts (1 passed)<br>⚠ Evidence-rate only; admin UI E2E not automated; no shadowing; local storage/retention; privacy/consent is deployment responsibility |
 | SES-009 | Idle/max duration sweeper | TSplus Remote Access | P1 | **VERIFIED** | 007-session-broker | Real session ended on idle timeout<br>⚠ 30s sweep granularity |
@@ -100,7 +100,7 @@ Generated at: **2026-12-06T04:48:49+03:30**.
 | TR-005 | Native WebRTC media/input transport | TSplus Remote Access | P1 | **BLOCKED** | 009-webrtc-transport | —<br>⚠ Not implemented |
 | TR-006 | Audio output redirection | TSplus Remote Access | P1 | **BLOCKED** | 013-file-redirection | —<br>⚠ Not implemented |
 | TR-007 | Microphone redirection | TSplus Remote Access | P1 | **BLOCKED** | 013-file-redirection | —<br>⚠ Not implemented |
-| TR-008 | Multi-monitor support | TSplus Remote Access | P1 | **BLOCKED** | 010-web-client | —<br>⚠ Primary monitor only |
+| TR-008 | Multi-monitor support | TSplus Remote Access | P1 | **TESTED** | 010-web-client | Host reports all displays; desktop launch targets a chosen monitor; running session switches monitor without relaunch; malformed/unknown ids and application sessions are refused<br>⚠ Physical multi-head and per-monitor DPI acceptance not run; guacd/RDP path still denies multiMonitor |
 | TR-009 | Touch gestures and mobile virtual keyboard | TSplus Remote Access | P1 | **IMPLEMENTED** | 010-web-client | Pointer events and text input panel implemented<br>⚠ Not tested on physical mobile; no pinch-zoom |
 | TR-010 | Connection quality/latency/FPS indicators | TSplus Remote Access | P1 | **VERIFIED** | 010-web-client | FPS, bandwidth and ping latency visible in real session<br>⚠ Latency is network RTT, not true input-to-photon |
 | UI-001 | Persian-first RTL portal | TSplus Remote Access | P1 | **VERIFIED** | 010-web-client | docs.tsplus.net changelog: completed Persian AdminTool translation; VibeFarsi MCP<br>⚠ Some English page copy partial |
