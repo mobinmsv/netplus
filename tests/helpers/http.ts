@@ -102,6 +102,38 @@ export class TestClient {
     return { status: response.status, data: data as T, headers: response.headers };
   }
 
+  /** Raw application/octet-stream PUT (resumable upload chunk). */
+  async putRaw<T = unknown>(
+    path: string,
+    body: Uint8Array,
+    headers: Record<string, string> = {},
+  ): Promise<ApiResult<T>> {
+    const requestHeaders: Record<string, string> = {
+      accept: "application/json",
+      "content-type": "application/octet-stream",
+      ...headers,
+    };
+    const cookieHeader = [this.cookie, this.csrfCookie].filter(Boolean).join("; ");
+    if (cookieHeader) requestHeaders.cookie = cookieHeader;
+    if (this.csrf) requestHeaders["x-csrf-token"] = this.csrf;
+    const response = await fetch(`${this.baseUrl}${path}`, {
+      method: "PUT",
+      headers: requestHeaders,
+      body: Buffer.from(body) as unknown as BodyInit,
+    });
+    this.absorb(response.headers);
+    const text = await response.text();
+    let data: unknown = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = text;
+      }
+    }
+    return { status: response.status, data: data as T, headers: response.headers };
+  }
+
   /** Fetches binary content without JSON-decoding it. */
   async getBytes(path: string): Promise<{ status: number; bytes: Buffer; headers: Headers }> {
     const cookieHeader = [this.cookie, this.csrfCookie].filter(Boolean).join("; ");

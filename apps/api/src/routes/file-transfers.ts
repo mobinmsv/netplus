@@ -1,5 +1,5 @@
 import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
+import { stat, writeFile } from "node:fs/promises";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import {
@@ -16,15 +16,19 @@ import { ApiError, conflict, forbidden, notFound, serviceUnavailable } from "../
 import { recordAudit } from "../lib/audit.js";
 import { getSession, getSessionForUser } from "../services/sessions.js";
 import {
+  appendChunkToSpool,
   auditFileDenied,
   auditFileRequested,
   buildTransferToken,
+  cancelTransfer,
   checkTransferQuota,
   claimTransfer,
   completeTransfer,
   createTransferRow,
   ensureTransferSpool,
+  findResumableUpload,
   getTransfer,
+  hashSpoolFile,
   listTransfers,
   markTransferFailed,
   markTransferReady,
@@ -32,6 +36,8 @@ import {
   removeSpoolFile,
   resolveTransferPolicy,
   sendFileRequest,
+  spoolSize,
+  SpoolOffsetError,
   transferAgentUrl,
   transferMaxBytes,
   transferModeAllows,
@@ -45,6 +51,37 @@ import {
 } from "../services/file-transfer.js";
 
 const DownloadRequestSchema = z.object({ path: z.string().min(1).max(4096) }).strict();
+
+const PREVIEW_MAX_BYTES = 512 * 1024;
+
+// Only inert text and image types are served inline; everything else stays an
+// attachment and is never rendered by this origin.
+const PREVIEW_TYPES: Record<string, string> = {
+  txt: "text/plain; charset=utf-8",
+  log: "text/plain; charset=utf-8",
+  csv: "text/plain; charset=utf-8",
+  json: "text/plain; charset=utf-8",
+  xml: "text/plain; charset=utf-8",
+  md: "text/plain; charset=utf-8",
+  ini: "text/plain; charset=utf-8",
+  cfg: "text/plain; charset=utf-8",
+  yml: "text/plain; charset=utf-8",
+  yaml: "text/plain; charset=utf-8",
+  js: "text/plain; charset=utf-8",
+  ts: "text/plain; charset=utf-8",
+  css: "text/plain; charset=utf-8",
+  html: "text/plain; charset=utf-8",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+};
+
+function previewContentType(filename: string): string | null {
+  const extension = filename.split(".").pop()?.toLowerCase() ?? "";
+  return PREVIEW_TYPES[extension] ?? null;
+}
 
 function headerValue(req: FastifyRequest, name: string): string | null {
   const value = req.headers[name];
@@ -174,36 +211,52 @@ export async function registerFileTransferRoutes(
     });
   });
 
+  // Shared authorization for starting or continuing an upload. Re-evaluated on
+  // every chunk so a revoked assignment or an ended session stops the transfer.
+  const authorizeUpload = async (req: FastifyRequest) => {
+    const auth = requirePasswordCurrent(req);
+    const params = req.params as { id: string };
+    const session = await getSessionForUser(db, auth.user.id, params.id);
+    if (!session) throw notFound("نشست یافت نشد");
+    const decision = await resolveTransferPolicy(db, config, session);
+    const auditCtx = {
+      orgId: session.org_id,
+      userId: auth.user.id,
+      userLabel: auth.user.email,
+      sessionId: session.id,
+      ip: clientIp(req),
+      userAgent: userAgent(req),
+    };
+    ensureDirection(decision, "upload", auditCtx, db);
+    if (!decision.allowed) throw forbidden("انتقال فایل مجاز نیست", "FILE_TRANSFER_DENIED");
+    if (session.status !== "running") {
+      void auditFileDenied(db, { ...auditCtx, direction: "upload", code: "SESSION_NOT_ACTIVE", reason: session.status });
+      throw conflict("این نشست فعال نیست؛ انتقال فایل ممکن نیست", "SESSION_NOT_ACTIVE");
+    }
+    if (!hub.isOnline(session.host_id)) {
+      void auditFileDenied(db, { ...auditCtx, direction: "upload", code: "HOST_OFFLINE", reason: "offline" });
+      throw serviceUnavailable("میزبان این نشست آفلاین است", "HOST_OFFLINE");
+    }
+    return { auth, session, decision, auditCtx };
+  };
+
+  const ownedUpload = async (req: FastifyRequest, sessionId: string, userId: string) => {
+    const params = req.params as { transferId: string };
+    const transfer = await getTransfer(db, params.transferId);
+    if (!transfer || transfer.session_id !== sessionId || transfer.user_id !== userId || transfer.direction !== "upload") {
+      throw notFound("انتقال فایل یافت نشد");
+    }
+    if (transfer.status !== "in_progress") throw conflict("این انتقال دیگر قابل ادامه نیست", "TRANSFER_NOT_ACTIVE");
+    return transfer;
+  };
+
+  // Chunked upload, step 1: create a transfer or resume an interrupted one.
   app.post(
-    "/api/v1/portal/sessions/:id/files/upload",
-    { config: { rateLimit: { max: 12, timeWindow: "1 minute" } }, bodyLimit: hardLimit },
+    "/api/v1/portal/sessions/:id/files/uploads",
+    { config: { rateLimit: { max: 30, timeWindow: "1 minute" } }, bodyLimit: 1024 },
     async (req, reply) => {
-      const auth = requirePasswordCurrent(req);
       assertCsrf(req);
-      const params = req.params as { id: string };
-      const ip = clientIp(req);
-      const ua = userAgent(req);
-      const session = await getSessionForUser(db, auth.user.id, params.id);
-      if (!session) throw notFound("نشست یافت نشد");
-      const decision = await resolveTransferPolicy(db, config, session);
-      const auditCtx = {
-        orgId: session.org_id,
-        userId: auth.user.id,
-        userLabel: auth.user.email,
-        sessionId: session.id,
-        ip,
-        userAgent: ua,
-      };
-      ensureDirection(decision, "upload", auditCtx, db);
-      if (session.status !== "running") {
-        void auditFileDenied(db, { ...auditCtx, direction: "upload", code: "SESSION_NOT_ACTIVE", reason: session.status });
-        throw conflict("این نشست فعال نیست؛ انتقال فایل ممکن نیست", "SESSION_NOT_ACTIVE");
-      }
-      if (!hub.isOnline(session.host_id)) {
-        void auditFileDenied(db, { ...auditCtx, direction: "upload", code: "HOST_OFFLINE", reason: "offline" });
-        throw serviceUnavailable("میزبان این نشست آفلاین است", "HOST_OFFLINE");
-      }
-      if (!decision.allowed) throw forbidden("انتقال فایل مجاز نیست", "FILE_TRANSFER_DENIED");
+      const { auth, session, decision, auditCtx } = await authorizeUpload(req);
       const policy = decision.policy;
       const maxBytes = transferMaxBytes(policy);
 
@@ -230,12 +283,12 @@ export async function registerFileTransferRoutes(
         void auditFileDenied(db, { ...auditCtx, direction: "upload", code: "FILE_HASH_REQUIRED", reason: "sha256" });
         throw new ApiError(400, "FILE_HASH_REQUIRED", "چک‌سام SHA-256 فایل لازم است");
       }
-      const lengthHeader = headerValue(req, "content-length");
-      const declaredLength = lengthHeader === null ? null : Number(lengthHeader);
-      if (declaredLength !== null && (!Number.isInteger(declaredLength) || declaredLength < 0)) {
-        throw new ApiError(400, "CONTENT_LENGTH_INVALID", "طول درخواست معتبر نیست");
+      const sizeHeader = headerValue(req, "x-file-size");
+      const declaredSize = sizeHeader === null ? Number.NaN : Number(sizeHeader);
+      if (!Number.isInteger(declaredSize) || declaredSize < 0) {
+        throw new ApiError(400, "FILE_SIZE_INVALID", "حجم فایل معتبر نیست");
       }
-      if (declaredLength !== null && declaredLength > maxBytes) {
+      if (declaredSize > maxBytes) {
         void auditFileDenied(db, {
           ...auditCtx,
           direction: "upload",
@@ -244,15 +297,21 @@ export async function registerFileTransferRoutes(
         });
         throw new ApiError(413, "FILE_TOO_LARGE", `حجم فایل بیش از سقف ${policy.fileSizeLimitMb} مگابایت است`);
       }
-      const quota = await checkTransferQuota(db, session.id, declaredLength ?? 0, config);
+
+      const existing = await findResumableUpload(db, session.id, auth.user.id, name.filename, declaredSha);
+      if (existing) {
+        const uploaded = await spoolSize(config, existing.id);
+        if (uploaded <= declaredSize) {
+          return reply.code(200).send({ transfer: transferToJson(existing), uploadedBytes: uploaded });
+        }
+        // A spool longer than the declared file cannot be resumed safely.
+        await recordFailure(db, config, existing, "SPOOL_INCONSISTENT");
+      }
+
+      const quota = await checkTransferQuota(db, session.id, declaredSize, config);
       if (!quota.ok) {
         void auditFileDenied(db, { ...auditCtx, direction: "upload", code: "FILE_TRANSFER_QUOTA", reason: quota.reason });
         throw new ApiError(429, "FILE_TRANSFER_QUOTA", "سهمیه یا تعداد انتقال‌های هم‌زمان این نشست تکمیل شده است");
-      }
-
-      const body = req.body as unknown;
-      if (!body || typeof (body as { pipe?: unknown }).pipe !== "function") {
-        throw new ApiError(415, "FILE_BODY_REQUIRED", "بدنه‌ی فایل ارسال نشده است");
       }
       const overwrite = ["1", "true"].includes((headerValue(req, "x-file-overwrite") ?? "").toLowerCase());
       const transfer = await createTransferRow(db, {
@@ -265,32 +324,98 @@ export async function registerFileTransferRoutes(
         overwrite,
         status: "in_progress",
       });
-      const target = transferSpoolPath(config, transfer.id);
-      let received: { sizeBytes: number; sha256: string };
+      await db.query("UPDATE file_transfers SET size_bytes=$2, detail = detail || $3::jsonb WHERE id=$1", [
+        transfer.id,
+        String(declaredSize),
+        JSON.stringify({ uploadSha256: declaredSha, declaredSize }),
+      ]);
+      return reply
+        .code(201)
+        .send({ transfer: transferToJson({ ...transfer, size_bytes: String(declaredSize) }), uploadedBytes: 0 });
+    },
+  );
+
+  // Chunked upload, step 2: append one slice at the exact confirmed offset.
+  app.put(
+    "/api/v1/portal/sessions/:id/files/uploads/:transferId",
+    { config: { rateLimit: { max: 600, timeWindow: "1 minute" } }, bodyLimit: hardLimit },
+    async (req, reply) => {
+      assertCsrf(req);
+      const { auth, session, decision } = await authorizeUpload(req);
+      const transfer = await ownedUpload(req, session.id, auth.user.id);
+      const offsetHeader = headerValue(req, "x-file-offset");
+      const offset = offsetHeader === null ? Number.NaN : Number(offsetHeader);
+      if (!Number.isInteger(offset) || offset < 0) {
+        throw new ApiError(400, "FILE_OFFSET_INVALID", "موقعیت قطعه معتبر نیست");
+      }
+      const declaredSize = Number(transfer.detail?.declaredSize ?? 0);
+      const maxBytes = declaredSize > 0 ? declaredSize : transferMaxBytes(decision.policy);
+      const lengthHeader = headerValue(req, "content-length");
+      const declaredLength = lengthHeader === null ? Number.NaN : Number(lengthHeader);
+      if (!Number.isInteger(declaredLength) || declaredLength < 0) {
+        throw new ApiError(400, "CONTENT_LENGTH_INVALID", "طول درخواست معتبر نیست");
+      }
+      if (offset + declaredLength > maxBytes) {
+        await recordFailure(db, config, transfer, "FILE_TOO_LARGE");
+        throw new ApiError(413, "FILE_TOO_LARGE", "حجم فایل بیش از سقف مجاز است");
+      }
+      const body = req.body as unknown;
+      if (!body || typeof (body as { pipe?: unknown }).pipe !== "function") {
+        throw new ApiError(415, "FILE_BODY_REQUIRED", "بدنه‌ی فایل ارسال نشده است");
+      }
       try {
-        received = await receiveBodyToSpool(body as unknown as import("node:stream").Readable, target, maxBytes);
+        const { receivedBytes } = await appendChunkToSpool(
+          transferSpoolPath(config, transfer.id),
+          offset,
+          body as unknown as import("node:stream").Readable,
+          maxBytes,
+        );
+        return reply.send({ receivedBytes });
       } catch (error) {
-        const code = (error as { code?: string }).code === "FILE_TOO_LARGE" ? "FILE_TOO_LARGE" : "UPLOAD_RECEIVE_FAILED";
-        await recordFailure(db, config, transfer, code);
-        if (code === "FILE_TOO_LARGE") {
-          throw new ApiError(413, "FILE_TOO_LARGE", `حجم فایل بیش از سقف ${policy.fileSizeLimitMb} مگابایت است`);
+        if (error instanceof SpoolOffsetError) {
+          throw new ApiError(409, "FILE_OFFSET_MISMATCH", "موقعیت قطعه با فایل ذخیره‌شده مطابقت ندارد", {
+            receivedBytes: error.receivedBytes,
+          });
         }
-        throw new ApiError(400, "UPLOAD_RECEIVE_FAILED", "دریافت فایل ناقص ماند");
+        if ((error as { code?: string }).code === "FILE_TOO_LARGE") {
+          await recordFailure(db, config, transfer, "FILE_TOO_LARGE");
+          throw new ApiError(413, "FILE_TOO_LARGE", "حجم فایل بیش از سقف مجاز است");
+        }
+        // Keep the accepted bytes: the browser resumes at the server-confirmed offset.
+        throw new ApiError(400, "UPLOAD_RECEIVE_FAILED", "دریافت قطعه ناقص ماند");
       }
-      const quotaAfterReceive = await checkTransferQuota(db, session.id, received.sizeBytes, config);
-      if (!quotaAfterReceive.ok) {
-        await recordFailure(db, config, transfer, "FILE_TRANSFER_QUOTA");
-        throw new ApiError(429, "FILE_TRANSFER_QUOTA", "سهمیه یا تعداد انتقال‌های هم‌زمان این نشست تکمیل شده است");
+    },
+  );
+
+  // Chunked upload, step 3: verify the whole spool, then dispatch it to the host.
+  app.post(
+    "/api/v1/portal/sessions/:id/files/uploads/:transferId/complete",
+    { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } },
+    async (req, reply) => {
+      assertCsrf(req);
+      const { auth, session } = await authorizeUpload(req);
+      const transfer = await ownedUpload(req, session.id, auth.user.id);
+      const declaredSha = typeof transfer.detail?.uploadSha256 === "string" ? transfer.detail.uploadSha256 : null;
+      const declaredSize = Number(transfer.detail?.declaredSize ?? 0);
+      const hashed = await hashSpoolFile(transferSpoolPath(config, transfer.id));
+      if (hashed.sizeBytes !== declaredSize) {
+        throw conflict("فایل کامل دریافت نشده است؛ ادامه‌ی ارسال را از سر بگیرید", "FILE_INCOMPLETE");
       }
-      if (!shaHeadersMatch(declaredSha, received.sha256)) {
+      // A zero-byte upload never wrote a spool; create it so the agent can fetch it.
+      if (declaredSize === 0) {
+        await writeFile(transferSpoolPath(config, transfer.id), Buffer.alloc(0), { mode: 0o600 }).catch(() => undefined);
+      }
+      if (!declaredSha || !shaHeadersMatch(declaredSha, hashed.sha256)) {
         await recordFailure(db, config, transfer, "FILE_HASH_MISMATCH");
         throw new ApiError(400, "FILE_HASH_MISMATCH", "چک‌سام فایل با محتوای دریافت‌شده مطابقت ندارد");
       }
-      const ready = await markTransferReady(db, transfer.id, received.sizeBytes, received.sha256);
-      if (!ready) {
-        await recordFailure(db, config, transfer, "TRANSFER_STATE_INVALID");
-        throw conflict("وضعیت انتقال فایل معتبر نیست", "TRANSFER_STATE_INVALID");
+      const quotaAfter = await checkTransferQuota(db, session.id, 0, config);
+      if (!quotaAfter.ok) {
+        await recordFailure(db, config, transfer, "FILE_TRANSFER_QUOTA");
+        throw new ApiError(429, "FILE_TRANSFER_QUOTA", "سهمیه یا تعداد انتقال‌های هم‌زمان این نشست تکمیل شده است");
       }
+      const ready = await markTransferReady(db, transfer.id, hashed.sizeBytes, hashed.sha256);
+      if (!ready) throw conflict("وضعیت انتقال فایل معتبر نیست", "TRANSFER_STATE_INVALID");
       const expiry = transferTokenExpiry();
       const token = buildTransferToken(config, ready, expiry.expiresAt);
       const sent = sendFileRequest(hub, session.host_id, {
@@ -298,20 +423,57 @@ export async function registerFileTransferRoutes(
         sessionId: session.id,
         transferId: ready.id,
         direction: "upload",
-        path: name.filename,
-        filename: name.filename,
+        path: ready.filename,
+        filename: ready.filename,
         url: transferAgentUrl(ready.id, token),
-        sha256: received.sha256,
-        sizeBytes: received.sizeBytes,
-        overwrite,
+        sha256: hashed.sha256,
+        sizeBytes: hashed.sizeBytes,
+        overwrite: ready.overwrite,
         expiresAt: expiry.expiresAt.toISOString(),
       });
       if (!sent) {
         await recordFailure(db, config, ready, "HOST_OFFLINE");
         throw serviceUnavailable("میزبان این نشست آفلاین است", "HOST_OFFLINE");
       }
-      await auditFileRequested(db, ready, { id: auth.user.id, label: auth.user.email }, ip, ua);
+      await auditFileRequested(db, ready, { id: auth.user.id, label: auth.user.email }, clientIp(req), userAgent(req));
       return reply.code(201).send({ transfer: transferToJson(ready) });
+    },
+  );
+
+  // Cancels a queued or in-flight transfer. The one-time agent token is bound
+  // to the pending row, so an agent that has not claimed it can no longer do so.
+  app.post(
+    "/api/v1/portal/sessions/:id/files/:transferId/cancel",
+    { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } },
+    async (req, reply) => {
+      assertCsrf(req);
+      const auth = requirePasswordCurrent(req);
+      const params = req.params as { id: string; transferId: string };
+      const session = await getSessionForUser(db, auth.user.id, params.id);
+      if (!session) throw notFound("نشست یافت نشد");
+      const cancelled = await cancelTransfer(db, params.transferId, session.id, auth.user.id);
+      if (!cancelled) {
+        const existing = await getTransfer(db, params.transferId);
+        if (!existing || existing.session_id !== session.id || existing.user_id !== auth.user.id) {
+          throw notFound("انتقال فایل یافت نشد");
+        }
+        throw conflict("این انتقال دیگر قابل لغو نیست", "TRANSFER_NOT_CANCELLABLE");
+      }
+      await removeSpoolFile(config, cancelled.id);
+      await recordAudit(db, {
+        orgId: cancelled.org_id,
+        category: "file",
+        actorType: "user",
+        actorId: auth.user.id,
+        actorLabel: auth.user.email,
+        action: "file.cancelled",
+        objectType: "file_transfer",
+        objectId: cancelled.id,
+        ip: clientIp(req),
+        userAgent: userAgent(req),
+        detail: { sessionId: session.id, direction: cancelled.direction, filename: cancelled.filename },
+      });
+      return reply.send({ transfer: transferToJson(cancelled) });
     },
   );
 
@@ -423,6 +585,33 @@ export async function registerFileTransferRoutes(
     const info = await stat(path).catch(() => null);
     if (!info || !info.isFile()) {
       throw new ApiError(410, "FILE_EXPIRED", "فایل موقت منقضی شده است؛ لطفاً دوباره درخواست دهید");
+    }
+    const preview = (req.query as { preview?: string }).preview === "1";
+    if (preview) {
+      // Preview only known-safe text and image types: the bytes come from the
+      // host and must never be executed by this origin.
+      const contentType = previewContentType(transfer.filename);
+      if (!contentType) throw new ApiError(415, "FILE_PREVIEW_UNSUPPORTED", "پیش‌نمایش این نوع فایل پشتیبانی نمی‌شود");
+      const length = Math.min(info.size, PREVIEW_MAX_BYTES);
+      await recordAudit(db, {
+        orgId: transfer.org_id,
+        category: "file",
+        actorType: "user",
+        actorId: auth.user.id,
+        actorLabel: auth.user.email,
+        action: "file.previewed",
+        objectType: "file_transfer",
+        objectId: transfer.id,
+        ip: clientIp(req),
+        userAgent: userAgent(req),
+        detail: { sessionId: session.id, direction: "download", filename: transfer.filename, bytes: length },
+      });
+      reply.header("content-type", contentType);
+      reply.header("content-length", String(length));
+      reply.header("content-disposition", "inline");
+      reply.header("content-security-policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'");
+      reply.header("x-content-type-options", "nosniff");
+      return reply.send(createReadStream(path, { end: length - 1 }));
     }
     await recordAudit(db, {
       orgId: transfer.org_id,
@@ -576,7 +765,11 @@ export async function registerFileTransferRoutes(
         throw new ApiError(400, "FILE_HASH_MISMATCH", "چک‌سام فایل مطابقت ندارد");
       }
       const completed = await completeTransfer(db, transfer.id, received.sizeBytes, received.sha256);
-      if (!completed) throw conflict("وضعیت انتقال فایل معتبر نیست", "TRANSFER_STATE_INVALID");
+      if (!completed) {
+        // The owner cancelled while the bytes were in flight; do not keep the spool.
+        await removeSpoolFile(config, transfer.id);
+        throw conflict("وضعیت انتقال فایل معتبر نیست", "TRANSFER_STATE_INVALID");
+      }
       await recordAudit(db, {
         orgId: completed.org_id,
         category: "file",

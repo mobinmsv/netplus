@@ -18,8 +18,8 @@
 - [ ] T013-07 Audio output/microphone redirection.
 - [ ] T013-08 Smart card/USB/printer redirection where supported.
 - [ ] T013-09 Clipboard image/file payloads (text is implemented).
-- [ ] T013-10 Malware/DLP/content scanning and file preview.
-- [ ] T013-11 Resumable/parallel transfers and cancellation UI.
+- [ ] T013-10 Malware/DLP/content scanning and file preview. (2026-12-06: capped text/image preview delivered; malware/DLP/content scanning remains.)
+- [x] T013-11 Resumable/parallel transfers and cancellation UI. (2026-12-06: chunked resume with server-confirmed offsets and owner cancellation delivered; parallel chunks are not.)
 - [ ] T013-12 Shared spool/HA and per-org storage quota.
 
 ## Evidence rule

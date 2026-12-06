@@ -50,7 +50,7 @@
 - [x] T004-30 [US3] Document flow, policy table, token design, threat model and gaps in `docs/FILE_TRANSFER.md`.
 - [ ] T004-31 [US3] Drive redirection/virtual drive letters and Open/Save dialog integration.
 - [ ] T004-32 [US3] Antivirus/content disarm/DLP and file-type sniffing.
-- [ ] T004-33 [US3] Preview, resumable/parallel chunks, cancellation UI and admin transfer history.
+- [ ] T004-33 [US3] Preview, resumable/parallel chunks, cancellation UI and admin transfer history. (2026-12-06: chunked resume, cancellation UI and a capped inert preview are delivered and tested; parallel chunks and admin transfer history remain.)
 - [ ] T004-34 [US3] Per-org disk quota and shared spool/HA for multi-instance control planes.
 - [ ] T004-35 [US3] Real-application file-dialog acceptance and browser/physical-device E2E.
 

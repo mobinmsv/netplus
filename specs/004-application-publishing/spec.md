@@ -86,7 +86,7 @@ The owner of a running session uploads a file to an agent-managed per-session di
 - **FR-012**: System MUST use one-time HMAC-signed transfer URLs bound to transfer/session/host/direction/expiry; the agent MUST resolve relative URLs against its pinned control-plane origin and MUST reject absolute/`//` URLs.
 - **FR-013**: System MUST enforce one-time token use through an atomic database state transition, not only signature validation.
 - **FR-014**: System MUST audit file request/denial/completion/failure without file content or token material.
-- **FR-015**: Drive redirection, virtual drive letters, malware/DLP/content scanning, preview, resumable/cancel transfers, admin transfer browsing, per-org quota and shared spool/HA MUST remain visibly unimplemented.
+- **FR-015**: Drive redirection, virtual drive letters, malware/DLP/content scanning, admin transfer browsing, per-org quota and shared spool/HA MUST remain visibly unimplemented. Resumable/cancel transfers and a capped inert preview are delivered and tested (see `docs/FILE_TRANSFER.md`).
 
 ### Key Entities
 

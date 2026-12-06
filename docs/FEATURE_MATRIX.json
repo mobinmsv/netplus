@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T20:22:17+03:30",
+  "generatedAt": "2026-12-06T21:24:17+03:30",
   "referenceProduct": "TSplus Remote Access",
   "referenceVersion": "19.50.0.0 (docs v19)",
   "securityReference": "TSplus Advanced Security 7.5.0.0",
@@ -2297,8 +2297,8 @@
       "integrationTest": "",
       "e2eTest": "",
       "securityTest": "",
-      "acceptance": "Server-mediated upload/download vertical slice tested with policy enforcement and agent path confinement; no drive redirection",
-      "limitations": "Not drive redirection; no virtual drive/drive letters, malware/DLP, preview, resume/cancel or shared spool",
+      "acceptance": "Server-mediated upload/download vertical slice with chunked resumable upload, owner cancellation, capped inert preview, policy enforcement and agent path confinement (11 integration tests, 3 new on 2026-12-06); no drive redirection",
+      "limitations": "Not drive redirection; no virtual drive/drive letters, malware/DLP/content scanning, shared spool or admin transfer browser. Resume is per-file re-selection, not a persisted file handle; preview is text/image only",
       "blocker": "B-12",
       "parity": "Partial vertical slice"
     },

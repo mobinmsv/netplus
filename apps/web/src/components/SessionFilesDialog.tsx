@@ -2,6 +2,7 @@ import * as React from "react";
 import {
   CheckCircle2,
   Download,
+  Eye,
   FileUp,
   FolderDown,
   Loader2,
@@ -23,10 +24,13 @@ import {
 } from "@netplus/ui";
 import {
   ApiError,
+  cancelSessionTransfer,
   downloadSessionTransfer,
   getSessionFiles,
+  previewSessionTransfer,
   requestSessionDownload,
   uploadSessionFile,
+  type SessionTransferPreview,
 } from "../lib/api";
 import { formatDate } from "../lib/format";
 import { useI18n } from "../lib/i18n";
@@ -77,6 +81,9 @@ export function SessionFilesDialog({ open, onOpenChange, sessionId }: SessionFil
   const [downloadPath, setDownloadPath] = React.useState("");
   const [requesting, setRequesting] = React.useState(false);
   const [downloadingId, setDownloadingId] = React.useState<string | null>(null);
+  const [cancellingId, setCancellingId] = React.useState<string | null>(null);
+  const [previewingId, setPreviewingId] = React.useState<string | null>(null);
+  const [preview, setPreview] = React.useState<{ id: string; data: SessionTransferPreview } | null>(null);
   const fileInput = React.useRef<HTMLInputElement>(null);
   const requestRef = React.useRef(0);
 
@@ -103,6 +110,7 @@ export function SessionFilesDialog({ open, onOpenChange, sessionId }: SessionFil
     setSelectedFile(null);
     setUploadProgress(null);
     setDownloadPath("");
+    setPreview(null);
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, sessionId]);
@@ -165,6 +173,48 @@ export function SessionFilesDialog({ open, onOpenChange, sessionId }: SessionFil
       toast({ title: "درخواست دریافت ناموفق بود", description: message, variant: "error" });
     } finally {
       setRequesting(false);
+    }
+  };
+
+  // Revoke the previous image preview (or the one on unmount) so blob URLs do
+  // not accumulate while the dialog stays open.
+  React.useEffect(() => {
+    if (preview?.data.kind !== "image") return;
+    const url = preview.data.url;
+    return () => URL.revokeObjectURL(url);
+  }, [preview]);
+
+  const handleCancel = async (transfer: SessionFileTransfer) => {
+    setCancellingId(transfer.id);
+    try {
+      await cancelSessionTransfer(sessionId, transfer.id);
+      toast({ title: "انتقال فایل لغو شد", description: transfer.filename, variant: "success" });
+      setPreview((current) => (current?.id === transfer.id ? null : current));
+      await load();
+    } catch (error) {
+      toast({
+        title: "لغو انتقال ناموفق بود",
+        description: error instanceof Error ? error.message : "خطای نامشخص",
+        variant: "error",
+      });
+    } finally {
+      setCancellingId(null);
+    }
+  };
+
+  const handlePreview = async (transfer: SessionFileTransfer) => {
+    if (preview?.id === transfer.id) {
+      setPreview(null);
+      return;
+    }
+    setPreviewingId(transfer.id);
+    try {
+      setPreview({ id: transfer.id, data: await previewSessionTransfer(sessionId, transfer.id) });
+    } catch (error) {
+      const message = error instanceof ApiError || error instanceof Error ? error.message : "پیش‌نمایش فایل ناموفق بود";
+      toast({ title: "پیش‌نمایش فایل ناموفق بود", description: message, variant: "error" });
+    } finally {
+      setPreviewingId(null);
     }
   };
 
@@ -372,8 +422,21 @@ export function SessionFilesDialog({ open, onOpenChange, sessionId }: SessionFil
                         <XCircle className="size-3" /> {transfer.error}
                       </p>
                     )}
+                    {(transfer.status === "pending" || transfer.status === "in_progress") && (
+                      <div className="mt-1.5">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void handleCancel(transfer)}
+                          disabled={cancellingId === transfer.id}
+                        >
+                          {cancellingId === transfer.id ? <Loader2 className="animate-spin" /> : <XCircle />}
+                          {cancellingId === transfer.id ? "در حال لغو…" : "لغو انتقال"}
+                        </Button>
+                      </div>
+                    )}
                     {transfer.direction === "download" && transfer.status === "completed" && (
-                      <div className="mt-1.5 flex items-center gap-2">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
                         <Button
                           size="sm"
                           variant="outline"
@@ -383,11 +446,39 @@ export function SessionFilesDialog({ open, onOpenChange, sessionId }: SessionFil
                           {downloadingId === transfer.id ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
                           {downloadingId === transfer.id ? "در حال دانلود…" : "دانلود فایل"}
                         </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void handlePreview(transfer)}
+                          disabled={previewingId === transfer.id}
+                          aria-expanded={preview?.id === transfer.id}
+                        >
+                          {previewingId === transfer.id ? <Loader2 className="animate-spin" /> : <Eye />}
+                          {preview?.id === transfer.id ? "بستن پیش‌نمایش" : "پیش‌نمایش"}
+                        </Button>
                         {data.limits.retentionMinutes > 0 && (
                           <span className="text-[10px] text-muted-foreground">
                             نگه‌داری موقت تا {data.limits.retentionMinutes} دقیقه
                           </span>
                         )}
+                      </div>
+                    )}
+                    {preview?.id === transfer.id && (
+                      <div className="mt-2 rounded-control border border-border bg-background/70 p-2">
+                        {preview.data.kind === "image" ? (
+                          <img
+                            src={preview.data.url}
+                            alt={`پیش‌نمایش ${transfer.filename}`}
+                            className="mx-auto max-h-64 max-w-full object-contain"
+                          />
+                        ) : (
+                          <pre dir="ltr" className="max-h-64 overflow-auto whitespace-pre-wrap break-all text-left font-mono text-[10px] leading-5">
+                            {preview.data.text || "فایل خالی است."}
+                          </pre>
+                        )}
+                        <p className="mt-1 text-[10px] text-muted-foreground">
+                          حداکثر ۵۱۲ کیلوبایت اول فایل؛ محتوای کامل با دانلود دریافت می‌شود.
+                        </p>
                       </div>
                     )}
                   </li>

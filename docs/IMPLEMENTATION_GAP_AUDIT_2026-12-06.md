@@ -45,7 +45,7 @@ evidence snapshot for this date).
 | ENF-006 | Restricted launches now use the AppContainer file boundary; per-session directory DACL provisioning remains | The ACL-only lab fallback still shares the user SID; Open/Save dialogs and same-user access outside the session directory are not separately verified |
 | HOST-009, HOST-010 | WiX MSI with `ServiceInstall`, NSIS setup/portable builds | Unsigned, never installed on a clean VM, service start/stop/enroll unverified; Session-0 supervisor still parked (`.data/wip/p041`) |
 | REF-017, REF-018 | Sandboxed Electron shell + unsigned installers | Code signing, auto-update/rollback, clean-VM install matrix |
-| REF-006 | Server-mediated upload/download, one-time tokens, path confinement, 8 integration tests | No resume/cancel, preview, AV/DLP, drive letters, shared spool, admin transfer browser |
+| REF-006 | Server-mediated upload/download, one-time tokens, path confinement; chunked resumable upload, owner cancellation and a 512 KB inert text/image preview added 2026-12-06 (11 integration tests) | No AV/DLP/content scanning, drive letters, shared spool or admin transfer browser; resume needs the file to be re-selected after a reload |
 | UI-011 | supplemental axe sweep now covers 15 routes incl. `/admin/sessions/:id/observe` and passes; observer warning strip fixed to `--warning` tokens after axe found a contrast violation | No screen-reader audit; the session-canvas keyboard-capture test is stale after the RemoteApp shell change and currently fails |
 | COMP-003 | `docs/COMPATIBILITY_MATRIX.md` | Most classes (Office, .NET/WPF, Electron, UWP) are `NOT TESTED` |
 

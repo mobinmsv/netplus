@@ -110,55 +110,136 @@ export interface UploadedTransferResponse {
   transfer: import("./types").SessionFileTransfer;
 }
 
+const UPLOAD_CHUNK_BYTES = 4 * 1024 * 1024;
+const UPLOAD_MAX_RETRIES = 3;
+
 /**
- * Uploads a file as a raw body. XHR is used instead of fetch because it is the
- * only browser API that exposes upload progress; the API verifies the SHA-256
- * header before the host agent ever sees the bytes.
+ * Chunked resumable upload. The server is the only source of truth for how
+ * many bytes it accepted, so a retry continues at the confirmed offset instead
+ * of restarting the file.
  */
-export function uploadSessionFile(
+function xhrUploadRequest<T>(
+  method: string,
+  url: string,
+  body: Blob | null,
+  headers: Record<string, string>,
+  onProgress?: (loaded: number) => void,
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, url);
+    xhr.withCredentials = true;
+    for (const [key, value] of Object.entries(headers)) xhr.setRequestHeader(key, value);
+    const csrf = readCsrfCookie();
+    if (csrf) xhr.setRequestHeader("x-csrf-token", csrf);
+    if (body) {
+      xhr.setRequestHeader("content-type", "application/octet-stream");
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) onProgress?.(event.loaded);
+      };
+    }
+    xhr.onerror = () => reject(new ApiError(0, "NETWORK_ERROR", "ارتباط با سرور قطع شد"));
+    xhr.onload = () => {
+      if (xhr.status === 401) window.dispatchEvent(new CustomEvent("np:unauthorized"));
+      let parsed: unknown = null;
+      try {
+        parsed = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {
+        parsed = null;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(parsed as T);
+        return;
+      }
+      const error = (parsed as { error?: { code?: string; message?: string; details?: unknown } } | null)?.error;
+      reject(new ApiError(xhr.status, error?.code ?? "UPLOAD_FAILED", error?.message ?? "بارگذاری فایل ناموفق بود", error?.details));
+    };
+    xhr.send(body ?? undefined);
+  });
+}
+
+export async function uploadSessionFile(
   sessionId: string,
   file: File,
   overwrite: boolean,
   onProgress?: (loaded: number, total: number) => void,
 ): Promise<UploadedTransferResponse> {
-  return new Promise((resolve, reject) => {
-    void (async () => {
-      try {
-        const sha256 = await sha256Hex(await file.arrayBuffer());
-        const xhr = new XMLHttpRequest();
-        xhr.open("POST", `/api/v1/portal/sessions/${encodeURIComponent(sessionId)}/files/upload`);
-        xhr.withCredentials = true;
-        xhr.setRequestHeader("content-type", "application/octet-stream");
-        xhr.setRequestHeader("x-file-name", encodeURIComponent(file.name));
-        xhr.setRequestHeader("x-file-sha256", sha256);
-        if (overwrite) xhr.setRequestHeader("x-file-overwrite", "1");
-        const csrf = readCsrfCookie();
-        if (csrf) xhr.setRequestHeader("x-csrf-token", csrf);
-        xhr.upload.onprogress = (event) => {
-          if (event.lengthComputable) onProgress?.(event.loaded, event.total);
-        };
-        xhr.onerror = () => reject(new ApiError(0, "NETWORK_ERROR", "ارتباط با سرور قطع شد"));
-        xhr.onload = () => {
-          if (xhr.status === 401) window.dispatchEvent(new CustomEvent("np:unauthorized"));
-          let parsed: unknown = null;
-          try {
-            parsed = xhr.responseText ? JSON.parse(xhr.responseText) : null;
-          } catch {
-            parsed = null;
-          }
-          if (xhr.status >= 200 && xhr.status < 300) {
-            resolve(parsed as UploadedTransferResponse);
-            return;
-          }
-          const error = (parsed as { error?: { code?: string; message?: string } } | null)?.error;
-          reject(new ApiError(xhr.status, error?.code ?? "UPLOAD_FAILED", error?.message ?? "بارگذاری فایل ناموفق بود"));
-        };
-        xhr.send(file);
-      } catch (error) {
-        reject(error);
+  const sha256 = await sha256Hex(await file.arrayBuffer());
+  const base = `/api/v1/portal/sessions/${encodeURIComponent(sessionId)}/files/uploads`;
+  const start = await xhrUploadRequest<{ transfer: import("./types").SessionFileTransfer; uploadedBytes: number }>(
+    "POST",
+    base,
+    null,
+    {
+      "x-file-name": encodeURIComponent(file.name),
+      "x-file-sha256": sha256,
+      "x-file-size": String(file.size),
+      ...(overwrite ? { "x-file-overwrite": "1" } : {}),
+    },
+  );
+  let offset = Math.min(start.uploadedBytes, file.size);
+  let retries = 0;
+  while (offset < file.size) {
+    const end = Math.min(file.size, offset + UPLOAD_CHUNK_BYTES);
+    try {
+      const result = await xhrUploadRequest<{ receivedBytes: number }>(
+        "PUT",
+        `${base}/${start.transfer.id}`,
+        file.slice(offset, end),
+        { "x-file-offset": String(offset) },
+        (loaded) => onProgress?.(Math.min(file.size, offset + loaded), file.size),
+      );
+      offset = Math.min(result.receivedBytes, file.size);
+      retries = 0;
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "FILE_OFFSET_MISMATCH") {
+        const received = (error.details as { receivedBytes?: unknown } | undefined)?.receivedBytes;
+        if (typeof received === "number" && received >= 0 && received <= file.size) {
+          offset = received;
+          continue;
+        }
       }
-    })();
-  });
+      if (error instanceof ApiError && error.status > 0 && error.status < 500 && error.code !== "RATE_LIMITED") throw error;
+      retries += 1;
+      if (retries > UPLOAD_MAX_RETRIES) throw error;
+    }
+  }
+  onProgress?.(file.size, file.size);
+  return xhrUploadRequest<UploadedTransferResponse>("POST", `${base}/${start.transfer.id}/complete`, null, {});
+}
+
+export const cancelSessionTransfer = (sessionId: string, transferId: string) =>
+  post<UploadedTransferResponse>(
+    `/portal/sessions/${encodeURIComponent(sessionId)}/files/${encodeURIComponent(transferId)}/cancel`,
+    {},
+  );
+
+export type SessionTransferPreview = { kind: "text"; text: string } | { kind: "image"; url: string };
+
+/** First 512 KB only; the API decides which types may be rendered inline. */
+export async function previewSessionTransfer(sessionId: string, transferId: string): Promise<SessionTransferPreview> {
+  const response = await fetch(
+    `/api/v1/portal/sessions/${encodeURIComponent(sessionId)}/files/${encodeURIComponent(transferId)}/content?preview=1`,
+    { credentials: "include" },
+  );
+  if (response.status === 401) window.dispatchEvent(new CustomEvent("np:unauthorized"));
+  if (!response.ok) {
+    let code = "PREVIEW_FAILED";
+    let message = "پیش‌نمایش فایل ناموفق بود";
+    try {
+      const body = (await response.json()) as { error?: { code?: string; message?: string } };
+      code = body.error?.code ?? code;
+      message = body.error?.message ?? message;
+    } catch {
+      /* non-JSON error body */
+    }
+    throw new ApiError(response.status, code, message);
+  }
+  const contentType = response.headers.get("content-type") ?? "";
+  if (contentType.startsWith("image/")) {
+    return { kind: "image", url: URL.createObjectURL(await response.blob()) };
+  }
+  return { kind: "text", text: await response.text() };
 }
 
 export const getSessionFiles = (sessionId: string) =>

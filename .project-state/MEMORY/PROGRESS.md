@@ -111,3 +111,19 @@ Do not treat the installer/authorization matrix as production-ready.
   RemoteApp shell hides the canvas until the first real frame, and `tests/e2e/desktop-shell.spec.ts`
   fails 9/9 because its mocked pages redirect to /login. Both need a repair pass; the AGENTS.md
   "8 E2E passing" claim is stale until then.
+
+## 2026-12-06 — REF-006 chunked resume, cancel and inert preview
+
+- Upload protocol split into create/resume → append chunk → complete. The server
+  is the source of truth for the accepted offset; a stale offset returns
+  `FILE_OFFSET_MISMATCH` with `details.receivedBytes`, and the browser continues
+  from there. The final SHA-256 and size are verified before the agent is asked
+  to fetch the spool.
+- Owner cancellation (`POST /files/:transferId/cancel`) deletes the spool and
+  closes the one-time token's window; a download callback that loses the race no
+  longer leaves a spool file behind.
+- Preview (`?preview=1`) is allow-listed by extension to text/plain and four
+  image types, capped at 512 KB, served inline with nosniff + sandbox CSP, and
+  audited as `file.previewed`. HTML/SVG/PDF remain attachments.
+- Tests: 3 new integration tests (11 total in the file), zero-file roundtrip
+  covered; `pnpm test` 534 passed / 2 skipped; typecheck green.

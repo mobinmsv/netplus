@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -60,12 +61,45 @@ describe("server-mediated session file transfer", () => {
   let clipboardWsToken: string;
   let userId: string;
 
-  const upload = async (sessionId: string, filename: string, bytes: Uint8Array, extra: Record<string, string> = {}) =>
-    user.postRaw<{ transfer?: HistoryTransfer; error?: { code?: string } }>(
-      `/api/v1/portal/sessions/${sessionId}/files/upload`,
-      bytes,
-      { "x-file-name": filename, "x-file-sha256": sha256(bytes), ...extra },
-    );
+  interface UploadResponse {
+    transfer?: HistoryTransfer;
+    uploadedBytes?: number;
+    error?: { code?: string; message?: string; details?: { receivedBytes?: number } };
+  }
+
+  const createUpload = (sessionId: string, filename: string, bytes: Uint8Array, extra: Record<string, string> = {}) =>
+    user.postRaw<UploadResponse>(`/api/v1/portal/sessions/${sessionId}/files/uploads`, Buffer.alloc(0), {
+      "x-file-name": filename,
+      "x-file-sha256": sha256(bytes),
+      "x-file-size": String(bytes.byteLength),
+      ...extra,
+    });
+
+  const uploadPath = (sessionId: string, transferId: string) =>
+    `/api/v1/portal/sessions/${sessionId}/files/uploads/${transferId}`;
+
+  // The whole suite uses the chunked protocol; tiny payloads are one chunk.
+  const upload = async (
+    sessionId: string,
+    filename: string,
+    bytes: Uint8Array,
+    extra: Record<string, string> = {},
+  ) => {
+    const created = await createUpload(sessionId, filename, bytes, extra);
+    if (created.status !== 200 && created.status !== 201) return created;
+    const transferId = created.data.transfer!.id;
+    const chunkBytes = 64 * 1024;
+    let offset = created.data.uploadedBytes ?? 0;
+    while (offset < bytes.byteLength) {
+      const end = Math.min(bytes.byteLength, offset + chunkBytes);
+      const chunk = await user.putRaw<UploadResponse>(uploadPath(sessionId, transferId), bytes.subarray(offset, end), {
+        "x-file-offset": String(offset),
+      });
+      if (chunk.status !== 200) return chunk;
+      offset = chunk.data.receivedBytes ?? end;
+    }
+    return user.post<UploadResponse>(`${uploadPath(sessionId, transferId)}/complete`, {});
+  };
 
   const history = (sessionId: string) => user.get<HistoryResponse>(`/api/v1/portal/sessions/${sessionId}/files`);
 
@@ -400,6 +434,137 @@ describe("server-mediated session file transfer", () => {
     } finally {
       socket.close();
     }
+  });
+
+
+  it("resumes a multi-chunk upload at the server-confirmed offset", async () => {
+    const bytes = Buffer.from(Array.from({ length: 5000 }, (_, index) => index % 251));
+    const created = await createUpload(bothSession, "resume.txt", bytes);
+    expect(created.status, JSON.stringify(created.data)).toBe(201);
+    const transferId = created.data.transfer!.id;
+    expect(created.data.uploadedBytes).toBe(0);
+
+    const first = await user.putRaw<UploadResponse>(uploadPath(bothSession, transferId), bytes.subarray(0, 2000), {
+      "x-file-offset": "0",
+    });
+    expect(first.status, JSON.stringify(first.data)).toBe(200);
+    expect(first.data.receivedBytes).toBe(2000);
+
+    // A stale/duplicate offset is rejected with the real accepted byte count
+    // instead of silently corrupting the spool.
+    const wrongOffset = await user.putRaw<UploadResponse>(
+      uploadPath(bothSession, transferId),
+      bytes.subarray(2000, 3000),
+      { "x-file-offset": "0" },
+    );
+    expect(wrongOffset.status).toBe(409);
+    expect(wrongOffset.data.error?.code).toBe("FILE_OFFSET_MISMATCH");
+    expect(wrongOffset.data.error?.details?.receivedBytes).toBe(2000);
+
+    const earlyComplete = await user.post<UploadResponse>(`${uploadPath(bothSession, transferId)}/complete`, {});
+    expect(earlyComplete.status).toBe(409);
+    expect(earlyComplete.data.error?.code).toBe("FILE_INCOMPLETE");
+
+    // Re-requesting the same file resumes the same row and offset.
+    const resumed = await createUpload(bothSession, "resume.txt", bytes);
+    expect(resumed.status).toBe(200);
+    expect(resumed.data.transfer!.id).toBe(transferId);
+    expect(resumed.data.uploadedBytes).toBe(2000);
+
+    const rest = await user.putRaw<UploadResponse>(uploadPath(bothSession, transferId), bytes.subarray(2000), {
+      "x-file-offset": "2000",
+    });
+    expect(rest.status).toBe(200);
+    expect(rest.data.receivedBytes).toBe(bytes.byteLength);
+
+    const done = await user.post<UploadResponse>(`${uploadPath(bothSession, transferId)}/complete`, {});
+    expect(done.status, JSON.stringify(done.data)).toBe(201);
+    expect(done.data.transfer!.sha256).toBe(sha256(bytes));
+    const completed = await waitForStatus(bothSession, transferId, ["completed"]);
+    expect(completed.sizeBytes).toBe(bytes.byteLength);
+    const uploaded = await waitUntil(() => agent.fileUploads.find((entry) => entry.transferId === transferId));
+    expect(uploaded.bytes.equals(bytes)).toBe(true);
+
+    // A zero-byte file has no chunk and no spool until completion.
+    const empty = await upload(bothSession, "empty.txt", Buffer.alloc(0));
+    expect(empty.status, JSON.stringify(empty.data)).toBe(201);
+    const emptyDone = await waitForStatus(bothSession, empty.data.transfer!.id, ["completed"]);
+    expect(emptyDone.sizeBytes).toBe(0);
+  });
+
+  it("cancels an active transfer, removes its spool and refuses later chunks", async () => {
+    const bytes = Buffer.from("cancel this transfer", "utf8");
+    const created = await createUpload(bothSession, "cancel.txt", bytes);
+    expect(created.status).toBe(201);
+    const transferId = created.data.transfer!.id;
+    const part = await user.putRaw<UploadResponse>(uploadPath(bothSession, transferId), bytes.subarray(0, 4), {
+      "x-file-offset": "0",
+    });
+    expect(part.status).toBe(200);
+
+    const cancelled = await user.post<UploadResponse>(
+      `/api/v1/portal/sessions/${bothSession}/files/${transferId}/cancel`,
+      {},
+    );
+    expect(cancelled.status, JSON.stringify(cancelled.data)).toBe(200);
+    expect(cancelled.data.transfer!.status).toBe("cancelled");
+    expect(existsSync(join(server.config.fileTransferDir, `${transferId}.bin`))).toBe(false);
+
+    const later = await user.putRaw<UploadResponse>(uploadPath(bothSession, transferId), bytes.subarray(4), {
+      "x-file-offset": "4",
+    });
+    expect(later.status).toBe(409);
+    expect(later.data.error?.code).toBe("TRANSFER_NOT_ACTIVE");
+
+    const finished = await upload(bothSession, "cancel-finished.txt", Buffer.from("finished", "utf8"));
+    expect(finished.status, JSON.stringify(finished.data)).toBe(201);
+    await waitForStatus(bothSession, finished.data.transfer!.id, ["completed"]);
+    const tooLate = await user.post<UploadResponse>(
+      `/api/v1/portal/sessions/${bothSession}/files/${finished.data.transfer!.id}/cancel`,
+      {},
+    );
+    expect(tooLate.status).toBe(409);
+    expect(tooLate.data.error?.code).toBe("TRANSFER_NOT_CANCELLABLE");
+
+    const audit = await waitUntil(async () => {
+      const rows = await server.db.query<{ action: string }>(
+        "SELECT action FROM audit_events WHERE action='file.cancelled' AND object_id=$1",
+        [transferId],
+      );
+      return rows.rows.length > 0 ? rows.rows : null;
+    });
+    expect(audit).toHaveLength(1);
+  });
+
+  it("serves a capped inline preview for a text download", async () => {
+    const filePath = join(downloadDir, "preview-note.txt");
+    const bytes = Buffer.from(`preview body\n${"x".repeat(600 * 1024)}`, "utf8");
+    await writeFile(filePath, bytes);
+    agent.setDownloadFile(filePath, bytes);
+    const request = await user.post<{ transfer?: HistoryTransfer }>(
+      `/api/v1/portal/sessions/${bothSession}/files/download`,
+      { path: filePath },
+    );
+    expect(request.status, JSON.stringify(request.data)).toBe(201);
+    const transferId = request.data.transfer!.id;
+    await waitForStatus(bothSession, transferId, ["completed"]);
+
+    const preview = await user.getBytes(`/api/v1/portal/sessions/${bothSession}/files/${transferId}/content?preview=1`);
+    expect(preview.status).toBe(200);
+    expect(preview.bytes.length).toBe(512 * 1024);
+    expect(preview.headers.get("content-type")).toContain("text/plain");
+    expect(preview.headers.get("content-disposition")).toBe("inline");
+    expect(preview.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(preview.bytes.subarray(0, 11).toString("utf8")).toBe("preview bod");
+
+    const audit = await waitUntil(async () => {
+      const rows = await server.db.query<{ action: string }>(
+        "SELECT action FROM audit_events WHERE action='file.previewed' AND object_id=$1",
+        [transferId],
+      );
+      return rows.rows.length > 0 ? rows.rows : null;
+    });
+    expect(audit).toHaveLength(1);
   });
 
   it("denies file clipboard paste when the clipboard policy is disabled", async () => {

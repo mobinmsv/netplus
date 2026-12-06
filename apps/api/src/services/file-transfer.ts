@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { createWriteStream } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, rm, stat, readdir } from "node:fs/promises";
 import { once } from "node:events";
 import { dirname, join } from "node:path";
@@ -326,6 +326,112 @@ export async function markTransferReady(
       WHERE id=$1 AND status='in_progress' AND direction='upload'
       RETURNING ${TRANSFER_COLUMNS}`,
     [transferId, sizeBytes, sha256],
+  );
+  return result.rows[0] ?? null;
+}
+
+export class SpoolOffsetError extends Error {
+  readonly code = "FILE_OFFSET_MISMATCH";
+  constructor(readonly receivedBytes: number) {
+    super("Spool offset mismatch");
+  }
+}
+
+/** Appends one resumable-upload chunk at the exact confirmed offset. */
+export async function appendChunkToSpool(
+  targetPath: string,
+  offset: number,
+  stream: Readable,
+  maxBytes: number,
+): Promise<{ receivedBytes: number }> {
+  // shortcut: the offset check is stat-then-open, so two concurrent appends at
+  // the same offset could interleave. The final SHA-256 check rejects the
+  // result; add a per-transfer lock if parallel appends are ever allowed.
+  let current = 0;
+  try {
+    current = (await stat(targetPath)).size;
+  } catch {
+    current = 0;
+  }
+  if (offset !== current) throw new SpoolOffsetError(current);
+  await mkdir(dirname(targetPath), { recursive: true, mode: 0o700 });
+  const output = createWriteStream(targetPath, { flags: offset === 0 ? "w" : "r+", start: offset, mode: 0o600 });
+  let received = offset;
+  try {
+    for await (const chunk of stream) {
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
+      received += bytes.length;
+      if (received > maxBytes) {
+        stream.destroy();
+        throw Object.assign(new Error("file too large"), { code: "FILE_TOO_LARGE" });
+      }
+      if (!output.write(bytes)) await once(output, "drain");
+    }
+    output.end();
+    await once(output, "finish");
+  } catch (error) {
+    output.destroy();
+    throw error;
+  }
+  return { receivedBytes: received };
+}
+
+/** Hashes the completed spool; the upload is only dispatched after this matches. */
+export async function hashSpoolFile(targetPath: string): Promise<{ sizeBytes: number; sha256: string }> {
+  const hash = createHash("sha256");
+  let sizeBytes = 0;
+  try {
+    for await (const chunk of createReadStream(targetPath)) {
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
+      sizeBytes += bytes.length;
+      hash.update(bytes);
+    }
+  } catch (error) {
+    // An empty upload never writes a spool file; hashing zero bytes is correct.
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  return { sizeBytes, sha256: hash.digest("hex") };
+}
+
+/** Bytes already accepted for a resumable upload (0 when nothing was written). */
+export async function spoolSize(config: RuntimeConfig, transferId: string): Promise<number> {
+  const info = await stat(transferSpoolPath(config, transferId)).catch(() => null);
+  return info?.isFile() ? info.size : 0;
+}
+
+/**
+ * Finds an interrupted upload of the same file so the browser can continue at
+ * the server-confirmed offset instead of resending every byte.
+ */
+export async function findResumableUpload(
+  db: Db,
+  sessionId: string,
+  userId: string,
+  filename: string,
+  sha256: string,
+): Promise<FileTransferRow | null> {
+  const result = await db.query<FileTransferRow>(
+    `SELECT ${TRANSFER_COLUMNS} FROM file_transfers
+      WHERE session_id=$1 AND user_id=$2 AND direction='upload' AND status='in_progress'
+        AND filename=$3 AND detail->>'uploadSha256'=$4
+      ORDER BY created_at DESC LIMIT 1`,
+    [sessionId, userId, filename, sha256],
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function cancelTransfer(
+  db: Db,
+  transferId: string,
+  sessionId: string,
+  userId: string,
+): Promise<FileTransferRow | null> {
+  const result = await db.query<FileTransferRow>(
+    `UPDATE file_transfers
+        SET status='cancelled', error='CANCELLED_BY_USER', completed_at=now()
+      WHERE id=$1 AND session_id=$2 AND user_id=$3 AND status IN ('pending','in_progress')
+      RETURNING ${TRANSFER_COLUMNS}`,
+    [transferId, sessionId, userId],
   );
   return result.rows[0] ?? null;
 }

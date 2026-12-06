@@ -84,7 +84,8 @@ A user expects audio output, microphone, webcam, smart card, USB or printer redi
 - **FR-006**: System MUST keep text clipboard support separate from clipboard image/file payloads; the latter MUST remain unimplemented until a size/type/policy design exists.
 - **FR-007**: System MUST keep audio output, microphone, webcam, smart card, USB and printer redirection unimplemented until native/device acceptance exists.
 - **FR-008**: System MUST NOT claim malware/DLP/content-disarm protection; extension and size checks are not content scanning.
-- **FR-009**: System MUST keep preview, resumable/cancel transfers, an admin transfer browser and admin transfer history unimplemented until delivered and tested.
+- **FR-009**: System MUST keep an admin transfer browser and admin transfer history unimplemented until delivered and tested. Preview (inert text/image, 512 KB cap), chunked resumable transfers and owner cancellation ARE delivered and tested (FR-014a).
+- **FR-014a**: Chunked uploads MUST append only at the server-confirmed offset, MUST keep accepted bytes across a failed chunk, and MUST verify size and SHA-256 before dispatch. Cancellation MUST delete the spool and MUST make the one-time agent token unclaimable.
 - **FR-010**: System MUST keep shared spool/HA and per-organization storage quotas unimplemented until a multi-instance storage design exists.
 - **FR-011**: System MUST fail closed when the transfer root, session ownership, policy or one-time token state is missing/invalid.
 - **FR-012**: System MUST audit transfer request/denial/completion/failure without file content or token material.

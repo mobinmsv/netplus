@@ -49,7 +49,7 @@
 - [x] T006-29 [US3] Unit tests in `tests/unit/agent-file-transfer.test.ts`.
 - [x] T006-30 [US3] Integration path in `tests/integration/file-transfer.test.ts` (6 passed).
 - [x] T006-31 [US3] Real-Windows filesystem smoke in `tests/windows/file-transfer.test.ts` (1 passed, opt-in).
-- [ ] T006-32 [US3] Drive redirection/virtual drive, malware/DLP, preview, resume/cancel and real-app file-dialog acceptance.
+- [ ] T006-32 [US3] Drive redirection/virtual drive, malware/DLP, preview, resume/cancel and real-app file-dialog acceptance. (2026-12-06: chunked resume, cancel and capped inert preview delivered; drive redirection, malware/DLP and real-app dialog acceptance remain.)
 
 ## Phase 6: User Story 4 - Windows service packaging (Priority: P2)
 

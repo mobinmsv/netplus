@@ -8,7 +8,9 @@ Status: **implemented vertical slice, tested against the real API and a protocol
 - Authorization is re-evaluated at transfer time (assignment, deny, schedule, enabled state). The launch-time policy snapshot and the current policy are intersected; neither can widen the other.
 - The control plane enforces `fileTransfer` (`disabled`/`upload`/`download`/`both`), size ceiling, extension allow-list, sanitized basename, session state and host-online state before any bytes move.
 - The host agent re-enforces direction, filename, extension, size and path confinement. It never accepts an executable path or an arbitrary write location from the browser.
-- Upload bytes are fetched by the agent from a one-time HMAC-signed URL, SHA-256 verified, then written with exclusive create (or an explicit user-consented replace).
+- Uploads are chunked: the browser creates a transfer, appends 4 MiB slices at the server-confirmed offset and only then verifies the whole file, so an interrupted upload resumes instead of restarting. The agent fetches the verified spool from a one-time HMAC-signed URL and writes it with exclusive create (or an explicit user-consented replace).
+- A queued or in-flight transfer can be cancelled by its owner; the spool is deleted and the one-time agent token can no longer claim the row. Completed transfers cannot be cancelled.
+- Completed downloads can be previewed in the portal (first 512 KB of text or image files only); everything else is served as an attachment.
 - Download bytes are read only from the real paths under `allowedDirectories` plus the agent-managed session directory, size-capped, hashed locally, and POSTed to a one-time callback URL.
 - Every request, denial, completion and failure is audited without file content or token material. No fake success path exists: the UI shows the row reported by the API.
 - The file clipboard (CF_HDROP) uses the same upload/download path: browser-pasted files are uploaded first and then set as the Windows file list; the remote file list can be read and downloaded without bypassing policy. See the dedicated section below.
@@ -17,9 +19,9 @@ Status: **implemented vertical slice, tested against the real API and a protocol
 
 ### Upload (browser → remote session)
 
-1. `POST /api/v1/portal/sessions/:id/files/upload` with raw `application/octet-stream`, `x-file-name` (percent-encoded UTF-8), `x-file-sha256` and optional `x-file-overwrite: 1`.
-2. The API validates CSRF, session ownership/status/host, policy, name, extension, `content-length`, quota and active-transfer count. It streams the body into `<FILE_TRANSFER_DIR>/<transferId>.bin` while hashing and enforcing the byte cap (the request is not buffered in memory).
-3. A `file_transfers` row moves from `in_progress` to `pending`; the API signs a one-time URL and sends `session.file` to the owning host over the authenticated agent WebSocket.
+1. `POST /api/v1/portal/sessions/:id/files/uploads` with `x-file-name` (percent-encoded UTF-8), `x-file-sha256`, `x-file-size` and optional `x-file-overwrite: 1`. The API validates CSRF, session ownership/status/host, policy, name, extension, declared size, quota and active-transfer count, then creates an `in_progress` row. If an interrupted upload of the same name and hash exists it returns that row and the accepted offset (`200`) instead of a new one.
+2. `PUT /api/v1/portal/sessions/:id/files/uploads/:transferId` with `x-file-offset` and a raw `application/octet-stream` slice. The API re-evaluates policy on every chunk and appends only at the exact confirmed offset; a stale offset returns `409 FILE_OFFSET_MISMATCH` with the real `receivedBytes`. The body is streamed into `<FILE_TRANSFER_DIR>/<transferId>.bin` under the byte cap (never buffered in memory). A failed chunk keeps the accepted bytes for the next attempt.
+3. `POST /api/v1/portal/sessions/:id/files/uploads/:transferId/complete` hashes the whole spool, rejects an incomplete file (`409 FILE_INCOMPLETE`) or a hash mismatch, moves the row to `pending`, signs a one-time URL and sends `session.file` to the owning host over the authenticated agent WebSocket.
 4. The agent `GET`s the relative URL, checks the response size and SHA-256, writes `filename` inside `<fileTransferRoot>/<sessionId>/`, refuses symlinks/directories and refuses overwrite unless the user checked the box.
 5. The agent sends `session.file.result`. The API marks the row `completed` (storing the remote path for the owner's history) or `failed`, removes the spool file and audits.
 
@@ -42,7 +44,7 @@ Status: **implemented vertical slice, tested at protocol/API level, with host-ag
 
 ### Browser → remote (paste files into the session)
 
-1. The browser uploads each chosen file through the existing `POST /api/v1/portal/sessions/:id/files/upload` path. Filename, extension, size, quota, active-transfer, session and host checks are the same as a normal upload; the browser never sends a host path.
+1. The browser uploads each chosen file through the same chunked upload protocol. Filename, extension, size, quota, active-transfer, session and host checks are the same as a normal upload; the browser never sends a host path.
 2. After every upload reaches `completed`, the session WebSocket sends `{ "type": "clipboard.files.paste", "transferIds": [...] }` (maximum 20 ids).
 3. The control plane re-loads every transfer row and verifies that it belongs to this user, session and host, is an upload, is completed and has an agent-reported absolute `remotePath` whose basename matches the transfer. It re-checks the current `fileTransfer` upload direction and extension policy, then sends `session.clipboard.files` with the derived paths.
 4. The host agent re-confines every path to `<fileTransferRoot>/<sessionId>`, rejects symlinks, non-regular files, duplicate paths, extension/size violations and any path outside the session directory. Only then does it set the Windows CF_HDROP file list via `System.Windows.Forms.Clipboard.SetFileDropList` in an STA PowerShell process. The result is a typed `session.clipboard.files.result`; the browser shows success only after that acknowledgment.
@@ -69,7 +71,7 @@ The API audits `clipboard.files_paste`, `clipboard.files_read` and `clipboard.fi
 | Allowed download roots | `policy.allowedDirectories` (empty = none; session directory still available for uploaded files) | Agent real-path containment; API rejects unsafe path shape |
 | Per-session quota | `FILE_TRANSFER_SESSION_QUOTA_MB` (default 1024) | API on request and callback |
 | Active transfers | 5 pending/in-progress per session | API |
-| Request rate | 12 uploads/min and 12 downloads/min per IP, plus the global limiter | API |
+| Request rate | 30 upload starts/min, 600 chunk appends/min, 60 completions/min and 12 downloads/min per IP, plus the global limiter | API |
 | Token lifetime | 600 seconds | HMAC `exp`, checked by API and agent |
 | Spool retention | `FILE_TRANSFER_RETENTION_MINUTES` (default 60) | Sweeper deletes spool files |
 | Stale transfers | 20 minutes pending/in-progress | Sweeper marks `failed` and removes spool |
@@ -87,7 +89,7 @@ The API audits `clipboard.files_paste`, `clipboard.files_read` and `clipboard.fi
 
 ## Audit events
 
-`file.upload_requested`, `file.download_requested`, `file.completed`, `file.failed`, `file.denied`, `file.downloaded`, `file.token_rejected`. Details contain session id, direction, filename, size, SHA-256, error code/reason and overwrite flag; **never file content or token material**.
+`file.upload_requested`, `file.download_requested`, `file.completed`, `file.failed`, `file.denied`, `file.downloaded`, `file.previewed`, `file.cancelled`, `file.token_rejected`. Details contain session id, direction, filename, size, SHA-256, error code/reason and overwrite flag; **never file content or token material**.
 
 ## Threat model and residual gaps
 
@@ -101,7 +103,8 @@ The API audits `clipboard.files_paste`, `clipboard.files_read` and `clipboard.fi
 | Token exfiltration via Host header / SSRF | Relative URL + pinned origin + `redirect: "error"`; absolute/`//` URLs rejected | Reverse proxies must not log query strings; a compromised control plane is out of scope |
 | Oversize upload memory/disk DoS | Streaming spool with byte cap, `content-length` pre-check, quota, active count, rate limit | Spool consumes disk until retention; no per-org disk quota |
 | Tampered bytes | SHA-256 from browser checked by API; agent re-checks; download callback checked by API | A malicious browser can send a wrong hash (it fails); SHA-256 is integrity, not authenticity |
-| Malware / data loss prevention | None | **No antivirus, content disarm, DLP or file-type sniffing.** Extension checks are not content checks. Do not treat this as a security boundary for hostile files. |
+| Untrusted file rendered by the portal | Preview serves only a hard-coded set of text (`text/plain`) and image types, capped at 512 KB, with `nosniff`, `content-disposition: inline` and a sandboxing CSP; HTML/SVG/PDF/Office are never rendered | A malicious image could still exploit a browser decoder bug; the preview is a convenience, not a scanner. Text is shown in a `<pre>` (React-escaped), not as HTML |
+| Malware / data loss prevention | None | **No antivirus, content disarm, DLP or file-type sniffing.** Extension checks (including the preview allow-list) are not content checks. Do not treat this as a security boundary for hostile files. |
 | Drive redirection / remote app file dialogs | None | **Not implemented.** Uploads land in an agent-managed per-session folder; the remote app is not given a virtual drive. Open/Save dialogs can still reach whatever the interactive user can reach (B-05). |
 | Multi-user filesystem isolation | None | The agent runs as one interactive user; files are protected by the deployment ACLs, not a per-user OS boundary |
 | Encryption at rest | Spool files are mode `0600` and short-lived; DB stores metadata only | Spool is not encrypted at rest; use BitLocker/volume encryption if required |

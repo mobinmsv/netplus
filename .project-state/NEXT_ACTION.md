@@ -1,5 +1,36 @@
 # Next executable action
 
+## REF-006 chunked resume, cancellation and inert preview (2026-12-06)
+
+- Uploads are now chunked and resumable: `POST /files/uploads` creates or resumes
+  (same name + SHA-256), `PUT /files/uploads/:id` appends at the exact confirmed
+  offset (`409 FILE_OFFSET_MISMATCH` with the real `receivedBytes`), and
+  `POST /files/uploads/:id/complete` hashes the whole spool before dispatch.
+  The browser resumes after a failed chunk without restarting the file.
+- `POST /files/:transferId/cancel` cancels a pending/in-progress transfer, deletes
+  the spool and makes the one-time agent token unclaimable; completed rows return
+  `409 TRANSFER_NOT_CANCELLABLE`. The history list shows a cancel button.
+- `GET /files/:transferId/content?preview=1` serves the first 512 KB inline only
+  for a hard-coded text/image allow-list (`text/plain`, png/jpeg/gif/webp) with
+  `nosniff` + sandbox CSP; everything else stays an attachment. HTML/SVG/PDF are
+  never rendered. The dialog renders text in a `<pre>` and images from a blob URL.
+- Evidence: `tests/integration/file-transfer.test.ts` 11/11 (3 new: resume from a
+  confirmed offset + stale-offset rejection + empty-file roundtrip; cancel with
+  spool deletion and late-cancel refusal; preview cap/content-type/audit).
+  Verified: `pnpm -r typecheck` green, `pnpm test` 534 passed / 2 skipped.
+- Honest limits: resume needs the user to re-select the file after a page reload
+  (no persisted file handle); no parallel chunks, no admin transfer browser,
+  no AV/DLP; the offset check is stat-then-open, so concurrent appends rely on
+  the final SHA-256 check to reject interleaving.
+- Next executable actions:
+  1. `AUTH-009` LDAP/AD from the parked `.data/wip` adapter (migration, routes,
+     admin UI, tests) — the largest feasible remaining slice.
+  2. `ENF-005`: either effective AppLocker/WDAC readback with fail-closed health
+     or keep it BLOCKED; do not claim enforcement.
+  3. Repair the two stale Playwright suites (session canvas + desktop-shell).
+  4. `COMP-003`: run a real compatibility pass with the apps actually installed.
+
+
 ## UI-011 observer axe coverage + real contrast fix (2026-12-06)
 
 - The supplementary sweep (`E2E_A11Y_FULL=1`) now includes
