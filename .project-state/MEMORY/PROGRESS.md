@@ -175,3 +175,21 @@ Do not treat the installer/authorization matrix as production-ready.
   typecheck and web build green.
 - REF-018 apply/rollback was NOT done: it is P-041 (service-safe apply, restart,
   previous-version restore), a real feature, not evidence work.
+
+## 2026-12-07 - HOST-009 host-agent service lifecycle acceptance
+
+- Added `scripts/windows/test-host-agent-service.ps1` (elevated lab harness,
+  not shipped) and ran it once on this host: MSI install, demand-start
+  LocalSystem service, enrollment with a one-time token, control-plane
+  connection, automatic start, stop/start and uninstall all passed.
+- `configure-host-agent.ps1` now accepts the one-time token in
+  `NETPLUS_ENROLL_TOKEN`, so it is never passed on a process command line.
+- Server evidence: host `1442d02a-775d-42b4-8023-e04cced67a95` was created with
+  `connected_at` 22:35:25Z and `last_seen_at` 22:35:35Z; the row was deleted
+  after the run and DEMO-HOST's hostname restored.
+- Honest gaps: the artifact installs 32-bit from a payload older than its
+  source, uninstall leaves `service\NetPlusHostAgent.xml`, hostname uniqueness
+  blocks a second agent on one machine, no per-user session worker, no clean-VM
+  test. HOST-009 stays BLOCKED.
+- Tests: no new unit tests (the harness is the test); `pnpm test` unchanged at
+  589 passed / 2 skipped.

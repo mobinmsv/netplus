@@ -12,6 +12,9 @@
 
   The token is never written to a log. It exists briefly in the service XML,
   which is ACL-restricted to SYSTEM and Administrators.
+
+  Automation can hand the one-time token over in NETPLUS_ENROLL_TOKEN so it
+  never appears in a process command line; interactive runs still prompt.
 #>
 [CmdletBinding()]
 param(
@@ -116,9 +119,14 @@ if (Test-Path -LiteralPath $AgentConfig -PathType Leaf) {
 
 if (-not $ServerUrl) { $ServerUrl = Read-Host 'NetPlus server URL (for example https://netplus.example.com)' }
 if (-not $Name) { $Name = Read-Host ('Host display name [' + $env:COMPUTERNAME + ']') ; if (-not $Name) { $Name = $env:COMPUTERNAME } }
-$secure = Read-Host 'One-time enrollment token (input hidden)' -AsSecureString
-$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
-try { $token = [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+# Automation supplies the one-time token through NETPLUS_ENROLL_TOKEN so it
+# never appears in a process command line. Interactive runs still prompt.
+$token = [string]$env:NETPLUS_ENROLL_TOKEN
+if ([string]::IsNullOrWhiteSpace($token)) {
+  $secure = Read-Host 'One-time enrollment token (input hidden)' -AsSecureString
+  $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+  try { $token = [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+}
 if ([string]::IsNullOrWhiteSpace($token)) { throw 'An enrollment token is required' }
 
 Write-Host 'Enrolling through the service account (LocalSystem)...'

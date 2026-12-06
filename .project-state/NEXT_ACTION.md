@@ -1,5 +1,30 @@
 # Next executable action
 
+## HOST-009 host-agent MSI service lifecycle acceptance (2026-12-07)
+
+- `scripts/windows/test-host-agent-service.ps1` ran the full lifecycle once in an
+  elevated PowerShell against `http://127.0.0.1:8080` and passed every step:
+  remove previous product/stale service -> install the MSI (53,249,806 B,
+  SHA-256 `379d0096...`) -> demand-start LocalSystem service -> enroll with a
+  one-time token (host `1442d02a-...`) -> `connected to control plane` and server
+  `connected_at`/`last_seen_at` -> automatic start -> stop -> start -> uninstall.
+- Report: `.data/host-agent-service-acceptance/report.json` (git-ignored);
+  docs: `installer/windows/BUILD_EVIDENCE.md`, `installer/windows/README.md`.
+- `configure-host-agent.ps1` now reads the one-time token from
+  `NETPLUS_ENROLL_TOKEN`, so automation never puts it on a command line.
+- Open findings: the shipped MSI installs 32-bit (`Program Files (x86)`) and its
+  payload predates the current wxs and the env-token change; uninstall leaves
+  `service\NetPlusHostAgent.xml`; `hosts(org_id, hostname)` plus no CLI hostname
+  override means a machine with an existing host row gets 409 `HOSTNAME_EXISTS`
+  on a second enrollment (KNOWN_LIMITATIONS 41/42).
+- HOST-009 stays BLOCKED: the per-user session worker does not exist and the
+  Session-0 service cannot capture or drive an interactive desktop.
+- Next executable options:
+  1. Rebuild the host-agent MSI from current source (decide x64 vs x86), then a
+     clean-VM install/reboot/uninstall pass.
+  2. Start the Windows Server VM work for ENF-009/REF-016 (RAM floor is the
+     blocker on this host).
+
 ## ENF-005 effective AppLocker readback + HOST-010 real-artifact signing rehearsal (2026-12-07)
 
 - ENF-005: `classifyAppLockerReadback`/`readAppLockerPolicyXml` in

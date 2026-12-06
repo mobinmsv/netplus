@@ -174,9 +174,10 @@ This avoids putting the enrollment token in MSI properties and MSI logs.
 | PowerShell AST parse of installer scripts | PASS | six scripts |
 | Authenticode check | PASS (unsigned) | both artifacts `NotSigned` |
 | Full production server install with elevation | NOT RUN | would install services; prohibited in this session |
-| Service creation/start/stop and recovery | NOT RUN | requires an elevated disposable VM |
+| Service creation/start/stop and recovery | PASS (one host, 2026-12-07) | `scripts/windows/test-host-agent-service.ps1`: demand-start LocalSystem service registered, stopped and started again, removed |
 | HTTPS browser login and Caddy trust | NOT RUN | requires a running install |
-| Host-agent enrollment and service start | NOT RUN | requires a one-time token and a running server |
+| Host-agent enrollment and service start | PASS (one host, 2026-12-07) | one-time token enrolled a real host; the service logged `connected to control plane` and the server recorded `connected_at`/`last_seen_at` |
+| Host-agent MSI uninstall | PASS with a leftover | product, service and payload removed; `service\NetPlusHostAgent.xml` (written by the configure step, not an MSI component) remains |
 | Firewall rule creation | NOT RUN | explicit opt-in at install time |
 | Production uninstall | NOT RUN | only the BUILD TEST variant was uninstalled |
 | Clean Windows VM test | NOT RUN | not available |

@@ -4,7 +4,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 
 > **Important:** runtime TSplus analysis is blocked by the absence of an isolated VM. `VERIFIED`/`TESTED` below describe **our** evidence. `verifiedOrTestedPercent` is not a claim of runtime parity with TSplus.
 
-Generated at: **2026-12-07T00:33:29+03:30**.
+Generated at: **2026-12-07T02:11:26+03:30**.
 
 ## Status legend
 
@@ -80,7 +80,7 @@ Generated at: **2026-12-07T00:33:29+03:30**.
 | HOST-006 | Mouse/keyboard/touch input delivery | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Mouse toggled Advanced view; keyboard inserted a character into a real app<br>⚠ No IME/composition perfect handling; mobile touch not device-tested |
 | HOST-007 | Text clipboard redirection policy | TSplus Remote Access | P1 | **TESTED** | 006-windows-host-agent | tests/integration/host-binding.test.ts (1 passed: clipboard text from a foreign host is dropped, owning host accepted)<br>⚠ PowerShell clipboard bridge; no image/file clipboard; full browser clipboard E2E pending |
 | HOST-008 | Installed-application inventory | TSplus Remote Access | P1 | **TESTED** | 006-windows-host-agent | Registry scan returns verified executable paths<br>⚠ Real scan not run in automated test; UWP apps incomplete |
-| HOST-009 | Windows service + per-user session worker | TSplus Remote Access | P1 | **BLOCKED** | 006-windows-host-agent | installer/windows/README.md; installer/windows/BUILD_EVIDENCE.md<br>⚠ Service packaging only; no clean-VM service install/start/stop/enroll test; agent still runs as one interactive user; no per-user session worker |
+| HOST-009 | Windows service + per-user session worker | TSplus Remote Access | P1 | **BLOCKED** | 006-windows-host-agent | installer/windows/README.md; installer/windows/BUILD_EVIDENCE.md; scripts/windows/test-host-agent-service.ps1; .data/host-agent-service-acceptance/report.json (git-ignored)<br>⚠ One Windows 11 host, not a clean VM or reboot; the Session-0 service cannot capture or drive an interactive desktop and no per-user worker exists; the shipped MSI still installs 32-bit (Program Files (x86)) with a payload older than the current wxs, so it must be rebuilt before release; uninstall leaves service\NetPlusHostAgent.xml; a second agent on a machine whose hosts row survived fails with 409 HOSTNAME_EXISTS |
 | HOST-010 | Signed host installer/repair/uninstall | TSplus Remote Access | P1 | **BLOCKED** | 021-installers | installer/windows/README.md; installer/windows/SHA256SUMS; installer/windows/BUILD_EVIDENCE.md; docs/CODE_SIGNING.md<br>⚠ No CA certificate or RFC3161 timestamp, so no trusted signature; no clean-VM install/upgrade/repair/uninstall or service start/stop acceptance |
 | HOST-011 | Agent heartbeat/last-seen health | TSplus Remote Access | P1 | **TESTED** | 006-windows-host-agent | tests/integration/notifications.test.ts (heartbeat threshold)<br>⚠ Threshold is evaluated by the notification poller; no per-host custom threshold UI beyond settings |
 | SES-001 | Session creation and hosting | TSplus Remote Access | P1 | **TESTED** | 007-session-broker | docs.tsplus.net/tsplus (Sessions/Farm)<br>⚠ Single control-plane instance |

@@ -47,7 +47,7 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 
 ### B-07 — Electron clients and installers
 - A sandboxed Electron source shell exists (`apps/electron-client`) with a passing source E2E and unsigned NSIS/portable EXEs rebuilt after the dependency upgrade. The final final Phase 4 bundle includes the current 20:10 EXEs, but the packages are Authenticode `NotSigned`; no install/uninstall/upgrade test or auto-update path exists.
-- No signed Windows host-agent MSI exists. Host agent currently runs from Node/TSX in development; Windows service/session-worker packaging and a signed installer are not produced.
+- The host-agent MSI exists but is unsigned and stale. On 2026-12-07 an elevated acceptance on one Windows 11 host proved install -> demand-start LocalSystem service -> enrollment -> control-plane connection -> automatic start -> stop/start -> uninstall, but the artifact still installs 32-bit under Program Files (x86), its payload predates the current wxs and the NETPLUS_ENROLL_TOKEN support, uninstall leaves service\NetPlusHostAgent.xml, and there is no per-user session worker or clean-VM test.
 - Full Electron admin/native multi-window/printing parity and code signing require a signing certificate and more implementation; do not treat the shell as client parity.
 
 ### B-08 — Identity federation

@@ -46,7 +46,7 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 
 ## Product/ops
 28. **The Electron client is partial.** A sandboxed shell (`apps/electron-client`) exists and unsigned NSIS/portable EXEs are included as optional artifacts. Full admin mode, scanner/tray/printing/native multi-window parity and code signing/auto-update are incomplete.
-29. **No signed installers and no per-desktop session worker.** The 0.1.0-beta.1 setup bundles Node.js and PostgreSQL but is unsigned. The host agent is intentionally started in the signed-in interactive session, not as a Session 0 service; a per-desktop session worker and clean-VM service/reboot acceptance remain incomplete. PostgreSQL and the API services run as LocalSystem in this beta.
+29. **No signed installers and no per-desktop session worker.** The 0.1.0-beta.1 setup bundles Node.js and PostgreSQL but is unsigned. The host-agent MSI's WinSW service lifecycle (install, demand-start registration, enrollment, control-plane connection, automatic start, stop/start, uninstall) was accepted on one Windows 11 host on 2026-12-07; the Session 0 service still cannot capture or drive an interactive desktop, no per-user session worker exists, and clean-VM/reboot acceptance is missing. PostgreSQL and the API services run as LocalSystem in this beta.
 30. **No signed updates/rollback.** Configuration export exists; DB backup/restore scripts and a restore test exist, but encryption at rest, scheduling and retention automation are pending.
 31. **No farm synchronization, gateway redundancy, certificate rotation or live migration.**
 32. **No PDF reports, SMTP/webhook alerts, OpenTelemetry export or long-term retention scheduling.**
@@ -58,6 +58,8 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 38. **Rate limiting is per-instance/in-memory** for the login route's plugin and DB-backed lockout; no distributed limiter.
 39. **SQL migrations are checksum-protected**, but there is no automated schema drift/upgrade test yet.
 40. **Hidden-console development agent launch can fail capture.** Starting the dev agent via `Start-Process -WindowStyle Hidden` produced `no_visible_window` for Character Map; the same run passed with a visible console. This is a development-launch limitation, not proof that service/session-worker packaging works.
+41. **A second agent on the same machine cannot enroll while an old host row exists.** `hosts` is unique on `(org_id, hostname)` and the agent has no hostname override, so reinstalling on a machine whose host row survived returns 409 `HOSTNAME_EXISTS` until an administrator deletes the host. Re-enrolling the same host row uses `--force-enroll`.
+42. **The shipped host-agent MSI predates its source.** It installs 32-bit under `Program Files (x86)` although `installer/windows/NetPlus-HostAgent.wxs` targets `ProgramFiles64Folder`, and its payload lacks the `NETPLUS_ENROLL_TOKEN` support in `configure-host-agent.ps1`. Rebuild it from current source before release; uninstall also leaves `service\NetPlusHostAgent.xml`, which the configure step writes at runtime.
 
 ## Capture / cursor (Phase 5 + WGC)
 

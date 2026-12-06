@@ -125,6 +125,48 @@ Current delivery hashes for the unsigned originals:
 `75bf7e50…` (137,661,420 B). This is pipeline evidence only: no trusted
 signature, timestamp or clean-VM install exists.
 
+## Host-agent MSI service lifecycle acceptance (2026-12-07)
+
+`scripts/windows/test-host-agent-service.ps1` ran the full lifecycle once in an
+elevated PowerShell on this Windows 11 host, against the local dev control
+plane (`http://127.0.0.1:8080`). Artifact:
+`installer/windows/NetPlus-Host-Agent-x64.msi`, 53,249,806 B, SHA-256
+`379d00961559394ff50bf8a5eb55f372a56180f9f22f571e71de312a8dba23db`.
+
+All steps passed (report: `.data/host-agent-service-acceptance/report.json`,
+git-ignored; the checked-in harness reproduces it):
+
+| Step | Result |
+|---|---|
+| remove previous product/stale service | msiexec exit 0; registration gone |
+| install MSI silently | msiexec exit 0 |
+| service registration | `NetPlusHostAgent`, LocalSystem, demand start |
+| service binary | `C:\Program Files (x86)\NetPlus Host Agent\service\NetPlusHostAgent.exe` |
+| enroll through the service | one-time token accepted, host `1442d02a-775d-42b4-8023-e04cced67a95` |
+| control-plane connection | agent logged `connected to control plane`; server recorded `connected_at`/`last_seen_at` |
+| post-enroll start type | automatic |
+| stop / start | both reached the requested state |
+| uninstall | product and service removed |
+
+Findings recorded, not fixed here:
+
+- The shipped MSI installs **32-bit** (`Program Files (x86)`) while the repo
+  `NetPlus-HostAgent.wxs` targets `ProgramFiles64Folder`: the artifact predates
+  the current source and must be rebuilt before release. Its payload also
+  predates the `NETPLUS_ENROLL_TOKEN` support in
+  `scripts/configure-host-agent.ps1`, so the acceptance copied the current
+  script over the installed one (the uninstall then removed it).
+- Uninstall leaves `service\NetPlusHostAgent.xml`, which the configure step
+  writes at runtime and the MSI does not own. Removing the empty folder needs
+  elevation.
+- `hosts` is unique on `(org_id, hostname)` and the agent has no hostname
+  override, so reinstalling on a machine whose host row still exists returns
+  409 `HOSTNAME_EXISTS` until an administrator deletes the host.
+
+This is a one-host acceptance, not a clean VM, reboot, upgrade, repair or
+rollback test, and the Session 0 service still cannot capture or drive an
+interactive desktop.
+
 ## Not tested
 
 - clean Windows VM install or uninstall;
