@@ -13,10 +13,12 @@ Status values: backlog → ready → running → review → merged | blocked.
 | P-003 | OPS-007 SMTP/webhook alerts + HOST-011 offline/heartbeat thresholds, cooldown/dedupe, test-send, settings UI, local dev SMTP sink | `alerts` implementer | review | unit tests with fake transport + local sink, typecheck, no real email sent, settings persisted, audit entry |
 | P-004 | Full gap→implementation program, dependency graph, waves, environment blockers, per-card file ownership and acceptance gates | `architect` | running | every BLOCKED/IN_PROGRESS/DISCOVERED matrix row mapped, no false completion claim |
 | P-005 | Technical options for HTML5 RDP, WebRTC, audio/mic, printing, webcam, multi-user/RDS, VM isolation, signing | `researcher` | running | licensing + feasibility + recommended path per protocol, sources cited |
+| P-006 | SEC-004 security working hours: org/group/user windows, stricter wins, launch + reconnect enforcement, admin CRUD/UI | `security-controls` implementer | merged | unit 8 + integration 4 passed; typecheck green; launch 403 + audit; reconnect terminates session; `docs/WORKING_HOURS.md`; no clock sweep (documented) |
+| P-007 | SEC-B expiring IP denials: server-side enforcement before allow policy/loopback, auto-expiry, audited admin CRUD | `security-controls` implementer | merged | unit 3 + integration 2 passed; typecheck green; `ip_temporarily_denied` + audit; expired rows not enforced; flood limiter/honeypot still open |
 
 ## Coverage
 
-`docs/PARITY_ROADMAP.md` maps **43/43** open matrix rows: 28 BLOCKED, 12 IN_PROGRESS, 3 DISCOVERED. This board is the execution view; the roadmap holds the per-row current state, missing artifact, approach, licence, ownership, acceptance and environment class. Wave 1 is unchanged. P-010..P-016 are **retained by ID and scope** but re-sequenced by dependency and evidence availability.
+`docs/PARITY_ROADMAP.md` maps the open matrix rows. After the Wave 0 truth pass (`docs/TRUTH_PASS_2026-12-05.md`) the regenerated matrix has **41** open rows: 27 BLOCKED, 12 IN_PROGRESS, 2 DISCOVERED (128 tracked, 54 verified-or-tested = 42.2 %). SEC-002/SEC-003 and OPS-007 are delivered and no longer open work. This board is the execution view; the roadmap holds the per-row current state, missing artifact, approach, licence, ownership, acceptance and environment class. Wave 1 is unchanged. P-010..P-016 are **retained by ID and scope** but re-sequenced by dependency and evidence availability.
 
 ## Wave 2 — first implementable wave after Wave 1
 
@@ -24,7 +26,7 @@ Status values: backlog → ready → running → review → merged | blocked.
 |---|---|---|---|---|
 | P-040 | AppContainer launch adapter + AppContainer file boundary; PROBE-01 adversarial app; honest `appcontainer` boundary only when measured (ENF-004/ENF-006) | `isolation` implementer | ready | unit + opt-in Windows probe denies file/registry/shell/desktop; real Win32 app still launches; no RDS claim; matrix rows stay BLOCKED until E1 |
 | P-034 | LDAP/Active Directory bind/search/group→role/JIT + admin config, fail-closed (AUTH-009/REF-011) | `identity-directory` implementer | ready | mock-LDAP integration; filter escaping; encrypted secret; real AD remains E3 |
-| P-011 | Session shadowing with consent/notification, read-only observer, audit, no hidden mode (SES-007) | `session-shadow` implementer | ready | owner notice/deny; observer input rejected; org isolation; audit; auto-expiry; axe |
+| P-011 | Session shadowing with consent/notification, read-only observer, audit, no hidden mode (SES-007) | `session-shadow` implementer | done 2026-12-06 (TESTED) | owner notice + instant owner stop; observer input rejected; org isolation; audit; auto-expiry; pre-attach approval prompt still missing |
 | P-032 | Maintained CVE/SBOM programme: audit, OSV, SBOM refresh/diff, exception file, schedule (SEC-013) | `supply-chain` implementer | ready | CI fails on high/critical without dated exception; SBOM diff artifact; no secret |
 
 Parallel quick win: P-032 touches only CI/release docs and can run alongside the other three.

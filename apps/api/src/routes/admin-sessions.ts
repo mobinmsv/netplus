@@ -1,13 +1,15 @@
 import type { FastifyInstance } from "fastify";
 import { PaginationSchema } from "@netplus/shared";
+import type { SessionShadowTicket } from "@netplus/shared";
 import type { Db } from "../db/index.js";
 import type { RuntimeConfig } from "../config.js";
 import type { AgentHub } from "../services/agent-hub.js";
-import { assertCsrf, clientIp, requirePermission } from "../auth/context.js";
-import { notFound, parseBody } from "../lib/errors.js";
+import { assertCsrf, clientIp, requirePermission, userAgent } from "../auth/context.js";
+import { conflict, notFound, parseBody } from "../lib/errors.js";
 import { recordAudit, recordSessionEvent } from "../lib/audit.js";
 import { getSession, terminateSession } from "../services/sessions.js";
 import { listRecordings, openRecordingFrame } from "../services/recording.js";
+import { createObserverSession, endObserversForAdmin } from "../services/session-observer.js";
 import { z } from "zod";
 
 const TerminateSchema = z.object({ reason: z.string().trim().min(1).max(200).default("admin_requested") }).strict();
@@ -124,6 +126,56 @@ export async function registerAdminSessionRoutes(
       ip: clientIp(req),
     });
     return reply.send({ ok: true, deliveredTo: hub.sessionClientCount(params.id) });
+  });
+
+  app.post("/api/v1/admin/sessions/:id/shadow", async (req, reply) => {
+    // Read permission gates discovery; createObserverSession enforces the
+    // stronger interactive permission (sessions.manage / sessions.shadow).
+    const auth = requirePermission(req, "sessions.read");
+    assertCsrf(req);
+    const params = req.params as { id: string };
+    const session = await getSession(db, params.id);
+    if (!session || session.org_id !== auth.user.orgId) throw notFound("نشست یافت نشد");
+    // An observer may not outlive the owner: require a live owner socket now.
+    if (hub.ownerClientCount(params.id) === 0) {
+      throw conflict("کاربر نشست در این لحظه متصل نیست؛ مشاهده ممکن نیست", "OWNER_NOT_CONNECTED");
+    }
+    const created = await createObserverSession(db, config, {
+      session,
+      observer: {
+        id: auth.user.id,
+        orgId: auth.user.orgId,
+        email: auth.user.email,
+        displayName: auth.user.displayName,
+      },
+      permissions: auth.user.permissions,
+      authSessionId: auth.sessionId,
+      ip: clientIp(req),
+      userAgent: userAgent(req),
+    });
+    return reply.code(201).send({
+      observerId: created.observer.id,
+      sessionId: created.observer.session_id,
+      mode: "read-only",
+      ticket: created.ticket,
+      observeUrl: `/admin/sessions/${created.observer.session_id}/observe`,
+      observeUntil: created.observer.expires_at.toISOString(),
+      ticketExpiresAt: created.ticketExpiresAt.toISOString(),
+    } satisfies SessionShadowTicket);
+  });
+
+  app.delete("/api/v1/admin/sessions/:id/shadow", async (req, reply) => {
+    const auth = requirePermission(req, "sessions.read");
+    assertCsrf(req);
+    const params = req.params as { id: string };
+    const session = await getSession(db, params.id);
+    if (!session || session.org_id !== auth.user.orgId) throw notFound("نشست یافت نشد");
+    const ended = await endObserversForAdmin(db, params.id, auth.user.id, "admin_ended", {
+      type: "user",
+      id: auth.user.id,
+      label: auth.user.email,
+    });
+    return reply.send({ ok: true, ended });
   });
 
   app.get("/api/v1/admin/sessions/:id/recordings", async (req, reply) => {

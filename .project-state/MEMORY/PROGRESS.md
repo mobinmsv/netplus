@@ -40,3 +40,20 @@ Do not treat the installer/authorization matrix as production-ready.
   non-reading client stepped down through rungs 1–2; `docs/FEATURE_MATRIX.md` TR-002 now TESTED.
 - Ceiling: the signal is send-side socket backlog only (no RTT/loss/fairness), JPEG only, and
   no P95 input-to-photon benchmark yet.
+
+## 2026-12-06 — SES-007 read-only session observation (P-011)
+
+- Admin with `sessions.manage` (or scoped `sessions.shadow`) starts a one-time, 60 s signed
+  observation ticket on a live session; the owner gets a visible notice and a "پایان مشاهده"
+  button that stops every observer immediately. Window is 15 min, max 2 observers.
+- Observers receive frames, cursor, window state, metrics and display only; clipboard, files and
+  owner notices are filtered in the hub, every control message is refused (`OBSERVER_READ_ONLY`)
+  and the first attempt is audited. Input never reaches the agent.
+- Grants end on owner disconnect (`owner_disconnected`), session end (`session_ended`), admin
+  DELETE (`admin_ended`), owner stop (`owner_denied`), expiry (`expired`) and are recorded in
+  `session_observers`, `session_events` and `audit_events`.
+- Evidence: unit 10, integration 11 (read-only, replay, cross-org 404, limit, expiry, owner stop,
+  owner disconnect), real agent session: 77 KB frame delivered, control refused, audit chain
+  `shadow_requested/started/input_denied/ended`; typecheck and web build green.
+- Limitation: notification-first, not a pre-attach approval prompt; process-local socket registry;
+  observer page is not in the axe sweep yet.

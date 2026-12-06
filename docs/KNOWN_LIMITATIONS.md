@@ -10,7 +10,7 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 5. **Clipboard is text plus Windows file-list (CF_HDROP), not a full clipboard.** Text uses a PowerShell bridge; browser → remote pastes files that were uploaded through the policy-checked transfer path, and remote → browser reads the policy-filtered file list for download. Image clipboard, HTML/rich formats, arbitrary CF formats and full real-browser Ctrl+V E2E acceptance are pending. Policy is enforced in the control plane and agent, and agent clipboard messages are host-bound.
 6. **No maintained dependency CVE programme or independent penetration test is complete.** `pnpm audit --prod` reported **0 advisories across 211 production dependencies** after the dependency upgrade, and the CycloneDX SBOM lists 147 production components. These are point-in-time results, not a maintained CVE programme. An independent read-only audit report exists at `docs/INDEPENDENT_SECURITY_AUDIT.md`; it is not a penetration test. Treat this build as pre-release.
 7. **Single control-plane instance.** Agent/session socket registries are in memory; no Redis/NATS coordination, no gateway HA.
-8. **Session recording is opt-in and limited; shadowing is absent.** Policy-controlled throttled frame recording, retention, admin list/download and audit exist. There is no live shadowing, hidden monitoring, input recording or tamper-evident archive.
+8. **Session recording is opt-in and limited; live shadowing is notification-first.** Policy-controlled throttled frame recording, retention, admin list/download and audit exist. Read-only live observation exists (one-time 60 s ticket, 15 min window, max 2 observers, owner notice with instant stop, audit). It is not pre-consent: the owner is notified and can stop, but there is no blocking accept/deny dialog; there is no hidden monitoring, input injection or recording of observed sessions.
 
 ## Transport / remote experience
 9. **RDP compatibility is absent end-to-end.** The verified browser transport is authenticated WebSocket JPEG frames, not RDP. Phase 6 adds a tested server-side Guacamole protocol scaffold (`apps/api/src/transport/rdp-gateway/`), but there is no route, browser client, admin RDP target model, real guacd/RDS session, PDF delivery, audio, microphone, virtual drive or true multi-monitor. The capability endpoint remains false. See `docs/PHASE6_RDP_DEVICE_REDIRECTION.md`.
@@ -22,7 +22,7 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 15. **Session reconnect depends on the agent process surviving.** No live migration across servers; new-session failover only.
 16. **Single-instance apps** may fail `no_visible_window` due process reuse. Child-process windows may not be captured in app-only mode.
 17. **Frame encoding is software JPEG/WebP.** No hardware capture/encode pipeline; CPU use is high on older hardware.
-18. **Quality adaptation is basic** (presets, frame skipping, WS backpressure); no formal congestion-control algorithm.
+18. **Quality adaptation is a backlog-driven ladder** (browser preset is the ceiling; step-down when client socket backlog drops >20% of frames, step-up after two clean windows), not formal congestion control: no RTT/loss/fairness feedback, JPEG only, and no P95 input-to-photon benchmark.
 19. **The RemoteApp desktop shell is one application per session.** The browser-side window manager has no multi-window/z-order support across different published applications and does not enumerate host programs; its taskbar/Start panel are NetPlus chrome, not Windows Explorer. Window buttons and snapping move the browser-side frame, not the Windows OS window manager. Closing ends the authorized session. See `docs/REMOTEAPP_DESKTOP.md`.
 20. **Fixed-size application windows are fitted, not forced.** The agent may refuse `SetWindowPos` (fixed dialogs); after a grace period the shell resizes itself to the real captured frame and marks it "Fixed size". Capture can include the application's native titlebar/border; the NetPlus titlebar is not a native RemoteApp seamless frame. Real-host acceptance of drag/resize remains manual.
 
@@ -73,3 +73,24 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 
 ## Reference uncertainty
 TSplus trial/runtime behavior, exact UI, lockout defaults, printing internals, farm failover, SAML/AD flows and performance are **not verified**. Documentation-based inventory only. Do not infer parity from the reference name or from a matching UI label.
+
+## Security working hours (SEC-004, added 2026-12-05)
+
+- Enforced server-side at **launch** (`403 OUTSIDE_WORKING_HOURS`) and on **reconnect**,
+  where the session is terminated. There is **no clock sweep**: a session that is already
+  running when the window closes stays alive until its next reconnect, idle timeout or
+  admin action.
+- The portal still lists applications outside their working hours; the launch is refused.
+  Hiding a tile is not treated as enforcement.
+- One explicit IANA timezone per window; there is no tenant/user/host resolution order.
+- Not an OS isolation or licensing control. See `docs/WORKING_HOURS.md`.
+
+## Abuse controls (SEC-B, added 2026-12-05)
+
+- Time-boxed IP denials are enforced server-side and expire automatically, but they are
+  an application control, not a host firewall, and there is no admin UI section for them
+  yet (API: `/api/v1/admin/security/denials`).
+- There is still no connection-flood limiter for the WebSocket/gateway path and no
+  honeypot listener. Login lockout and route rate limiting remain the only brute-force
+  controls; progressive per-account/per-IP lockout beyond the existing threshold is
+  unchanged.

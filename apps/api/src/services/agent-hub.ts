@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import WebSocket from "ws";
 import type { ServerToAgent, AgentToServer } from "@netplus/shared";
+import { isObserverSocket, observerMayReceiveServerMessage } from "./session-observer.js";
 
 interface AgentConnection {
   hostId: string;
@@ -105,9 +106,25 @@ export class AgentHub {
 
   sendToSessionClients(sessionId: string, message: unknown): void {
     const data = typeof message === "string" ? message : JSON.stringify(message);
+    const type = typeof message === "object" && message !== null ? (message as { type?: unknown }).type : undefined;
     for (const client of this.sessionClients.get(sessionId) ?? []) {
-      if (client.readyState === WebSocket.OPEN) client.send(data);
+      if (client.readyState !== WebSocket.OPEN) continue;
+      // Read-only observers never see clipboard payloads or owner-only notices.
+      if (isObserverSocket(client) && !observerMayReceiveServerMessage(type)) continue;
+      client.send(data);
     }
+  }
+
+  /** Owner-facing messages (observer notices) must never reach an observer. */
+  sendToSessionOwners(sessionId: string, message: unknown): number {
+    const data = typeof message === "string" ? message : JSON.stringify(message);
+    let delivered = 0;
+    for (const client of this.sessionClients.get(sessionId) ?? []) {
+      if (client.readyState !== WebSocket.OPEN || isObserverSocket(client)) continue;
+      client.send(data);
+      delivered++;
+    }
+    return delivered;
   }
 
   sendBinaryToSessionClients(sessionId: string, data: Uint8Array): void {
@@ -117,11 +134,12 @@ export class AgentHub {
       // A slow client must lose frames, not accumulate latency. ws queues
       // everything sent here; past this backlog the next frame is stale anyway.
       if (client.bufferedAmount > 512 * 1024) {
-        stats.dropped++;
+        // An observer's queue must not drag the owner's adaptive quality down.
+        if (!isObserverSocket(client)) stats.dropped++;
         continue;
       }
       client.send(data, { binary: true });
-      stats.sent++;
+      if (!isObserverSocket(client)) stats.sent++;
     }
     this.deliveryStats.set(sessionId, stats);
   }
@@ -153,6 +171,13 @@ export class AgentHub {
 
   sessionClientCount(sessionId: string): number {
     return this.sessionClients.get(sessionId)?.size ?? 0;
+  }
+
+  /** Connected owners only; observers must not keep an unattended session alive. */
+  ownerClientCount(sessionId: string): number {
+    let count = 0;
+    for (const client of this.sessionClients.get(sessionId) ?? []) if (!isObserverSocket(client)) count++;
+    return count;
   }
 
   requestInventory(hostId: string, timeoutMs = 15_000): Promise<Extract<AgentToServer, { type: "inventory.result" }>> {

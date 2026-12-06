@@ -9,6 +9,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { PortalPage } from "./pages/PortalPage";
 import { MySessionsPage } from "./pages/MySessionsPage";
 import { SessionPage } from "./pages/SessionPage";
+import { SessionObserverPage } from "./pages/SessionObserverPage";
 import { RdpSessionPage } from "./pages/RdpSessionPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { OverviewPage } from "./pages/admin/OverviewPage";
@@ -112,6 +113,14 @@ export function App() {
         element={
           <RequireAuth>
             <RdpSessionPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/admin/sessions/:id/observe"
+        element={
+          <RequireAuth>
+            <SessionObserverPage />
           </RequireAuth>
         }
       />

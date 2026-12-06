@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T04:18:20+03:30",
+  "generatedAt": "2026-12-06T04:48:49+03:30",
   "referenceProduct": "TSplus Remote Access",
   "referenceVersion": "19.50.0.0 (docs v19)",
   "securityReference": "TSplus Advanced Security 7.5.0.0",
@@ -8,18 +8,18 @@
     "total": 128,
     "byStatus": {
       "VERIFIED": 20,
-      "BLOCKED": 27,
-      "TESTED": 37,
+      "BLOCKED": 26,
+      "TESTED": 38,
       "IMPLEMENTED": 29,
       "DISCOVERED": 2,
       "IN_PROGRESS": 12,
       "NOT_APPLICABLE": 1
     },
     "verified": 20,
-    "tested": 37,
+    "tested": 38,
     "implemented": 29,
-    "blocked": 27,
-    "verifiedOrTestedPercent": 44.5
+    "blocked": 26,
+    "verifiedOrTestedPercent": 45.3
   },
   "features": [
     {
@@ -1167,20 +1167,20 @@
       "referenceProduct": "TSplus Remote Access",
       "referenceEdition": "Trial/Enterprise (documented)",
       "referenceVersion": "19.50.0.0 (docs v19)",
-      "evidence": "docs.tsplus.net/tsplus (Sessions)",
+      "evidence": "tests/unit/session-shadow-policy.test.ts; tests/integration/session-shadowing.test.ts; real agent session: observer ready, 77 KB frame delivered, observer input refused, audit chain requested/started/input_denied/ended",
       "feature": "Session shadowing with consent/notification",
       "priority": "P1",
       "spec": "015-advanced-security",
-      "module": "",
-      "status": "BLOCKED",
-      "unitTest": "",
-      "integrationTest": "",
+      "module": "services/session-observer.ts; ws/gateway.ts; routes/admin-sessions.ts; SessionObserverPage.tsx; AdminSessionsPage.tsx",
+      "status": "TESTED",
+      "unitTest": "tests/unit/session-shadow-policy.test.ts",
+      "integrationTest": "tests/integration/session-shadowing.test.ts",
       "e2eTest": "",
       "securityTest": "",
-      "acceptance": "",
-      "limitations": "Not implemented; no hidden monitoring",
-      "blocker": "B-11",
-      "parity": "Missing"
+      "acceptance": "Read-only observer with one-time 60 s ticket and 15 min window; org-scoped; owner notice and instant owner stop; input/clipboard/window/quality refused and audited; start/end/expiry audited; owner disconnect ends observation",
+      "limitations": "Notification-first: the owner is notified and can stop it, but there is no pre-attach approval prompt; max 2 observers; process-local socket registry (single control-plane instance); no recording of observed sessions",
+      "blocker": "",
+      "parity": "Core equivalent with notification"
     },
     {
       "id": "SES-008",

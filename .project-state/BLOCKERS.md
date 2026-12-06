@@ -93,3 +93,25 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 ## Explicit non-claims
 
 No custom cryptography is used. No security control has been claimed as complete merely because a UI or schema exists. TSplus proprietary code/assets were not copied. No trial restriction, activation, Windows licensing or security protection was bypassed.
+
+## Wave 0 truth pass — recorded discrepancies (2026-12-05)
+
+Full record: `docs/TRUTH_PASS_2026-12-05.md`. Matrix regenerated from
+`scripts/docs/generate_matrix.py`; 128 rows, 20 VERIFIED / 36 TESTED / 30 IMPLEMENTED /
+12 IN_PROGRESS / 2 DISCOVERED / 27 BLOCKED / 1 N/A, 56 verified-or-tested (43.8 %),
+41 open rows (27 BLOCKED, 12 IN_PROGRESS, 2 DISCOVERED).
+
+- **W0-02 (open, documentation):** `PARITY_ROADMAP.md`/`PARITY_PROGRAM.md` previously
+  claimed 43 open rows (28/12/3); the regenerated truth is 41 (27/12/2). Board text is
+  updated; the roadmap body still lists SEC-002/SEC-003/OPS-007 for history.
+- **W0-04 / W0-05 (open, documentation drift):** `GAP_ANALYSIS_2026-12-05.md` overstates
+  test counts (SEC-002 "35 unit", OPS-007 "21 unit"). Measured: 27 and 18 unit tests.
+- **W0-07 (open, release evidence):** two different installer hashes are recorded
+  (`4eb86ff7…` 137,661,031 B in the gap analysis; `75bf7e50…` 137,661,420 B in
+  `NEXT_ACTION.md`). Neither was re-verified in this pass; the release artefact must be
+  re-hashed before any release claim.
+- **Resolved:** committed JSON lagged its generator (SEC-002/003, OPS-007, HOST-011,
+  HOST-007, TR-008); generator aligned to verified evidence and regenerated. TR-008
+  multi-monitor was honestly downgraded IMPLEMENTED → BLOCKED (primary monitor only).
+- Evidence commands: targeted unit 53 passed; real-Postgres integration 16 passed;
+  host-binding 1 passed. No product code was changed in Wave 0.

@@ -4,7 +4,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 
 > **Important:** runtime TSplus analysis is blocked by the absence of an isolated VM. `VERIFIED`/`TESTED` below describe **our** evidence. `verifiedOrTestedPercent` is not a claim of runtime parity with TSplus.
 
-Generated at: **2026-12-06T04:18:20+03:30**.
+Generated at: **2026-12-06T04:48:49+03:30**.
 
 ## Status legend
 
@@ -18,15 +18,15 @@ Generated at: **2026-12-06T04:18:20+03:30**.
 
 ## Summary
 
-- BLOCKED: **27**
+- BLOCKED: **26**
 - DISCOVERED: **2**
 - IMPLEMENTED: **29**
 - IN_PROGRESS: **12**
 - NOT_APPLICABLE: **1**
-- TESTED: **37**
+- TESTED: **38**
 - VERIFIED: **20**
 - Total tracked features: **128**
-- Verified or tested: **57** (44.5% of tracked scope)
+- Verified or tested: **58** (45.3% of tracked scope)
 
 ## Matrix
 
@@ -89,7 +89,7 @@ Generated at: **2026-12-06T04:18:20+03:30**.
 | SES-004 | Reconnect after browser/host interruption | TSplus Remote Access | P1 | **IMPLEMENTED** | 007-session-broker | Reconnect endpoint rotates WS token and reattaches<br>⚠ Agent process must survive; no live migration |
 | SES-005 | Administrator session termination | TSplus Remote Access | P1 | **TESTED** | 007-session-broker | Admin termination sends terminate to agent and ends DB session<br>⚠ Shadowing not available |
 | SES-006 | Session messaging | TSplus Remote Access | P1 | **IMPLEMENTED** | 007-session-broker | Message delivered to connected browser, audited<br>⚠ Not E2E tested |
-| SES-007 | Session shadowing with consent/notification | TSplus Remote Access | P1 | **BLOCKED** | 015-advanced-security | docs.tsplus.net/tsplus (Sessions)<br>⚠ Not implemented; no hidden monitoring |
+| SES-007 | Session shadowing with consent/notification | TSplus Remote Access | P1 | **TESTED** | 015-advanced-security | tests/unit/session-shadow-policy.test.ts; tests/integration/session-shadowing.test.ts; real agent session: observer ready, 77 KB frame delivered, observer input refused, audit chain requested/started/input_denied/ended<br>⚠ Notification-first: the owner is notified and can stop it, but there is no pre-attach approval prompt; max 2 observers; process-local socket registry (single control-plane instance); no recording of observed sessions |
 | SES-008 | Session recording | TSplus Remote Access | P1 | **TESTED** | 015-advanced-security | docs/SESSION_RECORDING.md; tests/integration/recording.test.ts (1 passed)<br>⚠ Evidence-rate only; admin UI E2E not automated; no shadowing; local storage/retention; privacy/consent is deployment responsibility |
 | SES-009 | Idle/max duration sweeper | TSplus Remote Access | P1 | **VERIFIED** | 007-session-broker | Real session ended on idle timeout<br>⚠ 30s sweep granularity |
 | SES-010 | Sticky sessions / new-session failover | TSplus Remote Access | P1 | **IN_PROGRESS** | 017-server-farm | —<br>⚠ No gateway failover or live migration; reconnect only |

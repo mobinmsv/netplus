@@ -73,6 +73,8 @@ export class FakeAgent {
   readonly clipboardFilePastes: FakeClipboardFilePaste[] = [];
   readonly clipboardFileReads: FakeClipboardFileRead[] = [];
   readonly displayRequests: FakeDisplayRequest[] = [];
+  /** Every control message the control plane sent, for leak/negative assertions. */
+  readonly received: ServerToAgent[] = [];
   private readonly downloadFiles = new Map<string, Buffer>();
   private readonly launchWaiters: ((launch: FakeLaunch) => void)[] = [];
   private readonly fileWaiters: ((request: FakeFileRequest) => void)[] = [];
@@ -151,6 +153,7 @@ export class FakeAgent {
     } catch {
       return;
     }
+    this.received.push(message);
     if (message.type === "launch") {
       const verified = verifyCompactToken(message.ticket, this.controlPublicKey);
       if (!verified.valid) return;

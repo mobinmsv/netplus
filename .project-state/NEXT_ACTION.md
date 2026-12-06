@@ -1,5 +1,29 @@
 # Next executable action
 
+## Lab VM (2026-12-05)
+
+- `NP-LAB-BASE` is Off, healthy, with checkpoint `pre-first-boot-2026-12-05`; dynamic
+  memory 2.5 GB startup / 2 GB min / 3 GB max; AutomaticStopAction=ShutDown.
+- Host free RAM was 1.2 GB, so it was **not** booted (the guest would have paged the
+  host). `scripts/windows/vm-boot-when-safe.ps1` is running in the background: it polls
+  free RAM and starts the VM only at >= 3 GB free, then waits for the guest heartbeat
+  (log `D:\NetPlusLab\logs\vm-boot.log`, exit file in the runner temp dir).
+- After the guest heartbeat, the next steps are: verify `READY.txt`, RDS first-logon
+  completion, then snapshot `clean-os` and run clean-VM/RDS acceptance.
+
+## After SEC-004 working hours (2026-12-05)
+
+- Landed: migration 010, shared stricter-wins evaluator, launch + reconnect enforcement,
+  admin CRUD and the Security-page panel. Evidence: unit 8, integration 4, typecheck green.
+- Next executable actions:
+  1. Decide whether a boundary sweep should terminate running sessions when the working
+     window closes (currently reconnect-only), or record that as accepted behaviour.
+  2. Add the working-hours panel to the accessibility sweep (axe on the Security route).
+  3. Reconcile the two installer SHA-256 values recorded in `BLOCKERS.md` (W0-07) before
+     any release claim.
+  4. Continue Wave 1 with SEC-B abuse controls (flood/ticket-guessing limits, honeypot)
+     or SEC-C trusted devices; do not open a third card while two are unproven.
+
 Updated: 2026-12-05 20:00 (session-performance build)
 
 ## Session performance build (2026-12-05)

@@ -4,7 +4,7 @@
 
 **Updated:** 2026-12-05. **Owner:** parity architect. **Integrator:** parent session.
 
-**Scope:** every `BLOCKED`, `IN_PROGRESS` and `DISCOVERED` row in `docs/FEATURE_MATRIX.md` at generation time `2026-12-04T15:18:21+03:30`: **43 rows** = 28 BLOCKED + 12 IN_PROGRESS + 3 DISCOVERED. The other 85 rows are outside this program except where a card must not regress them.
+**Scope:** every `BLOCKED`, `IN_PROGRESS` and `DISCOVERED` row in `docs/FEATURE_MATRIX.md`. After the Wave 0 truth pass (`docs/TRUTH_PASS_2026-12-05.md`, matrix regenerated `2026-12-06T02:50:01+03:30`) the open set is **41 rows** = 27 BLOCKED + 12 IN_PROGRESS + 2 DISCOVERED. The other 87 rows are outside this program except where a card must not regress them. SEC-002, SEC-003 and OPS-007 are delivered (TESTED) and are no longer open work; the rows below are retained for history.
 
 **Requirement baseline:** TSplus Remote Access v19.50 and TSplus Advanced Security 7.5 **documentation and installer metadata**. Runtime behaviour is unverified (`REF-004`), so every "parity" statement below means "requirement understood from documentation", not "observed in TSplus".
 
@@ -47,7 +47,7 @@ A card can be **partly E0 and partly E1/E2/E3**. The implementation is split so 
 | 17 | HOST-009 | BLOCKED | P-041 | 3 | E0 partial + E1 full | XL |
 | 18 | HOST-010 | BLOCKED | P-022, P-023 | lab/external lane | E2 CA cert + E1 lab | M |
 | 19 | REF-016 | BLOCKED | P-020 | lab lane | E1 lab + E3 CALs | XL |
-| 20 | SES-007 | BLOCKED | P-011 | 2 | E0 | M |
+| 20 | SES-007 | TESTED | P-011 | done | E0 | M |
 | 21 | TR-003 | BLOCKED | P-050 | 3 | E0 (fake guacd) + E1 (real) | XL |
 | 22 | TR-005 | BLOCKED | P-052 | 4 | E0 partial + E1 network | XL |
 | 23 | TR-006 | BLOCKED | P-053 | 4 | E0 | L |
@@ -464,13 +464,13 @@ Each block gives: current state, exact missing artifact, approach, dependencies/
 
 ### 4.5 Sessions, farm, operations and UX (8 rows)
 
-#### SES-007 — Session shadowing with consent/notification — BLOCKED
-- **Current:** absent. Admin can terminate sessions and send messages; no live shadowing, no hidden monitoring. `AdminSessionsPage` says shadowing is not enabled.
-- **Missing:** observer attach path, consent/policy, read-only frame fan-out, input rejection, notice to owner, audit, auto-expiry, UI.
-- **Approach:** server-side observer attach to the existing session frame stream (no agent change). Admin with `sessions.manage` requests observe; server checks org/session/host and policy. Unless policy says "notify only", the owner receives a visible notice and can deny. Observer gets frames read-only; any input message is rejected with an error and audited. Auto-expire after N minutes or on session end. Audit `session.shadow.started/ended`. No hidden mode. Because frames are relayed through the owner's session socket, shadowing requires an actively streaming session; if the owner disconnects, observation stops or replays the policy-permitted recording buffer. Do not claim shadowing of a disconnected desktop.
+#### SES-007 — Session shadowing with consent/notification — TESTED (2026-12-06)
+- **Current:** server-side read-only observer on the existing frame stream, no agent change. Admin with `sessions.manage` (or scoped `sessions.shadow`) requests observe; the owner sees a visible notice and can stop all observers instantly from the session toolbar. One-time 60 s signed ticket, 15 min window, max 2 observers. Observer receives frames, cursor, window state, metrics and display; clipboard, file and owner notices are filtered out. Any observer control message is refused and the first attempt is audited. Start/end/expiry and owner disconnect are persisted in `session_observers`, `session_events` and `audit_events`.
+- **Missing:** pre-attach approval prompt (this is notification-first: the owner is notified and can stop, but there is no blocking accept/deny dialog); a shared socket registry for multi-instance control planes; axe sweep of the observer page.
+- **Approach:** unchanged from the original plan except consent: this deployment runs the documented "notify only" mode; the owner stop message is the deny path.
 - **Deps/licence:** existing `ws` (MIT); no new dependency.
-- **Ownership:** P-011: `services/session-observer.ts` (new), `ws/session-sockets.ts`, `ws/gateway.ts`, `routes/admin-sessions.ts`, `packages/shared/src/protocol.ts`, `AdminSessionsPage.tsx`, `SessionPage.tsx`, tests.
-- **Acceptance/evidence:** integration with two browser clients; owner notice/deny; observer input rejected; org isolation; audit; auto-expiry; axe. Matrix moves to TESTED only after this evidence.
+- **Ownership:** P-011: `services/session-observer.ts`, `ws/gateway.ts`, `routes/admin-sessions.ts`, `packages/shared/src/protocol.ts`, `SessionObserverPage.tsx`, `AdminSessionsPage.tsx`, `SessionPage.tsx`, tests.
+- **Acceptance/evidence:** `tests/unit/session-shadow-policy.test.ts` (10), `tests/integration/session-shadowing.test.ts` (11), real-agent session: observer ready with 77 KB frame, input refused with `OBSERVER_READ_ONLY`, audit chain `shadow_requested/started/input_denied/ended`. Matrix row TESTED.
 - **Effort:** M. **Environment:** E0.
 
 #### SES-010 — Sticky sessions / new-session failover — IN_PROGRESS

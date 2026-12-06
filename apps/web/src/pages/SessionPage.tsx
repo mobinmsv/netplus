@@ -241,6 +241,8 @@ export function SessionPage() {
   const [filePasteBusy, setFilePasteBusy] = React.useState<string | null>(null);
   const [dragActive, setDragActive] = React.useState(false);
   const [notice, setNotice] = React.useState<string | null>(null);
+  const [watcher, setWatcher] = React.useState<string | null>(null);
+  const [stopObserverBusy, setStopObserverBusy] = React.useState(false);
   const [keyboardOpen, setKeyboardOpen] = React.useState(false);
   const [keyboardActive, setKeyboardActive] = React.useState(false);
   const [filesOpen, setFilesOpen] = React.useState(false);
@@ -364,7 +366,7 @@ export function SessionPage() {
     (event: MessageEvent) => {
       if (typeof event.data === "string") {
         try {
-          const message = JSON.parse(event.data) as ServerToClient | { type: "notice"; message: string };
+          const message = JSON.parse(event.data) as ServerToClient;
           if (message.type === "ready") {
             endedRef.current = false;
             setTransport(message.transport);
@@ -429,8 +431,14 @@ export function SessionPage() {
             setMonitorId(message.monitorId);
             setMonitorBusy(false);
           } else if (message.type === "notice") {
-            setNotice(message.message);
-            toast({ title: "پیام از مدیر", description: message.message });
+            if (message.kind === "observer") {
+              setWatcher(message.observing ? message.message : null);
+              setStopObserverBusy(false);
+              if (!message.observing) setNotice(null);
+            } else {
+              setNotice(message.message);
+              toast({ title: "پیام از مدیر", description: message.message });
+            }
           } else if (message.type === "pong") {
             if (pingSentRef.current) setLatency(Math.max(0, Date.now() - pingSentRef.current));
           } else if (message.type === "error") {
@@ -1240,6 +1248,22 @@ export function SessionPage() {
               <WifiOff className="size-3.5" /> {error}
             </div>
           )}
+          {watcher && (
+            <div role="status" className="flex items-center justify-between gap-2 border-b border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-200">
+              <span>{watcher}</span>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={stopObserverBusy}
+                onClick={() => {
+                  setStopObserverBusy(true);
+                  send({ type: "shadow.stop" });
+                }}
+              >
+                پایان مشاهده
+              </Button>
+            </div>
+          )}
           {notice && (
             <div role="status" className="flex items-center justify-between gap-2 border-b border-primary/30 bg-primary/10 px-3 py-1 text-xs text-primary">
               <span>{notice}</span>
@@ -1360,6 +1384,22 @@ export function SessionPage() {
             {keyboardActive && (
               <div role="status" className="pointer-events-auto flex items-center gap-2 rounded-control border border-primary/40 bg-card/95 px-3 py-1.5 text-xs text-primary shadow-lg backdrop-blur">
                 <Keyboard className="size-3.5" aria-hidden="true" /> کیبورد به نشست متصل است؛ برای بازگشت به کنترل‌ها <kbd className="rounded border border-primary/40 px-1">Esc</kbd> بزنید.
+              </div>
+            )}
+            {watcher && (
+              <div role="status" className="pointer-events-auto flex max-w-xl items-center justify-between gap-3 rounded-control border border-amber-500/40 bg-card/95 px-3 py-1.5 text-xs text-amber-700 shadow-lg backdrop-blur dark:text-amber-200">
+                <span>{watcher}</span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={stopObserverBusy}
+                  onClick={() => {
+                    setStopObserverBusy(true);
+                    send({ type: "shadow.stop" });
+                  }}
+                >
+                  پایان مشاهده
+                </Button>
               </div>
             )}
             {notice && (

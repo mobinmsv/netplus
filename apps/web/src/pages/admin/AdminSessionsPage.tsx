@@ -1,6 +1,7 @@
 import * as React from "react";
-import { Activity, ChevronLeft, ChevronRight, Download, Loader2, MessageSquare, Power, RefreshCw, Search, Video } from "lucide-react";
+import { Activity, ChevronLeft, ChevronRight, Download, Eye, Loader2, MessageSquare, Power, RefreshCw, Search, Video } from "lucide-react";
 import { Badge, Button, Dialog, Field, Input, Select, Textarea, useToast } from "@netplus/ui";
+import type { SessionShadowTicket } from "@netplus/shared";
 import { get, post } from "../../lib/api";
 import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../lib/auth";
@@ -43,6 +44,16 @@ export function AdminSessionsPage() {
     const timer = window.setInterval(reload, 15000);
     return () => window.clearInterval(timer);
   }, [reload]);
+
+  const observe = async (session: SessionRow) => {
+    try {
+      const result = await post<SessionShadowTicket>(`/admin/sessions/${session.id}/shadow`, {});
+      // The one-time ticket travels in the fragment, never to the server.
+      window.open(`${result.observeUrl}#${encodeURIComponent(result.ticket)}`, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      toast({ title: err instanceof Error ? err.message : "درخواست مشاهده ناموفق بود", variant: "error" });
+    }
+  };
 
   const terminate = async () => {
     if (!terminateTarget) return;
@@ -187,6 +198,9 @@ export function AdminSessionsPage() {
                             <Button variant="ghost" size="sm" onClick={() => setMessageTarget(session)} aria-label="ارسال پیام">
                               <MessageSquare className="size-4" />
                             </Button>
+                            <Button variant="ghost" size="sm" onClick={() => void observe(session)} aria-label="مشاهده‌ی نشست">
+                              <Eye className="size-4" />
+                            </Button>
                           </>
                         )}
                         <Button variant="ghost" size="sm" onClick={() => void openEvents(session)} aria-label="رویدادها">
@@ -207,7 +221,7 @@ export function AdminSessionsPage() {
         </div>
       )}
       <p className="mt-3 text-[10px] text-muted-foreground">
-        ضبط تصویر فقط برای برنامه‌هایی فعال می‌شود که سیاست «ضبط نشست» دارند؛ سایه‌افکنی (shadowing) هنوز فعال نیست.
+        ضبط تصویر فقط برای برنامه‌هایی فعال می‌شود که سیاست «ضبط نشست» دارند. مشاهده‌ی زنده فقط‌خواندنی است، به رضایت آگاهانه‌ی کاربر (پیام درون‌نشست) و ثبت رویداد امنیتی وابسته است و حداکثر ۱۵ دقیقه دوام دارد.
       </p>
 
       <Dialog

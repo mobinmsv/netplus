@@ -240,10 +240,12 @@ export type ClientToServer =
   | { type: "resize"; width: number; height: number }
   /** Coarse native window control for the one application window a window session owns. */
   | { type: "window"; action: "minimize" | "maximize" | "restore" | "close" }
+  /** Owner-only: stop every read-only observer on this session immediately. */
+  | { type: "shadow.stop" }
   | { type: "ping"; ts: number };
 
 export type ServerToClient =
-  | { type: "ready"; sessionId: string; width: number; height: number; transport: "websocket-frames" }
+  | { type: "ready"; sessionId: string; width: number; height: number; transport: "websocket-frames"; observer?: boolean; expiresAt?: string }
   | { type: "status"; status: string; reason?: string }
   | { type: "metrics"; fps: number; latencyMs: number; bandwidthBps: number; width: number; height: number; captureSource?: CaptureSource; quality?: QualitySettings; auto?: boolean }
   | { type: "cursor"; visible: boolean; x: number; y: number; shape: CursorShape }
@@ -253,8 +255,21 @@ export type ServerToClient =
   | { type: "clipboard.files.result"; ok: boolean; count?: number; error?: string }
   /** Current monitor for a desktop session, and every monitor the host reported. */
   | { type: "display"; monitorId: number; monitors: MonitorInfo[] }
+  /** Operator message; `kind: "observer"` is the owner notice that someone is watching. */
+  | { type: "notice"; kind?: "observer"; observing?: boolean; message: string; observerLabel?: string }
   | { type: "error"; code: string; message: string }
   | { type: "pong"; ts: number };
+
+/** One-time, read-only observation grant. No frame bytes are part of it. */
+export interface SessionShadowTicket {
+  observerId: string;
+  sessionId: string;
+  mode: "read-only";
+  ticket: string;
+  observeUrl: string;
+  observeUntil: string;
+  ticketExpiresAt: string;
+}
 
 /** Binary frame layout: uint32 big-endian JSON header length, JSON header, encoded image. */
 export interface FrameHeader {

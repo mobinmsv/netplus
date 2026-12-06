@@ -8,6 +8,7 @@ import { conflict, forbidden, notFound, serviceUnavailable } from "../lib/errors
 import { ApiError } from "../lib/errors.js";
 import { evaluateAccessForUser, requireApplicationLaunchAccess, type ApplicationRow } from "./authorization.js";
 import { loadWorkingWindows } from "./working-hours.js";
+import { endObserversForSession, expireObservers } from "./session-observer.js";
 import { isWithinWorkingWindows } from "@netplus/shared";
 import { withTransaction } from "../db/index.js";
 import { selectHost, type HostCandidate } from "./broker.js";
@@ -356,6 +357,9 @@ export async function terminateSession(
   if (!updated) return { session: current, alreadyEnded: true };
   hub.sendToAgent(updated.host_id, { type: "terminate", sessionId, reason });
   hub.sendToSessionClients(sessionId, { type: "status", status: "ended", reason });
+  // End observer grants first so the audit names the session-end reason, then
+  // close every attached socket.
+  await endObserversForSession(db, sessionId, reason === "access_revoked" ? "permission_revoked" : "session_ended");
   hub.closeSessionClients(sessionId, 4000, reason);
   await recordSessionEvent(db, sessionId, "ended", { reason });
   await recordAudit(db, {
@@ -463,6 +467,7 @@ export function startSessionSweeper(db: Db, hub: AgentHub): NodeJS.Timeout {
           await db.query("UPDATE sessions SET status='disconnected', last_heartbeat_at=now() WHERE id=$1 AND status='running'", [row.id]);
         }
       }
+      await expireObservers(db);
       await db.query("UPDATE hosts SET status='offline' WHERE last_seen_at < now() - interval '2 minutes' AND status='online'");
     } catch (error) {
       console.error("[sessions] sweeper error", error);

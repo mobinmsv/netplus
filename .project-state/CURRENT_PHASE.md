@@ -2,6 +2,23 @@
 
 Updated: 2026-12-04 (Asia/Tehran)
 
+## Phase L — Abuse controls: expiring IP denials (SEC-B): TESTED (2026-12-05)
+
+- Migration `011_ip_denials.sql` (`security_ip_denials`, org-scoped `inet`, expiry).
+- Active denial evaluated in `NetworkAccessService.guard` before policy and before the loopback bootstrap exception; expiry needs no cron job.
+- Admin API `GET/POST/DELETE /api/v1/admin/security/denials` (`security.read`/`security.write`, CSRF, audited).
+- Evidence: unit 3 passed (`normalizeDenialIp`), real-Postgres integration 2 passed (enforcement on login, `ip_temporarily_denied` reason, audit, automatic expiry, permission split).
+- Not done: connection-flood limiter, honeypot listener, admin UI section for denials.
+
+## Phase K — Security working hours (SEC-004/SEC-D): TESTED (2026-12-05)
+
+- Migration `010_access_windows.sql` (`access_windows`, org/group/user, days, HH:MM, IANA zone, enabled).
+- Shared `isWithinWorkingWindows`: stricter wins (AND across principals, OR within a principal), overnight windows, DST via `Intl`, invalid zone fails closed.
+- Enforcement: launch gate (`403 OUTSIDE_WORKING_HOURS` + audit) and reconnect (terminates the session with `end_reason=outside_working_hours` + audit).
+- Admin CRUD `/api/v1/admin/security/working-hours` (`security.read`/`security.write`, CSRF, org-scoped, audited) and the Security page panel.
+- Evidence: unit 8 passed, real-Postgres integration 4 passed, `pnpm -r typecheck` green; `docs/WORKING_HOURS.md`.
+- Not done: no clock sweep that closes running sessions at the boundary; application tiles remain listed outside hours.
+
 ## Phase A — Bootstrap: COMPLETE
 
 - Git repository, pnpm workspace, TypeScript strict config, root scripts.

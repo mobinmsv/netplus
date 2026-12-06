@@ -40,6 +40,16 @@ import { recordAudit, recordSessionEvent } from "../lib/audit.js";
 import { verifyCompactToken } from "../lib/crypto.js";
 import { registerSessionSocket } from "./session-sockets.js";
 import { nextRung, rungQuality } from "../services/adaptive-quality.js";
+import { clientIp, userAgent } from "../auth/context.js";
+import {
+  checkObserverTicket,
+  endObserver,
+  endObserversForSession,
+  markObserverConnected,
+  recordObserverConnected,
+  registerObserverSocket,
+  unregisterObserverSocket,
+} from "../services/session-observer.js";
 
 interface AgentQuery {
   hostId?: string;
@@ -703,7 +713,157 @@ export async function registerGateway(
         return;
       }
       const verified = verifyCompactToken(token, config.controlKeys.publicKeyPem);
-      if (!verified.valid || verified.payload.typ !== "session" || verified.payload.sid !== params.sessionId) {
+      if (!verified.valid || verified.payload.sid !== params.sessionId) {
+        socket.close(4003, "invalid_token");
+        return;
+      }
+      if (verified.payload.typ === "observer") {
+        const checked = checkObserverTicket(token, config.controlKeys.publicKeyPem, params.sessionId);
+        if (!checked.ok) {
+          socket.close(4003, checked.code === "expired" ? "observer_ticket_expired" : "invalid_token");
+          return;
+        }
+        const claims = checked.claims;
+        const observerAuth = await db.query(
+          "SELECT 1 FROM auth_sessions WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL AND expires_at > now()",
+          [claims.asid, claims.sub],
+        );
+        if (!observerAuth.rows[0]) {
+          socket.close(4003, "auth_session_revoked");
+          return;
+        }
+        const observed = await getSession(db, params.sessionId);
+        // Never reveal a session from another organization.
+        if (!observed || observed.org_id !== claims.org) {
+          socket.close(4004, "not_found");
+          return;
+        }
+        if (!["launching", "running", "disconnected"].includes(observed.status)) {
+          socket.close(4008, "session_not_active");
+          return;
+        }
+        if (!hub.isOnline(observed.host_id)) {
+          socket.close(4009, "host_offline");
+          return;
+        }
+        // Single-use: a replayed ticket finds connected_at already set.
+        const row = await markObserverConnected(db, {
+          observerId: claims.jti,
+          sessionId: observed.id,
+          observerUserId: claims.sub,
+          orgId: claims.org,
+        });
+        if (!row) {
+          socket.close(4008, "observer_ticket_used");
+          return;
+        }
+        const observerUser = await db.query<{ display_name: string; email: string }>(
+          "SELECT display_name, email FROM users WHERE id=$1",
+          [claims.sub],
+        );
+        const label = (observerUser.rows[0]?.display_name || observerUser.rows[0]?.email || "").slice(0, 120);
+        registerObserverSocket({
+          id: row.id,
+          sessionId: observed.id,
+          orgId: observed.org_id,
+          observerUserId: claims.sub,
+          expiresAt: row.expires_at.getTime(),
+          socket,
+        });
+        hub.attachSessionClient(observed.id, observed.host_id, socket);
+        const metadata = observed.metadata as { width?: number; height?: number };
+        sendJson(socket, {
+          type: "ready",
+          sessionId: observed.id,
+          width: metadata.width ?? 1280,
+          height: metadata.height ?? 720,
+          transport: "websocket-frames",
+          observer: true,
+          expiresAt: row.expires_at.toISOString(),
+        } satisfies ServerToClient);
+        sendJson(socket, { type: "status", status: observed.status } satisfies ServerToClient);
+        await recordObserverConnected(db, row, label);
+        // The owner sees the notice; observers never do.
+        hub.sendToSessionOwners(observed.id, {
+          type: "notice",
+          kind: "observer",
+          observing: true,
+          message: label ? `${label} در حال مشاهده‌ی این نشست است` : "یک ناظر در حال مشاهده‌ی این نشست است",
+          observerLabel: label,
+        });
+        let inputDenied = false;
+        let endReason = "observer_closed";
+        const expiryTimer = setTimeout(() => {
+          endReason = "observer_expired";
+          socket.close(4008, "observer_expired");
+        }, Math.max(1000, row.expires_at.getTime() - Date.now()));
+        expiryTimer.unref();
+        const observerAuthTimer = setInterval(() => {
+          void db
+            .query(
+              "SELECT 1 FROM auth_sessions WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL AND expires_at > now()",
+              [claims.asid, claims.sub],
+            )
+            .then((result) => {
+              if (!result.rows[0]) socket.close(4003, "auth_session_revoked");
+            })
+            .catch(() => undefined);
+        }, 30_000);
+        observerAuthTimer.unref();
+        socket.on("message", (data: Buffer) => {
+          // Observers are read-only: ping keeps the socket alive, everything
+          // else is refused and the first attempt is audited.
+          try {
+            if (data.byteLength > 64 * 1024) return;
+            const raw = JSON.parse(data.toString("utf8")) as unknown;
+            if (!isRecord(raw)) return;
+            if (raw.type === "ping") {
+              if (typeof raw.ts === "number" && Number.isFinite(raw.ts)) {
+                sendJson(socket, { type: "pong", ts: raw.ts } satisfies ServerToClient);
+              }
+              return;
+            }
+            sendJson(socket, {
+              type: "error",
+              code: "OBSERVER_READ_ONLY",
+              message: "این اتصال فقط مشاهده است؛ ورودی و کنترل ارسال نمی‌شود",
+            } satisfies ServerToClient);
+            if (!inputDenied) {
+              inputDenied = true;
+              void recordAudit(db, {
+                orgId: observed.org_id,
+                category: "security",
+                severity: "warning",
+                actorType: "user",
+                actorId: claims.sub,
+                actorLabel: label,
+                action: "session.shadow_input_denied",
+                objectType: "session",
+                objectId: observed.id,
+                ip: clientIp(req),
+                userAgent: userAgent(req),
+                detail: { observerId: row.id, messageType: typeof raw.type === "string" ? raw.type : null },
+              }).catch(() => undefined);
+            }
+          } catch {
+            /* ignore malformed observer messages */
+          }
+        });
+        socket.on("close", () => {
+          clearInterval(observerAuthTimer);
+          clearTimeout(expiryTimer);
+          unregisterObserverSocket(row.id, socket);
+          void endObserver(db, row.id, endReason);
+          hub.sendToSessionOwners(observed.id, {
+            type: "notice",
+            kind: "observer",
+            observing: false,
+            message: "مشاهده‌ی نشست پایان یافت",
+          });
+        });
+        return;
+      }
+      if (verified.payload.typ !== "session") {
         socket.close(4003, "invalid_token");
         return;
       }
@@ -1034,6 +1194,25 @@ export async function registerGateway(
                   message: "میزبان این نشست آفلاین است",
                 } satisfies ServerToClient);
               }
+            } else if (message.type === "shadow.stop") {
+              // The owner always keeps the last word: stop every observer now.
+              const ended = await endObserversForSession(db, session.id, "owner_denied");
+              if (ended > 0) {
+                await recordAudit(db, {
+                  orgId: session.org_id,
+                  category: "security",
+                  severity: "warning",
+                  actorType: "user",
+                  actorId: userId,
+                  actorLabel: "",
+                  action: "session.shadow_stopped_by_owner",
+                  objectType: "session",
+                  objectId: session.id,
+                  ip: clientIp(req),
+                  userAgent: userAgent(req),
+                  detail: { count: ended },
+                });
+              }
             } else if (message.type === "ping") {
               if (!Number.isFinite(message.ts)) return;
               sendJson(socket, { type: "pong", ts: message.ts } satisfies ServerToClient);
@@ -1046,7 +1225,12 @@ export async function registerGateway(
       socket.on("close", () => {
         clearInterval(budgetTimer);
         clearInterval(authTimer);
-        if (hub.detachSessionClient(session.id, socket) === 0) adaptive.delete(session.id);
+        hub.detachSessionClient(session.id, socket);
+        if (hub.ownerClientCount(session.id) === 0) {
+          adaptive.delete(session.id);
+          // No hidden monitoring: nobody may keep watching an unattended session.
+          void endObserversForSession(db, session.id, "owner_disconnected");
+        }
       });
     })();
   });
