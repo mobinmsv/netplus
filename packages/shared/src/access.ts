@@ -141,6 +141,61 @@ export function isWithinSchedule(schedule: AccessSchedule | null | undefined, no
   return current >= start || current < end;
 }
 
+export type WorkingWindowPrincipal = "organization" | "user" | "group";
+
+/** Security working hours: a separate, org/group/user-wide restriction that is
+ *  evaluated in addition to per-application assignment schedules. */
+export interface WorkingWindow {
+  id: string;
+  principalType: WorkingWindowPrincipal;
+  principalId: string | null;
+  /** JavaScript getDay() numbering: 0 Sunday … 6 Saturday. */
+  days: number[];
+  /** Local time in HH:MM, 24-hour. */
+  start: string;
+  end: string;
+  timezone: string;
+}
+
+export type WorkingWindowReason = "ALLOWED" | "NO_WINDOWS" | "OUTSIDE_WINDOW";
+
+export interface WorkingWindowDecision {
+  allowed: boolean;
+  reason: WorkingWindowReason;
+  /** The window that denied access, for audit. Null when allowed. */
+  windowId: string | null;
+}
+
+/**
+ * Evaluate security working hours with "the stricter rule wins".
+ *
+ * - Windows configured for one principal are alternatives (OR): an organization
+ *   may have a morning and an evening window.
+ * - Every principal that has windows must be satisfied (AND): an organization
+ *   window, a group window and a user window all constrain the subject.
+ * - No applicable window means unrestricted, which preserves the behaviour of
+ *   installations that never configured working hours.
+ * - An invalid timezone makes the window fail closed (denied).
+ */
+export function isWithinWorkingWindows(
+  windows: readonly WorkingWindow[] | null | undefined,
+  now = new Date(),
+): WorkingWindowDecision {
+  if (!windows || windows.length === 0) return { allowed: true, reason: "NO_WINDOWS", windowId: null };
+  const byPrincipal = new Map<string, WorkingWindow[]>();
+  for (const window of windows) {
+    const key = `${window.principalType}:${window.principalId ?? ""}`;
+    const group = byPrincipal.get(key);
+    if (group) group.push(window);
+    else byPrincipal.set(key, [window]);
+  }
+  for (const group of byPrincipal.values()) {
+    const inside = group.some((window) => isWithinSchedule(window, now));
+    if (!inside) return { allowed: false, reason: "OUTSIDE_WINDOW", windowId: group[0]!.id };
+  }
+  return { allowed: true, reason: "ALLOWED", windowId: null };
+}
+
 /**
  * Deterministic, deny-by-default effective access.
  *

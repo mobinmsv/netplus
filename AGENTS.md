@@ -24,10 +24,17 @@ Resume from the first executable task, not from the beginning of the project.
 
 - Read `.project-state/MEMORY/INDEX.md` with the state files; it separates architecture, decisions, conventions, known issues, progress and pending work.
 - Use Graphify first when `graphify-out/graph.json` exists: `graphify query "..." --budget 1200`. Fall back to targeted `git grep`/`grep` and small file ranges; do not dump whole directories.
-- Skills are on demand. Do not preload the catalog. Superpowers owns brainstorming/planning/debugging/TDD/review/verification phases; ECC supplies retrieval, standards and orchestration; UI/UX Pro Max is for interface work.
+- Skills are on demand. Do not preload the catalog. The OpenCode Desktop skill set is vendored into this repo at `skills/opencode/<name>/SKILL.md` and indexed in `skills/README.md` (Freebuff does not auto-discover skill folders: read the index, then the one `SKILL.md` the phase needs). Superpowers owns brainstorming/planning/debugging/TDD/review/verification phases; ECC supplies retrieval, standards and orchestration; UI/UX Pro Max is for interface work.
 - Delegate independent work only. One editor per file set; read-only agents may run in parallel. Use worktrees on `D:` for conflicting changes and verify the integrated result in the parent.
 - Update the relevant `MEMORY/` file and `.project-state` after meaningful work. Never store secrets.
 - Global rules: `~/.config/opencode/AGENTS.md`; protocol: `docs/MULTI_AGENT_PROTOCOL.md`.
+
+## Parity program entry point (2026-12-05)
+
+The consolidated TSplus/RDP gap backlog with acceptance gates and wave order lives in
+`prompts/MASTER_PARITY_PROMPT.md`. Treat it as the execution directive for new work;
+`docs/PARITY_ROADMAP.md` remains the per-row state source and
+`.project-state/PARITY_PROGRAM.md` the board.
 
 ## Current verified status (2026-12-02)
 

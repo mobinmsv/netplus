@@ -38,6 +38,8 @@ import { startFileTransferSweeper } from "./services/file-transfer.js";
 import { createGeoResolver } from "./security/geo.js";
 import { NetworkAccessService } from "./security/network-access.js";
 import { registerAdminSecurityNetworkRoutes } from "./routes/admin-security-network.js";
+import { registerAdminSecurityHoursRoutes } from "./routes/admin-security-hours.js";
+import { registerAdminSecurityDenialRoutes } from "./routes/admin-security-denials.js";
 
 export interface BuildAppOptions {
   db?: Db;
@@ -253,6 +255,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
   });
   await registerRdpRoutes(app, { db, config });
   await registerAdminSecurityNetworkRoutes(app, { networkAccess });
+  await registerAdminSecurityHoursRoutes(app, { db });
+  await registerAdminSecurityDenialRoutes(app, { db });
   await registerSystemRoutes(app, { ...deps, startedAt });
   await registerGateway(app, deps);
 

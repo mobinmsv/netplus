@@ -7,6 +7,8 @@ import { recordAudit, recordSessionEvent } from "../lib/audit.js";
 import { conflict, forbidden, notFound, serviceUnavailable } from "../lib/errors.js";
 import { ApiError } from "../lib/errors.js";
 import { evaluateAccessForUser, requireApplicationLaunchAccess, type ApplicationRow } from "./authorization.js";
+import { loadWorkingWindows } from "./working-hours.js";
+import { isWithinWorkingWindows } from "@netplus/shared";
 import { withTransaction } from "../db/index.js";
 import { selectHost, type HostCandidate } from "./broker.js";
 import type { AgentHub } from "./agent-hub.js";
@@ -305,6 +307,25 @@ export async function reconnectSession(
   if (!access.decision.allowed) {
     await terminateSession(db, hub, session.id, "access_revoked", { type: "system" });
     throw forbidden("دسترسی شما به این برنامه دیگر معتبر نیست", "APPLICATION_ACCESS_REVOKED");
+  }
+  // Working hours are re-checked on reconnect for the same reason: a launch
+  // decision is not permanent. Closing the window ends the session instead of
+  // merely refusing to re-attach, so an open socket cannot outlive the policy.
+  const workingHours = isWithinWorkingWindows(await loadWorkingWindows(db, session.org_id, userId));
+  if (!workingHours.allowed) {
+    await terminateSession(db, hub, session.id, "outside_working_hours", { type: "system" });
+    await recordAudit(db, {
+      orgId: session.org_id,
+      category: "security",
+      severity: "warning",
+      actorType: "user",
+      actorId: userId,
+      action: "session.reconnect_denied",
+      objectType: "session",
+      objectId: session.id,
+      detail: { reason: "OUTSIDE_WORKING_HOURS", windowId: workingHours.windowId },
+    });
+    throw forbidden("خارج از بازه‌ی کاری مجاز هستید", "OUTSIDE_WORKING_HOURS");
   }
   const token = issueSessionToken(config, session.id, userId, authSessionId);
   return { session, token: token.token, expiresAt: token.expiresAt };

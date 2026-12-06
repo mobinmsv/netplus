@@ -2,6 +2,7 @@ import type { Db } from "../db/index.js";
 import {
   DEFAULT_APPLICATION_POLICY,
   evaluateApplicationAccess,
+  isWithinWorkingWindows,
   mergePolicy,
   type AccessAssignment,
   type AccessDecision,
@@ -10,6 +11,7 @@ import {
 } from "@netplus/shared";
 import { forbidden, notFound } from "../lib/errors.js";
 import { recordAudit } from "../lib/audit.js";
+import { loadWorkingWindows } from "./working-hours.js";
 
 export interface ApplicationRow {
   id: string;
@@ -184,6 +186,28 @@ export async function requireApplicationLaunchAccess(
       decision.reason === "OUTSIDE_SCHEDULE" ? "این برنامه در این بازه‌ی زمانی در دسترس نیست" : "دسترسی به این برنامه مجاز نیست",
       "APPLICATION_ACCESS_DENIED",
     );
+  }
+  // Security working hours are an independent restriction (SEC-004): they apply
+  // in addition to the per-application assignment schedule, and the stricter
+  // rule wins. Evaluation is server-side and audited; the hidden UI is never
+  // the enforcement point.
+  const workingHours = isWithinWorkingWindows(await loadWorkingWindows(db, orgId, userId), now);
+  if (!workingHours.allowed) {
+    await recordAudit(db, {
+      orgId,
+      category: "security",
+      severity: "warning",
+      actorType: "user",
+      actorId: userId,
+      actorLabel: userLabel,
+      action: "session.launch_denied",
+      objectType: "application",
+      objectId: applicationId,
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+      detail: { reason: "OUTSIDE_WORKING_HOURS", windowId: workingHours.windowId },
+    });
+    throw forbidden("خارج از بازه‌ی کاری مجاز هستید", "OUTSIDE_WORKING_HOURS");
   }
   // The effective policy is the merged/tightened decision policy, not the base
   // app policy. Using the base here would silently ignore assignment overrides.

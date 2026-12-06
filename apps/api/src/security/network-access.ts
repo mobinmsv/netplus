@@ -21,6 +21,7 @@ import {
   type NetworkPolicySettings,
 } from "./policy.js";
 import type { GeoIpResolver, GeoResolverStatus } from "./geo.js";
+import { findActiveDenial } from "./denylist.js";
 
 export interface NetworkPolicyRecord extends NetworkPolicySettings {
   updatedAt: Date | null;
@@ -485,6 +486,38 @@ export class NetworkAccessService {
     }
 
     const address = this.resolveRequestAddress(req);
+
+    // SEC-B: an active time-boxed denial outranks every allow rule, including a
+    // loopback bootstrap exception, because it is an explicit operator action.
+    // Expiry is evaluated here, so lifting a block needs no background job.
+    const denial = await findActiveDenial(this.db, orgId, address.ip);
+    if (denial) {
+      await recordAudit(this.db, {
+        orgId,
+        category: "security",
+        severity: "warning",
+        actorType: actor ? "user" : "anonymous",
+        actorId: actor?.id ?? null,
+        actorLabel: actor?.label ?? "",
+        action: "security.network_denied",
+        objectType: "ip_denial",
+        objectId: denial.id,
+        ip: address.ip,
+        userAgent: req.headers["user-agent"] ?? "",
+        detail: {
+          reason: "ip_temporarily_denied",
+          path,
+          source: address.source,
+          expiresAt: denial.expiresAt.toISOString(),
+        },
+      });
+      throw new ApiError(403, "ACCESS_NETWORK_DENIED", PERSIAN_DENIED, {
+        reason: "ip_temporarily_denied",
+        ip: address.ip,
+        source: address.source,
+      });
+    }
+
     const settings = await this.getSettings(orgId);
     const { decision } = this.evaluate(settings, address.ip);
     if (decision.allowed) return;

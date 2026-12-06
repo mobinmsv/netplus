@@ -171,3 +171,26 @@ Manual real-data probe on 2026-12-05 (not committed, `.data/geoip/`): downloaded
 - The downloader is a manual/scheduled script; NetPlus does not install a Windows scheduled task or cron entry automatically, and there is no in-process auto-update.
 - No GeoIP hot reload: replacing the MMDB requires an API restart.
 - The policy controls HTTP/API access and session launch/reconnect. It is not a host firewall, does not modify Windows Firewall, and does not replace OS-level isolation.
+
+## Time-boxed IP denials (SEC-B, 2026-12-05)
+
+`security_ip_denials` (migration `011_ip_denials.sql`) stores an explicit, expiring
+block for one organization and address. An active denial is evaluated in
+`NetworkAccessService.guard` **before** the allow/deny policy and before the loopback
+bootstrap exception, so an operator block is never bypassed by either. Expiry is
+evaluated in the query (`expires_at > now()`), so a block lifts without a background
+job; expired rows remain stored for history and show `active: false`.
+
+- API: `GET/POST/DELETE /api/v1/admin/security/denials` (`security.read`/`security.write`,
+  CSRF on writes, org-scoped).
+- Duration is limited to 1 minute … 30 days; an invalid address is rejected rather than
+  stored as a rule that would silently match nothing.
+- Denials, creations and deletions are audited (`security.network_denied`,
+  `security.ip_denial_created`, `security.ip_denial_deleted`).
+- Evidence: `tests/unit/ip-denials.test.ts` (3) and `tests/integration/ip-denials.test.ts`
+  (2) prove enforcement on login, the `ip_temporarily_denied` reason, the audit row and
+  automatic expiry.
+
+Not implemented yet: a connection-flood limiter for the WebSocket/gateway path, a
+honeypot listener, and an admin panel section for denials (the API is the current
+interface). A denial is application-level; it is not a Windows Firewall rule.
