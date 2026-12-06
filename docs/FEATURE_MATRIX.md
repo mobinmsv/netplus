@@ -4,7 +4,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 
 > **Important:** runtime TSplus analysis is blocked by the absence of an isolated VM. `VERIFIED`/`TESTED` below describe **our** evidence. `verifiedOrTestedPercent` is not a claim of runtime parity with TSplus.
 
-Generated at: **2026-12-06T21:24:17+03:30**.
+Generated at: **2026-12-06T21:42:40+03:30**.
 
 ## Status legend
 
@@ -18,15 +18,15 @@ Generated at: **2026-12-06T21:24:17+03:30**.
 
 ## Summary
 
-- BLOCKED: **23**
+- BLOCKED: **21**
 - DISCOVERED: **2**
 - IMPLEMENTED: **27**
-- IN_PROGRESS: **14**
+- IN_PROGRESS: **15**
 - NOT_APPLICABLE: **1**
-- TESTED: **41**
+- TESTED: **42**
 - VERIFIED: **20**
 - Total tracked features: **128**
-- Verified or tested: **61** (47.7% of tracked scope)
+- Verified or tested: **62** (48.4% of tracked scope)
 
 ## Matrix
 
@@ -95,7 +95,7 @@ Generated at: **2026-12-06T21:24:17+03:30**.
 | SES-010 | Sticky sessions / new-session failover | TSplus Remote Access | P1 | **IN_PROGRESS** | 017-server-farm | —<br>⚠ No gateway failover or live migration; reconnect only |
 | TR-001 | Authenticated WebSocket JPEG/WebP frame transport | TSplus Remote Access | P1 | **VERIFIED** | 009-webrtc-transport | Real frames rendered in Chrome<br>⚠ Not RDP/WebRTC; proxy adds Node hop |
 | TR-002 | Adaptive quality/FPS/scale and backpressure | TSplus Remote Access | P1 | **TESTED** | 009-webrtc-transport | tests/unit/adaptive-quality.test.ts; tests/unit/agent-hub-backpressure.test.ts; real agent session: congested client stepped 30/65 -> 23/55 -> 15/50 -> 15/45/x0.75<br>⚠ Signal is send-side socket backlog only: no RTT/loss/fairness feedback, JPEG only, and no P95 input-to-photon benchmark |
-| TR-003 | HTML5 RDP-compatible browser client | TSplus Remote Access | P1 | **BLOCKED** | 008-rdp-transport | docs.tsplus.net/tsplus (HTML5 client)<br>⚠ Our browser client uses the native frame transport, not RDP |
+| TR-003 | HTML5 RDP-compatible browser client | TSplus Remote Access | P1 | **IN_PROGRESS** | 008-rdp-transport | docs.tsplus.net/tsplus (HTML5 client)<br>⚠ Unproven against a live guacd/RDP host; the default portal transport remains the native captured-frame WebSocket |
 | TR-004 | Browser session resolution/DPI scaling | TSplus Remote Access | P1 | **IMPLEMENTED** | 010-web-client | docs.tsplus.net/tsplus/html5-client-mobile-devices-resolution<br>⚠ No explicit server-side DPI negotiation yet |
 | TR-005 | Native WebRTC media/input transport | TSplus Remote Access | P1 | **BLOCKED** | 009-webrtc-transport | —<br>⚠ Not implemented |
 | TR-006 | Audio output redirection | TSplus Remote Access | P1 | **BLOCKED** | 013-file-redirection | —<br>⚠ Not implemented |
@@ -126,7 +126,7 @@ Generated at: **2026-12-06T21:24:17+03:30**.
 | SEC-009 | CSP, Helmet, secure cookie flags, CSRF | TSplus Remote Access | P1 | **TESTED** | 024-production-hardening | Helmet CSP; HttpOnly/SameSite verified; CSRF enforced<br>⚠ Full CSP review pending |
 | SEC-010 | Structured audit/security events | TSplus Remote Access | P1 | **TESTED** | 018-monitoring | Denied launches, logins, mutations audited<br>⚠ No SIEM/webhook export yet |
 | SEC-011 | SQL injection / IDOR / auth bypass tests | TSplus Remote Access | P1 | **TESTED** | 024-production-hardening | SQLi login rejected; cross-user session denied; CSRF enforced<br>⚠ No full penetration test |
-| SEC-012 | Signed update verification | TSplus Remote Access | P1 | **BLOCKED** | 020-update-system | —<br>⚠ Not implemented |
+| SEC-012 | Signed update verification | TSplus Remote Access | P1 | **TESTED** | 020-update-system | Signed-manifest publish, artifact hash+size verification, pinned key ring with revocation/expiry, admin routes and agent-side updater are implemented and tested<br>⚠ No production release signing key and no real published release, so the end-to-end trust chain is not exercised outside tests |
 | SEC-013 | SBOM and dependency security scan | TSplus Remote Access | P1 | **IN_PROGRESS** | 024-production-hardening | CycloneDX 1.5 SBOM (119 production components, lockfile SHA-256 embedded) + license inventory; pnpm audit --prod reports 0 advisories / 183 production deps at point-in-time<br>⚠ Point-in-time only; no maintained CI CVE programme or independent penetration test |
 | SEC-014 | 2FA web portal parity | TSplus Two-Factor Authentication | P1 | **TESTED** | 002-identity-authentication | docs.tsplus.net/tsplus/twofactorauthentication<br>⚠ No SMS/email provider; no AD password change integration |
 | OPS-001 | Health endpoint and agent count | TSplus Remote Access | P1 | **IMPLEMENTED** | 018-monitoring | Live DB + hub health |

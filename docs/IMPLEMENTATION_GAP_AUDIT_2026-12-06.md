@@ -5,8 +5,8 @@ copied from `docs/FEATURE_MATRIX.md`. Where the matrix disagrees with the code t
 recorded below (`docs/FEATURE_MATRIX.md` remains the per-row source of truth; this file is the
 evidence snapshot for this date).
 
-**Matrix snapshot:** 128 rows — 20 VERIFIED, 41 TESTED, 27 IMPLEMENTED, 12 IN_PROGRESS,
-25 BLOCKED, 2 DISCOVERED, 1 NOT_APPLICABLE.
+**Matrix snapshot:** 128 rows — 20 VERIFIED, 42 TESTED, 27 IMPLEMENTED, 15 IN_PROGRESS,
+21 BLOCKED, 2 DISCOVERED, 1 NOT_APPLICABLE (after the SEC-012/TR-003 correction and REF-006).
 
 **Full suite at this date:** `pnpm test` → 529 passed / 2 skipped across 72 files
 (unit, integration, transport, security, performance). `pnpm -r typecheck` green.
@@ -53,8 +53,8 @@ evidence snapshot for this date).
 
 | ID | Matrix says | Reality |
 |---|---|---|
-| **SEC-012** | `BLOCKED` — "Not implemented" | Fully implemented: signed-manifest publish, artifact hash + size verification, pinned key ring with revocation and expiry, admin routes, agent-side updater. Evidence: `tests/integration/updates.test.ts` (17), `tests/unit/update-manifest.test.ts` (22), `update-keys.test.ts` (3), `agent-updater.test.ts` (10), `sign-update-script.test.ts` (3). Remaining gap is only a production signing key / real published release. Should be `TESTED`. |
-| **TR-003** | `BLOCKED` — "Our browser client uses the native frame transport, not RDP" | `apps/web/src/pages/RdpSessionPage.tsx` (305 lines, Guacamole tunnel), `apps/api/src/transport/rdp-gateway/` (12 files), `routes/rdp.ts`, 18 transport tests. Real guacd is not installed and `RDP_GATEWAY_ENABLED` defaults to `false`, so it is unproven, not absent. Should be `IN_PROGRESS`. |
+| **SEC-012** | `BLOCKED` — "Not implemented" | Fully implemented: signed-manifest publish, artifact hash + size verification, pinned key ring with revocation and expiry, admin routes, agent-side updater. Evidence: `tests/integration/updates.test.ts` (17), `tests/unit/update-manifest.test.ts` (22), `update-keys.test.ts` (3), `agent-updater.test.ts` (10), `sign-update-script.test.ts` (3). Remaining gap is only a production signing key / real published release. **Corrected to `TESTED` 2026-12-06.** |
+| **TR-003** | `BLOCKED` — "Our browser client uses the native frame transport, not RDP" | `apps/web/src/pages/RdpSessionPage.tsx` (305 lines, Guacamole tunnel), `apps/api/src/transport/rdp-gateway/` (12 files), `routes/rdp.ts`, 18 transport tests. Real guacd is not installed and `RDP_GATEWAY_ENABLED` defaults to `false`, so it is unproven, not absent. **Corrected to `IN_PROGRESS` 2026-12-06.** |
 
 Previously corrected in the same pass (2026-12-06): `TR-008` multi-monitor → `TESTED`;
 `PUB-007` EXE icon extraction; `BLOCKERS.md` B-11 and B-13 text.

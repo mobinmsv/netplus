@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T21:24:17+03:30",
+  "generatedAt": "2026-12-06T21:42:40+03:30",
   "referenceProduct": "TSplus Remote Access",
   "referenceVersion": "19.50.0.0 (docs v19)",
   "securityReference": "TSplus Advanced Security 7.5.0.0",
@@ -8,18 +8,18 @@
     "total": 128,
     "byStatus": {
       "VERIFIED": 20,
-      "BLOCKED": 23,
-      "TESTED": 41,
+      "BLOCKED": 21,
+      "TESTED": 42,
       "DISCOVERED": 2,
-      "IN_PROGRESS": 14,
+      "IN_PROGRESS": 15,
       "IMPLEMENTED": 27,
       "NOT_APPLICABLE": 1
     },
     "verified": 20,
-    "tested": 41,
+    "tested": 42,
     "implemented": 27,
-    "blocked": 23,
-    "verifiedOrTestedPercent": 47.7
+    "blocked": 21,
+    "verifiedOrTestedPercent": 48.4
   },
   "features": [
     {
@@ -1291,16 +1291,16 @@
       "feature": "HTML5 RDP-compatible browser client",
       "priority": "P1",
       "spec": "008-rdp-transport",
-      "module": "",
-      "status": "BLOCKED",
+      "module": "apps/web/src/pages/RdpSessionPage.tsx; apps/api/src/transport/rdp-gateway/; apps/api/src/routes/rdp.ts",
+      "status": "IN_PROGRESS",
       "unitTest": "",
       "integrationTest": "",
-      "e2eTest": "",
+      "e2eTest": "18 RDP transport tests; real guacd not installed, RDP_GATEWAY_ENABLED defaults false",
       "securityTest": "",
-      "acceptance": "",
-      "limitations": "Our browser client uses the native frame transport, not RDP",
+      "acceptance": "Guacamole tunnel client and gateway are implemented; not exercised against a real guacd in this environment",
+      "limitations": "Unproven against a live guacd/RDP host; the default portal transport remains the native captured-frame WebSocket",
       "blocker": "B-02",
-      "parity": "Different transport; RDP compatibility missing"
+      "parity": "Implemented but unverified; native frame transport is the shipping path"
     },
     {
       "id": "TR-004",
@@ -1911,16 +1911,17 @@
       "feature": "Signed update verification",
       "priority": "P1",
       "spec": "020-update-system",
-      "module": "",
-      "status": "BLOCKED",
+      "module": "apps/api/src/services/updates.ts; apps/host-agent/src/updater.ts",
+      "status": "TESTED",
       "unitTest": "",
       "integrationTest": "",
       "e2eTest": "",
       "securityTest": "",
-      "acceptance": "",
-      "limitations": "Not implemented",
+      "acceptance": "Signed-manifest publish, artifact hash+size verification, pinned key ring with revocation/expiry, admin routes and agent-side updater are implemented and tested",
+      "limitations": "No production release signing key and no real published release, so the end-to-end trust chain is not exercised outside tests",
       "blocker": "B-07",
-      "parity": "Missing"
+      "parity": "Implemented and tested; production key/rollout outstanding",
+      "tests": "tests/integration/updates.test.ts (17), tests/unit/update-manifest.test.ts (22), update-keys.test.ts (3), agent-updater.test.ts (10), sign-update-script.test.ts (3)"
     },
     {
       "id": "SEC-013",
