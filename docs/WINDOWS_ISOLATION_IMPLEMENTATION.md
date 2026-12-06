@@ -37,7 +37,7 @@ Typed koffi wrappers (lazy-loaded; importable on non-Windows CI):
 | Session directory | `SetNamedSecurityInfoW` with a protected DACL (current user, SYSTEM, Administrators, optional explicit SIDs); safe path validation under a configured root | Runtime-verified |
 | Process launch | `CreateProcessAsUserW` created suspended, assigned to the Job, then resumed; optional private desktop | Runtime-verified with `wscript.exe`, `ping.exe` |
 | Foreground ownership | `GetForegroundWindow` + `GetWindowThreadProcessId`; agent focuses once and re-checks | Runtime-verified; unit-tested decision logic |
-| AppContainer | `DeriveAppContainerSidFromAppContainerName` probe | API present; **launch adapter not wired** |
+| AppContainer | Profile + restricted child token + `CreateProcessAsUserW` with security capabilities | Runtime-verified; wired into restricted launches (see `APPCONTAINER_ISOLATION.md`) |
 
 **Why no restricting SIDs?** `CreateRestrictedToken` was tested with a custom
 per-session restricting SID. The process starts but exits with
@@ -237,9 +237,6 @@ not install services, change firewall/UAC/AppLocker machine policy or reboot.
 
 **Source-complete, not runtime-verified**
 
-- AppContainer launch path (API probed only; process creation with
-  `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES` was not made to work on this
-  host during the spike, so it is not wired).
 - Private-desktop **interactive** capture/input. The Win32 desktop works, but
   the current in-process `node-screenshots`/`SendInput` path cannot see or
   target a non-active desktop. A per-desktop session worker is required.

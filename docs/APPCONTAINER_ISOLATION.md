@@ -1,6 +1,6 @@
 # AppContainer launch adapter and file boundary (P-040)
 
-Updated: 2026-12-05. Measured on the Windows 11 host `win32 10.0.22000` as the
+Updated: 2026-12-06. Measured on the Windows 11 host `win32 10.0.22000` as the
 non-administrator user `MOBIN\khattesabz`. This document records what P-040
 actually implements and measures. It does not claim OS-level or RDS isolation.
 
@@ -13,14 +13,33 @@ P-040 adds:
 - A measured `fileBoundary: "appcontainer"` health value only when a real child
   token carries the profile's AppContainer SID.
 - `tests/unit/appcontainer-policy.test.ts` — pure policy and planning tests.
-- `tests/windows/appcontainer.test.ts` — opt-in real-Windows launch and
-  adversarial probe tests.
+- `tests/windows/appcontainer.test.ts` — opt-in real-Windows launch, visible
+  window and adversarial probe tests.
 - `apps/host-agent/native/appcontainer-probe/AppContainerProbe.cs` — the
   in-box-compiler adversarial probe.
 
-`apps/host-agent/src/agent.ts` is intentionally untouched. The integrator wires
-the adapter into the launch path; `AppContainerProcess` is structurally
-compatible with the existing `IsolatedProcess` interface.
+`apps/host-agent/src/agent.ts` now uses the adapter for every restricted
+application launch when the measured health reports
+`fileBoundary: "appcontainer"`; the ACL-only restricted token remains only as
+the explicit `--allow-acl-only-isolation` lab fallback. The per-launch profile
+is deleted on process exit and on terminate (`withProfileCleanup`).
+
+### Compatibility (measured 2026-12-06)
+
+AppContainer is not a transparent drop-in for arbitrary desktop applications:
+
+| Executable | Result |
+| --- | --- |
+| `winver.exe` | visible window captured by the agent (18 KB JPEG frame end-to-end) |
+| `mmc.exe` | visible window |
+| `charmap.exe` | process exits 0 without a window (`no_visible_window`) |
+| `notepad.exe` | process crash (0xC0000005) |
+| `mspaint.exe`, `regedit.exe` | `CreateProcessAsUserW failed (2)` from the adapter |
+
+So restricted sessions enforce a real file boundary but only for compatible
+executables. Incompatible apps fail honestly instead of silently dropping back
+to ACL-only isolation. A future per-desktop session worker (P-041/P-042) is the
+path to broader compatibility.
 
 ## How the boundary is applied
 
@@ -83,8 +102,9 @@ const isolated = launchAppContainerProcess({
 
 Keep the existing approved-executable check and signed-ticket validation before
 this call. `desktopMode: "private"` is not implemented by P-040; the adapter
-returns `privateDesktop: null` and runs on the interactive desktop. A caller
-that passes an out-of-session working directory is refused with
+returns `privateDesktop: null` and runs on the interactive desktop. The agent
+launch path passes the session directory as the working directory; an app
+working directory outside it is refused with
 `APPCONTAINER_WORKING_DIRECTORY_ESCAPE` rather than silently widening access.
 
 ## Honest capability model
@@ -109,7 +129,7 @@ Command:
 pnpm exec vitest run --config vitest.windows.config.ts tests/windows/appcontainer.test.ts tests/windows/isolation.test.ts
 ```
 
-Observed: 9/9 opt-in Windows tests pass (3 AppContainer + 6 isolation
+Observed: 10/10 opt-in Windows tests pass (4 AppContainer + 6 isolation
 primitives). The adversarial probe launched as a real .NET Framework Win32
 executable inside the AppContainer and wrote these measured results into its
 session directory:
@@ -166,6 +186,19 @@ The health probe on the same host reports:
 | UNC or broad session path | rejected by pure planning (`APPCONTAINER_UNC_UNSUPPORTED` / `APPCONTAINER_SESSION_DIRECTORY_UNSAFE`) |
 | Executable directly in a volume/user-profile/system root | rejected (`APPCONTAINER_EXECUTABLE_DIRECTORY_UNSAFE`); install it in an app-scoped directory |
 | Working directory outside the session | rejected (`APPCONTAINER_WORKING_DIRECTORY_ESCAPE`) |
+
+## End-to-end launch evidence (2026-12-06)
+
+The real agent was started with `--isolation restricted` against the control
+plane, reported `fileBoundary: "appcontainer"` in its measured health, and a
+published and approved `winver.exe` launched through the portal: the agent
+created the per-launch profile, started the child in the AppContainer, found
+the "About Windows" window and the browser socket received an 18 KB JPEG frame
+before the session was ended and the profile deleted. `charmap.exe`, the
+long-standing demo app, exits without a window inside AppContainer and now fails
+honestly as `no_visible_window` instead of silently dropping to the ACL-only
+boundary. The reproducible part is the opt-in test suite above; the local
+script is `.data/isolation-check.mjs`.
 
 ## What is not claimed
 

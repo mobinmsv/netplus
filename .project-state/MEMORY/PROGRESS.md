@@ -81,3 +81,19 @@ Do not treat the installer/authorization matrix as production-ready.
   `shadow_requested/started/input_denied/ended`; typecheck and web build green.
 - Limitation: notification-first, not a pre-attach approval prompt; process-local socket registry;
   observer page is not in the axe sweep yet.
+
+## 2026-12-06 — ENF-004 AppContainer launch enforcement
+
+- Restricted application launches now run inside the measured AppContainer adapter from
+  `apps/host-agent/src/agent.ts` instead of the ACL-only restricted token. The per-launch
+  profile is deleted on process exit and on terminate (`withProfileCleanup`), the app's
+  working directory is the session directory (the only path granted to the package SID), and
+  any AppContainer failure fails the session instead of silently downgrading to ACL-only.
+- Evidence: `tests/windows/appcontainer.test.ts` 4/4 opt-in (token, capability, visible window,
+  adversarial file/registry/network/desktop denials), `tests/unit/agent-appcontainer-cleanup.test.ts`
+  2/2, and a real portal launch on DEMO-HOST with `fileBoundary: "appcontainer"`: `winver.exe`
+  window found and an 18 KB JPEG frame received.
+- Compatibility measured: winver/mmc show windows; charmap exits 0 without a window; notepad
+  crashes; mspaint/regedit fail process creation. Restricted sessions therefore work only for
+  compatible executables; full OS/desktop/shell isolation and a per-desktop worker remain open.
+- Matrix: ENF-004 and ENF-006 moved from BLOCKED to IN_PROGRESS with the updated evidence.

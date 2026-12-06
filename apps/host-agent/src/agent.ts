@@ -40,6 +40,7 @@ import {
   launchIsolatedProcess,
   provisionSessionDirectory,
 } from "./isolation.js";
+import { launchAppContainerProcess, type AppContainerProcess } from "./appcontainer.js";
 import {
   focusWindow,
   controlWindow,
@@ -82,6 +83,28 @@ interface SessionProcess {
   pid: number;
   terminate: () => Promise<void>;
   onExit: (listener: (code: number | null) => void) => void;
+}
+
+/**
+ * AppContainer profiles are per launch and must be deleted once the process is
+ * gone, otherwise the profile SID stays on disk and leaks session names.
+ */
+export function withProfileCleanup(contained: AppContainerProcess): SessionProcess {
+  let cleaned = false;
+  const cleanup = async (): Promise<void> => {
+    if (cleaned) return;
+    cleaned = true;
+    await contained.cleanupProfile().catch(() => undefined);
+  };
+  contained.onExit(() => void cleanup());
+  return {
+    pid: contained.pid,
+    onExit: (listener) => contained.onExit(listener),
+    terminate: async () => {
+      await contained.terminate();
+      await cleanup();
+    },
+  };
 }
 
 interface RunningSession {
@@ -831,22 +854,41 @@ export class HostAgent {
           return;
         }
         const sessionDirectory = provisionSessionDirectory(this.isolationRoot, sessionId);
-        const isolated = launchIsolatedProcess({
-          executablePath: app.executablePath,
-          arguments: parseArguments(app.arguments),
-          workingDirectory: app.workingDirectory || sessionDirectory,
-          environment: { ...app.environment, TEMP: sessionDirectory, TMP: sessionDirectory },
-          sessionDirectory,
-          desktopMode: "none",
-        });
-        process = isolated;
-        const window = await waitForWindow(isolated.pid, 45_000, () => this.stopped, app.executablePath);
+        // A measured AppContainer boundary is used for the real launch; the
+        // ACL-only restricted token stays as the lab fallback when the host
+        // cannot measure one and the operator explicitly allowed it.
+        if (this.isolationHealth?.fileBoundary === "appcontainer") {
+          const contained = launchAppContainerProcess({
+            executablePath: app.executablePath,
+            arguments: parseArguments(app.arguments),
+            // The AppContainer only grants the session directory, so the app
+            // cannot run from (or see) its published working directory.
+            workingDirectory: sessionDirectory,
+            sessionDirectory,
+            sessionId,
+            environment: { ...app.environment, TEMP: sessionDirectory, TMP: sessionDirectory },
+            desktopMode: "none",
+          });
+          process = withProfileCleanup(contained);
+        } else {
+          const isolated = launchIsolatedProcess({
+            executablePath: app.executablePath,
+            arguments: parseArguments(app.arguments),
+            workingDirectory: app.workingDirectory || sessionDirectory,
+            environment: { ...app.environment, TEMP: sessionDirectory, TMP: sessionDirectory },
+            sessionDirectory,
+            desktopMode: "none",
+          });
+          process = isolated;
+        }
+        const launchedPid = process.pid;
+        const window = await waitForWindow(launchedPid, 45_000, () => this.stopped, app.executablePath);
         if (!window) {
-          await isolated.terminate();
+          await process.terminate();
           this.failSession(sessionId, "no_visible_window");
           return;
         }
-        target = { kind: "window", window, hwnd: window.id(), pid: window.pid(), rootPid: process.pid, executablePath: app.executablePath };
+        target = { kind: "window", window, hwnd: window.id(), pid: window.pid(), rootPid: launchedPid, executablePath: app.executablePath };
         focusWindow(window.id());
       }
       const pendingQuality = this.pendingQuality.get(sessionId);

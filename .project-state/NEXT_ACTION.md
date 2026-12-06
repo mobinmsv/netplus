@@ -1,5 +1,27 @@
 # Next executable action
 
+## ENF-004 AppContainer launch wired (2026-12-06)
+
+- Landed: restricted application launches now use the measured AppContainer adapter
+  (`apps/host-agent/src/agent.ts`); the per-launch profile is deleted on exit/terminate
+  (`withProfileCleanup`), the session directory is the working directory, and incompatible
+  executables fail as `no_visible_window` instead of silently using ACL-only isolation.
+- Evidence: `tests/windows/appcontainer.test.ts` 4/4 opt-in (token, capability, visible
+  window, adversarial probe), `tests/unit/agent-appcontainer-cleanup.test.ts` 2/2, and a real
+  portal session on DEMO-HOST: health `fileBoundary: appcontainer`, `winver.exe` window and
+  an 18 KB frame. Docs: `docs/APPCONTAINER_ISOLATION.md`.
+- Honest limits: only compatible executables work inside AppContainer (winver/mmc yes;
+  charmap/notepad/mspaint/regedit no), no per-desktop session worker, no RDS/restricted-user
+  acceptance. Matrix `ENF-004`/`ENF-006` moved BLOCKED → IN_PROGRESS (20 VERIFIED,
+  41 TESTED, 27 IMPLEMENTED, 14 IN_PROGRESS, 23 BLOCKED).
+- Next executable actions:
+  0. `ENF-005`: AppLocker/WDAC is generation-only. Either implement effective-policy readback
+     (`Get-AppLockerPolicy -Effective`, WDAC `SiPolicy` status) with honest fail-closed health,
+     or keep it BLOCKED — do not claim enforcement.
+  1. `REF-006` file-transfer resume/cancel/preview, then `UI-011` axe coverage for the observer page.
+  2. LDAP/AD (`AUTH-009`) from the parked `.data/wip` adapter.
+  3. Keep `docs/TRUTH_PASS_2026-12-05.md` and `prompts/` untracked until their provenance audit is done.
+
 ## After the document truth pass (2026-12-06)
 
 - Landed: `TR-008` multi-monitor and `PUB-007` EXE icon rows corrected, `BLOCKERS.md` B-11/B-13

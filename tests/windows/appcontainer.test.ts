@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchAppContainerProcess, deleteAppContainerProfileByName } from "../../apps/host-agent/src/appcontainer.js";
+import { waitForWindow } from "../../apps/host-agent/src/capture.js";
 
 /**
  * Opt-in real-Windows AppContainer tests. They create a per-user AppContainer
@@ -139,6 +140,32 @@ describe.skipIf(!WINDOWS)("AppContainer launch adapter (opt-in)", () => {
     expect(await launched.wait()).toBe(0);
     await launched.cleanupProfile();
     expect(launched.boundary.cleanup).toBe("deleted");
+  }, 120_000);
+
+  it("shows an interactive window the host agent can discover", async () => {
+    const root = tempRoot();
+    const sessionDirectory = join(root, "session-window");
+    mkdirSync(sessionDirectory, { recursive: true });
+
+    // winver is a small Win32 dialog that runs inside an AppContainer; notepad
+    // and charmap crash or exit without a window, so compatibility is per app.
+    const launched = launchAppContainerProcess({
+      executablePath: "C:\\Windows\\System32\\winver.exe",
+      arguments: [],
+      workingDirectory: sessionDirectory,
+      sessionDirectory,
+      environment: {},
+      limits: { activeProcessLimit: 2, processMemoryMb: 256, jobMemoryMb: 512, uiRestrictions: false },
+    });
+    profiles.add(launched.profileName);
+    try {
+      const window = await waitForWindow(launched.pid, 20_000, () => false, "C:\\Windows\\System32\\winver.exe");
+      expect(window, "the AppContainer process must expose a visible window for capture").not.toBeNull();
+      expect(window?.title()).toMatch(/About Windows/i);
+    } finally {
+      await launched.terminate().catch(() => undefined);
+      await launched.cleanupProfile();
+    }
   }, 120_000);
 });
 

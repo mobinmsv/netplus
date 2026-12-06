@@ -32,6 +32,7 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 - **2026-12-04:** the Phase 6 gateway maps `enable-printing`/`printer-name` only when deployment printing, `RDP_PRINTING_LICENSE_ACKNOWLEDGED=true` and application policy all allow it. No print job, PostScript->PDF conversion, PDF delivery, spool cleanup, `print_jobs` write or Persian PDF test exists. Ghostscript (AGPL/commercial) is a hard licensing gate. Not implemented or claimed; UI labels must not pretend otherwise.
 
 ### B-05 — OS-level application isolation (the critical acceptance gap)
+- **2026-12-06 progress:** restricted launches now run inside the measured AppContainer boundary (real child token, session-directory-only file grant, per-launch profile deleted on exit). The adversarial probe measured file/registry/network/desktop denials, and a real portal launch of `winver.exe` produced a captured frame. This closes the file-boundary part only; the desktop/shell isolation gaps below remain, and only compatible executables run inside AppContainer.
 - This is the hardest unresolved requirement. The current agent captures a single launched process window and kills its process tree, but does **not** provide a Windows security boundary against:
   - shell escapes, file-dialog access to other users' files,
   - child process spawning that is not allowlisted,

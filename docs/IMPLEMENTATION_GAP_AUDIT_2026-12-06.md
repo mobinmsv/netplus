@@ -40,9 +40,9 @@ evidence snapshot for this date).
 
 | ID | What exists | What is missing |
 |---|---|---|
-| ENF-004 | `host-agent/src/appcontainer.ts` (1,565 lines), AppContainer probe, restricted token, private desktop | Launch does not use AppContainer → health reports `fileBoundary: "acl-only"`; no per-desktop session worker; no adversarial test |
+| ENF-004 | `appcontainer.ts` adapter (now wired into `agent.ts`), measured health, opt-in token/window/adversarial tests, real portal launch captured a frame | Only compatible executables run inside AppContainer (charmap/notepad/mspaint/regedit fail); no per-desktop session worker; full OS isolation acceptance not met |
 | ENF-005 | `isolation-policy.ts` generates AppLocker + WDAC XML | No machine enforcement, deployment, signing or effective-policy readback |
-| ENF-006 | Per-session directory ACL provisioning | Same-user SID remains, so no real per-user boundary; Open/Save dialogs unguarded |
+| ENF-006 | Restricted launches now use the AppContainer file boundary; per-session directory DACL provisioning remains | The ACL-only lab fallback still shares the user SID; Open/Save dialogs and same-user access outside the session directory are not separately verified |
 | HOST-009, HOST-010 | WiX MSI with `ServiceInstall`, NSIS setup/portable builds | Unsigned, never installed on a clean VM, service start/stop/enroll unverified; Session-0 supervisor still parked (`.data/wip/p041`) |
 | REF-017, REF-018 | Sandboxed Electron shell + unsigned installers | Code signing, auto-update/rollback, clean-VM install matrix |
 | REF-006 | Server-mediated upload/download, one-time tokens, path confinement, 8 integration tests | No resume/cancel, preview, AV/DLP, drive letters, shared spool, admin transfer browser |

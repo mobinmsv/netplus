@@ -4,7 +4,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 
 > **Important:** runtime TSplus analysis is blocked by the absence of an isolated VM. `VERIFIED`/`TESTED` below describe **our** evidence. `verifiedOrTestedPercent` is not a claim of runtime parity with TSplus.
 
-Generated at: **2026-12-06T16:06:51+03:30**.
+Generated at: **2026-12-06T19:40:22+03:30**.
 
 ## Status legend
 
@@ -18,10 +18,10 @@ Generated at: **2026-12-06T16:06:51+03:30**.
 
 ## Summary
 
-- BLOCKED: **25**
+- BLOCKED: **23**
 - DISCOVERED: **2**
 - IMPLEMENTED: **27**
-- IN_PROGRESS: **12**
+- IN_PROGRESS: **14**
 - NOT_APPLICABLE: **1**
 - TESTED: **41**
 - VERIFIED: **20**
@@ -65,9 +65,9 @@ Generated at: **2026-12-06T16:06:51+03:30**.
 | ENF-001 | Server-side launch authorization (defense in depth) | TSplus Remote Access | P1 | **TESTED** | 005-application-isolation | Direct API and modified client cannot bypass assignment; launch uses the tightened effective decision policy (assignment overrides), not the base app policy |
 | ENF-002 | Signed short-lived one-time launch authorization | TSplus Remote Access | P1 | **TESTED** | 005-application-isolation | Ticket bound to user/session/app/host and expiry; JTI replay rejected; replay store has pruning tests<br>⚠ In-memory/process-local replay state; no cross-instance shared store claimed |
 | ENF-003 | Host agent verifies ticket and pinned control key | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Real host launched only after valid signed ticket<br>⚠ No formal key rotation flow |
-| ENF-004 | OS-level restricted session/desktop/shell isolation | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | docs/WINDOWS_ISOLATION_IMPLEMENTATION.md; tests/windows/isolation.test.ts (6 passed); tests/unit/isolation-policy.test.ts (29 passed)<br>⚠ Critical gap: AppContainer launch adapter, per-desktop session worker and real restricted-user/RDS adversarial test are missing; app-only capture is not isolation |
+| ENF-004 | OS-level restricted session/desktop/shell isolation | TSplus Remote Access | P1 | **IN_PROGRESS** | 005-application-isolation | docs/APPCONTAINER_ISOLATION.md (end-to-end section); tests/windows/appcontainer.test.ts (4 passed, opt-in: token, capability, visible window, adversarial probe); tests/unit/agent-appcontainer-cleanup.test.ts (2 passed); tests/unit/appcontainer-policy.test.ts; tests/windows/isolation.test.ts (6 passed)<br>⚠ AppContainer runs on the interactive desktop and only for compatible executables (winver/mmc work; charmap/notepad/mspaint/regedit do not); no per-desktop session worker; app-only capture is not isolation |
 | ENF-005 | AppLocker/WDAC child-process and executable control | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | docs/WINDOWS_ISOLATION_IMPLEMENTATION.md; tests/unit/isolation-policy-generation.test.ts (13 passed)<br>⚠ Policy generation only; no machine enforcement, deployment, signing or effective-policy readback |
-| ENF-006 | NTFS ACL / filesystem restrictions and Open/Save dialog safety | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | docs/WINDOWS_ISOLATION_IMPLEMENTATION.md; tests/windows/isolation.test.ts (6 passed)<br>⚠ ACL-only boundary does not isolate the same Windows user; AppContainer/alternate identity and Open/Save dialog authorization are missing |
+| ENF-006 | NTFS ACL / filesystem restrictions and Open/Save dialog safety | TSplus Remote Access | P1 | **IN_PROGRESS** | 005-application-isolation | docs/APPCONTAINER_ISOLATION.md; tests/windows/appcontainer.test.ts (outside read/write denied); tests/windows/isolation.test.ts (6 passed)<br>⚠ Only AppContainer launches provide a per-session file boundary; the lab ACL-only fallback shares the user SID; Open/Save dialogs and same-user access outside the directory remain unverified |
 | ENF-007 | Job Object process-tree lifecycle cleanup | TSplus Remote Access | P1 | **IMPLEMENTED** | 006-windows-host-agent | Job Object kill-on-close plus taskkill fallback<br>⚠ Job object is not a security boundary; real forced-exit test pending |
 | ENF-008 | Application-only capture does not show unrelated windows | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Real capture filtered to launched PID window<br>⚠ A child process with its own window is not included; complex apps may be incompatible |
 | ENF-009 | Multi-user independent Windows sessions with RDS licensing | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | —<br>⚠ No RDS/VM lab; no licensing bypass |
