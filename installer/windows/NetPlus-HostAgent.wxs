@@ -97,12 +97,9 @@
                       Stop="both"
                       Remove="uninstall"
                       Wait="yes" />
-      <!-- configure-host-agent.ps1 generates this file at runtime; the MSI
-           must remove it on uninstall even though it is not an installed file. -->
-      <RemoveFile Id="RemoveGeneratedServiceXml"
-                  Directory="SERVICEDIR"
-                  Name="NetPlusHostAgent.xml"
-                  On="uninstall" />
+      <!-- The generated service XML intentionally survives a major upgrade so
+           the enrolled service can start after MSI replacement. It is removed
+           only by the documented data-reset/uninstall step; see README. -->
     </Component>
 
     <Component Id="AgentStartMenuComponent" Directory="ProgramMenuDir" Guid="B8D6E4F2-6C3A-4B9D-8E1F-2A3B4C5D6E7F">

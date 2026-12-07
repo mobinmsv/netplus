@@ -51,12 +51,20 @@ session.
   included.
 - Mutual handshake binds the connection to the spawned PID, session and SID; one
   accepted connection per pipe; no message before authentication.
-- Node cannot set an explicit pipe SDDL or `FILE_FLAG_FIRST_PIPE_INSTANCE`; the
-  default DACL (owner/SYSTEM/Administrators) must be measured. If it includes
-  `Everyone`/`Users`, fall back to a Unix-domain socket in an ACL-restricted
-  directory or a native pipe adapter; do not accept a permissive DACL.
-- Same-user process squatting/secret reading is a residual; same-user is not a
-  Windows security boundary. Cross-user access must be denied and tested.
+- Node cannot set an explicit pipe SDDL or `FILE_FLAG_FIRST_PIPE_INSTANCE`. The
+  default DACL direction must be measured: a LocalSystem-created pipe normally
+  grants SYSTEM/Administrators, so a standard-user worker may be **denied**
+  connect; a worker-created pipe may expose the secret to same-user processes.
+  Prefer an AF_UNIX socket in an ACL-restricted directory (the worker owns it,
+  the service is granted access) or a small native pipe adapter that sets the
+  SDDL. Do not accept a permissive DACL.
+- The HMAC PID is self-asserted by Node; bind the connection to the real client
+  PID with `GetNamedPipeClientProcessId` (native adapter) or an AF_UNIX peer
+  credential check. Otherwise a same-user process can claim the spawned PID.
+- `NETPLUS_WORKER_CONTEXT` contains the per-spawn secret. The worker must clear
+  it after the handshake and launch applications with a sanitized environment;
+  otherwise the app inherits the secret. Test that a launched child cannot read
+  it.
 
 ## Authorization and replay
 

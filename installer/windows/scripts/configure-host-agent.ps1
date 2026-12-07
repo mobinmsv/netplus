@@ -44,13 +44,6 @@ $AgentConfig = Join-Path $DataDir 'agent.json'
 $LogDir = Join-Path $DataDir 'logs'
 $ManifestPath = Join-Path $DataDir 'agent-manifest.json'
 
-New-Item -ItemType Directory -Path $DataDir, $LogDir -Force | Out-Null
-# The service runs as LocalSystem and stores its DPAPI-protected config and
-# private key here. Users must not be able to replace that config; keep the
-# data/log tree writable only by SYSTEM and Administrators.
-& icacls.exe $DataDir /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" | Out-Null
-& icacls.exe $LogDir /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" | Out-Null
-
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 $isAdmin = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
@@ -63,6 +56,20 @@ if (-not $isAdmin) {
   Start-Process -FilePath 'powershell.exe' -ArgumentList $arguments -Verb RunAs | Out-Null
   exit 0
 }
+
+# Create and lock the data tree only after elevation, so a standard user cannot
+# create/own it first. The service runs as LocalSystem and stores its DPAPI
+# config/private key here; Users must not be able to replace it.
+New-Item -ItemType Directory -Path $DataDir, $LogDir -Force | Out-Null
+if (((Get-Item -LiteralPath $DataDir).Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+  throw "Refusing a reparse-point config directory: $DataDir"
+}
+& icacls.exe $DataDir /setowner "*S-1-5-32-544" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not set the owner of $DataDir" }
+& icacls.exe $DataDir /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not restrict the ACL of $DataDir" }
+& icacls.exe $LogDir /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not restrict the ACL of $LogDir" }
 
 $settings = $null
 if ($ConfigPath -and (Test-Path -LiteralPath $ConfigPath -PathType Leaf)) {
@@ -136,26 +143,36 @@ if ([string]::IsNullOrWhiteSpace($token)) { throw 'An enrollment token is requir
 
 Write-Host 'Enrolling through the service account (LocalSystem)...'
 Write-Xml $token
-& sc.exe config NetPlusHostAgent start= demand | Out-Null
-& $ServiceExe stop 2>&1 | Out-Null
-& $ServiceExe start 2>&1 | Out-Null
-
-$deadline = (Get-Date).AddSeconds(75)
-while ((Get-Date) -lt $deadline -and -not (Test-Path -LiteralPath $AgentConfig -PathType Leaf)) {
-  Start-Sleep -Seconds 2
-}
-
-if (-not (Test-Path -LiteralPath $AgentConfig -PathType Leaf)) {
+try {
+  & sc.exe config NetPlusHostAgent start= demand | Out-Null
   & $ServiceExe stop 2>&1 | Out-Null
-  $tail = Get-ChildItem -LiteralPath $LogDir -Filter '*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-  if ($tail) { Get-Content -LiteralPath $tail.FullName -Tail 25 | ForEach-Object { Write-Host $_ } }
-  throw 'Enrollment did not produce an agent config. Check the server URL, token and log above.'
-}
+  & $ServiceExe start 2>&1 | Out-Null
 
-# Remove the one-time token from the service XML and restart in normal mode.
-Write-Xml ''
-& sc.exe config NetPlusHostAgent start= auto | Out-Null
-& $ServiceExe restart 2>&1 | Out-Null
+  $deadline = (Get-Date).AddSeconds(75)
+  while ((Get-Date) -lt $deadline -and -not (Test-Path -LiteralPath $AgentConfig -PathType Leaf)) {
+    Start-Sleep -Seconds 2
+  }
+
+  if (-not (Test-Path -LiteralPath $AgentConfig -PathType Leaf)) {
+    & $ServiceExe stop 2>&1 | Out-Null
+    $tail = Get-ChildItem -LiteralPath $LogDir -Filter '*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($tail) { Get-Content -LiteralPath $tail.FullName -Tail 25 | ForEach-Object { Write-Host $_ } }
+    throw 'Enrollment did not produce an agent config. Check the server URL, token and log above.'
+  }
+
+  # Remove the one-time token from the service XML and restart in normal mode.
+  Write-Xml ''
+  & sc.exe config NetPlusHostAgent start= auto | Out-Null
+  & $ServiceExe restart 2>&1 | Out-Null
+} finally {
+  # Never leave the one-time token in the generated service XML after a failure.
+  $serviceXmlText = Get-Content -LiteralPath $ServiceXml -Raw -ErrorAction SilentlyContinue
+  if ($serviceXmlText -and $serviceXmlText -match '--token') {
+    Write-Xml ''
+    & $ServiceExe stop 2>&1 | Out-Null
+  }
+  $token = $null
+}
 
 $agent = Get-Content -LiteralPath $AgentConfig -Raw | ConvertFrom-Json
 $manifest = [ordered]@{

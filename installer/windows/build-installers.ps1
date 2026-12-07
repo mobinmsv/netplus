@@ -46,6 +46,13 @@
 .PARAMETER TimestampUrl
   RFC3161 timestamp URL for -Sign.
 
+.PARAMETER ProductVersion
+  MSI ProductVersion, default 0.1.0 (numeric x.y.z; used for upgrade tests).
+
+.PARAMETER SkipTimestamp
+  Skip the RFC3161 timestamp. Only allowed with -AllowUntrustedLab, for an
+  offline lab run. Never use for a release build.
+
 .PARAMETER AllowUntrustedLab
   Allow an untrusted self-signed lab chain during -Sign. Never use for release.
 #>
@@ -64,10 +71,13 @@ param(
   [string]$SignPfxPath = '',
   [string]$SignPfxPasswordFile = '',
   [string]$TimestampUrl = '',
+  [string]$ProductVersion = '0.1.0',
+  [switch]$SkipTimestamp,
   [switch]$AllowUntrustedLab
 )
 
 $ErrorActionPreference = 'Stop'
+if ($ProductVersion -notmatch '^\d+\.\d+\.\d+$') { throw '-ProductVersion must be numeric x.y.z' }
 $ProgressPreference = 'SilentlyContinue'
 $script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $RepoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
@@ -289,7 +299,7 @@ if (-not $SkipCompile) {
   if ($BuildMsi) {
     Write-Step 'Compiling NetPlus-Host-Agent-x64.msi (WiX)'
     $env:DOTNET_ROOT = Split-Path $Dotnet -Parent
-    & $Wix build (Join-Path $PSScriptRoot 'NetPlus-HostAgent.wxs') -arch x64 -ext $WixExt -d "PayloadDir=$agentStage" -d "ProductVersion=0.1.0" -o (Join-Path $OutputDir 'NetPlus-Host-Agent-x64.msi')
+    & $Wix build (Join-Path $PSScriptRoot 'NetPlus-HostAgent.wxs') -arch x64 -ext $WixExt -d "PayloadDir=$agentStage" -d "ProductVersion=$ProductVersion" -o (Join-Path $OutputDir 'NetPlus-Host-Agent-x64.msi')
     if ($LASTEXITCODE -ne 0) { throw 'WiX compilation failed' }
   }
 }
@@ -315,6 +325,10 @@ if ($Sign) {
   if (-not [string]::IsNullOrWhiteSpace($SignPfxPasswordFile)) { $signArguments.PfxPasswordFile = $SignPfxPasswordFile }
   if (-not [string]::IsNullOrWhiteSpace($TimestampUrl)) { $signArguments.TimestampUrl = $TimestampUrl }
   if ($AllowUntrustedLab) { $signArguments.AllowUntrustedLab = $true }
+  if ($SkipTimestamp) {
+    if (-not $AllowUntrustedLab) { throw '-SkipTimestamp is only allowed with -AllowUntrustedLab (offline lab).' }
+    $signArguments.SkipTimestamp = $true
+  }
   & (Join-Path $PSScriptRoot 'scripts\sign-windows-artifacts.ps1') @signArguments
   foreach ($target in $signTargets) {
     $signatureByPath[[System.IO.Path]::GetFullPath($target)] = Get-AuthenticodeSignature -LiteralPath $target

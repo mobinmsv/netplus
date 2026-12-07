@@ -78,6 +78,10 @@ copy of the portable Node executable (not a catalog-signed Windows binary):
   `CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1`; status remains
   `UnknownError` because the self-signed root is not trusted.
 
+`build-installers.ps1 -Sign -AllowUntrustedLab -SkipTimestamp` now passes the
+offline timestamp skip through to the signing script; it still refuses an
+untrusted chain without the explicit lab switch.
+
 The certificate is absent from CurrentUser/LocalMachine Root and
 TrustedPublisher stores. A catalog-signed Windows binary can show
 `Get-AuthenticodeSignature = Valid` because the catalog signature wins even
