@@ -178,7 +178,7 @@ export function PortalLayout() {
         </nav>
       </Sheet>
       <footer className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-5 text-[11px] text-muted-foreground">
-        <span>NetPlus RemoteAccess Enterprise · نسخه ۰٫۱٫۰</span>
+        <span>NetPlus remote enterprise - <a className="underline decoration-brand/50 underline-offset-2 hover:text-foreground" href="https://network-pulse.ir" target="_blank" rel="noreferrer">Powered by network-pulse.ir</a></span>
         <span className="flex items-center gap-1.5">
           <span className="size-1.5 rounded-full bg-success" /> سرویس کنترل فعال
         </span>

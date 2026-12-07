@@ -20,6 +20,7 @@ import type { RemoteWindowState } from "@netplus/shared";
 import { formatBytes } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { AppIcon } from "./AppIcon";
+import { DesktopFileExplorer } from "./DesktopFileExplorer";
 
 export type RemoteAppWindowMode = "normal" | "maximized" | "snapped-left" | "snapped-right";
 
@@ -375,6 +376,7 @@ export function RemoteAppDesktop({
   const [resizing, setResizing] = React.useState(false);
   const [snapCandidate, setSnapCandidate] = React.useState<SnapTarget | null>(null);
   const [startOpen, setStartOpen] = React.useState(false);
+  const [explorerOpen, setExplorerOpen] = React.useState(false);
   const [snapOpen, setSnapOpen] = React.useState(false);
   const [ready, setReady] = React.useState(false);
   const [remoteSizing, setRemoteSizing] = React.useState(false);
@@ -556,6 +558,26 @@ export function RemoteAppDesktop({
     observer.observe(stage);
     return () => observer.disconnect();
   }, [workArea]);
+
+  // A browser/fullscreen resize can leave a normal window partly outside the
+  // stage. Re-clamp on both events, not only when the stage observer fires.
+  React.useEffect(() => {
+    if (!ready) return;
+    const clampToStage = () => {
+      if (interactingRef.current) return;
+      const work = workArea();
+      if (work.width < 2 || work.height < 2) return;
+      if (modeRef.current === "maximized") setGeometry(snapRect("maximized", work));
+      else if (modeRef.current === "snapped-left" || modeRef.current === "snapped-right") setGeometry(snapRect(modeRef.current, work));
+      else setGeometry((current) => clampRect(current, work));
+    };
+    window.addEventListener("resize", clampToStage);
+    document.addEventListener("fullscreenchange", clampToStage);
+    return () => {
+      window.removeEventListener("resize", clampToStage);
+      document.removeEventListener("fullscreenchange", clampToStage);
+    };
+  }, [ready, workArea]);
 
   // Persist the latest window placement. Writing on a debounce keeps drags and
   // resizes (which update geometry every frame) off the synchronous storage path.
@@ -1425,6 +1447,8 @@ export function RemoteAppDesktop({
         </section>
       </div>
 
+      <DesktopFileExplorer open={explorerOpen} onClose={() => setExplorerOpen(false)} onOpenTransfers={onOpenFiles} />
+
       <footer className="remoteapp-taskbar" aria-label={copy.startMenu} style={{ height: TASKBAR_HEIGHT }}>
         <div className="relative">
           <button
@@ -1487,7 +1511,7 @@ export function RemoteAppDesktop({
           <button type="button" className="remoteapp-tray-button" onClick={onOpenClipboard} aria-label={copy.clipboard} title={copy.clipboard}>
             <Clipboard className="size-4" aria-hidden="true" />
           </button>
-          <button type="button" className="remoteapp-tray-button" onClick={onOpenFiles} aria-label={copy.files} title={copy.files}>
+          <button type="button" className="remoteapp-tray-button" onClick={() => setExplorerOpen(true)} aria-label={copy.files} title={copy.files}>
             <Files className="size-4" aria-hidden="true" />
           </button>
           <button

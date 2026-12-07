@@ -724,3 +724,159 @@
 .win10-desktop-icon {
   cursor: pointer;
 }
+
+/* In-desktop File Explorer window (cubone/react-file-manager). */
+.desktop-explorer {
+  position: absolute;
+  inset: 6% 6% 12% 6%;
+  z-index: 8;
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--card);
+  box-shadow:
+    0 40px 90px -24px rgb(0 0 0 / 0.8),
+    0 12px 28px -12px rgb(0 0 0 / 0.6),
+    0 0 0 1px color-mix(in oklab, var(--border) 60%, transparent);
+  pointer-events: auto;
+}
+
+.desktop-explorer__titlebar {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 8px 2px 12px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklab, var(--card) 82%, var(--background));
+  color: var(--foreground);
+}
+
+.desktop-explorer__body {
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  background: var(--background);
+}
+
+.desktop-explorer__body > * {
+  height: 100%;
+}
+
+.desktop-explorer__error {
+  border-bottom: 1px solid color-mix(in oklab, var(--warning) 40%, transparent);
+  background: color-mix(in oklab, var(--warning) 12%, transparent);
+  padding: 8px 12px;
+  color: var(--warning);
+  font-size: 11px;
+}
+
+@media (max-width: 760px) {
+  .desktop-explorer {
+    inset: 3% 2% 16% 2%;
+  }
+}
+
+/* Blend the MIT file manager with the Windows-like dark shell. */
+.desktop-explorer .file-explorer,
+.desktop-explorer .files-container,
+.desktop-explorer .files,
+.desktop-explorer .files-header,
+.desktop-explorer .bread-crumb-container,
+.desktop-explorer .fm-toolbar,
+.desktop-explorer .folder-file,
+.desktop-explorer .empty-folder {
+  background: #1f1f1f;
+  color: #f2f2f2;
+  border-color: #414141;
+}
+
+.desktop-explorer .file-item:hover,
+.desktop-explorer .folder-file:hover,
+.desktop-explorer .file-item.file-selected,
+.desktop-explorer .file-item.file-selcted {
+  background: #2d2d2d;
+}
+
+.desktop-explorer .file-name,
+.desktop-explorer .file-date,
+.desktop-explorer .file-size,
+.desktop-explorer .empty-folder,
+.desktop-explorer .breadcrumb,
+.desktop-explorer .fm-toolbar button {
+  color: #ededed;
+}
+
+.desktop-explorer .files-header,
+.desktop-explorer .fm-toolbar {
+  border-bottom: 1px solid #414141;
+}
+
+.desktop-explorer .fm-button-primary,
+.desktop-explorer .fm-button {
+  border-radius: 3px;
+}
+
+.desktop-explorer .folders-preview,
+.desktop-explorer .folder-file-details,
+.desktop-explorer .file-details,
+.desktop-explorer .files-progress {
+  background: #1f1f1f;
+  color: #ededed;
+}
+
+.desktop-explorer .fm-button,
+.desktop-explorer .fm-button-secondary,
+.desktop-explorer .btn-choose-file,
+.desktop-explorer .choose-file-label {
+  background: #2b2b2b;
+  color: #ededed;
+  border-color: #4a4a4a;
+}
+
+/* Third-party styles use deeper selectors; keep the explorer in the dark shell. */
+.desktop-explorer .file-explorer .files-container .folders-preview,
+.desktop-explorer .file-explorer .files-container,
+.desktop-explorer .file-explorer .files-container .files-header,
+.desktop-explorer .file-explorer .fm-toolbar {
+  background: #1f1f1f !important;
+  color: #ededed !important;
+  border-color: #414141 !important;
+}
+
+.desktop-explorer .file-explorer .fm-toolbar .fm-button,
+.desktop-explorer .file-explorer .fm-toolbar .fm-button-secondary,
+.desktop-explorer .file-explorer .fm-toolbar .choose-file-label,
+.desktop-explorer .file-explorer .fm-toolbar .btn-choose-file {
+  background: #2b2b2b !important;
+  color: #ededed !important;
+  border-color: #4a4a4a !important;
+}
+
+.desktop-explorer .file-explorer .files-container .file-name,
+.desktop-explorer .file-explorer .files-container .file-date,
+.desktop-explorer .file-explorer .files-container .file-size,
+.desktop-explorer .file-explorer .files-container .empty-folder {
+  color: #ededed !important;
+}
+
+.desktop-explorer--fixed {
+  position: fixed;
+  inset: 8vh 8vw 12vh 8vw;
+  z-index: 60;
+}
+
+@media (max-width: 760px) {
+  .desktop-explorer--fixed {
+    inset: 2vh 2vw 10vh 2vw;
+  }
+}
+
+.desktop-explorer .file-explorer .item-action {
+  background: transparent !important;
+  color: #ededed !important;
+}

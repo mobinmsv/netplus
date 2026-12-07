@@ -26,7 +26,7 @@ import type { ActiveSession, PortalApplication } from "../lib/types";
 import { EmptyPanel, StatusBadge } from "../components/common";
 import { AppIcon } from "../components/AppIcon";
 import { SessionHandoffDialog } from "../components/SessionHandoffDialog";
-import { SharedFilesDialog } from "../components/SharedFilesDialog";
+import { DesktopFileExplorer } from "../components/DesktopFileExplorer";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -438,7 +438,7 @@ export function PortalPage() {
         }}
       />
 
-      <SharedFilesDialog open={sharedFilesOpen} onOpenChange={setSharedFilesOpen} />
+      <DesktopFileExplorer fixed open={sharedFilesOpen} onClose={() => setSharedFilesOpen(false)} />
     </div>
   );
 }

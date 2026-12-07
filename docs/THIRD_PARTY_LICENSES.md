@@ -37,6 +37,7 @@ Full machine-readable inventory: `docs/SBOM.json` (CycloneDX 1.5, generated from
 | lucide-react     | 0.554.x | icons                                                                           |
 | node-screenshots | 0.2.8   | Windows/macOS/Linux window capture (win32-x64 native optional dep)              |
 | koffi            | 3.4.0   | Win32 FFI for input/JOB APIs                                                    |
+| @cubone/react-file-manager | 1.37.0 | MIT File Explorer UI for the desktop window |
 | sharp            | 0.35.6  | JPEG/WebP encoding                                                              |
 | maxmind          | 5.1.1   | Local MMDB reader for the optional country policy (MIT); no database is bundled |
 

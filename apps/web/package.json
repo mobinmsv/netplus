@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@cubone/react-file-manager": "1.37.0",
     "@netplus/shared": "workspace:*",
     "@netplus/ui": "workspace:*",
     "@simplewebauthn/browser": "^14.0.0",
