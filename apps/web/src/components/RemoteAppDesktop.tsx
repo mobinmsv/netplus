@@ -21,6 +21,7 @@ import { formatBytes } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { AppIcon } from "./AppIcon";
 import { DesktopFileExplorer } from "./DesktopFileExplorer";
+import { useBranding } from "./BrandingFooter";
 
 export type RemoteAppWindowMode = "normal" | "maximized" | "snapped-left" | "snapped-right";
 
@@ -353,6 +354,7 @@ export function RemoteAppDesktop({
 }: RemoteAppDesktopProps) {
   const { locale, digits } = useI18n();
   const copy = COPY[locale];
+  const branding = useBranding();
   const storageKey = React.useMemo(
     () => `np.remoteapp.window.v3.${appId || appName.trim() || "session"}`,
     [appId, appName],
@@ -1233,7 +1235,9 @@ export function RemoteAppDesktop({
         {!firstFrameReady && (
           <div className="win10-boot" data-testid="win10-boot" role="status" aria-live="polite">
             <span className="win10-boot-spinner" aria-hidden="true" />
-            <p>{locale === "fa" ? "در حال آماده‌سازی ویندوز…" : "Starting Windows…"}</p>
+            <p>{branding?.bootTitle?.trim() || (locale === "fa" ? "در حال آماده‌سازی ویندوز…" : "Starting Windows…")}</p>
+            {branding?.bootSubtitle?.trim() && <p className="mt-1 text-[10px] opacity-70">{branding.bootSubtitle}</p>}
+            {branding?.copyrightText?.trim() && <p className="mt-2 text-[9px] opacity-50">{branding.copyrightText}</p>}
           </div>
         )}
         {snapPreview && (

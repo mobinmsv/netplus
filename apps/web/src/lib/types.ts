@@ -280,6 +280,14 @@ export interface Branding {
   defaultLocale: string;
   announcement: string;
   maintenanceMode: boolean;
+  footerText: string;
+  footerUrl: string;
+  footerLogoUrl: string;
+  loginTitle: string;
+  loginSubtitle: string;
+  bootTitle: string;
+  bootSubtitle: string;
+  copyrightText: string;
 }
 
 export type { Permission };
@@ -297,4 +305,24 @@ export interface SessionPrintJob {
 export interface SessionPrintResponse {
   jobs: SessionPrintJob[];
   limits: { maxPages: number; maxImageBytes: number };
+}
+
+export interface HostFolderGrant {
+  id: string;
+  label: string;
+  access: "read" | "write";
+  createdAt: string;
+}
+
+export interface HostFolderEntry {
+  name: string;
+  type: "file" | "directory";
+  size: number | null;
+  modifiedAt: string;
+}
+
+export interface HostFolderEntriesResponse {
+  path: string;
+  entries: HostFolderEntry[];
+  truncated: boolean;
 }

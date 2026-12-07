@@ -31,6 +31,8 @@ import { registerHostRoutes } from "./routes/hosts.js";
 import { registerAdminSessionRoutes } from "./routes/admin-sessions.js";
 import { registerFileTransferRoutes } from "./routes/file-transfers.js";
 import { registerSharedFolderRoutes } from "./routes/shared-folders.js";
+import { registerAdminHostFolderRoutes } from "./routes/admin-host-folders.js";
+import { registerPortalHostFolderRoutes } from "./routes/portal-host-folders.js";
 import { registerPrintRoutes } from "./routes/print-jobs.js";
 import { stopAllWebRtc } from "./transport/webrtc/registry.js";
 import { registerAuditRoutes } from "./routes/audit.js";
@@ -50,6 +52,8 @@ import { registerAdminSecurityHoursRoutes } from "./routes/admin-security-hours.
 import { registerAdminSecurityDenialRoutes } from "./routes/admin-security-denials.js";
 import { registerAdminSecurityDeviceRoutes } from "./routes/admin-security-devices.js";
 import { registerAdminSecurityEndpointRoutes } from "./routes/admin-security-endpoint.js";
+import { registerAdminNetworkSettingsRoutes } from "./routes/admin-network-settings.js";
+import { createNetworkApplyAdapterFromEnv } from "./services/network-settings.js";
 
 export interface BuildAppOptions {
   db?: Db;
@@ -254,6 +258,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
   await registerAdminSessionRoutes(app, deps);
   await registerFileTransferRoutes(app, deps);
   await registerSharedFolderRoutes(app, deps);
+  await registerAdminHostFolderRoutes(app, deps);
+  await registerPortalHostFolderRoutes(app, deps);
   await registerPrintRoutes(app, deps);
   await registerAuditRoutes(app, deps);
   await registerNotificationRoutes(app, {
@@ -276,6 +282,11 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
   await registerAdminSecurityDenialRoutes(app, { db });
   await registerAdminSecurityDeviceRoutes(app, { db, config });
   await registerAdminSecurityEndpointRoutes(app);
+  await registerAdminNetworkSettingsRoutes(app, {
+    db,
+    config,
+    adapter: createNetworkApplyAdapterFromEnv(options.env ?? process.env),
+  });
   await registerSystemRoutes(app, { ...deps, startedAt });
   await registerGateway(app, deps);
 

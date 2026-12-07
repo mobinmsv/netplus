@@ -40,7 +40,8 @@ import {
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import { useTheme } from "../lib/theme";
-import { BrandMark, SkipLink, StatusBadge } from "./common";
+import { BrandingFooter, BrandingLogo } from "./BrandingFooter";
+import { SkipLink, StatusBadge } from "./common";
 
 function Controls({ compact = false }: { compact?: boolean }) {
   const { locale, setLocale, t } = useI18n();
@@ -123,7 +124,7 @@ export function PortalLayout() {
               <Menu className="size-5" />
             </Button>
           </div>
-          <BrandMark />
+          <BrandingLogo />
           <nav className="ms-4 hidden items-center gap-1 lg:flex" aria-label="ناوبری اصلی">
             {PORTAL_NAV.map((item) => (
               <NavLink
@@ -177,12 +178,7 @@ export function PortalLayout() {
           )}
         </nav>
       </Sheet>
-      <footer className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-5 text-[11px] text-muted-foreground">
-        <span>NetPlus remote enterprise - <a className="underline decoration-brand/50 underline-offset-2 hover:text-foreground" href="https://network-pulse.ir" target="_blank" rel="noreferrer">Powered by network-pulse.ir</a></span>
-        <span className="flex items-center gap-1.5">
-          <span className="size-1.5 rounded-full bg-success" /> سرویس کنترل فعال
-        </span>
-      </footer>
+      <BrandingFooter />
     </div>
   );
 }
@@ -264,7 +260,7 @@ export function AdminLayout() {
       <SkipLink />
       <aside className="sticky top-0 hidden h-screen w-[var(--sidebar-width)] shrink-0 border-e border-border bg-card/30 p-3 lg:flex lg:flex-col">
         <div className="shrink-0 px-2 py-2">
-          <BrandMark />
+          <BrandingLogo />
         </div>
         <Sidebar navLabel={t("nav.admin")} className="min-h-0 w-full flex-1 overflow-y-auto border-0 bg-transparent p-0">
           <AdminNav />
@@ -284,7 +280,7 @@ export function AdminLayout() {
             </Button>
           </div>
           <div className="lg:hidden">
-            <BrandMark compact />
+            <BrandingLogo compact />
           </div>
           <div className="hidden items-center gap-2 text-xs text-muted-foreground lg:flex">
             <ShieldCheck className="size-4 text-brand" />

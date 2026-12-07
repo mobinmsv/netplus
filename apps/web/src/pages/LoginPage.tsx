@@ -2,11 +2,12 @@ import * as React from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Building2, Fingerprint, KeyRound, Loader2, LockKeyhole, Network, ShieldCheck, Terminal, UserRound } from "lucide-react";
 import { Badge, Button, Field, Input } from "@netplus/ui";
+import { useBranding } from "../components/BrandingFooter";
 import { ApiError, get } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { readableForeground } from "../lib/format";
 import { useI18n } from "../lib/i18n";
-import type { Branding, OidcStatus } from "../lib/types";
+import type { OidcStatus } from "../lib/types";
 import { passkeyErrorMessage, passkeysSupported } from "../lib/webauthn";
 
 type MfaMode = "totp" | "recovery";
@@ -17,7 +18,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const [branding, setBranding] = React.useState<Branding | null>(null);
+  const branding = useBranding();
   const [sso, setSso] = React.useState<OidcStatus | null>(null);
   const [directory, setDirectory] = React.useState<{ enabled: boolean; providerName: string | null } | null>(null);
   const [identifier, setIdentifier] = React.useState("");
@@ -34,9 +35,6 @@ export function LoginPage() {
   const [passkeySupported] = React.useState(() => passkeysSupported());
 
   React.useEffect(() => {
-    get<{ branding: Branding }>("/public/branding")
-      .then((result) => setBranding(result.branding))
-      .catch(() => undefined);
     get<OidcStatus>("/auth/oidc/status")
       .then(setSso)
       .catch(() => undefined);
@@ -142,23 +140,32 @@ export function LoginPage() {
         <div className="absolute inset-0 opacity-70 [background-image:var(--backdrop)]" aria-hidden="true" />
         <div className="relative">
           <div className="flex items-center gap-3">
-            <span className="grid size-11 place-items-center rounded-control border-line border-brand/40 bg-brand/10 text-brand">
-              <Terminal className="size-6" />
-            </span>
+            {branding?.logoUrl ? (
+              <img src={branding.logoUrl} alt="" className="size-11 shrink-0 object-contain" />
+            ) : (
+              <span className="grid size-11 place-items-center rounded-control border-line border-brand/40 bg-brand/10 text-brand">
+                <Terminal className="size-6" />
+              </span>
+            )}
             <div>
-              <p className="font-display text-lg font-semibold">نت پلاس</p>
+              <p className="font-display text-lg font-semibold">{branding?.organizationName?.trim() || "نت پلاس"}</p>
               <p className="terminal-label">REMOTEACCESS ENTERPRISE / v0.1.0</p>
             </div>
           </div>
           <div className="mt-20 max-w-lg">
             <Badge variant="brand" className="mb-4">دسترسی کنترل‌شده، نه دسترسی باز</Badge>
             <p className="text-3xl font-semibold leading-[1.35]">
-              ویندوز سازمان شما،
-              <br />
-              پشت یک مرز امن و قابل‌ممیزی.
+              {branding?.bootTitle?.trim() || (
+                <>
+                  ویندوز سازمان شما،
+                  <br />
+                  پشت یک مرز امن و قابل‌ممیزی.
+                </>
+              )}
             </p>
             <p className="mt-4 max-w-md text-sm leading-8 text-muted-foreground">
-              برنامه‌ها بر اساس هویت، گروه و سیاست منتشر می‌شوند. هر اجرا با مجوز کوتاه‌عمر و امضاشده انجام می‌شود و هر نشست قابل ردیابی است.
+              {branding?.bootSubtitle?.trim() ||
+                "برنامه‌ها بر اساس هویت، گروه و سیاست منتشر می‌شوند. هر اجرا با مجوز کوتاه‌عمر و امضاشده انجام می‌شود و هر نشست قابل ردیابی است."}
             </p>
           </div>
         </div>
@@ -178,10 +185,14 @@ export function LoginPage() {
         <div className="w-full max-w-md">
           <div className="mb-8 flex items-center justify-between lg:hidden">
             <div className="flex items-center gap-2">
-              <span className="grid size-9 place-items-center rounded-control border-line border-brand/40 bg-brand/10 text-brand">
-                <Terminal className="size-5" />
-              </span>
-              <span className="font-semibold">نت پلاس</span>
+              {branding?.logoUrl ? (
+                <img src={branding.logoUrl} alt="" className="size-9 shrink-0 object-contain" />
+              ) : (
+                <span className="grid size-9 place-items-center rounded-control border-line border-brand/40 bg-brand/10 text-brand">
+                  <Terminal className="size-5" />
+                </span>
+              )}
+              <span className="font-semibold">{branding?.organizationName?.trim() || "نت پلاس"}</span>
             </div>
             <Button
               variant="ghost"
@@ -204,8 +215,8 @@ export function LoginPage() {
 
           <div className="mb-6">
             <p className="terminal-label mb-2">{branding?.organizationName ?? "NETPLUS"}</p>
-            <h1 className="text-2xl font-semibold">{t("login.title")}</h1>
-            <p className="mt-1 text-sm text-muted-foreground">{t("login.subtitle")}</p>
+            <h1 className="text-2xl font-semibold">{branding?.loginTitle?.trim() || t("login.title")}</h1>
+            <p className="mt-1 text-sm text-muted-foreground">{branding?.loginSubtitle?.trim() || t("login.subtitle")}</p>
           </div>
 
           {sso?.configured && (
@@ -380,6 +391,9 @@ export function LoginPage() {
               پشتیبانی
             </a>
           </p>
+          {branding?.copyrightText && (
+            <p className="mt-2 text-center text-[11px] text-muted-foreground">{branding.copyrightText}</p>
+          )}
         </div>
       </main>
     </div>

@@ -2,6 +2,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import {
   ChangePasswordSchema,
+  DEFAULT_FOOTER_TEXT,
+  DEFAULT_FOOTER_URL,
   LoginSchema,
   MfaEnableSchema,
 } from "@netplus/shared";
@@ -66,7 +68,19 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; c
         default_locale: string;
         announcement: string;
         maintenance_mode: boolean;
-      }>("SELECT name, logo_url, primary_color, theme, default_locale, announcement, maintenance_mode FROM organizations ORDER BY created_at LIMIT 1")
+        footer_text: string;
+        footer_url: string;
+        footer_logo_url: string;
+        login_title: string;
+        login_subtitle: string;
+        boot_title: string;
+        boot_subtitle: string;
+        copyright_text: string;
+      }>(
+        `SELECT name, logo_url, primary_color, theme, default_locale, announcement, maintenance_mode,
+                footer_text, footer_url, footer_logo_url, login_title, login_subtitle, boot_title, boot_subtitle, copyright_text
+           FROM organizations ORDER BY created_at LIMIT 1`,
+      )
     ).rows[0];
     return reply.send({
       branding: {
@@ -77,6 +91,14 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; c
         defaultLocale: org?.default_locale ?? "fa",
         announcement: org?.announcement ?? "",
         maintenanceMode: org?.maintenance_mode ?? false,
+        footerText: org?.footer_text ?? DEFAULT_FOOTER_TEXT,
+        footerUrl: org?.footer_url ?? DEFAULT_FOOTER_URL,
+        footerLogoUrl: org?.footer_logo_url ?? "",
+        loginTitle: org?.login_title ?? "",
+        loginSubtitle: org?.login_subtitle ?? "",
+        bootTitle: org?.boot_title ?? "",
+        bootSubtitle: org?.boot_subtitle ?? "",
+        copyrightText: org?.copyright_text ?? "© NetPlus",
       },
     });
   });

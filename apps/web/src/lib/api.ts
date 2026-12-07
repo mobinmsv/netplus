@@ -355,3 +355,21 @@ export async function previewSharedFile(folderId: string, fileId: string): Promi
     `/portal/shared-folders/${encodeURIComponent(folderId)}/files/${encodeURIComponent(fileId)}/content?preview=1`,
   );
 }
+
+export const getHostFolderGrants = () => get<{ grants: import("./types").HostFolderGrant[] }>("/portal/host-folders");
+
+export const getHostFolderEntries = (grantId: string, path: string) => {
+  const query = new URLSearchParams();
+  if (path) query.set("path", path);
+  return get<import("./types").HostFolderEntriesResponse>(
+    `/portal/host-folders/${encodeURIComponent(grantId)}/entries${query.size ? `?${query.toString()}` : ""}`,
+  );
+};
+
+export async function downloadHostFolderFile(grantId: string, path: string, fallbackName: string): Promise<void> {
+  const query = new URLSearchParams({ path });
+  await downloadFile(
+    `/portal/host-folders/${encodeURIComponent(grantId)}/file?${query.toString()}`,
+    fallbackName,
+  );
+}

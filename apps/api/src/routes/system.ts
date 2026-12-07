@@ -17,6 +17,14 @@ interface OrgRow {
   default_locale: string;
   announcement: string;
   maintenance_mode: boolean;
+  footer_text: string;
+  footer_url: string;
+  footer_logo_url: string;
+  login_title: string;
+  login_subtitle: string;
+  boot_title: string;
+  boot_subtitle: string;
+  copyright_text: string;
 }
 
 function safeBrandImage(value: string): string {
@@ -206,6 +214,14 @@ export async function registerSystemRoutes(
         defaultLocale: org.default_locale,
         announcement: org.announcement,
         maintenanceMode: org.maintenance_mode,
+        footerText: org.footer_text,
+        footerUrl: org.footer_url,
+        footerLogoUrl: org.footer_logo_url,
+        loginTitle: org.login_title,
+        loginSubtitle: org.login_subtitle,
+        bootTitle: org.boot_title,
+        bootSubtitle: org.boot_subtitle,
+        copyrightText: org.copyright_text,
       },
     });
   });
@@ -217,11 +233,18 @@ export async function registerSystemRoutes(
     if (body.logoUrl !== undefined && body.logoUrl !== "" && safeBrandImage(body.logoUrl) === "") {
       throw badRequest("نشانی لوگو معتبر نیست");
     }
+    if (body.footerLogoUrl !== undefined && body.footerLogoUrl !== "" && safeBrandImage(body.footerLogoUrl) === "") {
+      throw badRequest("نشانی لوگوی پاورقی معتبر نیست");
+    }
     await db.query(
       `UPDATE organizations SET
         name=coalesce($2,name), logo_url=coalesce($3,logo_url), primary_color=coalesce($4,primary_color),
         theme=coalesce($5,theme), default_locale=coalesce($6,default_locale), announcement=coalesce($7,announcement),
-        maintenance_mode=coalesce($8,maintenance_mode)
+        maintenance_mode=coalesce($8,maintenance_mode), footer_text=coalesce($9,footer_text),
+        footer_url=coalesce($10,footer_url), footer_logo_url=coalesce($11,footer_logo_url),
+        login_title=coalesce($12,login_title), login_subtitle=coalesce($13,login_subtitle),
+        boot_title=coalesce($14,boot_title), boot_subtitle=coalesce($15,boot_subtitle),
+        copyright_text=coalesce($16,copyright_text)
        WHERE id=$1`,
       [
         auth.user.orgId,
@@ -232,6 +255,14 @@ export async function registerSystemRoutes(
         body.defaultLocale ?? null,
         body.announcement ?? null,
         body.maintenanceMode ?? null,
+        body.footerText ?? null,
+        body.footerUrl ?? null,
+        body.footerLogoUrl !== undefined ? safeBrandImage(body.footerLogoUrl) : null,
+        body.loginTitle ?? null,
+        body.loginSubtitle ?? null,
+        body.bootTitle ?? null,
+        body.bootSubtitle ?? null,
+        body.copyrightText ?? null,
       ],
     );
     await recordAudit(db, {
@@ -320,7 +351,12 @@ export async function registerSystemRoutes(
     const auth = requirePermission(req, "backups.read");
     const orgId = auth.user.orgId;
     const [org, roles, groups, users, apps, assignments, hosts] = await Promise.all([
-      db.query("SELECT id, name, slug, primary_color, theme, default_locale, announcement, maintenance_mode FROM organizations WHERE id=$1", [orgId]),
+      db.query(
+        `SELECT id, name, slug, logo_url, primary_color, theme, default_locale, announcement, maintenance_mode,
+                footer_text, footer_url, footer_logo_url, login_title, login_subtitle, boot_title, boot_subtitle, copyright_text
+           FROM organizations WHERE id=$1`,
+        [orgId],
+      ),
       db.query("SELECT id, key, name, description, permissions, is_system FROM roles WHERE org_id=$1", [orgId]),
       db.query("SELECT id, name, description FROM groups WHERE org_id=$1", [orgId]),
       db.query(

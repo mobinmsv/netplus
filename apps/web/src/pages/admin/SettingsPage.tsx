@@ -6,6 +6,9 @@ import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { ErrorPanel, LoadingPanel, PageHeader } from "../../components/common";
+import { invalidateBranding } from "../../components/BrandingFooter";
+import { NetworkSettingsPanel } from "../../components/NetworkSettingsPanel";
+import { HostFoldersPanel } from "../../components/HostFoldersPanel";
 import { formatDate } from "../../lib/format";
 import type { AdminOidcSettings, Branding } from "../../lib/types";
 
@@ -187,7 +190,16 @@ export function SettingsPage() {
         defaultLocale: form.defaultLocale,
         announcement: form.announcement,
         maintenanceMode: form.maintenanceMode,
+        footerText: form.footerText,
+        footerUrl: form.footerUrl,
+        footerLogoUrl: form.footerLogoUrl,
+        loginTitle: form.loginTitle,
+        loginSubtitle: form.loginSubtitle,
+        bootTitle: form.bootTitle,
+        bootSubtitle: form.bootSubtitle,
+        copyrightText: form.copyrightText,
       });
+      invalidateBranding();
       toast({ title: "تنظیمات ذخیره شد", variant: "success" });
       reload();
     } catch (err) {
@@ -231,6 +243,81 @@ export function SettingsPage() {
                 </Field>
                 <Field label="نشانی لوگو" htmlFor="settings-logo" hint="https یا data:image/png|jpeg|webp">
                   <Input id="settings-logo" dir="ltr" value={form.logoUrl} onChange={(e) => setForm({ ...form, logoUrl: e.target.value })} />
+                </Field>
+                <Field
+                  label="متن پاورقی"
+                  htmlFor="settings-footer-text"
+                  hint="نام میزبانِ نشانی پاورقی، اگر در این متن باشد، به لینک تبدیل می‌شود."
+                >
+                  <Input
+                    id="settings-footer-text"
+                    maxLength={500}
+                    value={form.footerText}
+                    onChange={(e) => setForm({ ...form, footerText: e.target.value })}
+                  />
+                </Field>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="نشانی لینک پاورقی" htmlFor="settings-footer-url" hint="فقط https؛ خالی یعنی بدون لینک.">
+                    <Input
+                      id="settings-footer-url"
+                      dir="ltr"
+                      type="url"
+                      placeholder="https://network-pulse.ir"
+                      value={form.footerUrl}
+                      onChange={(e) => setForm({ ...form, footerUrl: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="لوگوی پاورقی" htmlFor="settings-footer-logo" hint="https یا data:image/png|jpeg|webp">
+                    <Input
+                      id="settings-footer-logo"
+                      dir="ltr"
+                      value={form.footerLogoUrl}
+                      onChange={(e) => setForm({ ...form, footerLogoUrl: e.target.value })}
+                    />
+                  </Field>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="عنوان ورود" htmlFor="settings-login-title" hint="خالی یعنی متن پیش‌فرض زبان جاری.">
+                    <Input
+                      id="settings-login-title"
+                      maxLength={120}
+                      value={form.loginTitle}
+                      onChange={(e) => setForm({ ...form, loginTitle: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="زیرعنوان ورود" htmlFor="settings-login-subtitle" hint="زیر عنوان فرم ورود.">
+                    <Input
+                      id="settings-login-subtitle"
+                      maxLength={300}
+                      value={form.loginSubtitle}
+                      onChange={(e) => setForm({ ...form, loginSubtitle: e.target.value })}
+                    />
+                  </Field>
+                </div>
+                <Field label="عنوان صفحه بوت" htmlFor="settings-boot-title" hint="عنوان بزرگ در پنل بصری صفحه ورود؛ خالی یعنی متن پیش‌فرض.">
+                  <Input
+                    id="settings-boot-title"
+                    maxLength={160}
+                    value={form.bootTitle}
+                    onChange={(e) => setForm({ ...form, bootTitle: e.target.value })}
+                  />
+                </Field>
+                <Field label="زیرعنوان صفحه بوت" htmlFor="settings-boot-subtitle">
+                  <Textarea
+                    id="settings-boot-subtitle"
+                    rows={2}
+                    maxLength={500}
+                    value={form.bootSubtitle}
+                    onChange={(e) => setForm({ ...form, bootSubtitle: e.target.value })}
+                  />
+                </Field>
+                <Field label="متن کپی‌رایت" htmlFor="settings-copyright" hint="در پاورقی پرتال و پایین صفحه ورود نمایش داده می‌شود.">
+                  <Input
+                    id="settings-copyright"
+                    maxLength={200}
+                    value={form.copyrightText}
+                    onChange={(e) => setForm({ ...form, copyrightText: e.target.value })}
+                  />
                 </Field>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Field label="رنگ اصلی" htmlFor="settings-color">
@@ -385,6 +472,9 @@ export function SettingsPage() {
             </Card>
           </div>
         </div>
+
+        <NetworkSettingsPanel canWrite={canWrite} />
+        <HostFoldersPanel />
 
         <Card className="mt-4 p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">

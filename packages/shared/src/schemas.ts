@@ -282,6 +282,19 @@ export const PaginationSchema = z
   })
   .strict();
 
+/** Keep in sync with the defaults in apps/api/migrations/019_branding.sql. */
+export const DEFAULT_FOOTER_TEXT = "NetPlus remote enterprise - Powered by network-pulse.ir";
+export const DEFAULT_FOOTER_URL = "https://network-pulse.ir";
+
+// Only HTTPS links are accepted for branding; an empty value clears the link.
+const optionalHttpsUrl = z
+  .string()
+  .trim()
+  .max(2048)
+  .refine((value) => value === "" || /^https:\/\/[^\s"'<>]+$/i.test(value), {
+    message: "نشانی باید با https:// شروع شود",
+  });
+
 export const SettingsUpdateSchema = z
   .object({
     organizationName: z.string().trim().min(1).max(120).optional(),
@@ -291,6 +304,14 @@ export const SettingsUpdateSchema = z
     defaultLocale: z.enum(["fa", "en"]).optional(),
     announcement: z.string().max(2000).optional(),
     maintenanceMode: z.boolean().optional(),
+    footerText: z.string().trim().max(500).optional(),
+    footerUrl: optionalHttpsUrl.optional(),
+    footerLogoUrl: z.string().trim().max(2048).optional(),
+    loginTitle: z.string().trim().max(120).optional(),
+    loginSubtitle: z.string().trim().max(300).optional(),
+    bootTitle: z.string().trim().max(160).optional(),
+    bootSubtitle: z.string().trim().max(500).optional(),
+    copyrightText: z.string().trim().max(200).optional(),
   })
   .strict();
 

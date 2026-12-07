@@ -7,13 +7,16 @@ import {
   createSharedFolder,
   deleteSharedFile,
   deleteSharedFolder,
+  downloadHostFolderFile,
   downloadSharedFile,
+  getHostFolderEntries,
+  getHostFolderGrants,
   getSharedFolderFiles,
   getSharedFolders,
   renameSharedFile,
 } from "../lib/api";
 import { useI18n } from "../lib/i18n";
-import type { SharedFile, SharedFolderSummary } from "../lib/types";
+import type { HostFolderEntry, HostFolderGrant, SharedFile, SharedFolderSummary } from "../lib/types";
 
 interface DesktopFileExplorerProps {
   open: boolean;
@@ -21,6 +24,8 @@ interface DesktopFileExplorerProps {
   onOpenTransfers?: () => void;
   fixed?: boolean;
 }
+
+type ExtraFile = FileItem & { fileId?: string; hostPath?: string };
 
 function folderItem(folder: SharedFolderSummary): FileItem {
   return {
@@ -31,6 +36,17 @@ function folderItem(folder: SharedFolderSummary): FileItem {
     size: folder.usedBytes,
     role: folder.role,
     visibility: folder.visibility,
+  } as FileItem;
+}
+
+function hostFolderItem(grant: HostFolderGrant): FileItem {
+  return {
+    name: grant.label,
+    isDirectory: true,
+    path: `/${grant.label}`,
+    updatedAt: grant.createdAt,
+    access: grant.access,
+    hostGrantId: grant.id,
   } as FileItem;
 }
 
@@ -46,6 +62,19 @@ function fileItem(folder: SharedFolderSummary, file: SharedFile): FileItem {
   } as FileItem;
 }
 
+function hostEntryItem(grant: HostFolderGrant, relative: string, entry: HostFolderEntry): FileItem {
+  const path = `/${grant.label}${relative ? `/${relative}` : ""}/${entry.name}`;
+  return {
+    name: entry.name,
+    isDirectory: entry.type === "directory",
+    path,
+    updatedAt: entry.modifiedAt,
+    size: entry.size ?? undefined,
+    hostPath: relative ? `${relative}/${entry.name}` : entry.name,
+    hostGrantId: grant.id,
+  } as FileItem;
+}
+
 function pathParts(path: string): string[] {
   return path.split("/").filter(Boolean);
 }
@@ -54,92 +83,110 @@ export function DesktopFileExplorer({ open, onClose, onOpenTransfers, fixed = fa
   const { locale } = useI18n();
   const { toast } = useToast();
   const [folders, setFolders] = React.useState<SharedFolderSummary[]>([]);
+  const [grants, setGrants] = React.useState<HostFolderGrant[]>([]);
   const [files, setFiles] = React.useState<SharedFile[]>([]);
+  const [hostEntries, setHostEntries] = React.useState<HostFolderEntry[]>([]);
   const [currentPath, setCurrentPath] = React.useState("");
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const request = React.useRef(0);
 
-  const folderName = decodeURIComponent(pathParts(currentPath)[0] ?? "");
-  const currentFolder = folders.find((folder) => folder.name === folderName) ?? null;
-  const folderId = currentFolder?.id ?? "";
-  const canWrite = !currentFolder || currentFolder.role === "write";
+  const parts = pathParts(currentPath);
+  const first = parts[0] ? decodeURIComponent(parts[0]) : "";
+  const currentFolder = first ? folders.find((folder) => folder.name === first) ?? null : null;
+  const currentGrant = !currentFolder && first ? grants.find((grant) => grant.label === first) ?? null : null;
+  const hostRelative = currentGrant ? parts.slice(1).join("/") : "";
+  const canWrite = currentFolder?.role === "write";
+  const readOnly = Boolean(currentGrant);
 
   const refresh = React.useCallback(async () => {
     const id = ++request.current;
     setLoading(true);
     setError(null);
     try {
-      const result = await getSharedFolders();
+      const [folderResult, grantResult] = await Promise.all([getSharedFolders(), getHostFolderGrants()]);
       if (id !== request.current) return;
-      setFolders(result.folders);
-      if (folderId) {
-        const current = result.folders.find((folder) => folder.id === folderId);
-        if (!current) {
-          setCurrentPath("");
-          setFiles([]);
-          return;
-        }
-        const contents = await getSharedFolderFiles(folderId);
+      setFolders(folderResult.folders);
+      setGrants(grantResult.grants);
+      if (currentFolder) {
+        const contents = await getSharedFolderFiles(currentFolder.id);
         if (id !== request.current) return;
         setFiles(contents.files);
+        setHostEntries([]);
+      } else if (currentGrant) {
+        const listing = await getHostFolderEntries(currentGrant.id, hostRelative);
+        if (id !== request.current) return;
+        setHostEntries(listing.entries);
+        setFiles([]);
       } else {
         setFiles([]);
+        setHostEntries([]);
       }
     } catch (cause) {
       if (id === request.current) setError(cause instanceof Error ? cause.message : "دریافت فایل‌ها ناموفق بود");
     } finally {
       if (id === request.current) setLoading(false);
     }
-  }, [folderId]);
+  }, [currentFolder, currentGrant, hostRelative]);
 
   React.useEffect(() => {
     if (!open) return;
     setCurrentPath("");
     setFiles([]);
+    setHostEntries([]);
     void refresh();
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const changeFolder = React.useCallback(
-    async (path: string) => {
-      const nextFolderName = decodeURIComponent(pathParts(path)[0] ?? "");
-      const nextFolder = folders.find((folder) => folder.name === nextFolderName) ?? null;
-      setCurrentPath(nextFolder ? `/${nextFolder.name}` : "");
-      if (!nextFolder) {
-        setFiles([]);
-        return;
-      }
-      const nextFolderId = nextFolder.id;
-      const id = ++request.current;
-      setLoading(true);
-      setError(null);
-      try {
-        const result = await getSharedFolderFiles(nextFolderId);
+  const changeFolder = React.useCallback(async (path: string) => {
+    const nextParts = pathParts(path);
+    const nextFirst = nextParts[0] ? decodeURIComponent(nextParts[0]) : "";
+    const nextFolder = nextFirst ? folders.find((item) => item.name === nextFirst) ?? null : null;
+    const nextGrant = !nextFolder && nextFirst ? grants.find((item) => item.label === nextFirst) ?? null : null;
+    const nextRelative = nextGrant ? nextParts.slice(1).join("/") : "";
+    setCurrentPath(nextFirst ? `/${nextFirst}${nextGrant && nextRelative ? `/${nextRelative}` : ""}` : "");
+    const id = ++request.current;
+    setLoading(true);
+    setError(null);
+    try {
+      if (nextFolder) {
+        const result = await getSharedFolderFiles(nextFolder.id);
         if (id !== request.current) return;
         setFiles(result.files);
-        setFolders((current) => current.map((folder) => (folder.id === result.folder.id ? result.folder : folder)));
-      } catch (cause) {
-        if (id === request.current) setError(cause instanceof Error ? cause.message : "دریافت فایل‌ها ناموفق بود");
-      } finally {
-        if (id === request.current) setLoading(false);
+        setHostEntries([]);
+        setFolders((current) => current.map((item) => (item.id === result.folder.id ? result.folder : item)));
+      } else if (nextGrant) {
+        const listing = await getHostFolderEntries(nextGrant.id, nextRelative);
+        if (id !== request.current) return;
+        setHostEntries(listing.entries);
+        setFiles([]);
+      } else {
+        setFiles([]);
+        setHostEntries([]);
       }
-    },
-    [],
-  );
+    } catch (cause) {
+      if (id === request.current) setError(cause instanceof Error ? cause.message : "دریافت فایل‌ها ناموفق بود");
+    } finally {
+      if (id === request.current) setLoading(false);
+    }
+  }, [folders, grants]);
 
   const items = React.useMemo(() => {
-    const root = folders.map(folderItem);
-    return currentFolder ? [...root, ...files.map((file) => fileItem(currentFolder, file))] : root;
-  }, [files, folderId, folders]);
+    const root = [...folders.map(folderItem), ...grants.map(hostFolderItem)];
+    if (currentFolder) return [...root, ...files.map((file) => fileItem(currentFolder, file))];
+    if (currentGrant) {
+      return [...root, ...hostEntries.map((entry) => hostEntryItem(currentGrant, hostRelative, entry))];
+    }
+    return root;
+  }, [currentFolder, currentGrant, files, folders, grants, hostEntries, hostRelative]);
 
   const permissions: Permissions = {
-    create: canWrite && !folderId,
+    create: Boolean(canWrite) && !currentPath,
     upload: false,
     move: false,
     copy: false,
-    rename: canWrite,
+    rename: Boolean(canWrite) && !readOnly,
     download: true,
-    delete: canWrite,
+    delete: Boolean(canWrite) && !readOnly,
   };
 
   if (!open) return null;
@@ -183,46 +230,48 @@ export function DesktopFileExplorer({ open, onClose, onOpenTransfers, fixed = fa
           onRefresh={() => void refresh()}
           onError={(cause) => toast({ title: cause.message || "عملیات فایل ناموفق بود", variant: "error" })}
           onFileOpen={(file) => {
-            if (!file.isDirectory && folderId) {
-              const fileId = String((file as FileItem & { fileId?: string }).fileId ?? "");
-              if (fileId) void downloadSharedFile(folderId, fileId, file.name);
+            if (file.isDirectory) return;
+            const extra = file as ExtraFile;
+            if (extra.hostPath && currentGrant) {
+              void downloadHostFolderFile(currentGrant.id, extra.hostPath, file.name);
+            } else if (extra.fileId && currentFolder) {
+              void downloadSharedFile(currentFolder.id, extra.fileId, file.name);
             }
           }}
           onDownload={(selected) => {
-            if (!folderId) return;
             for (const file of selected) {
               if (file.isDirectory) continue;
-              const fileId = String((file as FileItem & { fileId?: string }).fileId ?? "");
-              if (fileId) void downloadSharedFile(folderId, fileId, file.name);
+              const extra = file as ExtraFile;
+              if (extra.hostPath && currentGrant) void downloadHostFolderFile(currentGrant.id, extra.hostPath, file.name);
+              else if (extra.fileId && currentFolder) void downloadSharedFile(currentFolder.id, extra.fileId, file.name);
             }
           }}
           onRename={(file, newName) => {
-            if (!folderId || file.isDirectory) {
-              toast({ title: "تغییر نام پوشه از این پنجره پشتیبانی نمی‌شود", variant: "default" });
+            if (!currentFolder || file.isDirectory) {
+              toast({ title: "تغییر نام این مورد پشتیبانی نمی‌شود", variant: "default" });
               return;
             }
-            const fileId = String((file as FileItem & { fileId?: string }).fileId ?? "");
+            const fileId = (file as ExtraFile).fileId;
             if (!fileId) return;
-            void renameSharedFile(folderId, fileId, newName).then(() => void refresh()).catch((cause: unknown) => {
+            void renameSharedFile(currentFolder.id, fileId, newName).then(() => void refresh()).catch((cause: unknown) => {
               toast({ title: cause instanceof Error ? cause.message : "تغییر نام ناموفق بود", variant: "error" });
             });
           }}
           onDelete={(selected) => {
-            const confirmed = window.confirm("فایل‌های انتخاب‌شده حذف شوند؟");
-            if (!confirmed) return;
+            if (!window.confirm("فایل‌های انتخاب‌شده حذف شوند؟")) return;
             for (const file of selected) {
               if (file.isDirectory) {
-                const name = decodeURIComponent(pathParts(file.path)[0] ?? "");
-                const folder = folders.find((item) => item.name === name);
+                const name = pathParts(file.path)[1];
+                const folder = folders.find((item) => item.name === decodeURIComponent(name ?? ""));
                 if (folder) void deleteSharedFolder(folder.id).then(() => void refresh());
-              } else if (folderId) {
-                const fileId = String((file as FileItem & { fileId?: string }).fileId ?? "");
-                if (fileId) void deleteSharedFile(folderId, fileId).then(() => void refresh());
+              } else if (currentFolder) {
+                const fileId = (file as ExtraFile).fileId;
+                if (fileId) void deleteSharedFile(currentFolder.id, fileId).then(() => void refresh());
               }
             }
           }}
           onCreateFolder={(name) => {
-            if (folderId) {
+            if (currentPath) {
               toast({ title: "ساخت پوشهٔ تودرتو در این نسخه پشتیبانی نمی‌شود", variant: "default" });
               throw new Error("nested folders are not supported");
             }
