@@ -2,10 +2,12 @@
 
 Status: **lab evidence, not production parity.** Scope: `docs/PARITY_EXECUTION_PLAN_FA.md` §Phase 2 (T2.1–T2.4). This document records what was measured on the Windows 11 host and on the Windows Server 2022 Evaluation VM `NP-LAB-BASE`.
 
+> **Evaluation-integrity note (2026-12-07, post-pass):** the `Restore-VMSnapshot clean-os` used to revert this pass ran after the first RDP logon and removed the RDS `GracePeriod` key, resetting the 120-day RDS grace once. The measurements below remain valid, but **do not restore `clean-os` again** and do not open new RDP sessions to re-prove them. See `docs/WINDOWS_LAB_STATUS.md` §4.
+
 ## Safety gates used before expensive tests
 
 - Host before VM boot: **1.31 GB free** of 7.93 GB and **11.79 GB free** on `D:`; VM was Off. The preview server and WSL/guacd were stopped; free RAM rose to **3.23 GB**, then the VM was started with 2 GB dynamic (1.5–3 GB).
-- VM baseline: `clean-os` checkpoint (2026-12-07 03:35) existed before any change. A second checkpoint was not needed because the guest changes were reverted with `Restore-VMSnapshot -Name clean-os`.
+- VM baseline: `clean-os` checkpoint (2026-12-07 03:35) existed before any change. A second checkpoint was not needed because the guest changes were reverted with `Restore-VMSnapshot -Name clean-os`. **That restore reset the RDS grace once; see the note above and do not repeat it.**
 - AppLocker and local-security-policy changes were made **only inside the evaluation VM**, never on the host, never via an unapproved host-wide GPO.
 - No activation, termsrv, CAL, firewall or security-protection bypass was used. AppLocker enforcement was reverted and the VM was restored to `clean-os` and left Off.
 - Tests never store lab passwords in repository files or transcripts; the host reads the git-ignored credential file and passes values only in memory.

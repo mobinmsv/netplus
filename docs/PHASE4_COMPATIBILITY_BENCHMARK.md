@@ -1,0 +1,187 @@
+# Phase 4 — Windows Server/RDS compatibility and benchmarking
+
+**Date:** 2026-12-07
+**Scope:** legally available evaluation environments only; no purchases.
+**Companion evidence:** `docs/WINDOWS_LAB_STATUS.md`, `docs/COMPATIBILITY_MATRIX.md`,
+`docs/BENCHMARK_METHODOLOGY.md`, `docs/PERFORMANCE_REPORT.md`,
+`research/reports/TSPLUS_V19_ARCHITECTURE_AND_LICENSING.md`.
+
+## 1. Verdict
+
+| Area | Status |
+|---|---|
+| Server editions/media inventory | **VERIFIED** (Server 2022 Eval ISO; index 2 installed) |
+| OS + RDS role capability | **TESTED (evaluation grace, historical)** — two RDP sessions on 2026-12-07 03:44 |
+| NetPlus agent on Windows Server | **NOT RUN** — guest 1 GiB/139 MB free, Node absent, API loopback-only |
+| MSI install → reboot → upgrade → repair → uninstall | **RUN 2026-12-07** on the eval VM with real x64 0.1.0/0.1.1 MSIs; result in §5 |
+| Concurrent NetPlus users | **BLOCKED_PRODUCT** — no per-user session worker (HOST-009) |
+| Production RDS (CALs, broker, deployment) | **BLOCKED_EXTERNAL_COST** |
+| VM-per-app isolation | **BLOCKED_RESOURCE/POLICY** — 8 GB host, nested disabled, snapshot reset forbidden |
+| TSplus runtime comparison | **BLOCKED_POLICY** — trial not downloaded/installed/activated |
+| TSplus public-doc/static research | **COMPLETE** — cited delta report; no runtime claim |
+| Input-to-display benchmark | **DESIGNED, NOT RUN** — honest software-display boundary; no comparative baseline |
+
+No paid certificate, CAL, Windows Server licence, cloud VM or TSplus licence was
+purchased or activated. No evaluation grace was extended or bypassed.
+
+## 2. Environment inventory (verified)
+
+| Item | Value |
+|---|---|
+| Host | `MOBIN`, Windows 11 Pro 22000, i5-3360M (2C/4T), 7.93 GiB RAM, ~1.1–2.5 GB free |
+| Disk | `D:` lab root, ~10.5–12 GB free; `C:` ~22.8 GB free |
+| Hyper-V | Enabled; `vmms`/`vmcompute`/`hvhost` running; management token works; host feature/firewall changes need UAC |
+| Media | Official Server 2022 Eval ISO, 5,044,094,976 B, SHA-256 `3E4FA6D8…25325`; 4 images |
+| Editions on media | Standard/Datacenter, Core/Desktop Experience; **index 2 installed** |
+| Other media | No Server 2025 ISO, no licensed Server media, no Windows 11 Enterprise Eval ISO |
+| VM | `NP-LAB-BASE`, Gen2, 2 vCPU, dynamic 1.5/1.0/3.0 GB, assigned 1 GiB, Running |
+| Guest | Server 2022 Standard Eval 20348, RDS-RD-Server installed, WinRM, workgroup, no Node |
+| Users | `labuser1`/`labuser2` standard users in Remote Desktop Users; Administrator enabled |
+| Network | Default Switch internal `172.27.32.1/20`; guest `172.27.40.44`; API loopback-only, no 8080 listener |
+| Licensing | Server eval ~180 days remaining; RDS grace key absent on current boot (reset incident, §4); no CALs |
+
+## 3. Reproducible compatibility matrix
+
+### 3.1 Editions (legally available only)
+
+| Edition | Availability | Status |
+|---|---|---|
+| Server 2022 Standard Eval, Desktop Experience (index 2) | Installed | **TESTED (OS/RDS); agent NOT RUN** |
+| Server 2022 Datacenter Eval, Desktop Experience (index 4) | Same ISO, not installed | **BLOCKED_RESOURCE** — needs a second VM; D: below floor |
+| Server 2022 Standard/Datacenter Core (index 1/3) | Same ISO | **NOT APPLICABLE** for GUI capture without extra work |
+| Server 2025 Eval | Not downloaded | **BLOCKED_MEDIA** |
+| Licensed Server 2019/2022/2025 | Absent | **BLOCKED_EXTERNAL_COST** |
+
+### 3.2 Runtime scenarios
+
+| ID | Scenario | Procedure | Expected evidence | Status |
+|---|---|---|---|---|
+| C-01 | Agent launch/capture/input on Server console | VMConnect as standard user; install Node/agent; enroll; publish `charmap.exe`; launch; click/key | agent log, session row, real JPEG, input sentinel | **NOT RUN** |
+| C-02 | Reconnect/backoff/revocation | Restart API/agent; revoke session; replay ticket | reconnect log, session state, 401/404, audit | **NOT RUN** |
+| C-03 | MSI lifecycle | install 0.1.0 → reboot → upgrade 0.1.1 → repair → uninstall | MSI exit codes, service state, ARP version, file/XML retention | **RUN 2026-12-07** |
+| C-04 | Resource/stability, one user | 30–60 min session; sample CPU/RAM/disk/FPS | CSV/JSON counters, process cleanup | **BLOCKED_RESOURCE** |
+| C-05 | Standard-user permissions | AppLocker allow/deny; cross-profile read/write/delete; System32 write | Event 8004, denials, file effects | **PARTIAL (Phase 2)** |
+| C-06 | Two RDP sessions in eval grace | Two users via RDP; `qwinsta`; licence state | session list | **TESTED (historical 03:44; do not re-run)** |
+| C-07 | Two NetPlus portal users | independent launches/input per user | per-user worker logs, two sessions | **BLOCKED_PRODUCT** |
+| C-08 | Production RDS | RD Session Host + Licensing + CALs + broker | licensed mode, CAL count, broker | **BLOCKED_EXTERNAL_COST** |
+| C-09 | Nested/second VM | expose virtualization; boot second guest | nested boot, resource use | **BLOCKED_RESOURCE** |
+| C-10 | VM-per-app isolation | clone VM, isolated network, containment | clone + network isolation evidence | **BLOCKED_RESOURCE/COST** |
+| C-11 | Snapshot-reset isolation | reset after high-risk app | clean state | **BLOCKED_POLICY** — resets eval/RDS timers |
+| C-12 | In-VM AppLocker/AppContainer | standard user + policy + escape probes | event/denial evidence | **PARTIAL (Phase 2)**; not VM isolation |
+
+## 4. Evaluation integrity (non-negotiable)
+
+1. Windows Server Evaluation is 180 days; do not rearm, reset or snapshot-extend.
+2. RDS grace is one-time 120 days; production needs a Server licence and RDS CALs.
+3. No `termsrv.dll` patch, session-limit bypass, CAL/activation bypass, clock
+   rollback or `GracePeriod` deletion.
+4. **`clean-os` must not be restored again.** It predates the first RDP logon;
+   the post-Phase-2 restore removed the RDS grace key and reset grace once. A
+   second restore would repeat it. Clean in place or use a fresh licensed lab.
+5. Do not open new RDP sessions solely to re-prove two-session capability; the
+   03:44 evidence is historical lab evidence.
+6. Do not run snapshot-reset malware/high-risk isolation tests on an eval VM.
+7. CAL-dependent and production-RDS configurations remain
+   **BLOCKED_EXTERNAL_COST**; never report them as tested.
+
+## 5. MSI lifecycle matrix (2026-12-07)
+
+Script: `.data/phase4/run-vm-matrix.ps1` (git-ignored, reproducible).
+Inputs: x64 0.1.0 SHA-256 `48474e79…43af3e`; x64 0.1.1
+`ba885ec4…c5c9cd`. Steps: install 0.1.0 → service/ARP/signature/files check →
+write a generated service-XML sentinel → reboot → verify survival → upgrade to
+0.1.1 → verify service/XML/no x86 root → delete `node.exe` and repair → uninstall
+→ verify service/file/Start-Menu/ProgramData residue. Raw output:
+`.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07.json`.
+
+**Status:** RUN; interpret only from the JSON. Passing this matrix would prove
+installer lifecycle on Server 2022, not agent capture, multi-user isolation or
+trusted signing. Any failure remains a finding, not a reason to weaken the test.
+
+## 6. Benchmark methodology (honest boundary)
+
+**Metric:** input-to-**software-display** latency: browser capture-phase input
+event → the first canvas `drawImage` containing the changed probe pixels.
+Includes browser handling, WS, gateway, agent input delivery, app repaint,
+capture tick, JPEG encode, transport, decode and draw.
+
+**Excluded:** physical device/driver→browser queue, OS compositor scanout,
+photons, WAN/jitter/loss, GPU decode, RDP/TSplus comparison. This is not
+input-to-photon and not a user-experience claim.
+
+**Planned harness (design only, not implemented):** disposable `_test` database
+and seeded API with static SPA; real host agent; in-box C# WinForms probe with a
+toggling high-contrast marker and QPC receipt/paint log; Playwright Chrome with
+an injected init script wrapping WebSocket, `createImageBitmap` and
+`drawImage`. Warmup 20 trials, then 3×60 s runs, nearest-rank P50/P95/P99, raw
+JSON with absolute timestamps and component splits. It must refuse non-`_test`
+databases, record `captureSource` and free RAM, and invalidate mixed captures.
+
+**Not measurable here:** photon latency, compositor vsync, physical input path,
+WAN, multi-user load, exact WGC helper capture timestamp (the helper does not
+send `FrameArrived`), RDP/TSplus baseline, “low latency vs RDP/TSplus”.
+
+**Existing local data:** `docs/benchmarks/websocket-local*.json` measure WS frame
+delivery/FPS on loopback, not input-to-display. No new benchmark numbers were
+produced in this pass.
+
+## 7. TSplus lawful research summary
+
+The cited delta is `research/reports/TSPLUS_V19_ARCHITECTURE_AND_LICENSING.md`.
+Key findings:
+
+- TSplus requires the Microsoft RDS roles to be **absent**; it is not an RDS
+  deployment and its multi-session mechanism is proprietary (kernel compatibility
+  updater).
+- Vendor “no CALs” marketing is not a legal conclusion; Microsoft requires RDS
+  CALs for RDS and Server CALs for server access. Do not repeat it as fact.
+- Farm/gateway is proprietary (API 19955, weighted load, sticky sessions), not
+  RD Connection Broker; no live migration documented.
+- Secure Sessions is UI-only by vendor admission; Permissions edits ACLs; there
+  is no documented OS sandbox.
+- Client-side application command line is enabled by default; logon tickets carry
+  `WinPassword` in the URL.
+- Runtime behaviour, printing/audio/clipboard quality, isolation and performance
+  remain unverified. No TSplus installer was executed or activated.
+
+## 8. Reproduction commands
+
+```powershell
+# Lawful lab inventory / preflight (read-only)
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\lab\preflight.ps1 `
+  -IsoPath D:\NetPlusLab\media\SERVER_EVAL_x64FRE_en-us.iso `
+  -MinimumFreeDiskGB 8 -MinimumFreeMemoryGB 2.5
+
+# MSI lifecycle matrix (VM must be Running; writes evidence JSON)
+powershell -NoProfile -ExecutionPolicy Bypass -File .data\phase4\run-vm-matrix.ps1
+
+# Future agent-on-Server run (requires ≥2 GB guest, API reachable, Node):
+# use vmconnect.exe for the console session, not RDP, to avoid a new RDS grace.
+```
+
+## 9. Blockers
+
+| ID | Class | Fact | Unblocks when |
+|---|---|---|---|
+| P4-RAM | BLOCKED_RESOURCE | Host ~1.7 GB free; guest 1 GiB/139 MB; 1.5/2 GB starts can fail `0x8007000E` | Host ≥2.5 GB free, guest 2 GB, one test at a time |
+| P4-DISK | BLOCKED_RESOURCE | `D:` ~10.5–12 GB free; second VM/clone below floor | Free/move ≥15–20 GB |
+| P4-NET | BLOCKED_NETWORK | API loopback-only; no 8080 listener; firewall needs elevation | Bind to lab switch + restricted rule, or run control plane in guest |
+| P4-AGENT | NOT RUN | No NetPlus agent/reconnect/service-capture evidence on Server | C-01/C-02/C-04 complete |
+| P4-CAL | BLOCKED_EXTERNAL_COST | No Server licence, RDS CALs, broker or AD deployment | Purchase/licence external resources |
+| P4-WORKER | BLOCKED_PRODUCT | No per-user session worker; Session-0 service cannot capture | HOST-009 worker implemented/tested |
+| P4-VMISO | BLOCKED_RESOURCE/POLICY | Nested disabled, 8 GB host, snapshot reset forbidden on eval | Larger licensed lab |
+| P4-MEDIA | BLOCKED_MEDIA | No Server 2025 eval media | Official download (not this pass) |
+| P4-TSPLUS | BLOCKED_POLICY | Trial not installed/activated; runtime comparison unavailable | Written authorization + isolated licensed lab |
+| P4-PERF | BLOCKED_RUNTIME | No instrumented RDP/TSplus baseline; harness not implemented | Harness run + comparable baselines |
+
+## 10. Explicit non-claims
+
+- Windows Server OS/RDS capability is not NetPlus agent compatibility.
+- Two RDP sessions in evaluation grace are not licensed RDS parity.
+- The MSI lifecycle matrix is not service capture or multi-user acceptance.
+- No TSplus runtime, performance, isolation, printing/audio/clipboard or farm
+  behaviour was observed.
+- No photon/WAN/multi-user benchmark or RDP/TSplus comparison was produced.
+- No VM-per-app isolation exists; AppLocker/AppContainer in one VM is not a VM
+  boundary.
+- No production RDS/CAL configuration exists.

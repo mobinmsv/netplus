@@ -96,3 +96,25 @@ TSplus trial/runtime behavior, exact UI, lockout defaults, printing internals, f
   honeypot listener. Login lockout and route rate limiting remain the only brute-force
   controls; progressive per-account/per-IP lockout beyond the existing threshold is
   unchanged.
+
+## Compatibility lab (Phase 4, added 2026-12-07)
+
+- The lab VM is Windows Server 2022 Evaluation with `RDS-RD-Server` in grace.
+  **No NetPlus agent has been run on Windows Server**: launch/capture/input,
+  reconnect, service lifecycle and resource stability are unverified there.
+- The guest is currently 1 GiB (~139 MB free) on an 8 GB host. The MSI lifecycle
+  matrix runs, but a live browser/agent session does not. Agent-on-Server needs
+  2 GB guest and ≥2.5 GB free host RAM; Datacenter/2025 editions are not run.
+- **Evaluation integrity:** restoring `clean-os` removed the RDS grace key and
+  reset the 120-day grace once. Do not restore it again, do not open new RDP
+  sessions to re-prove two-session capability, and never reset/extend/rearm the
+  evaluation.
+- Production RDS (Server licence, RDS CALs, connection broker/deployment) is
+  `BLOCKED_EXTERNAL_COST`. Two RDP sessions in grace are not licensed parity.
+- TSplus runtime analysis is `BLOCKED_POLICY`: no trial was downloaded, installed
+  or activated. The research is public-documentation/static only.
+- The input-to-display benchmark is designed but not run; it measures
+  input-to-software-display, not photons, WAN or multi-user load, and makes no
+  RDP/TSplus comparison.
+- VM-per-app isolation is not implemented and is blocked by RAM/disk/nested
+  virtualization; snapshot-reset isolation is prohibited on the eval VM.

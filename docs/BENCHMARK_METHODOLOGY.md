@@ -41,7 +41,9 @@ LAN; RTT 20/50/100/150 ms; loss 1%/3%; bandwidth 5/10/20 Mbps; variable; interru
 - Concurrent capacity and server CPU per session.
 
 ## Procedure
-1. Snapshot/reset environment; record versions and hashes.
+1. Snapshot/reset environment; record versions and hashes. **Never snapshot-reset an
+   evaluation VM to rewind/extend licensing or grace; reset-based isolation needs a
+   licensed disposable environment.**
 2. Warm up 60s; run each workload 3× ≥60s; randomize order if possible.
 3. Capture logs and raw CSV/JSON; include packet captures only where allowed.
 4. Compute distributions and confidence intervals; do not cherry-pick.
@@ -49,12 +51,21 @@ LAN; RTT 20/50/100/150 ms; loss 1%/3%; bandwidth 5/10/20 Mbps; variable; interru
 6. Report negative/neutral results; document RDP-favored workloads.
 
 ## Input-to-display instrumentation
+- Define the boundary: **input-to-software-display** = browser input event to the
+  canvas draw that contains the changed pixels. It excludes the physical device,
+  compositor scanout and photons. Do not call it input-to-photon.
 - Tag each input event with a client timestamp.
 - Host records receipt timestamp and frame capture timestamp.
 - Encode frame header with capture time and input ack.
 - Client records time the frame containing the visual result is drawn.
 - Report end-to-end and component latencies separately.
 - Ensure clock synchronization (same host or PTP/NTP with measured offset).
+- Record the capture source (`wgc`/`composited-screen`) and invalidate mixed runs.
 
 ## Current status
-Only a local WebSocket frame-delivery measurement exists (`docs/benchmarks/websocket-local.json`). The full matrix and RDP/TSplus baselines are **BLOCKED** by environment (no isolated VM/TSplus runtime) and missing transports.
+Only a local WebSocket frame-delivery measurement exists (`docs/benchmarks/websocket-local.json`).
+The full matrix and RDP/TSplus baselines are **BLOCKED** by environment (no authorized
+TSplus runtime; no CALs) and missing transports. A NetPlus-only
+input-to-software-display harness is designed in
+`docs/PHASE4_COMPATIBILITY_BENCHMARK.md` but has not been implemented or run; no new
+latency numbers were produced.

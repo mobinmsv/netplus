@@ -4,7 +4,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 
 > **Important:** runtime TSplus analysis is blocked by the absence of an isolated VM. `VERIFIED`/`TESTED` below describe **our** evidence. `verifiedOrTestedPercent` is not a claim of runtime parity with TSplus.
 
-Generated at: **2026-12-07T09:03:26+03:30**.
+Generated at: **2026-12-07T09:46:29+03:30**.
 
 ## Status legend
 
@@ -18,10 +18,10 @@ Generated at: **2026-12-07T09:03:26+03:30**.
 
 ## Summary
 
-- BLOCKED: **20**
+- BLOCKED: **19**
 - DISCOVERED: **2**
 - IMPLEMENTED: **27**
-- IN_PROGRESS: **14**
+- IN_PROGRESS: **15**
 - NOT_APPLICABLE: **1**
 - TESTED: **44**
 - VERIFIED: **20**
@@ -35,7 +35,7 @@ Generated at: **2026-12-07T09:03:26+03:30**.
 | REF-001 | Official trial installer acquisition and metadata (Remote Access) | TSplus Remote Access | P0 | **VERIFIED** | 025-reference-parity-validation | research/evidence/reference-products.json; SHA-256 recorded; Authenticode Valid<br>⚠ Installer not executed; no runtime feature observation |
 | REF-002 | Official trial installer acquisition and metadata (Advanced Security) | TSplus Advanced Security | P0 | **VERIFIED** | 025-reference-parity-validation | research/evidence/reference-products.json; SHA-256 33E7...4897; Authenticode Valid<br>⚠ Not installed/analyzed at runtime |
 | REF-003 | Official documentation and changelog inventory | TSplus Remote Access | P0 | **VERIFIED** | 025-reference-parity-validation | research/evidence/tsplus-changelog.html; docs.tsplus.net navigation; v19.50 release 2026-09-22<br>⚠ Documentation may omit hidden/enterprise-only behavior |
-| REF-004 | Authorized runtime behavioral analysis in isolated Windows VM | TSplus Remote Access | P0 | **BLOCKED** | 025-reference-parity-validation | No VM available (Hyper-V present, no images, 8 GB RAM)<br>⚠ Cannot claim runtime parity |
+| REF-004 | Authorized runtime behavioral analysis in isolated Windows VM | TSplus Remote Access | P0 | **BLOCKED** | 025-reference-parity-validation | docs/WINDOWS_LAB_STATUS.md; research/reports/TSPLUS_V19_ARCHITECTURE_AND_LICENSING.md; research/reports/TSPLUS_RUNTIME_BEHAVIOR.md<br>⚠ 2026-12-07: NP-LAB-BASE exists (Server 2022 Eval, RDS grace), but no TSplus trial was downloaded, installed or activated in this pass; public-doc/static metadata only; no runtime workflows, services, printing/audio/clipboard or performance |
 | AUTH-001 | Local portal user accounts and password login | Product requirement | P1 | **TESTED** | 002-identity-authentication | tests/integration/auth-security.test.ts<br>⚠ No Windows local account linkage yet |
 | AUTH-002 | Users/groups and role administration | TSplus Remote Access | P1 | **TESTED** | 003-users-groups-rbac | docs.tsplus.net/tsplus/quickstart-guide (Users and Groups); tests<br>⚠ No AD sync; role editor UI partial |
 | AUTH-003 | Password policies, account lockout | TSplus Remote Access | P1 | **TESTED** | 002-identity-authentication | docs.tsplus.net/tsplus/web-lockout; tests<br>⚠ Policy values not per-organization configurable yet |
@@ -71,7 +71,7 @@ Generated at: **2026-12-07T09:03:26+03:30**.
 | ENF-007 | Job Object process-tree lifecycle cleanup | TSplus Remote Access | P1 | **IMPLEMENTED** | 006-windows-host-agent | Job Object kill-on-close plus taskkill fallback<br>⚠ Job object is not a security boundary; real forced-exit test pending |
 | ENF-008 | Application-only capture does not show unrelated windows | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Real capture filtered to launched PID window<br>⚠ A child process with its own window is not included; complex apps may be incompatible |
 | ENF-009 | Multi-user independent Windows sessions with RDS licensing | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | docs/WINDOWS_LAB_STATUS.md; .data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt (git-ignored)<br>⚠ No RDS CALs or production licensing; single standalone session host with no RDS deployment/connection broker; two users only; no per-user application isolation; not VERIFIED multi-user parity |
-| ENF-010 | VM isolation for high-risk apps | TSplus Remote Access | P1 | **DISCOVERED** | 005-application-isolation | —<br>⚠ Design not implemented |
+| ENF-010 | VM isolation for high-risk apps | TSplus Remote Access | P1 | **DISCOVERED** | 005-application-isolation | docs/PHASE4_COMPATIBILITY_BENCHMARK.md; docs/WINDOWS_LAB_STATUS.md<br>⚠ No VM-per-app adapter; nested virtualization disabled; 8 GB host and ~10.5-12 GB disk; snapshot reset on the eval VM is prohibited (resets evaluation/RDS timers); a licensed disposable VM is external cost |
 | HOST-001 | Host enrollment with one-time token and Ed25519 key | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Real host enrolled; private key stays local and is stored at rest rather than plaintext in config<br>⚠ Token shown once; no automatic rotation UI; Windows ACL hardening still installer-dependent |
 | HOST-002 | Agent authenticated WebSocket and reconnect | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Signed handshake; reconnect observed during API restarts; malformed control/input messages are rejected<br>⚠ Single control-plane instance |
 | HOST-003 | Approved process launch | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Real App_A/App_B launched<br>⚠ Single-instance app process reuse can fail window discovery |
@@ -138,12 +138,12 @@ Generated at: **2026-12-07T09:03:26+03:30**.
 | OPS-007 | Alerts and notifications | TSplus Remote Access | P1 | **TESTED** | 018-monitoring | tests/integration/smtp-sink.test.ts; tests/integration/notifications.test.ts<br>⚠ Operator SMTP/webhook credentials are external; no retry/backoff queue or delivery receipts; no DKIM/SPF automation |
 | OPS-008 | Session audit CSV export | TSplus Remote Access | P1 | **IMPLEMENTED** | 018-monitoring | CSV export of session history<br>⚠ No scheduled daily export |
 | PERF-001 | Measured WebSocket transport FPS/bandwidth/latency | TSplus Remote Access | P1 | **VERIFIED** | 022-performance-optimization | 13–17 FPS observed on 2-core host for a small window; 2.0 MB/s<br>⚠ No RDP/WebRTC comparison; no controlled network matrix |
-| PERF-002 | P95 input-to-display latency benchmark | Product requirement | P1 | **BLOCKED** | 022-performance-optimization | —<br>⚠ No instrumented RDP/TSplus baseline/VM |
+| PERF-002 | P95 input-to-display latency benchmark | Product requirement | P1 | **BLOCKED** | 022-performance-optimization | docs/PHASE4_COMPATIBILITY_BENCHMARK.md; docs/BENCHMARK_METHODOLOGY.md<br>⚠ 2026-12-07: honest input-to-software-display harness designed (disposable API, real agent, C# probe, Playwright) but not implemented/run; no instrumented RDP/TSplus baseline; no photon/WAN/multi-user measurement |
 | PERF-003 | WebRTC/native codec benchmarks | TSplus Remote Access | P1 | **BLOCKED** | 022-performance-optimization | —<br>⚠ No WebRTC implementation |
 | COMP-001 | Windows 10/11 host process launch/capture/input | TSplus Remote Access | P1 | **VERIFIED** | 023-compatibility | Windows 11 Pro build 22000 test host<br>⚠ Windows Server/other builds not tested |
 | COMP-002 | Chrome browser session | TSplus Remote Access | P1 | **VERIFIED** | 023-compatibility | Chrome real session/frames/input<br>⚠ Edge/Firefox/Safari not tested |
 | COMP-003 | Win32 applications (.NET/WPF/Office/Electron apps) | TSplus Remote Access | P1 | **IN_PROGRESS** | 023-compatibility | Classic Win32 Character Map verified<br>⚠ Office/.NET/WPF/Electron/single-instance matrix incomplete |
-| COMP-004 | Windows Server/RDS compatibility | TSplus Remote Access | P1 | **BLOCKED** | 023-compatibility | —<br>⚠ No Server/RDS test environment |
+| COMP-004 | Windows Server/RDS compatibility | TSplus Remote Access | P1 | **IN_PROGRESS** | 023-compatibility | docs/WINDOWS_LAB_STATUS.md; docs/PHASE4_COMPATIBILITY_BENCHMARK.md; docs/COMPATIBILITY_MATRIX.md; .data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt (git-ignored)<br>⚠ Agent/reconnect/service-capture/resource evidence on Server absent; guest 1 GiB and host 8 GB; no CALs, broker or production RDS; Datacenter/2025 not run |
 | REF-005 | Universal/virtual printer | TSplus Remote Access | P1 | **BLOCKED** | 014-printing | docs.tsplus.net/tsplus/universal-printer |
 | REF-006 | File transfer | TSplus Remote Access | P1 | **IN_PROGRESS** | 013-file-redirection | docs.tsplus.net/tsplus/file-transfer; docs/FILE_TRANSFER.md<br>⚠ Not drive redirection; no virtual drive/drive letters, malware/DLP/content scanning, shared spool or admin transfer browser. Resume is per-file re-selection, not a persisted file handle; preview is text/image only |
 | REF-007 | Secured folder sharing / client-side file open | TSplus Remote Access | P1 | **BLOCKED** | 013-file-redirection | — |
@@ -159,4 +159,4 @@ Generated at: **2026-12-07T09:03:26+03:30**.
 | REF-016 | Multi-user concurrent Windows sessions / RDS licensing parity | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | docs/WINDOWS_LAB_STATUS.md; .data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt (git-ignored)<br>⚠ RDS CALs and production licensing absent; single standalone host; no connection broker/deployment; evaluation terms only |
 | REF-017 | Electron client/admin equivalents | TSplus Remote Access | P1 | **IN_PROGRESS** | 011-electron-client | sandboxed Electron shell (contextIsolation, sandbox, no nodeIntegration); tests/e2e/electron.spec.ts 2 passed (2026-12-07): setup-vs-portal preload split, portal print bridge keys, no require/process, trusted window.open child, admin menu route, netplus:// allowlist rejects an attacker URL, valid admin/session deep links resolve on the configured server; unsigned NSIS/portable artifacts exist<br>⚠ Code signing, auto-update apply/rollback, tray acceptance, packaged protocol registration, cold-start protocol argv handling, real printer smoke, full admin/native multi-window/printing parity and clean-VM install remain incomplete |
 | REF-018 | Installers / signed updates / rollback | TSplus Remote Access | P1 | **IN_PROGRESS** | 020-update-system;021-installers | installer/windows/README.md; installer/windows/BUILD_EVIDENCE.md; installer/windows/SHA256SUMS; apps/host-agent/src/update-apply.ts; tests/unit/agent-update-apply.test.ts<br>⚠ Unsigned; no real MSI apply/service wiring/clean-VM install/upgrade/repair/uninstall; no Authenticode trusted chain; operator must supply the previous MSI |
-| REF-019 | Full parity audit against reference product | TSplus Remote Access | P1 | **BLOCKED** | 025-reference-parity-validation | —<br>⚠ Inventory coverage only; runtime analysis blocked |
+| REF-019 | Full parity audit against reference product | TSplus Remote Access | P1 | **BLOCKED** | 025-reference-parity-validation | —<br>⚠ Inventory and public-documentation delta only; no runtime reference observation or comparative performance |

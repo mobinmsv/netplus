@@ -53,7 +53,7 @@
       "version": "19.50.0.0 (docs v19)",
       "name": "Authorized runtime behavioral analysis in isolated Windows VM",
       "description": "Authorized runtime behavioral analysis in isolated Windows VM",
-      "sourceEvidence": "No VM available (Hyper-V present, no images, 8 GB RAM)",
+      "sourceEvidence": "VM exists (Server 2022 Eval, RDS grace); TSplus trial not installed/downloaded/activated in this pass; public-doc/static only",
       "verificationStatus": "RUNTIME_BLOCKED",
       "implementationStatus": "BLOCKED",
       "spec": "025-reference-parity-validation",

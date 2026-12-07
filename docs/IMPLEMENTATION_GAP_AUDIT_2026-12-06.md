@@ -32,8 +32,8 @@ evidence snapshot for this date).
 | SES-010 | Sticky sessions / new-session failover | only `selectHost`, no gateway failover or migration |
 | OPS-006, REF-009 | Server farm / gateway management | no farm table, no sync, no redundancy |
 | PERF-002, PERF-003 | P95 input-to-photon / codec benchmarks | no instrumented baseline |
-| COMP-004 | Windows Server / RDS compatibility | no Server/RDS environment |
-| REF-004, REF-019 | Reference runtime analysis / full parity audit | lab VM has never booted (B-01) |
+| COMP-004 | Windows Server / RDS compatibility | no Server/RDS environment (superseded 2026-12-07: Server 2022 Eval + RDS lab exists; agent not tested) |
+| REF-004, REF-019 | Reference runtime analysis / full parity audit | lab VM has never booted (B-01) (superseded 2026-12-07: VM boots; TSplus runtime still not authorized) |
 | AUTH-009 | LDAP/AD | The parked adapter is now wired: migration 013, `auth/directory/ldap.ts`, admin + login routes, admin page and login button. 43 unit + 5 integration tests pass against an injected fake directory; real AD/Entra, Kerberos/WIA and nested groups remain unverified |
 
 ## 2. Code exists but is incomplete

@@ -66,7 +66,7 @@ A card can be **partly E0 and partly E1/E2/E3**. The implementation is split so 
 | 34 | REF-019 | BLOCKED | P-065 | lab/external lane | E1 lab + external | L |
 | 35 | UI-011 | IN_PROGRESS | P-013 | 3 | E0 + E2 devices | M |
 | 36 | COMP-003 | IN_PROGRESS | P-064 | 4 | E0 partial + E3 Office | L |
-| 37 | COMP-004 | BLOCKED | P-020 | lab lane | E1 lab + E3 CALs | XL |
+| 37 | COMP-004 | IN_PROGRESS | P-020 | lab lane | E1 lab (environment ready; agent not run) | XL |
 | 38 | PERF-002 | BLOCKED | P-062 | 3 | E0 NetPlus + E1 comparison | M |
 | 39 | PERF-003 | BLOCKED | P-063 | 5 | E0 + E1 | M |
 | 40 | REF-006 | IN_PROGRESS | P-012 | 4 | E0 + E3 scanner | L |
@@ -382,12 +382,12 @@ Each block gives: current state, exact missing artifact, approach, dependencies/
 - **Effort:** M once cert. **Environment:** E2 CA cert + E1 lab.
 
 #### REF-016 — Multi-user concurrent Windows sessions / RDS licensing parity — BLOCKED
-- **Current:** same as ENF-009; no multi-user.
-- **Missing:** RDS deployment, CALs, per-user worker, concurrent acceptance, licensing documentation.
-- **Approach:** same as P-020; merge the row with ENF-009 evidence to avoid duplicate claims. No licensing bypass.
+- **Current:** Server 2022 Evaluation + `RDS-RD-Server` in grace; two concurrent RDP sessions observed on 2026-12-07 03:44. No CALs, no broker/deployment, no per-user NetPlus worker. The `clean-os` restore already reset RDS grace once; do not re-run sessions or restore it again.
+- **Missing:** RDS deployment, CALs, per-user worker, concurrent NetPlus acceptance, licensing documentation.
+- **Approach:** same as P-020; merge the row with ENF-009 evidence to avoid duplicate claims. No licensing bypass. Use the historical two-session evidence; do not open new RDP sessions to re-prove it.
 - **Deps/licence:** E3.
 - **Ownership:** P-020.
-- **Acceptance/evidence:** 2+ concurrent independent users; CAL state; no termsrv patch. Matrix stays BLOCKED until the lab OS/RDS install and the production CAL statement exist.
+- **Acceptance/evidence:** 2+ concurrent independent NetPlus users; CAL state; no termsrv patch. Matrix stays BLOCKED until the per-user worker and production CAL statement exist.
 - **Effort:** XL. **Environment:** E1 lab + E3 CALs.
 
 ### 4.4 Transport and media (7 rows)
@@ -512,13 +512,13 @@ Each block gives: current state, exact missing artifact, approach, dependencies/
 - **Effort:** M. **Environment:** E0 + external creds/local sink.
 
 #### REF-004 — Authorized runtime behavioural analysis in isolated Windows VM — BLOCKED
-- **Current:** signed TSplus bootstrappers/hashes verified; static REA evidence only. `NP-LAB-BASE` now runs Windows Server 2022 Evaluation with a `clean-os` checkpoint (2026-12-07), but TSplus itself has not been installed; no runtime screenshots/workflows/perf.
-- **Missing:** installed/snapshotted Windows Server 2022 eval VM, isolated network, TSplus trial install under its terms, workflow capture, performance baseline.
-- **Approach:** Server 2022 Desktop Experience and the `clean-os` snapshot already exist in `NP-LAB-BASE`; install the TSplus trial in the isolated VM, capture documented workflows, settings and perf; do not bypass activation/trial limits; remove the VM/artifacts after analysis. The 2 GB guest (dynamic 1.5–3 GB) on a 7.9 GB host is tight; keep one VM at a time.
+- **Current:** signed TSplus bootstrappers/hashes verified; public-documentation delta written (`research/reports/TSPLUS_V19_ARCHITECTURE_AND_LICENSING.md`); static REA evidence only. `NP-LAB-BASE` runs Windows Server 2022 Evaluation with a `clean-os` checkpoint (2026-12-07), but **no TSplus trial was downloaded, installed or activated in this pass** (policy). No runtime screenshots/workflows/perf.
+- **Missing:** authorized TSplus trial install under its terms, isolated network, workflow capture, performance baseline. The trial/activation decision and any CAL-dependent comparison remain external.
+- **Approach:** Server 2022 Desktop Experience exists; a fresh disposable VM is preferred over restoring `clean-os` (that reset RDS grace once). Install the trial only with written authorization; capture documented workflows, settings and perf; do not bypass activation/trial limits; remove the VM/artifacts after analysis. One VM at a time on the 8 GB host.
 - **Deps/licence:** Hyper-V, Windows Server eval ISO (already verified), TSplus trial terms.
 - **Ownership:** P-024: `scripts/lab/*`, `research/behavioral-analysis/*`, `research/reports/TSPLUS_RUNTIME_BEHAVIOR.md`.
 - **Acceptance/evidence:** workflow screenshots/video; version/settings recorded; perf numbers; no activation bypass. Matrix moves to VERIFIED for runtime analysis only after this.
-- **Effort:** L. **Environment:** E1 lab (OS install; RAM/time-constrained).
+- **Effort:** L. **Environment:** E1 lab (RAM/time-constrained) + trial authorization.
 
 #### REF-019 — Full parity audit against reference product — BLOCKED
 - **Current:** inventory coverage only; runtime TSplus behaviour unverified; 39.8% is verified/tested tracked scope, not parity.
@@ -587,22 +587,22 @@ Each block gives: current state, exact missing artifact, approach, dependencies/
 - **Acceptance/evidence:** matrix with real runs; UWP resolver result; Office E3; no false "all apps" claim. Matrix stays IN_PROGRESS until the matrix is complete.
 - **Effort:** L. **Environment:** E0 partial; E3 Office.
 
-#### COMP-004 — Windows Server/RDS compatibility — BLOCKED
-- **Current:** Windows 11 Pro build 22000 only; no Server/RDS test.
-- **Missing:** Server 2019/2022/2025 RDS lab, WGC/GDI behaviour, session worker, multi-user, licensing.
-- **Approach:** after installing Server Eval into `NP-LAB-BASE` and snapshotting it, run the same launch/capture/input matrix on Server Desktop Experience and RDS; record OS build, GPU, session type; no licensing bypass. The 3 GB guest is the hardware constraint; production CALs are E3.
+#### COMP-004 — Windows Server/RDS compatibility — IN_PROGRESS
+- **Current:** Windows Server 2022 Evaluation Desktop installed in `NP-LAB-BASE`; `RDS-RD-Server` in evaluation grace; two concurrent RDP sessions observed; current-payload x64 0.1.0→0.1.1 MSI install/reboot/upgrade/repair/uninstall matrix run on 2026-12-07. **NetPlus agent launch/capture/input on Server is not tested.** Host 8 GB, guest 1 GiB (not test-ready for a live session); production CALs/broker absent.
+- **Missing:** agent-on-Server launch/capture/input, reconnect, service lifecycle, resource/stability, Datacenter/2025 editions, production RDS/CALs.
+- **Approach:** when guest memory is raised to 2 GB and the API is reachable on the lab switch (or run the control plane in-guest), run the same launch/capture/input matrix on Server Desktop Experience via the console session (not RDP, to avoid starting a new RDS grace); record OS build, GPU, session type; no licensing bypass. Production CALs are E3.
 - **Deps/licence:** E1 lab (Server Eval) + E3 production CALs.
 - **Ownership:** P-020.
-- **Acceptance/evidence:** matrix on Server/RDS; 2 concurrent users; capture/input; CAL state. Matrix stays BLOCKED until the lab install exists.
+- **Acceptance/evidence:** matrix on Server/RDS; 2 concurrent users; capture/input; CAL state. Matrix moves to TESTED only after the agent runs on Server; production CAL parity stays BLOCKED_EXTERNAL_COST.
 - **Effort:** XL. **Environment:** E1 lab + E3 CALs.
 
 #### PERF-002 — P95 input-to-display latency benchmark — BLOCKED
-- **Current:** 13–17 FPS and ~2.0 MB/s loopback; no formal input-to-photon measurement; no RDP/TSplus baseline.
-- **Missing:** marker-based measurement, browser instrumentation, shaped network, P50/P95/P99, RDP/TSplus comparison in lab.
-- **Approach:** P-062: a test app changes color on input; the browser samples the canvas and `performance.mark`s the pointer event; compute capture→encode→network→decode→display; run loopback and a shaped network (E1); publish JSON/CSV. Label NetPlus-only until P-050/P-020 provide a baseline.
+- **Current:** 13–17 FPS and ~2.0 MB/s loopback; no formal input-to-photon measurement; no RDP/TSplus baseline. A NetPlus-only **input-to-software-display** harness is designed in `docs/PHASE4_COMPATIBILITY_BENCHMARK.md` (disposable API, real agent, C# probe, Playwright, P50/P95/P99, raw JSON) but not implemented or run.
+- **Missing:** harness implementation/run, shaped network, RDP/TSplus comparison, multi-user/load.
+- **Approach:** P-062: a test app changes colour on input; the browser samples the canvas and `performance.mark`s the pointer event; compute input→app→capture→encode→transport→decode→draw; run loopback and a shaped network (E1); publish JSON/CSV. Label NetPlus-only and software-display; never call it photon or a comparison until P-050/P-020 provide a baseline.
 - **Deps/licence:** Playwright/Chromium; no new dependency.
-- **Ownership:** P-062: `scripts/bench/input-latency.mjs`, `tests/bench/*`, `apps/web/src/lib/perf.ts`, docs.
-- **Acceptance/evidence:** reproducible p50/p95/p99; methodology; no superiority claim. Matrix stays BLOCKED for comparative baseline.
+- **Ownership:** P-062: `scripts/bench/input-latency.mjs`, `tests/bench/*`, docs.
+- **Acceptance/evidence:** reproducible p50/p95/p99; methodology; no superiority claim. Matrix stays BLOCKED for the comparative baseline.
 - **Effort:** M. **Environment:** E0 NetPlus; E1 comparison.
 
 #### PERF-003 — WebRTC/native codec benchmarks — BLOCKED

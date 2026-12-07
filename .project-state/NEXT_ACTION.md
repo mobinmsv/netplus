@@ -1,18 +1,47 @@
 # Next executable action
 
+## Phase 4 — compatibility / RDS / benchmark (2026-12-07, partial)
+
+- **MSI lifecycle matrix:** ran on the Server 2022 eval VM (`NP-LAB-BASE`) with
+  x64 0.1.0/0.1.1. Read the result from
+  `.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07.json` and record it
+  in `docs/PHASE4_COMPATIBILITY_BENCHMARK.md`. A pass proves installer lifecycle
+  on Server 2022, not agent capture or multi-user isolation.
+- **Agent on Server:** NOT RUN. The guest has 1 GiB (~139 MB free) and no Node;
+  the API is loopback-only. To proceed: stop the VM, raise it to 2 GB startup
+  (min 1.5, max 3), ensure host free RAM ≥2.5 GB, run the agent/API reachable on
+  the lab switch (or in-guest), and use VMConnect/console — **not RDP** — to
+  avoid starting a new RDS grace.
+- **Do not restore `clean-os`.** It predates the first RDP logon; the earlier
+  restore removed the RDS grace key and reset grace once. Clean in place or use
+  a fresh licensed lab. Do not open new RDP sessions just to re-prove two-session
+  capability. See `docs/WINDOWS_LAB_STATUS.md` §4.
+- **TSplus runtime remains BLOCKED_POLICY:** no trial was downloaded, installed
+  or activated. Public-documentation delta:
+  `research/reports/TSPLUS_V19_ARCHITECTURE_AND_LICENSING.md`. Production RDS
+  (CALs/broker) and trusted signing remain BLOCKED_EXTERNAL_COST.
+- **Benchmark:** the honest input-to-software-display harness is designed but
+  not implemented/run (`docs/PHASE4_COMPATIBILITY_BENCHMARK.md`). PERF-002 stays
+  BLOCKED for the comparative baseline. No photon/WAN/load measurement exists.
+- Next executable: inspect the MSI matrix result; if it passed, update the
+  Phase 3/REF-018/HOST-010 evidence (still unsigned and not agent acceptance).
+  Then either (a) free RAM and run the agent-on-Server console test, or
+  (b) implement the NetPlus-only latency harness and produce raw JSON.
+
 ## Phase 3 — service/install/update (2026-12-07, partial)
 
 - **x64 MSI:** build script passes `-arch x64`; WXS takes `ProductVersion` and
-  removes generated `service\NetPlusHostAgent.xml` on uninstall; config ACL
-  restricted to SYSTEM/Administrators. Current-payload x64 0.1.0/0.1.1 MSIs are
-  in `.data/installer-build` and statically verified (`x64;1033`,
+  intentionally retains the generated `service\NetPlusHostAgent.xml` across
+  upgrades (the earlier RemoveFile rule broke MajorUpgrade); the config ACL is
+  restricted after elevation. Current-payload x64 0.1.0/0.1.1 MSIs are in
+  `.data/installer-build` and statically verified (`x64;1033`,
   `ProgramFiles64Folder`, extracted hashes match current source). The checked-in
-  delivery MSI is still the old 32-bit artifact.
-- **Clean VM matrix:** BLOCKED. `NP-LAB-BASE` is Off; host free RAM is ~0.6–1.8 GB
-  and 1.5/2 GB startup fails with `0x8007000E` while browser/agent apps run.
-  Restore `clean-os` is intact. Run install → reboot → upgrade to 0.1.1 →
-  repair → uninstall when RAM is available; verify `C:\Program Files`, service
-  registration, and removal of the generated XML.
+  delivery MSI is still the old 32-bit artifact. The 2026-12-07 MSI lifecycle
+  matrix ran on the Server 2022 eval VM; see the Phase 4 section.
+- **Clean VM matrix:** do not restore `clean-os` again (grace reset); use the
+  running eval VM and clean in place. Install → reboot → upgrade to 0.1.1 →
+  repair → uninstall was executed on 2026-12-07; result in
+  `.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07.json`.
 - **Update apply/rollback:** `apps/host-agent/src/update-apply.ts` re-verifies the
   signed manifest/artifact, enforces the rollback floor, locks and journals
   atomically, quarantines rejected artifacts, and tests stop→install→start,

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T09:03:26+03:30",
+  "generatedAt": "2026-12-07T09:46:29+03:30",
   "referenceProduct": "TSplus Remote Access",
   "referenceVersion": "19.50.0.0 (docs v19)",
   "securityReference": "TSplus Advanced Security 7.5.0.0",
@@ -8,17 +8,17 @@
     "total": 128,
     "byStatus": {
       "VERIFIED": 20,
-      "BLOCKED": 20,
+      "BLOCKED": 19,
       "TESTED": 44,
       "DISCOVERED": 2,
-      "IN_PROGRESS": 14,
+      "IN_PROGRESS": 15,
       "IMPLEMENTED": 27,
       "NOT_APPLICABLE": 1
     },
     "verified": 20,
     "tested": 44,
     "implemented": 27,
-    "blocked": 20,
+    "blocked": 19,
     "verifiedOrTestedPercent": 50.0
   },
   "features": [
@@ -87,7 +87,7 @@
       "referenceProduct": "TSplus Remote Access",
       "referenceEdition": "Trial/Enterprise (documented)",
       "referenceVersion": "19.50.0.0 (docs v19)",
-      "evidence": "No VM available (Hyper-V present, no images, 8 GB RAM)",
+      "evidence": "docs/WINDOWS_LAB_STATUS.md; research/reports/TSPLUS_V19_ARCHITECTURE_AND_LICENSING.md; research/reports/TSPLUS_RUNTIME_BEHAVIOR.md",
       "feature": "Authorized runtime behavioral analysis in isolated Windows VM",
       "priority": "P0",
       "spec": "025-reference-parity-validation",
@@ -98,7 +98,7 @@
       "e2eTest": "",
       "securityTest": "",
       "acceptance": "",
-      "limitations": "Cannot claim runtime parity",
+      "limitations": "2026-12-07: NP-LAB-BASE exists (Server 2022 Eval, RDS grace), but no TSplus trial was downloaded, installed or activated in this pass; public-doc/static metadata only; no runtime workflows, services, printing/audio/clipboard or performance",
       "blocker": "B-01",
       "parity": "Blocked"
     },
@@ -807,7 +807,7 @@
       "referenceProduct": "TSplus Remote Access",
       "referenceEdition": "Trial/Enterprise (documented)",
       "referenceVersion": "19.50.0.0 (docs v19)",
-      "evidence": "",
+      "evidence": "docs/PHASE4_COMPATIBILITY_BENCHMARK.md; docs/WINDOWS_LAB_STATUS.md",
       "feature": "VM isolation for high-risk apps",
       "priority": "P1",
       "spec": "005-application-isolation",
@@ -818,8 +818,8 @@
       "e2eTest": "",
       "securityTest": "",
       "acceptance": "",
-      "limitations": "Design not implemented",
-      "blocker": "",
+      "limitations": "No VM-per-app adapter; nested virtualization disabled; 8 GB host and ~10.5-12 GB disk; snapshot reset on the eval VM is prohibited (resets evaluation/RDS timers); a licensed disposable VM is external cost",
+      "blocker": "B-05; B-01",
       "parity": "Missing"
     },
     {
@@ -2148,7 +2148,7 @@
       "referenceProduct": "Product requirement",
       "referenceEdition": "Trial/Enterprise (documented)",
       "referenceVersion": "19.50.0.0 (docs v19)",
-      "evidence": "",
+      "evidence": "docs/PHASE4_COMPATIBILITY_BENCHMARK.md; docs/BENCHMARK_METHODOLOGY.md",
       "feature": "P95 input-to-display latency benchmark",
       "priority": "P1",
       "spec": "022-performance-optimization",
@@ -2159,7 +2159,7 @@
       "e2eTest": "",
       "securityTest": "",
       "acceptance": "",
-      "limitations": "No instrumented RDP/TSplus baseline/VM",
+      "limitations": "2026-12-07: honest input-to-software-display harness designed (disposable API, real agent, C# probe, Playwright) but not implemented/run; no instrumented RDP/TSplus baseline; no photon/WAN/multi-user measurement",
       "blocker": "B-01",
       "parity": "Missing"
     },
@@ -2248,20 +2248,20 @@
       "referenceProduct": "TSplus Remote Access",
       "referenceEdition": "Trial/Enterprise (documented)",
       "referenceVersion": "19.50.0.0 (docs v19)",
-      "evidence": "",
+      "evidence": "docs/WINDOWS_LAB_STATUS.md; docs/PHASE4_COMPATIBILITY_BENCHMARK.md; docs/COMPATIBILITY_MATRIX.md; .data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt (git-ignored)",
       "feature": "Windows Server/RDS compatibility",
       "priority": "P1",
       "spec": "023-compatibility",
-      "module": "",
-      "status": "BLOCKED",
+      "module": "scripts/lab/*; installer/windows",
+      "status": "IN_PROGRESS",
       "unitTest": "",
       "integrationTest": "",
       "e2eTest": "",
       "securityTest": "",
-      "acceptance": "",
-      "limitations": "No Server/RDS test environment",
-      "blocker": "B-01",
-      "parity": "Missing"
+      "acceptance": "2026-12-07: Windows Server 2022 Evaluation Desktop installed; RDS-RD-Server in evaluation grace; two concurrent RDP sessions observed with qwinsta; current-payload x64 0.1.0/0.1.1 MSI install/reboot/upgrade/repair/uninstall matrix run on the VM. NetPlus agent launch/capture/input on Server is not yet tested.",
+      "limitations": "Agent/reconnect/service-capture/resource evidence on Server absent; guest 1 GiB and host 8 GB; no CALs, broker or production RDS; Datacenter/2025 not run",
+      "blocker": "B-01; B-06",
+      "parity": "Partial lab environment"
     },
     {
       "id": "REF-005",
@@ -2579,7 +2579,7 @@
       "e2eTest": "",
       "securityTest": "",
       "acceptance": "",
-      "limitations": "Inventory coverage only; runtime analysis blocked",
+      "limitations": "Inventory and public-documentation delta only; no runtime reference observation or comparative performance",
       "blocker": "B-01",
       "parity": "Blocked"
     }
