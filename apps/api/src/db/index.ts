@@ -4,6 +4,14 @@ const { Pool } = pg;
 
 export type Db = pg.Pool;
 
+/** Minimal query surface shared by the pool and a transaction client. */
+export interface Queryable {
+  query<T extends pg.QueryResultRow = pg.QueryResultRow>(
+    text: string,
+    values?: unknown[],
+  ): Promise<pg.QueryResult<T>>;
+}
+
 export function createDb(connectionString: string): Db {
   const pool = new Pool({
     connectionString,

@@ -1,5 +1,5 @@
 import type { FastifyRequest } from "fastify";
-import type { Db } from "../db/index.js";
+import type { Queryable } from "../db/index.js";
 import type { AppConfig } from "../config.js";
 import { sha256Hex, constantTimeStringEqual } from "../lib/crypto.js";
 import { ApiError, forbidden } from "../lib/errors.js";
@@ -17,12 +17,22 @@ export interface AuthUser {
   permissions: string[];
 }
 
+export type SessionAssurance = "single_factor" | "multi_factor";
+
 export interface AuthContext {
   user: AuthUser;
   sessionId: string;
   method: "cookie" | "bearer";
   csrfHash: string;
+  /** Assurance of the login that created this session, not of the device. */
+  assurance: SessionAssurance;
+  deviceId: string | null;
+  /** When this login was issued. A session is not a recent-auth proof forever. */
+  authenticatedAt: Date;
 }
+
+/** Trusted-device enrollment and credential changes need a fresh login. */
+export const RECENT_AUTH_WINDOW_MS = 10 * 60 * 1000;
 
 export const SESSION_COOKIE = "np_session";
 export const CSRF_COOKIE = "np_csrf";
@@ -33,6 +43,9 @@ interface SessionRow {
   expires_at: Date;
   revoked_at: Date | null;
   last_seen_at: Date;
+  created_at: Date;
+  assurance: string;
+  device_id: string | null;
   user_id: string;
   org_id: string;
   email: string;
@@ -43,7 +56,7 @@ interface SessionRow {
   totp_enabled: boolean;
 }
 
-export async function loadPermissions(db: Db, userId: string): Promise<{ roleKeys: string[]; permissions: string[] }> {
+export async function loadPermissions(db: Queryable, userId: string): Promise<{ roleKeys: string[]; permissions: string[] }> {
   const result = await db.query<{ key: string; permissions: string[] }>(
     `SELECT r.key, r.permissions
        FROM user_roles ur
@@ -56,7 +69,7 @@ export async function loadPermissions(db: Db, userId: string): Promise<{ roleKey
   return { roleKeys, permissions };
 }
 
-export async function getAuthContext(req: FastifyRequest, db: Db, config: AppConfig): Promise<AuthContext | null> {
+export async function getAuthContext(req: FastifyRequest, db: Queryable, config: AppConfig): Promise<AuthContext | null> {
   let rawToken: string | undefined;
   let method: "cookie" | "bearer" = "cookie";
   const authorization = req.headers.authorization;
@@ -71,6 +84,7 @@ export async function getAuthContext(req: FastifyRequest, db: Db, config: AppCon
   const row = (
     await db.query<SessionRow>(
       `SELECT s.id AS session_id, s.csrf_hash, s.expires_at, s.revoked_at, s.last_seen_at,
+              s.created_at, s.assurance, s.device_id,
               u.id AS user_id, u.org_id, u.email, u.username, u.display_name, u.status,
               u.must_change_password, u.totp_enabled
          FROM auth_sessions s
@@ -92,6 +106,9 @@ export async function getAuthContext(req: FastifyRequest, db: Db, config: AppCon
     sessionId: row.session_id,
     method,
     csrfHash: row.csrf_hash,
+    assurance: row.assurance === "multi_factor" ? "multi_factor" : "single_factor",
+    deviceId: row.device_id,
+    authenticatedAt: new Date(row.created_at),
     user: {
       id: row.user_id,
       orgId: row.org_id,
@@ -122,6 +139,29 @@ export function requirePermission(req: FastifyRequest, permission: string): Auth
   const auth = requirePasswordCurrent(req);
   if (!auth.user.permissions.includes(permission)) {
     throw forbidden(`مجوز ${permission} لازم است`, "PERMISSION_DENIED");
+  }
+  return auth;
+}
+
+/** A single-factor session (password only) must step up before enrolling or
+ *  managing a trusted device. The session assurance is fixed at login. */
+export function requireMultiFactor(req: FastifyRequest): AuthContext {
+  const auth = requireAuth(req);
+  if (auth.assurance !== "multi_factor") {
+    throw forbidden("برای این عملیات ورود دومرحله‌ای لازم است", "MULTI_FACTOR_REQUIRED");
+  }
+  return auth;
+}
+
+/**
+ * A session can live for hours, but enrolling a trusted browser or rotating a
+ * credential must prove the human is still present. Session creation is the
+ * last fresh authentication event (a device assertion also creates a session).
+ */
+export function requireRecentAuth(req: FastifyRequest, windowMs = RECENT_AUTH_WINDOW_MS): AuthContext {
+  const auth = requireAuth(req);
+  if (Date.now() - auth.authenticatedAt.getTime() > windowMs) {
+    throw forbidden("برای این عملیات دوباره وارد شوید", "STEP_UP_REQUIRED");
   }
   return auth;
 }

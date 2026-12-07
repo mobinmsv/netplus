@@ -24,6 +24,7 @@
     "test:watch": "vitest",
     "e2e": "playwright test",
     "e2e:webauthn": "playwright test --config playwright.webauthn.config.ts",
+    "e2e:device-key": "playwright test --config playwright.device-key.config.ts",
     "db:migrate": "pnpm --filter @netplus/api db:migrate",
     "db:seed": "pnpm --filter @netplus/api db:seed",
     "db:setup": "pnpm --filter @netplus/api db:setup",

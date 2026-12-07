@@ -9,6 +9,8 @@ import { hashPassword, generateTemporaryPassword } from "../lib/crypto.js";
 import { badRequest, conflict, forbidden, notFound, parseBody } from "../lib/errors.js";
 import { recordAudit } from "../lib/audit.js";
 import { revokeAllUserSessions } from "../auth/service.js";
+import { revokeAllTrustedDevices } from "../auth/trusted-devices.js";
+import { revokeUserSecurityCredentials } from "../auth/security-credentials.js";
 import { terminateSessionsForUser } from "../services/sessions.js";
 import { closeSessionSocketsForUser } from "../ws/session-sockets.js";
 
@@ -265,7 +267,14 @@ export async function registerAdminIdentityRoutes(
       client.release();
     }
     if (body.status === "suspended") {
+      await revokeAllTrustedDevices(db, {
+        orgId: auth.user.orgId,
+        userId: params.id,
+        actor: { id: auth.user.id, label: auth.user.email },
+        reason: "user_suspended",
+      });
       await revokeAllUserSessions(db, params.id);
+      await revokeUserSecurityCredentials(db, params.id);
       closeSessionSocketsForUser(params.id);
       await terminateSessionsForUser(db, hub, auth.user.orgId, params.id, null, "user_suspended");
     }
@@ -304,7 +313,14 @@ export async function registerAdminIdentityRoutes(
       params.id,
       await hashPassword(temporaryPassword),
     ]);
+    const devices = await revokeAllTrustedDevices(db, {
+      orgId: auth.user.orgId,
+      userId: params.id,
+      actor: { id: auth.user.id, label: auth.user.email },
+      reason: "password_reset",
+    });
     const revoked = await revokeAllUserSessions(db, params.id);
+    await revokeUserSecurityCredentials(db, params.id);
     closeSessionSocketsForUser(params.id);
     await terminateSessionsForUser(db, hub, auth.user.orgId, params.id, null, "password_reset");
     await recordAudit(db, {
@@ -318,7 +334,7 @@ export async function registerAdminIdentityRoutes(
       objectType: "user",
       objectId: params.id,
       ip: clientIp(req),
-      detail: { sessionsRevoked: revoked },
+      detail: { sessionsRevoked: revoked, trustedDevicesRevoked: devices.devices },
     });
     return reply.send({ temporaryPassword });
   });
@@ -353,7 +369,14 @@ export async function registerAdminIdentityRoutes(
     await assertCanManageTarget(db, auth, auth.user.orgId, params.id);
     const result = await db.query("UPDATE users SET status='suspended', updated_at=now() WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
     if (!result.rowCount) throw notFound("کاربر یافت نشد");
+    const devices = await revokeAllTrustedDevices(db, {
+      orgId: auth.user.orgId,
+      userId: params.id,
+      actor: { id: auth.user.id, label: auth.user.email },
+      reason: "user_disabled",
+    });
     await revokeAllUserSessions(db, params.id);
+    await revokeUserSecurityCredentials(db, params.id);
     closeSessionSocketsForUser(params.id);
     await terminateSessionsForUser(db, hub, auth.user.orgId, params.id, null, "user_suspended");
     await recordAudit(db, {
@@ -367,6 +390,7 @@ export async function registerAdminIdentityRoutes(
       objectType: "user",
       objectId: params.id,
       ip: clientIp(req),
+      detail: { trustedDevicesRevoked: devices.devices },
     });
     return reply.send({ ok: true });
   });

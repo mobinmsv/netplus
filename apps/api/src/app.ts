@@ -18,6 +18,7 @@ import { getAuthContext } from "./auth/context.js";
 import { AgentHub } from "./services/agent-hub.js";
 import { startSessionSweeper } from "./services/sessions.js";
 import { registerAuthRoutes } from "./routes/auth.js";
+import { registerAuthDeviceRoutes } from "./routes/auth-devices.js";
 import { registerDirectoryAuthRoutes } from "./routes/auth-directory.js";
 import { registerAdminDirectoryRoutes } from "./routes/admin-directory.js";
 import type { DirectoryAdapterFactory } from "./auth/directory/types.js";
@@ -47,6 +48,8 @@ import { NetworkAccessService } from "./security/network-access.js";
 import { registerAdminSecurityNetworkRoutes } from "./routes/admin-security-network.js";
 import { registerAdminSecurityHoursRoutes } from "./routes/admin-security-hours.js";
 import { registerAdminSecurityDenialRoutes } from "./routes/admin-security-denials.js";
+import { registerAdminSecurityDeviceRoutes } from "./routes/admin-security-devices.js";
+import { registerAdminSecurityEndpointRoutes } from "./routes/admin-security-endpoint.js";
 
 export interface BuildAppOptions {
   db?: Db;
@@ -170,7 +173,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
     timeWindow: "1 minute",
     allowList: (req) => req.url === "/health",
     keyGenerator: (req) => req.ip,
-    errorResponseBuilder: () => ({ error: { code: "RATE_LIMITED", message: "درخواست‌های بیش از حد؛ کمی بعد دوباره تلاش کنید" } }),
+    errorResponseBuilder: () => ({ statusCode: 429, code: "RATE_LIMITED", message: "درخواست‌های بیش از حد؛ کمی بعد دوباره تلاش کنید" }),
   });
   // A 4K JPEG frame can exceed 2 MB; a rejected frame closed the whole socket.
   await app.register(websocket, { options: { maxPayload: 8 * 1024 * 1024 } });
@@ -239,6 +242,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
 
   const deps = { db, config, hub };
   await registerAuthRoutes(app, deps);
+  await registerAuthDeviceRoutes(app, deps);
   await registerDirectoryAuthRoutes(app, { ...deps, adapterFactory: options.directoryAdapterFactory });
   await registerAdminDirectoryRoutes(app, { ...deps, adapterFactory: options.directoryAdapterFactory });
   await registerOidcRoutes(app, deps);
@@ -270,6 +274,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
   await registerAdminSecurityNetworkRoutes(app, { networkAccess });
   await registerAdminSecurityHoursRoutes(app, { db });
   await registerAdminSecurityDenialRoutes(app, { db });
+  await registerAdminSecurityDeviceRoutes(app, { db, config });
+  await registerAdminSecurityEndpointRoutes(app);
   await registerSystemRoutes(app, { ...deps, startedAt });
   await registerGateway(app, deps);
 

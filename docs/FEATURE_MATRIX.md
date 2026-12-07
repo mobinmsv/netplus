@@ -4,7 +4,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 
 > **Important:** runtime TSplus analysis is blocked by the absence of an isolated VM. `VERIFIED`/`TESTED` below describe **our** evidence. `verifiedOrTestedPercent` is not a claim of runtime parity with TSplus.
 
-Generated at: **2026-12-07T13:47:22+03:30**.
+Generated at: **2026-12-07T18:33:21+03:30**.
 
 ## Status legend
 
@@ -18,15 +18,15 @@ Generated at: **2026-12-07T13:47:22+03:30**.
 
 ## Summary
 
-- BLOCKED: **15**
+- BLOCKED: **12**
 - DISCOVERED: **1**
 - IMPLEMENTED: **27**
-- IN_PROGRESS: **16**
+- IN_PROGRESS: **18**
 - NOT_APPLICABLE: **1**
-- TESTED: **49**
+- TESTED: **50**
 - VERIFIED: **20**
 - Total tracked features: **129**
-- Verified or tested: **69** (53.5% of tracked scope)
+- Verified or tested: **70** (54.3% of tracked scope)
 
 ## Matrix
 
@@ -119,9 +119,9 @@ Generated at: **2026-12-07T13:47:22+03:30**.
 | SEC-002 | IP blocking/allowlist/denylist | TSplus Advanced Security | P1 | **TESTED** | 015-advanced-security | docs/NETWORK_ACCESS_CONTROL.md; migration 011_ip_denials.sql<br>⚠ Not a host firewall; Windows Firewall integration is separate; no connection-flood limiter or honeypot listener yet |
 | SEC-003 | Geographic access policies | TSplus Advanced Security | P1 | **TESTED** | 015-advanced-security | docs/NETWORK_ACCESS_CONTROL.md; real DB-IP Lite 2026-12 manual probe<br>⚠ Real licensed MMDB is operator-supplied; no bundled data; P-025 environment gate remains |
 | SEC-004 | Working-hours restrictions | TSplus Advanced Security | P1 | **TESTED** | 015-advanced-security | docs/WORKING_HOURS.md; migration 010_access_windows.sql<br>⚠ Application tiles stay listed outside hours (launch is enforced); an already-running session is closed on reconnect, not by a clock sweep; one explicit IANA timezone per window; not an OS isolation boundary |
-| SEC-005 | Trusted device policies | TSplus Advanced Security | P1 | **BLOCKED** | 015-advanced-security | —<br>⚠ Not implemented |
-| SEC-006 | Ransomware risk mitigation / EDR | TSplus Advanced Security | P1 | **BLOCKED** | 015-advanced-security | —<br>⚠ No false guarantee; not implemented |
-| SEC-007 | Windows Firewall integration | TSplus Advanced Security | P1 | **BLOCKED** | 015-advanced-security | —<br>⚠ Not modifying production firewall |
+| SEC-005 | Trusted device policies | TSplus Advanced Security | P1 | **TESTED** | 015-advanced-security | docs/TRUSTED_DEVICES.md; docs/evidence/phase6-security-2026-12-07/endpoint-firewall.json<br>⚠ Software key, no hardware attestation/counter; XSS in the portal origin can sign; cloned browser profiles are not detectable; no browser login E2E; LAN HTTP unsupported; revocation of Windows app sessions is not implied |
+| SEC-006 | Ransomware risk mitigation / EDR | TSplus Advanced Security | P1 | **IN_PROGRESS** | 015-advanced-security | docs/SECURITY_AUTOMATION.md; docs/evidence/phase6-security-2026-12-07/<br>⚠ Control-plane host only, not fleet/agent-reported; Defender readback is not an EDR integration, detection/response capability or ransomware guarantee; exclusions are not collected; no vendor adapter/tenant; E3 remains blocked |
+| SEC-007 | Windows Firewall integration | TSplus Advanced Security | P1 | **IN_PROGRESS** | 015-advanced-security | docs/SECURITY_AUTOMATION.md; docs/evidence/phase6-security-2026-12-07/<br>⚠ No scheduler/history/alerting or enforcement; only NetPlus* rules are inspected, so a foreign allow rule on the port is not discovered; GPO/local edits can change policy after the read; apply/rollback was not executed (no elevation) and remains lab-only; installer still creates its legacy Any-profile compatibility rule |
 | SEC-008 | TLS/HTTPS/WSS deployment | TSplus Remote Access | P1 | **IMPLEMENTED** | 016-gateway | Documented; cookie Secure in production<br>⚠ No built-in certificate manager/TLS server |
 | SEC-009 | CSP, Helmet, secure cookie flags, CSRF | TSplus Remote Access | P1 | **TESTED** | 024-production-hardening | Helmet CSP; HttpOnly/SameSite verified; CSRF enforced<br>⚠ Full CSP review pending |
 | SEC-010 | Structured audit/security events | TSplus Remote Access | P1 | **TESTED** | 018-monitoring | Denied launches, logins, mutations audited<br>⚠ No SIEM/webhook export yet |
@@ -155,7 +155,7 @@ Generated at: **2026-12-07T13:47:22+03:30**.
 | REF-011 | AD SSO / SAML portal / Web Credentials | TSplus Remote Access | P1 | **BLOCKED** | 002-identity-authentication | — |
 | REF-012 | Session audit CSV journal | TSplus Remote Access | P1 | **IMPLEMENTED** | 018-monitoring | —<br>⚠ On-demand CSV, not daily scheduled journal |
 | REF-013 | Phone-to-session / mobile app / web app | TSplus Remote Access | P1 | **IN_PROGRESS** | 010-web-client | docs/MOBILE_HANDOFF.md; tests/integration/mobile-handoff.test.ts (7 passed); tests/unit/session-handoff.test.ts (3 passed); tests/e2e/mobile-qr.spec.ts (3 passed); migration 014<br>⚠ No physical-phone camera scan, real mobile browser session or real host reconnect; no native mobile app; no cleanup job for expired/used handoff rows; PUBLIC_ORIGIN must be externally reachable |
-| REF-014 | Advanced Security IP/geo/trusted device/hours/ransomware/firewall parity | TSplus Advanced Security | P1 | **BLOCKED** | 015-advanced-security | Advanced Security 7.5 product docs |
+| REF-014 | Advanced Security IP/geo/trusted device/hours/ransomware/firewall parity | TSplus Advanced Security | P1 | **BLOCKED** | 015-advanced-security | SEC-002/003/004 automated; SEC-005 tested slice; SEC-006/007 read-only readback; Advanced Security 7.5 product docs<br>⚠ SEC-005 has no attestation/hardware acceptance; SEC-006 has no EDR adapter/detection; SEC-007 has no enforcement/scheduler/lab apply-rollback evidence; REF-014 stays BLOCKED until row-by-row evidence exists |
 | REF-015 | Remote support and server monitoring products | TSplus Remote Access | P1 | **NOT_APPLICABLE** | 025-reference-parity-validation | —<br>⚠ Separate products by design; only integration research remains |
 | REF-016 | Multi-user concurrent Windows sessions / RDS licensing parity | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | docs/WINDOWS_LAB_STATUS.md; docs/evidence/rds-two-sessions-2026-12-07.txt; .data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt (git-ignored)<br>⚠ RDS CALs and production licensing absent; single standalone host; no connection broker/deployment; evaluation terms only |
 | REF-017 | Electron client/admin equivalents | TSplus Remote Access | P1 | **IN_PROGRESS** | 011-electron-client | sandboxed Electron shell (contextIsolation, sandbox, no nodeIntegration); tests/e2e/electron.spec.ts 2 passed (2026-12-07): setup-vs-portal preload split, portal print bridge keys, no require/process, trusted window.open child, admin menu route, netplus:// allowlist rejects an attacker URL, valid admin/session deep links resolve on the configured server; unsigned NSIS/portable artifacts exist<br>⚠ Code signing, auto-update apply/rollback, tray acceptance, packaged protocol registration, cold-start protocol argv handling, real printer smoke, full admin/native multi-window/printing parity and clean-VM install remain incomplete |

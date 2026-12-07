@@ -2,12 +2,22 @@ import * as React from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { api, type User } from "./api";
 import { loginWithPasskey as beginPasskeyLogin } from "./webauthn";
+import { forgetDeviceKey, signDeviceChallenge } from "./device-key";
 
 interface LoginInput {
   identifier: string;
   password: string;
   totp?: string;
   recoveryCode?: string;
+  skipDevice?: boolean;
+}
+
+interface DeviceStepUp {
+  stepUp: "device";
+  challengeId: string;
+  challenge: string;
+  expiresAt: string;
+  userId: string;
 }
 
 interface AuthContextValue {
@@ -46,7 +56,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [refresh]);
 
   const login = React.useCallback(async (input: LoginInput) => {
-    const result = await api<{ user: User }>("/auth/login", { method: "POST", body: input });
+    let result = await api<{ user: User } | DeviceStepUp>("/auth/login", { method: "POST", body: input });
+    if ("stepUp" in result && result.stepUp === "device") {
+      const stepUp = result;
+      try {
+        const signature = await signDeviceChallenge(stepUp.userId, stepUp.challenge);
+        result = await api<{ user: User }>("/auth/devices/assert", {
+          method: "POST",
+          body: { challengeId: stepUp.challengeId, signature },
+        });
+      } catch {
+        // Missing/cleared key or a rejected proof must fall back to TOTP, never
+        // to a weaker login. The retry is the normal MFA path.
+        await forgetDeviceKey(stepUp.userId).catch(() => undefined);
+        result = await api<{ user: User }>("/auth/login", {
+          method: "POST",
+          body: { ...input, skipDevice: true },
+        });
+      }
+    }
+    if (!("user" in result)) throw new Error("ورود ناموفق بود");
     setUser(result.user);
     return result.user;
   }, []);

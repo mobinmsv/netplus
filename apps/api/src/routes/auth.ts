@@ -7,13 +7,19 @@ import {
 } from "@netplus/shared";
 import type { Db } from "../db/index.js";
 import type { RuntimeConfig } from "../config.js";
-import { assertCsrf, clientIp, requireAuth, userAgent, SESSION_COOKIE, CSRF_COOKIE } from "../auth/context.js";
+import { assertCsrf, clientIp, requireAuth, requireRecentAuth, userAgent, SESSION_COOKIE, CSRF_COOKIE } from "../auth/context.js";
 import { login, revokeAllUserSessions, verifyUserPassword, setUserPassword, enrollRecoveryCodes, ensureStrongPassword } from "../auth/service.js";
 import { decryptSecret, encryptSecret } from "../lib/crypto.js";
 import { badRequest, parseBody, unauthorized } from "../lib/errors.js";
 import { verifyTotp, generateTotpSecret, otpauthUri } from "../lib/totp.js";
 import { recordAudit } from "../lib/audit.js";
 import { closeSessionSocketsForAuthSession, closeSessionSocketsForUser } from "../ws/session-sockets.js";
+import {
+  DEVICE_COOKIE,
+  DEVICE_COOKIE_PATH,
+  readDeviceCookieToken,
+  revokeAllTrustedDevices,
+} from "../auth/trusted-devices.js";
 
 type LoginInput = z.infer<typeof LoginSchema>;
 
@@ -35,7 +41,7 @@ export function setSessionCookies(reply: FastifyReply, config: RuntimeConfig, to
   });
 }
 
-function clearSessionCookies(reply: FastifyReply): void {
+export function clearSessionCookies(reply: FastifyReply): void {
   reply.clearCookie(SESSION_COOKIE, { path: "/" });
   reply.clearCookie(CSRF_COOKIE, { path: "/" });
 }
@@ -78,7 +84,17 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; c
       input,
       { ip: clientIp(req), userAgent: userAgent(req) },
       (value) => decryptSecret(value, config.SESSION_SECRET),
+      { deviceCookie: readDeviceCookieToken(req.cookies[DEVICE_COOKIE]) },
     );
+    if ("stepUp" in result) {
+      return reply.send({
+        stepUp: "device",
+        challengeId: result.challengeId,
+        challenge: result.challenge,
+        expiresAt: result.expiresAt.toISOString(),
+        userId: result.userId,
+      });
+    }
     setSessionCookies(reply, config, result.sessionToken, result.csrfToken, result.expiresAt);
     return reply.send({
       user: result.user,
@@ -126,6 +142,16 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; c
     await setUserPassword(db, auth.user.id, body.newPassword, false);
     const revoked = await revokeAllUserSessions(db, auth.user.id, auth.sessionId);
     closeSessionSocketsForUser(auth.user.id, auth.sessionId);
+    // A password change invalidates every trusted browser: trust was granted
+    // to the old credential, not to the new one.
+    const devices = await revokeAllTrustedDevices(db, {
+      orgId: auth.user.orgId,
+      userId: auth.user.id,
+      actor: { id: auth.user.id, label: auth.user.email },
+      reason: "password_changed",
+      exceptSessionId: auth.sessionId,
+    });
+    reply.clearCookie(DEVICE_COOKIE, { path: DEVICE_COOKIE_PATH });
     await recordAudit(db, {
       orgId: auth.user.orgId,
       category: "security",
@@ -134,7 +160,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; c
       actorLabel: auth.user.email,
       action: "auth.password_changed",
       ip: clientIp(req),
-      detail: { otherSessionsRevoked: revoked },
+      detail: { otherSessionsRevoked: revoked, trustedDevicesRevoked: devices.devices },
     });
     return reply.send({ ok: true, otherSessionsRevoked: revoked });
   });
@@ -207,6 +233,14 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; c
     if (!result.valid) throw badRequest("کد ۶ رقمی معتبر نیست");
     await db.query("UPDATE users SET totp_enabled=false, totp_secret=NULL, totp_last_step=NULL WHERE id=$1", [auth.user.id]);
     await db.query("DELETE FROM mfa_recovery_codes WHERE user_id=$1", [auth.user.id]);
+    const devices = await revokeAllTrustedDevices(db, {
+      orgId: auth.user.orgId,
+      userId: auth.user.id,
+      actor: { id: auth.user.id, label: auth.user.email },
+      reason: "mfa_disabled",
+      exceptSessionId: auth.sessionId,
+    });
+    reply.clearCookie(DEVICE_COOKIE, { path: DEVICE_COOKIE_PATH });
     await recordAudit(db, {
       orgId: auth.user.orgId,
       category: "security",
@@ -216,15 +250,28 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; c
       actorLabel: auth.user.email,
       action: "auth.mfa_disabled",
       ip: clientIp(req),
+      detail: { trustedDevicesRevoked: devices.devices },
     });
     return reply.send({ ok: true });
   });
 
   app.post("/api/v1/auth/mfa/recovery-codes", async (req, reply) => {
-    const auth = requireAuth(req);
+    const auth = requireRecentAuth(req);
     assertCsrf(req);
     if (!auth.user.totpEnabled) throw badRequest("ابتدا ورود دومرحله‌ای را فعال کنید");
     const codes = await enrollRecoveryCodes(db, auth.user.id);
+    // Recovery codes are a second credential; rotating them invalidates other
+    // sessions and every trusted browser.
+    const revoked = await revokeAllUserSessions(db, auth.user.id, auth.sessionId);
+    closeSessionSocketsForUser(auth.user.id, auth.sessionId);
+    const devices = await revokeAllTrustedDevices(db, {
+      orgId: auth.user.orgId,
+      userId: auth.user.id,
+      actor: { id: auth.user.id, label: auth.user.email },
+      reason: "recovery_codes_regenerated",
+      exceptSessionId: auth.sessionId,
+    });
+    reply.clearCookie(DEVICE_COOKIE, { path: DEVICE_COOKIE_PATH });
     await recordAudit(db, {
       orgId: auth.user.orgId,
       category: "security",
@@ -234,6 +281,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; c
       actorLabel: auth.user.email,
       action: "auth.recovery_codes_regenerated",
       ip: clientIp(req),
+      detail: { otherSessionsRevoked: revoked, trustedDevicesRevoked: devices.devices },
     });
     return reply.send({ recoveryCodes: codes });
   });

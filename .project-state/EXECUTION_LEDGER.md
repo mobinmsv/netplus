@@ -87,3 +87,16 @@ pnpm --filter @netplus/web build
 E2E_BASE_URL=http://127.0.0.1:4173 pnpm exec playwright test tests/e2e/desktop-shell.spec.ts --reporter=list
 E2E_BASE_URL=http://localhost:8090 E2E_ADMIN_EMAIL=admin@netplus.test E2E_ADMIN_PASSWORD='E2E!Admin2026' pnpm exec playwright test tests/e2e/accessibility.spec.ts --reporter=list
 ```
+
+## Phase 6 — advanced security slices (2026-12-07, partial)
+
+| Task | State | Evidence |
+|---|---|---|
+| SEC-005 trusted browsers | **TESTED slice; PARTIAL** | Migration 017; P-256 WebCrypto key + HttpOnly `np_device`; MFA/recent-auth enrollment; 60 s challenge; device-bound sessions; reciprocal revocation; default-off policy; admin/user UI. Unit 24, real-Postgres integration, real-Chrome key E2E 1. No attestation/hardware acceptance; no browser login E2E |
+| SEC-006 Defender status | **IN_PROGRESS** | Read-only `Get-MpComputerStatus`/`Get-MpPreference`/SecurityCenter2; `protected|degraded|at_risk|unknown`; real host `degraded`; empty output fails closed; exclusions not collected; no mutation route. Unit 16 + integration. EDR parity remains BLOCKED |
+| SEC-007 firewall readback | **IN_PROGRESS** | Effective `ActiveStore`, per-rule filters, drift codes for broad remote/profile, duplicate/missing canonical/inactive/GPO rules, logging/profile overrides; on-demand only. Lab script fixed: exact rule, Domain/Private, LocalSubnet, edge block, refuses `0.0.0.0/0` and non-elevated/no-Execute. No apply/rollback run; no scheduler/enforcement |
+| Auth hardening (audit P6-01/F-018) | **MITIGATED** | Passkey add/remove, recovery-code regeneration and device enrollment require a ≤10 min fresh login; admin reset/suspend/delete delete passkeys and unused recovery codes and revoke trusted devices/sessions; MFA disable revokes devices |
+| Evidence/docs | **updated** | `docs/TRUSTED_DEVICES.md`, `docs/SECURITY_AUTOMATION.md`, `docs/SECURITY_ARCHITECTURE.md`, `docs/THREAT_MODEL.md`, `docs/SECURITY_FINDINGS.md`, `docs/evidence/phase6-security-2026-12-07/`, matrix 129 rows (20 VERIFIED / 50 TESTED / 27 IMPLEMENTED / 18 IN_PROGRESS / 12 BLOCKED / 1 DISCOVERED / 1 N/A, 54.3% verified/tested) |
+| REF-014 | **BLOCKED** | No aggregate claim: SEC-006/007 are readback only, SEC-005 lacks attestation, EDR vendor/detection absent |
+
+Verified: full `pnpm test` **724 passed + 2 skipped across 88 files**; `pnpm -r typecheck` green; web build green; DeviceKey real-Chrome E2E 1 passed. Registration failures are audited, registration endpoints are rate-limited and duplicate active public keys are rejected. Remaining follow-ups: WS device-revocation test, full browser login E2E (skip TOTP → clear IndexedDB → TOTP), registration options leaner rate-limit test. No firewall apply/rollback or Defender change was executed.

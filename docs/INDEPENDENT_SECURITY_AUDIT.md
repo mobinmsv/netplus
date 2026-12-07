@@ -1,5 +1,7 @@
 # Independent security audit - NetPlus / RemoteAccess Enterprise
 
+> **Latest addendum (2026-12-07):** Phase 6 auth / identity / authorization / session / audit findings are in the **Addendum - 2026-12-07** section at the end of this file. The 2026-12-02 findings above it are retained as historical evidence and must not be read as the current disposition of the new items.
+
 Date: 2026-12-02  
 Auditor: independent subagent review (read-only source audit, local test database, no external systems)  
 Product version: 0.1.0 (pre-release)  
@@ -475,4 +477,221 @@ Minimum before a production release, regardless of the OS-isolation roadmap:
 3. Commit the fixes that landed during this audit and keep the new regression tests: RBAC escalation, schedule enforcement, MFA lockout, application PATCH preservation, host binding, instance limit, WS validation, agent control validation, JTI replay and agent-key-at-rest. Add tests for an auth session expiring while a socket is open, multiple sockets with one token, offline termination/reconciliation, and the Electron save-config sender check.
 4. Regenerate the SBOM and run <code>pnpm audit --prod</code> in CI; record the result and update <code>docs/SECURITY_FINDINGS.md</code>/<code>docs/FEATURE_MATRIX.md</code> with the current status rather than the older overclaims.
 5. Keep the honest non-claims: app-only capture is not isolation, the API has no built-in TLS, the Electron installers are unsigned, and real-host acceptance is not CI.
+
+---
+
+# Addendum - 2026-12-07 - Phase 6 auth / identity / authorization / session / audit
+
+Auditor: independent read-only subagent. Snapshot: `HEAD e25481c` (2026-12-07 13:59 +0330) plus untracked work-in-progress files (`apps/api/src/routes/admin-security-endpoint.ts`, `apps/api/src/services/endpoint-protection.ts`, `apps/api/src/services/firewall-audit.ts`, web posture panel). No production code, schema, configuration or database row was changed. Line numbers are for this snapshot; re-confirm after the next commit.
+
+Commands executed for evidence:
+
+```powershell
+pnpm audit --prod --json                       # exit 0, 0 advisories (info/low/moderate/high/critical)
+node scripts/release/generate-sbom.mjs --check # exit 1 - committed SBOM is stale (P6-10)
+git status --porcelain                         # shows the untracked WIP posture files
+```
+
+Not performed: exploit traffic against any deployment, destructive database tests, PowerShell endpoint execution, full `pnpm test` (the 669/2 baseline was not re-run in this pass).
+
+**Scope correction that changes the question.** SEC-005 "trusted devices" does not exist in this snapshot: no table, column, route or policy. `docs/FEATURE_MATRIX.md:122` marks SEC-005 **BLOCKED**, `.project-state/PARITY_PROGRAM.md:64` (P-010) is **backlog**, and a search for `trusted device|device_id|deviceId` in `apps/api/src`, `apps/api/migrations` and `packages/shared/src` returns no product code. SEC-006/007 have no committed implementation either; the untracked read-only posture routes are WIP. The answers below therefore audit the nearest existing trust primitives: WebAuthn credentials, MFA recovery codes, `auth_sessions`, and the signed WebSocket session token.
+
+## Direct answers to the six questions
+
+1. **Trusted device:** absent. The nearest equivalent, a WebAuthn passkey, **can be enrolled from any authenticated session with no password/MFA re-authentication** and **survives logout, password change and administrator password reset** (P6-01). Recovery codes behave the same way. The assertion ceremony itself is replay-resistant. Missing session binding: `auth_sessions` has no `device_id`, authentication method/`amr`, or `step_up_at`; IP/user-agent are stored but never compared; the WS token has no JTI/one-time use (P6-03).
+2. **Open sockets:** logout, self password change, admin reset and suspension close the registered `/ws/session` and `/ws/rdp` sockets and stop WebRTC (`apps/api/src/ws/session-sockets.ts:23-44`, `apps/api/src/ws/gateway.ts:1405-1415`, `apps/api/src/ws/rdp.ts:379-392`). Gaps: observer sockets are outside that registry (<=30 s lag), the registry is per process (no multi-instance), and IP-denial/network-policy/role downgrades do not close sockets (P6-04).
+3. **IDOR/tenant:** no IDOR found in sessions, audit, IP denials, working hours, directory or shadow routes; all filter `org_id` and return 404 cross-org. The new read-only EDR/firewall posture endpoints are **global**, not org-scoped, and spawn PowerShell per request (P6-07). No device/firewall mutation endpoint exists.
+4. **Audit:** unknown-user and non-active-account login attempts, CSRF failures, permission-denied 403s and session-token reuse/open-close are not audited; the audit table is mutable and cascades on org delete; an agent-controlled log line is written unbounded (P6-06). The "must not log" list is honoured in the reviewed paths.
+5. **Credential weaknesses that affect trust:** no step-up for credential enrolment/rotation; `must_change_password` is ignored; temporary passwords never expire; MFA is optional with no admin enforcement; LDAP login failures never increment the local lockout; account lockout can be kept active by an attacker (P6-01/P6-02/P6-05 and Q5 residuals).
+6. **Design constraints:** see the final section. They are implementable with the existing WebAuthn table and `auth_sessions`, but physical-authenticator, real-IdP/AD and multi-replica behaviour cannot be validated on this one host.
+
+## Findings, ranked
+
+| ID | Severity | Finding | Blocks production release? |
+|---|---|---|---|
+| P6-01 | **High** | Passkey enrolment and recovery-code regeneration are persistent credentials minted with no password/MFA step-up, and survive password change and admin reset | **Yes** for any deployment offering passkeys/recovery codes; fix before a security-sensitive beta |
+| P6-02 | Medium | `mustChangePassword` is accepted then ignored; admin temporary passwords never expire or force rotation | No, but the admin reset contract is false |
+| P6-03 | Medium | No trusted-device model and no session device/step-up binding; IP/user-agent recorded but unused; WS token reusable | No extra beyond F-012/A-26; **blocks any SEC-005 claim** |
+| P6-04 | Medium | Open-socket revocation incomplete at the edges: observers, single-instance registry, IP/policy/role changes | Conditional: yes for "immediate revocation" claims on those paths |
+| P6-05 | Medium | Directory login never increments the local lockout; directory login/OIDC start/unknown identifiers sit outside the network policy | No for local-only beta; yes if directory login is a supported path |
+| P6-06 | Low/Medium | Audit gaps plus mutable audit and agent-controlled log injection | No |
+| P6-07 | Low/Medium | WIP EDR/firewall posture routes are global, spawn PowerShell per request, and return raw error text | No if kept read-only, org-gated and sanitized; do not ship the untracked WIP as-is |
+| P6-08 | Low | RDP one-time ticket accepted in the URL query string | No |
+| P6-09 | Low | Cookie hardening residual (no `__Host-`, `SameSite=Lax`, non-HttpOnly CSRF cookie) | No |
+| P6-10 | Low (release hygiene) | Committed SBOM is stale vs `pnpm-lock.yaml`; supply-chain CI would fail | Yes as a release/CI gate, not a runtime vulnerability |
+
+## P6-01 - High - A stolen session can mint durable credentials (passkey, recovery codes) with no step-up
+
+**Release blocking: YES** for any deployment where passkeys or MFA recovery codes are offered.
+
+Evidence:
+- `apps/api/src/auth/context.ts:115-119`: `requirePasswordCurrent()` is just `requireAuth()`; the comment says password changes are optional. Every "current password" call site is therefore protected only by a session cookie and CSRF.
+- `apps/api/src/routes/auth-webauthn.ts:118-124` and `:126-143`: register options/verify use that no-op hook + CSRF, so any live session can add a passkey.
+- `apps/api/src/routes/auth.ts:223-239`: `POST /auth/mfa/recovery-codes` regenerates ten recovery codes from session + CSRF and returns them in plaintext; it requires no TOTP code, no password and no recent step-up.
+- `apps/api/src/auth/webauthn.ts:351-464`: passkey login verifies the assertion and calls `issueSessionForUser` directly (`:463-464`); it never checks `totp_enabled`. A passkey is a complete alternative to password + TOTP.
+- `apps/api/src/routes/auth.ts:117-140` (self password change) and `apps/api/src/routes/admin-identity.ts:294-324` (admin reset) update the password, revoke sessions, close sockets and terminate remote sessions, but never delete or revoke `webauthn_credentials` or `mfa_recovery_codes`.
+- `apps/api/src/auth/webauthn.ts:85-88`: the only credential deletion path is the user's own `DELETE /api/v1/auth/webauthn/credentials/:id`; there is no administrative revoke.
+
+Impact: transient cookie theft (shared PC, proxy/log leak, malicious extension) escalates to durable account takeover. "Change your password" and "reset the user's password" do not evict the attacker; a passkey also bypasses TOTP. Regenerating recovery codes invalidates the victim's existing set, which is both a lockout and a persistence primitive.
+
+Replay is **not** the weakness here: the WebAuthn challenge is single-use (`apps/api/src/auth/webauthn.ts:115-132`), bound to an HttpOnly browser cookie (`apps/api/src/routes/auth-webauthn.ts:88-100`), and the counter is compare-and-set (`apps/api/src/auth/webauthn.ts:429-444`). The weakness is enrolment/rotation.
+
+Verification commands (read-only):
+
+```powershell
+grep -rn "DELETE FROM webauthn_credentials" apps/api/src   # only auth/webauthn.ts:86
+grep -rn "DELETE FROM mfa_recovery_codes" apps/api/src     # auth.ts:209 (disable) / service.ts:277 (enrol)
+grep -rn "requirePasswordCurrent" apps/api/src             # all resolve to requireAuth
+```
+
+Reproduction outline (disposable `netplus_test`, not executed destructively in this pass): log in; `POST /api/v1/auth/webauthn/register/options` then `/verify` with a virtual authenticator; change the password and log out; the new passkey still signs in. The same session can call `POST /api/v1/auth/mfa/recovery-codes` and receive ten codes. The code paths make this deterministic; a temporary Vitest harness would confirm it but was not added because this audit is read-only.
+
+Minimum fix: require a fresh first factor (password or a fresh assertion from an already-trusted credential) no older than ~5 minutes for passkey add/remove, recovery-code regeneration and MFA enable/disable; store `step_up_at` on `auth_sessions` and check it server-side. On admin password reset, revoke/soft-delete the user's passkeys and recovery codes (keep audit rows), and notify the user. Residual after that fix: a stolen session can still do anything the session is allowed to do until revoked; document that.
+
+## P6-02 - Medium - `mustChangePassword` is accepted but never enforced; temporary passwords never expire
+
+Evidence:
+- `packages/shared/src/schemas.ts:97`: `UserCreateSchema.mustChangePassword` defaults to `true`.
+- `apps/api/src/routes/admin-identity.ts:186-189`: the insert hardcodes `must_change_password` to `false` and ignores the body field.
+- `apps/api/src/routes/admin-identity.ts:303`: admin reset sets `must_change_password=false` and `:323` returns the temporary password; there is no expiry.
+- `apps/api/src/auth/context.ts:115-119` and the absence of any `must_change_password` gate in `getAuthContext`/`requirePermission`: the flag is never enforced.
+- `apps/api/src/db/seed.ts:55-60`: the bootstrap administrator is also created with `false`.
+
+Impact: an administrator-issued temporary password remains a permanent credential, known to the administrator indefinitely, contradicting the "temporary password / forced change" workflow exposed in the UI. Combined with P6-01, a password reset is not a remediation.
+
+Verification: `grep -rn "must_change_password" apps/api/src` — the flag is selected and displayed, never required. Release: No; fix or remove the flag so the contract is honest.
+
+## P6-03 - Medium - No trusted-device model; session binding is missing
+
+Evidence:
+- `docs/FEATURE_MATRIX.md:122` (SEC-005 BLOCKED), `.project-state/PARITY_PROGRAM.md:64` (P-010 backlog); no `trusted_devices`/`device_id` in `apps/api/migrations` or `apps/api/src`.
+- `apps/api/migrations/001_init.sql:71-82`: `auth_sessions` stores `ip` and `user_agent` (`:76-77`) but no `device_id`, authentication method, `amr`, `step_up_at` or rotation epoch.
+- `apps/api/src/auth/context.ts:59-108`: the context never compares stored IP/user-agent with the request; there is no new-device or impossible-travel signal.
+- `apps/api/src/services/sessions.ts:41-58`: the WS token claims are `typ,sid,sub,asid,iat,exp`; no JTI, device, audience or one-time marker.
+- `apps/api/src/lib/crypto.ts:117-134`: verification checks signature and expiry only. `apps/api/src/ws/gateway.ts:947-980` accepts the token until its 15-minute expiry, for multiple concurrent sockets (existing A-26).
+
+Impact: a stolen cookie or WS token works from any network and user agent until TTL. There is no "unknown device requires MFA" gate to sell as SEC-005, no per-device session list, and no user-security page to revoke one device (only "revoke all other sessions" via password change).
+
+Verification: `grep -rni "device_id|trusted" apps/api/src apps/api/migrations` returns nothing product-side; decode an `np1.` session token to see the claims above. Release: no additional blocker beyond the already-disclosed F-012/A-26, but SEC-005 must stay BLOCKED.
+
+## P6-04 - Medium - Revocation of open sockets is incomplete at the edges
+
+Evidence:
+- Observer sockets are not in the revocation registry: `apps/api/src/ws/gateway.ts:846` calls `registerObserverSocket`, while `apps/api/src/ws/session-sockets.ts:17-21` only holds owner/RDP sockets. If the **observer's** auth session is logged out/revoked, the observer keeps receiving frames for up to 30 s until `apps/api/src/ws/gateway.ts:882-893` notices. (Owner logout does end the observation: `apps/api/src/ws/gateway.ts:1408-1414`.)
+- The registry is a process-local `Set` (`apps/api/src/ws/session-sockets.ts:9`). In a multi-instance deployment only the node that processed the logout closes its sockets (F-007).
+- IP denials and network-policy changes are evaluated only at HTTP request / WS upgrade time (`apps/api/src/security/network-access.ts:432-531`); the open-socket timer re-checks only `auth_sessions` (`apps/api/src/ws/gateway.ts:1030-1041`), never the org policy. An admin who blocks an attacker's IP does not cut an open stream.
+- A role-permission downgrade via `PATCH /api/v1/admin/roles/:id` (`apps/api/src/routes/admin-identity.ts:557-586`) does not revoke auth sessions, close sockets or terminate running sessions; only user role/group changes do (`:267-274`).
+- Host agent: there is no key-revoke/rotation route (`apps/api/src/routes/hosts.ts` has only enroll/patch/delete). `DELETE /hosts/:id` is blocked by `sessions.host_id ... ON DELETE RESTRICT` (`apps/api/migrations/001_init.sql:171`) once a session has ever existed, and the open agent socket is not closed on a host-row change. The handshake nonce cache is in-memory (`apps/api/src/services/agent-hub.ts:34`, `:222-229`), so a captured signed handshake (`hostId.ts.nonce`, ±180 s at `apps/api/src/ws/gateway.ts:130-141`) can be replayed after a restart within that window unless it expired.
+
+Impact: "immediate revocation" is true for logout/password/suspension on the same API instance, but false for observers (<=30 s), multi-instance, IP/geo policy changes, permission downgrades and host-key compromise. Working-hours sessions are also only closed on reconnect/sweeper for scheduled apps (`apps/api/src/services/sessions.ts:446-462`), which is already disclosed for SEC-004.
+
+Verification: code refs; the existing acceptance test covers logout closing an owner socket (`tests/integration/acceptance.test.ts:140-147`) but not observer logout, policy change or multi-instance. Release: conditional on which revocation claims are made; the single-instance and offline-termination residuals are already accepted in F-007/A-10, the observer/role/policy gaps are not.
+
+## P6-05 - Medium - Directory login bypasses local lockout and the network policy
+
+Evidence:
+- `apps/api/src/auth/directory/ldap.ts:675-702` audits `auth.directory_login_failed`; the only counter write is the reset on success at `:1110`. A wrong directory password never increments `users.failed_login_count` and never sets `locked_until`. Brute force is bounded only by the 10/min/IP login rate limit and the directory's own policy.
+- `apps/api/src/security/network-access.ts:440-486`: the guard resolves an org only for `/auth/login`, `/auth/webauthn/login/options`, `/auth/webauthn/login/verify`, the OIDC callback, or an already-authenticated request. `POST /api/v1/auth/directory/login` (`apps/api/src/routes/auth-directory.ts:42-61`) and `GET /api/v1/auth/oidc/start` (`apps/api/src/routes/auth-oidc.ts:54`) fall through, as do password logins with an unknown identifier.
+- Consequence for the network policy: an IP-denied or geo-denied client can still complete the directory bind and receive cookies, and an unknown identifier gets a different response than a known one, which is an account-existence oracle. Subsequent `/api` calls are rejected by the guard, so this is not a full access bypass, but it contradicts "enforced on login" and allows credential checking from blocked networks.
+
+Impact: SEC-001 progressive lockout does not apply to the directory path; an attacker can spray directory passwords at the per-IP rate (distributed if many IPs) without a NetPlus account penalty. Additional enumeration surfaces: WebAuthn login options return a populated `allowCredentials` for a known user with a passkey (`apps/api/src/auth/webauthn.ts:289-303`), and password login reveals account-lock state before verifying the password (`apps/api/src/auth/service.ts:69-82`).
+
+Verification: code; an integration test can send N wrong directory logins and read `users.failed_login_count` (unchanged). Release: no for local-only beta; yes if directory login is offered alongside the SEC-001 lockout claim.
+
+## P6-06 - Low/Medium - Audit coverage gaps, audit mutability, agent log injection
+
+Missing events (all verified by code):
+- Unknown-identifier failed login: `apps/api/src/auth/service.ts:62-67` throws before `recordAudit`; a non-active account at `:68` is also unlogged. Only known-user bad passwords and MFA failures are audited.
+- CSRF failures: `apps/api/src/auth/context.ts:131-140` throws 403 without an audit event.
+- Permission-denied 403s on admin/portal routes: no audit (only network-policy denials are audited).
+- Session WebSocket open/close, `reconnect` token issuance (`apps/api/src/services/sessions.ts:291-334` has no audit) and token reuse are not recorded, so a stolen WS token cannot be detected from the audit trail.
+
+Log integrity:
+- `audit_events` is a normal table with `ON DELETE CASCADE` from organizations (`apps/api/migrations/001_init.sql:208-225`); no append-only/WORM, hash chain or SIEM export. A DB or org-delete actor can erase history (already disclosed as a residual).
+- Agent-controlled `log` messages are written with an unbounded `console.info` (`apps/api/src/ws/gateway.ts:700-703`); a compromised/buggy agent can forge or flood logs up to the 8 MiB WS payload.
+- The 500 handler logs the full error object (`apps/api/src/app.ts:235`), which can include PostgreSQL `detail` values (for example duplicate-key values); SQL errors that leak PII are possible in logs even though responses are generic.
+
+Must not be logged, and are not logged in the reviewed paths: passwords/current passwords, TOTP and recovery codes, WebAuthn challenge/attestation/assertion/`userHandle`, CSRF/session/WS tokens, launch tickets, OIDC code/state/nonce/verifier/ID token, LDAP bind password, agent private key, clipboard/file content. Positive evidence: login audit records only `{method}` (`apps/api/src/auth/service.ts:221-231`); directory audit deliberately excludes DN/filter/password (`apps/api/src/auth/directory/ldap.ts:1116-1128`); WebAuthn audit records only device type/backup/transports (`apps/api/src/auth/webauthn.ts:446-461`); the logger redacts auth/cookie/code/state/token fields (`apps/api/src/app.ts:92-113`). Keep that property when adding trusted-device events; device public keys and challenges are still sensitive metadata.
+
+Release: no. Fix before claiming non-repudiation or SIEM readiness; add CSRF/403/unknown-user events and a durable revocation/log pipeline before multi-instance.
+
+## P6-07 - Low/Medium - WIP EDR/firewall posture routes are global, spawn PowerShell per request, and return raw errors
+
+Evidence:
+- `apps/api/src/routes/admin-security-endpoint.ts:12-20`: two GET routes guarded by `security.read`, no `orgId`, no cache.
+- `apps/api/src/services/endpoint-protection.ts:47-143` and `apps/api/src/services/firewall-audit.ts:48-159`: each call spawns `powershell.exe` with a 20-30 s timeout; the raw error message is returned at `:143` and `:159`.
+- The files are untracked WIP; `docs/FEATURE_MATRIX.md:122-124` still marks SEC-006/SEC-007 BLOCKED, and `docs/KNOWN_LIMITATIONS.md:42` still claims no EDR/firewall integration. Both need reconciliation before shipping.
+
+Impact: any `security.read` holder in any organization (including the read-only `auditor` role, `packages/shared/src/permissions.ts:65`) triggers host-level PowerShell and sees the API server's Defender/firewall posture. This is correct least-privilege *within* a tenant but global across tenants, and the read-only role becomes a local process-spawn lever (up to the 600/min global limit). It is read-only, with no endpoint or firewall mutation, which is the right choice; keep it that way.
+
+Verification: code; a load test would be needed to prove the DoS impact. Release: no if the route is kept read-only, org-gated, cached, and error strings are mapped to bounded codes; do not ship untracked WIP as a claimed SEC-006/007 control.
+
+## P6-08 - Low - RDP one-time ticket accepted in the URL query
+
+`apps/api/src/ws/rdp.ts:244-262` prefers `?ticket=` and accepts it if it matches the subprotocol. F-002 moved the browser session token to `Sec-WebSocket-Protocol` for exactly the proxy/access-log reason; the RDP ticket is one-time and 30 s, and the JTI store is in-process, so the practical impact is small. Still, remove query support or require proxy query redaction. Release: no.
+
+## P6-09 - Low - Cookie hardening residual
+
+`apps/api/src/routes/auth.ts:20-36` sets `np_session`/`np_csrf` with `SameSite=Lax`, `path=/`, no `__Host-` prefix, and `Secure` from config (production guard at `apps/api/src/config.ts:352-354`). The CSRF cookie is intentionally non-HttpOnly for double-submit. A sibling subdomain under the same registrable domain can attempt cookie tossing because there is no `__Host-` prefix; SameSite=Lax permits top-level GET navigation but no reviewed GET changes state. No XSS sink was found and CSP is strong (`apps/api/src/app.ts:142-167`). Release: no.
+
+## P6-10 - Low (release hygiene) - Committed SBOM is stale; the documented "freshness PASS" is false at this snapshot
+
+Verified:
+
+```
+node scripts/release/generate-sbom.mjs --check
+  metadata: pnpmLockSha256: 9ae6a6cc28895a548f5fe03265b95d71dcd80e13f0c6f0197fcb6ebe56f0b631 -> efa0f098fe4c3e498c021e64c628030f3223041570d6377dc36774e951ffca0d
+  added: @roamhq/wrtc-win32-x64@0.10.0, @roamhq/wrtc@0.10.0, domexception@4.0.0, webidl-conversions@7.0.0
+  RESULT: FAIL - the committed SBOM is stale.
+```
+
+`pnpm audit --prod --json` independently reports **0** advisories (info/low/moderate/high/critical), so this is not a known-CVE finding. But the committed SBOM does not describe the shipped tree, and `.github/workflows/supply-chain.yml` would fail on push, contradicting the release claim in `AGENTS.md`/`SECURITY_FINDINGS.md`. Regenerate and commit `docs/SBOM.json`, then keep the check green. Release gate: yes for CI hygiene, no runtime impact. The Phase 5 lockfile change (`@roamhq/wrtc`) is the cause.
+
+## Q5 residuals (not separate release blockers)
+
+- **Lockout is an availability lever and does not decay**: after 5 failures the account is locked for 15 min (`apps/api/src/auth/service.ts:86-88`); `failed_login_count` is not reset when the lock expires, so the next single wrong password re-locks it (`:69-82`, `:84-102`). An attacker who knows a username can keep it locked with one request per 15 min. Only a successful login or admin unlock resets it (`apps/api/src/routes/admin-identity.ts:326-347`).
+- **MFA is optional with no org/role policy** (F-013). An administrator or super_admin can authenticate without a second factor; passkey enrolment is the only strong-factor path and it is not enforced.
+- **Attestation trust is absent**: `attestationType: "none"` (`apps/api/src/auth/webauthn.ts:170`), no AAGUID policy or physical-authenticator acceptance (F-009). Virtual-authenticator tests do not cover real hardware.
+- **TOTP ±1 step accepts a future step** (`apps/api/src/lib/totp.ts:66-75`); harmless replay-wise (last-step CAS at `apps/api/src/auth/service.ts:122-126`) but can briefly lock out the correct current step after a clock-skewed success.
+- **MFA secret encryption has no key version/rotation** (`apps/api/src/lib/crypto.ts:170-187`, fixed HKDF salt/info); rotating `SESSION_SECRET` makes TOTP secrets undecryptable (A-14 residual).
+- **Recovery codes are 80-bit and consumed atomically** (`apps/api/src/lib/totp.ts:83-90`, `apps/api/src/auth/service.ts:128-144`) — adequate. `enrollRecoveryCodes` deletes then inserts outside a transaction (`apps/api/src/auth/service.ts:275-285`); a mid-way failure can lock the user out of their old codes. Low reliability, not a credential-strength issue.
+- **No maximum auth sessions per user** and no self-service "active sessions/device" list; only password change revokes all others.
+
+## Positive controls verified in this snapshot
+
+- CSRF: every cookie-authenticated state-changing route reviewed calls `assertCsrf`; the only POST/PUT/PATCH/DELETE routes without it are the pre-auth login/WebAuthn ceremonies, host enrollment (one-time token), and the read-only network test. Bearer clients are exempt by design and still need the token.
+- Admin route audit: every `/api/v1/admin/*` route requires a permission except `/api/v1/admin/capabilities`, which requires only authentication and returns feature flags (low information value; it also reports stale `sessionShadowing:false` while shadowing exists).
+- Multi-tenant scoping: sessions, audit, IP denials, working hours, directory, shadow and portal routes consistently filter `org_id`; cross-org lookups return 404. Single-org beta is honest; no multi-org lab exists.
+- SQL: all reviewed queries are parameterized; no string interpolation of user input. No shell interpolation in reviewed spawns; the PowerShell scripts are constants.
+- Rate limits: global 600/min, login/WebAuthn/OIDC 10/min, enrollment 10/min, launch 20/min; WS input/quality/clipboard/window/cursor budgets are enforced.
+- Headers: CSP with pinned `connect-src`, `frame-ancestors 'none'`, `object-src 'none'`; HSTS only when secure cookies are on; `no-store` on `/api/` responses.
+- Passwords: scrypt N=32768/r=8/p=1, per-hash salt, `timingSafeEqual`, dummy work for unknown users, legacy-hash upgrade on login.
+- Host/agent: Ed25519 signed handshake, ±180 s timestamp, per-process nonce replay cache, one-time enrollment token consumed in a transaction, control-key pinning, Ed25519 launch tickets with JTI replay store.
+- WebAuthn: single-use challenge + HttpOnly browser binding + origin/RP validation + counter CAS; registration and deletion audited.
+- Revocation: suspension and admin reset revoke auth sessions, close sockets and terminate remote sessions; the acceptance test covers logout closing an owner socket and rejecting the old WS token.
+- Secrets at rest: agent key DPAPI-sealed, MFA secret AES-256-GCM, password/TOTP/recovery never returned except the one-time recovery set and the admin temporary password; log redaction list in `apps/api/src/app.ts:92-113`.
+
+## What could not be verified on this one host
+
+- No SEC-005 implementation to test; no `trusted_devices` schema, policy, UI or step-up flow exists.
+- No physical authenticator/attestation, no real AD/Entra, no real OIDC provider, no real SMS/email notification for credential changes; the existing WebAuthn tests use a virtual authenticator and the directory tests use an injected fake.
+- No multi-instance/HA deployment: socket revocation, nonce replay and rate limits are process-local, so cross-node behaviour is unproven (F-007).
+- No production TLS/reverse proxy, no real subdomain/cookie-tossing test, no proxy access-log redaction test, no real-client-IP test behind a proxy.
+- No destructive database test of the P6-01 reproduction, no PowerShell endpoint execution and no load test for P6-07; those findings are code/schema evidence plus the deterministic endpoint order.
+- No full `pnpm test` in this addendum; the 669/2 baseline was not re-run, and the prior suite's timing under load is not re-verified.
+- No independent penetration test. This remains a read-only audit with two command-verified results (production advisory audit and SBOM drift), not an exploit validation.
+
+## Minimum secure design constraints for trusted devices (SEC-005)
+
+**Do not implement a trusted device as a bearer cookie.** A "remember this device" cookie is a second bearer credential that inherits exactly the P6-01/P6-03 problems. The smallest secure model on top of what already exists:
+
+1. **Credential, not identifier.** A trusted device is a public-key credential bound to one user and one org. For browsers, reuse WebAuthn (`webauthn_credentials`) and add a `device_id` (or use the credential row id) to `auth_sessions`; for non-browser agents, use a per-device Ed25519 keypair with the public key stored in a `trusted_devices` row and a challenge signed over a domain-separated string (`netplus-device-v1|userId|nonce|ts|origin`). Never trust a client-supplied `deviceId` or user-agent string.
+2. **Step-up is server state, not a token claim.** Add `step_up_at` and `step_up_method` to `auth_sessions`; require `now - step_up_at <= 5 min` for passkey add/remove, recovery-code regeneration, MFA enable/disable and admin-sensitive actions. Step-up must verify the password **or** a fresh assertion from an already-trusted credential; bind it to `auth_sessions.id`, and clear it on privilege change or re-login. `requirePasswordCurrent` should either do this or be deleted.
+3. **Revocation is explicit and cascades.** `trusted_devices.revoked_at`; revoking a device sets `revoked_at`, revokes every `auth_sessions` row with that `device_id`, closes the registered sockets, and audits. Password change revokes all other devices/sessions; admin reset revokes **all** devices and marks WebAuthn credentials/recovery codes revoked (do not silently keep them valid). A suspension must not be reversible into access by an unreviewed credential.
+4. **No silent trust from IP/UA.** Store the first-seen IP/ASN and a UA hash for display and risk signals; a change should require step-up, not auto-deny and not auto-trust. Never use a raw IP as a device identity (mobile/NAT). `auth_sessions.ip`/`user_agent` already exist but are unused; wire them into a "new network" step-up, not into authorization.
+5. **Per-org policy, admin-safe defaults.** `trusted_device_max_age_days`, `require_step_up_on_new_device`, and an explicit rule that admin/super_admin roles always require MFA regardless of device trust. Device trust must never downgrade the required factor count for privileged roles.
+6. **Audit without secrets.** Register/use/fail/revoke events with device id, credential id (DB id, not raw key), IP/UA, reason and actor. Never log the public key, challenge, assertion, recovery code, session/CSRF token or launch ticket.
+7. **Scope honestly.** App-only capture, agent trust and "trusted device" do not isolate the host at OS level (F-001). The design above protects the control plane's authentication; it does not make a compromised endpoint safe.
+
+What this design still cannot prove on this host: physical-authenticator attestation and AAGUID policy, real AD/IdP group mapping, multi-replica revocation propagation, TLS/proxy cookie integrity, resistance to a compromised browser/OS, and load behaviour. Those require an authorized lab/pentest and must remain disclosed as unverified.
 

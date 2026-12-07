@@ -12,6 +12,7 @@ export class TestClient {
   csrf = "";
   webauthnCookie = "";
   oidcCookie = "";
+  deviceCookie = "";
 
   constructor(public readonly baseUrl: string) {}
 
@@ -31,6 +32,9 @@ export class TestClient {
       if (name === "np_oidc_binding") {
         this.oidcCookie = value ? `np_oidc_binding=${value}` : "";
       }
+      if (name === "np_device") {
+        this.deviceCookie = value ? `np_device=${value}` : "";
+      }
     }
   }
 
@@ -41,7 +45,9 @@ export class TestClient {
     const method = options.method ?? "GET";
     const headers: Record<string, string> = { accept: "application/json", ...(options.headers ?? {}) };
     if (options.body !== undefined) headers["content-type"] = "application/json";
-    const cookieHeader = [this.cookie, this.csrfCookie, this.webauthnCookie, this.oidcCookie].filter(Boolean).join("; ");
+    const cookieHeader = [this.cookie, this.csrfCookie, this.webauthnCookie, this.oidcCookie, this.deviceCookie]
+      .filter(Boolean)
+      .join("; ");
     if (cookieHeader) headers.cookie = cookieHeader;
     if (this.csrf && options.csrf !== false && !["GET", "HEAD"].includes(method)) headers["x-csrf-token"] = this.csrf;
     const response = await fetch(`${this.baseUrl}${path}`, {
@@ -156,8 +162,24 @@ export class TestClient {
     return this.request<T>(path, { method: "DELETE" });
   }
 
-  async login(identifier: string, password: string, extras: Record<string, string> = {}): Promise<ApiResult> {
-    return this.post("/api/v1/auth/login", { identifier, password, ...extras });
+  async login(
+    identifier: string,
+    password: string,
+    extras: Record<string, unknown> = {},
+    headers: Record<string, string> = {},
+  ): Promise<ApiResult> {
+    return this.request("/api/v1/auth/login", {
+      method: "POST",
+      body: { identifier, password, ...extras },
+      headers,
+    });
+  }
+
+  /** Cookie jar with no session, only the np_device cookie (assert flow). */
+  deviceOnly(): TestClient {
+    const client = new TestClient(this.baseUrl);
+    client.deviceCookie = this.deviceCookie;
+    return client;
   }
 
   expectOk(result: ApiResult): void {

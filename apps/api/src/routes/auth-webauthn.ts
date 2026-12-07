@@ -3,10 +3,13 @@ import { z } from "zod";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import type { Db } from "../db/index.js";
 import type { RuntimeConfig } from "../config.js";
-import { assertCsrf, clientIp, requireAuth, requirePasswordCurrent, userAgent } from "../auth/context.js";
+import { assertCsrf, clientIp, requireAuth, requireRecentAuth, userAgent } from "../auth/context.js";
 import { randomToken, sha256Hex } from "../lib/crypto.js";
 import { notFound, parseBody } from "../lib/errors.js";
 import { recordAudit } from "../lib/audit.js";
+import { revokeAllUserSessions } from "../auth/service.js";
+import { DEVICE_COOKIE, DEVICE_COOKIE_PATH, revokeAllTrustedDevices } from "../auth/trusted-devices.js";
+import { closeSessionSocketsForUser } from "../ws/session-sockets.js";
 import {
   createAuthenticationOptions,
   createRegistrationOptions,
@@ -116,7 +119,7 @@ export async function registerWebAuthnRoutes(app: FastifyInstance, deps: { db: D
   });
 
   app.post("/api/v1/auth/webauthn/register/options", async (req, reply) => {
-    const auth = requirePasswordCurrent(req);
+    const auth = requireRecentAuth(req);
     assertCsrf(req);
     const bindingHash = challengeBinding(req, reply, config);
     const result = await createRegistrationOptions(db, config, auth.user, bindingHash);
@@ -124,7 +127,7 @@ export async function registerWebAuthnRoutes(app: FastifyInstance, deps: { db: D
   });
 
   app.post("/api/v1/auth/webauthn/register/verify", async (req, reply) => {
-    const auth = requirePasswordCurrent(req);
+    const auth = requireRecentAuth(req);
     assertCsrf(req);
     const body = parseBody(RegisterVerifySchema, req.body);
     const credential = await verifyRegistration(db, config, {
@@ -138,15 +141,51 @@ export async function registerWebAuthnRoutes(app: FastifyInstance, deps: { db: D
       ip: clientIp(req),
       userAgent: userAgent(req),
     });
+    // Adding an authentication credential invalidates the previous trust set.
+    const revoked = await revokeAllUserSessions(db, auth.user.id, auth.sessionId);
+    closeSessionSocketsForUser(auth.user.id, auth.sessionId);
+    const devices = await revokeAllTrustedDevices(db, {
+      orgId: auth.user.orgId,
+      userId: auth.user.id,
+      actor: { id: auth.user.id, label: auth.user.email },
+      reason: "passkey_added",
+      exceptSessionId: auth.sessionId,
+    });
+    reply.clearCookie(DEVICE_COOKIE, { path: DEVICE_COOKIE_PATH });
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "security",
+      severity: "warning",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "auth.passkey_registered",
+      objectType: "webauthn_credential",
+      objectId: credential.id,
+      ip: clientIp(req),
+      userAgent: userAgent(req),
+      detail: { otherSessionsRevoked: revoked, trustedDevicesRevoked: devices.devices },
+    });
     clearChallengeBinding(reply);
     return reply.code(201).send({ credential });
   });
 
   app.delete("/api/v1/auth/webauthn/credentials/:id", async (req, reply) => {
-    const auth = requireAuth(req);
+    const auth = requireRecentAuth(req);
     assertCsrf(req);
     const { id } = parseBody(CredentialParamsSchema, req.params);
     if (!(await removeCredential(db, auth.user.id, id))) throw notFound("پاسکی یافت نشد");
+    // Removing an authentication credential invalidates the previous trust set.
+    const revoked = await revokeAllUserSessions(db, auth.user.id, auth.sessionId);
+    closeSessionSocketsForUser(auth.user.id, auth.sessionId);
+    const devices = await revokeAllTrustedDevices(db, {
+      orgId: auth.user.orgId,
+      userId: auth.user.id,
+      actor: { id: auth.user.id, label: auth.user.email },
+      reason: "passkey_removed",
+      exceptSessionId: auth.sessionId,
+    });
+    reply.clearCookie(DEVICE_COOKIE, { path: DEVICE_COOKIE_PATH });
     await recordAudit(db, {
       orgId: auth.user.orgId,
       category: "security",
@@ -159,6 +198,7 @@ export async function registerWebAuthnRoutes(app: FastifyInstance, deps: { db: D
       objectId: id,
       ip: clientIp(req),
       userAgent: userAgent(req),
+      detail: { otherSessionsRevoked: revoked, trustedDevicesRevoked: devices.devices },
     });
     return reply.send({ ok: true });
   });

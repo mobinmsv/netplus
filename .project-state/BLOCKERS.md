@@ -63,8 +63,10 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 - WebAuthn/passkeys are now implemented (server, DB migration `002_webauthn.sql`, browser UI, 9 integration tests, Chromium CDP virtual-authenticator E2E). Remaining: a physical authenticator test and an attestation/MDS trust policy. See `docs/WEBAUTHN.md`.
 
 ### B-09 — Advanced security product parity
-- IP/geo policies, trusted devices, EDR/ransomware integrations, firewall orchestration, signed update verification and security monitoring parity are not implemented. The security center reports real implemented controls and lists missing ones explicitly.
-- WebAuthn/passkeys are implemented as a standalone identity control (`docs/WEBAUTHN.md`); they are not yet integrated with trusted-device/IP policy, and physical-authenticator acceptance is pending.
+- **2026-12-07 partial slices:** trusted browsers (SEC-005) are a tested, default-off software-key control; Defender status (SEC-006) and Windows Firewall readback/drift (SEC-007) are read-only control-plane-host views. None of these is full Advanced Security parity.
+- **Still blocked/absent:** EDR vendor adapter/tenant, detection/response validation, ransomware guarantee, firewall enforcement/scheduler/alerting/GPO orchestration, hardware attestation/physical passkey acceptance, and row-by-row REF-014 evidence. The security center must label these as partial/read-only and keep REF-014 BLOCKED.
+- WebAuthn/passkeys are implemented as a standalone identity control (`docs/WEBAUTHN.md`); physical-authenticator acceptance is pending.
+- Trusted browsers are software-backed: XSS can sign, cloned profiles are not detectable, LAN HTTP is unsupported, and revocation is immediate only in one control-plane process. See `docs/TRUSTED_DEVICES.md`.
 
 ### B-10 — TLS termination / certificates
 - The API speaks HTTP locally and is designed to sit behind a TLS reverse proxy (IIS/Apache/nginx/Caddy). No built-in certificate manager is included. WSS requires the proxy/server TLS configuration.

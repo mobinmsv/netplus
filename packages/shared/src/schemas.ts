@@ -67,6 +67,44 @@ export const LoginSchema = z
     password: z.string().min(1).max(1024),
     totp: z.string().regex(/^\d{6}$/).optional(),
     recoveryCode: z.string().trim().min(6).max(64).optional(),
+    // Opt out of the trusted-device shortcut and require the normal second
+    // factor. It can only make login stricter, never skip MFA.
+    skipDevice: z.boolean().optional(),
+  })
+  .strict();
+
+export const TrustedDeviceMode = z.enum(["off", "optional"]);
+
+export const TrustedDevicePolicySchema = z
+  .object({
+    mode: TrustedDeviceMode,
+    trustDays: z.number().int().min(1).max(365),
+  })
+  .strict();
+
+export const TrustedDevicePublicKeySchema = z
+  .object({
+    kty: z.literal("EC"),
+    crv: z.literal("P-256"),
+    x: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+    y: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  })
+  .strict();
+
+export const TrustedDeviceRegisterSchema = z
+  .object({
+    challengeId: uuid,
+    label: z.string().trim().max(60).optional(),
+    publicKeyJwk: TrustedDevicePublicKeySchema,
+    // Raw P1363 r||s (64 bytes), base64url without padding.
+    signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
+  })
+  .strict();
+
+export const TrustedDeviceAssertSchema = z
+  .object({
+    challengeId: uuid,
+    signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
   })
   .strict();
 

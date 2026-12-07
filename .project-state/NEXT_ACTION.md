@@ -1,5 +1,38 @@
 # Next executable action
 
+## Phase 6 — advanced security / trusted devices / endpoint posture (2026-12-07, partial)
+
+- Delivered as tested slices, not parity:
+  - **SEC-005 trusted browsers:** migration 017, P-256 WebCrypto challenge/response,
+    HttpOnly `np_device` identifier, MFA-assured + recent-auth enrollment, 60 s
+    single-use challenge, `auth_sessions.device_id/assurance`, reciprocal
+    revocation, per-org default-off policy, admin/user UI, audit. Software key;
+    no attestation. `tests/unit/trusted-devices.test.ts` 24; integration suite
+    on real PostgreSQL; `tests/e2e/device-key.spec.ts` 1 real-Chrome pass.
+  - **SEC-006 Defender status:** read-only `Get-MpComputerStatus`/`Get-MpPreference`/
+    SecurityCenter2; honest `protected|degraded|at_risk|unknown`; exclusions not
+    collected; no mutation route. Real host is `degraded` (CFA/NP off, no ASR).
+  - **SEC-007 firewall readback:** effective `ActiveStore`, per-rule filters,
+    remote/duplicate/canonical/inactive/GPO/logging/profile drift; on-demand only;
+    no runtime mutation. Lab script refuses non-elevated/no-Execute/Any/internet.
+- Evidence: `docs/evidence/phase6-security-2026-12-07/`,
+  `docs/TRUSTED_DEVICES.md`, `docs/SECURITY_AUTOMATION.md`.
+- Next executable:
+  1. Run the focused integration suites (`trusted-devices`, `security-posture`)
+     serially on `netplus_test`, then the full `pnpm test` and web build.
+  2. Add the remaining adversarial session-revocation WS test and an audit
+     no-secrets scan; add browser login E2E (register → logout → password-only
+     login skips TOTP; clear IndexedDB → TOTP returns).
+  3. Lab-only (elevated, disposable VM): firewall Plan → Apply → Apply → rollback,
+     verify one canonical rule and unrelated rules untouched. Do not run on this host.
+  4. Keep SEC-006/007 IN_PROGRESS and REF-014 BLOCKED; no EDR integration,
+     detection/response, ransomware guarantee or firewall enforcement claim.
+  5. Optional hardening from the adversarial review: per-route registration rate
+     limits, registration-failure audit, duplicate public-key rejection, and a
+     periodic drift collector (only then may "drift detected" imply monitoring).
+- Do not touch: `clean-os` VM restore, Defender/Firewall settings, paid EDR/CA
+  resources, or the untracked vendor `skills/` catalog.
+
 ## Phase 5 — media/devices (2026-12-07, partial)
 
 - Delivered: WebRTC LAN VP8 bridge (real Chromium 5 frames/15,794 bytes), host webcam preview (3 distinct 640×480 frames), host audio loopback (non-silent), print-to-PDF (6,238-byte real PDF), secure shared folders (10 integration + 8 policy tests), media/print policy hardening.

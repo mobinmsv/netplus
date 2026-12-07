@@ -7,6 +7,7 @@ import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import { useTheme } from "../lib/theme";
 import { CopyButton, PageHeader, StatusBadge } from "../components/common";
+import { TrustedBrowsersCard } from "../components/TrustedBrowsersCard";
 import type { OidcIdentity, WebAuthnCredential } from "../lib/types";
 import { enrollPasskey, listPasskeys, passkeyErrorMessage, passkeysSupported, removePasskey } from "../lib/webauthn";
 
@@ -309,6 +310,8 @@ export function ProfilePage() {
             </div>
           )}
         </Card>
+
+        {user.totpEnabled && <TrustedBrowsersCard />}
 
         <Card className="p-5 lg:col-span-2">
           <div className="flex flex-wrap items-start justify-between gap-3">

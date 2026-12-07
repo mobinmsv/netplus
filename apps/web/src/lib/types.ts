@@ -35,6 +35,14 @@ export interface WebAuthnCredential {
   lastUsedAt: string | null;
 }
 
+export interface TrustedDevice {
+  id: string;
+  label: string;
+  status: "active" | "revoked";
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
 export interface OidcStatus {
   configured: boolean;
   providerName: string | null;

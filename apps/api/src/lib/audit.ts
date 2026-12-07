@@ -1,4 +1,4 @@
-import type { Db } from "../db/index.js";
+import type { Db, Queryable } from "../db/index.js";
 
 export interface AuditInput {
   orgId: string;
@@ -15,7 +15,7 @@ export interface AuditInput {
   detail?: Record<string, unknown>;
 }
 
-export async function recordAudit(db: Db, input: AuditInput): Promise<void> {
+export async function recordAudit(db: Queryable, input: AuditInput): Promise<void> {
   await db.query(
     `INSERT INTO audit_events
       (org_id, category, severity, actor_type, actor_id, actor_label, action, object_type, object_id, ip, user_agent, detail)

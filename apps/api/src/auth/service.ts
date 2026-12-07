@@ -1,17 +1,22 @@
-import type { Db } from "../db/index.js";
+import type { Db, Queryable } from "../db/index.js";
 import type { AppConfig } from "../config.js";
 import { randomToken, sha256Hex, verifyPassword, hashPassword, passwordHashNeedsRehash } from "../lib/crypto.js";
 import { generateRecoveryCodes, normalizeRecoveryCode, verifyTotp } from "../lib/totp.js";
 import { unauthorized, forbidden, badRequest } from "../lib/errors.js";
 import { recordAudit } from "../lib/audit.js";
-import type { AuthUser } from "./context.js";
+import type { AuthUser, SessionAssurance } from "./context.js";
 import { loadPermissions } from "./context.js";
+import {
+  createLoginDeviceStepUp,
+  type DeviceStepUpChallenge,
+} from "./trusted-devices.js";
 
 export interface LoginInput {
   identifier: string;
   password: string;
   totp?: string;
   recoveryCode?: string;
+  skipDevice?: boolean;
 }
 
 export interface LoginResult {
@@ -19,6 +24,14 @@ export interface LoginResult {
   sessionToken: string;
   csrfToken: string;
   expiresAt: Date;
+}
+
+/** A password login that must be completed with a trusted-device assertion. */
+export type LoginOutcome = LoginResult | DeviceStepUpChallenge;
+
+export interface LoginOptions {
+  /** Raw HttpOnly `np_device` cookie value, if the browser sent one. */
+  deviceCookie?: string | null;
 }
 
 interface UserRow {
@@ -46,7 +59,8 @@ export async function login(
   input: LoginInput,
   meta: { ip: string; userAgent: string },
   decrypt: (value: string) => string,
-): Promise<LoginResult> {
+  options: LoginOptions = {},
+): Promise<LoginOutcome> {
   const user = (
     await db.query<UserRow>(
       `SELECT id, org_id, email, username, display_name, password_hash, status, must_change_password,
@@ -110,6 +124,24 @@ export async function login(
   }
 
   if (user.totp_enabled) {
+    const secondFactorProvided = Boolean(input.totp || input.recoveryCode);
+    // Trusted-device shortcut: the password already verified, TOTP is enabled,
+    // and the browser presented a live device cookie. Possession alone cannot
+    // finish login; the caller still has to sign the returned challenge.
+    // The np_device cookie is HttpOnly/SameSite but not Secure on a plain-HTTP
+    // LAN install, where an on-path attacker could replay it. Refuse the whole
+    // shortcut unless cookies are actually secure.
+    if (!secondFactorProvided && !input.skipDevice && options.deviceCookie && config.secureCookies) {
+      const stepUp = await createLoginDeviceStepUp(db, {
+        orgId: user.org_id,
+        userId: user.id,
+        deviceCookie: options.deviceCookie,
+        userAgent: meta.userAgent,
+        ip: meta.ip,
+        totpEnabled: user.totp_enabled,
+      });
+      if (stepUp) return { stepUp: "device", ...stepUp, userId: user.id };
+    }
     let ok = false;
     let usedRecovery = false;
     if (input.totp && user.totp_secret) {
@@ -143,6 +175,11 @@ export async function login(
       }
     }
     if (!ok) {
+      if (!secondFactorProvided) {
+        // Password accepted; the normal first step still needs a second factor.
+        // This is not a failed attempt, so do not count it toward lockout.
+        throw unauthorized("کد دومرحله‌ای معتبر نیست", "MFA_REQUIRED");
+      }
       // A valid password with a wrong second factor must count toward lockout,
       // otherwise MFA codes can be brute-forced without any account penalty.
       const failed = user.failed_login_count + 1;
@@ -180,7 +217,9 @@ export async function login(
     "UPDATE users SET failed_login_count = 0, locked_until = NULL, last_login_at = now() WHERE id = $1",
     [user.id],
   );
-  return issueSessionForUser(db, config, user.id, meta, "password");
+  return issueSessionForUser(db, config, user.id, meta, "password", {
+    assurance: user.totp_enabled ? "multi_factor" : "single_factor",
+  });
 }
 
 /**
@@ -189,11 +228,12 @@ export async function login(
  * prevents a passkey login from silently skipping session/CSRF/audit rules.
  */
 export async function issueSessionForUser(
-  db: Db,
+  db: Queryable,
   config: AppConfig,
   userId: string,
   meta: { ip: string; userAgent: string },
-  method: "password" | "passkey" | "oidc" | "directory",
+  method: "password" | "passkey" | "oidc" | "directory" | "trusted_device",
+  options: { assurance?: SessionAssurance; deviceId?: string | null } = {},
 ): Promise<LoginResult> {
   const user = (
     await db.query<UserRow>(
@@ -212,10 +252,28 @@ export async function issueSessionForUser(
   const sessionToken = randomToken(32);
   const csrfToken = randomToken(32);
   const expiresAt = new Date(Date.now() + config.sessionTtlMs);
+  // Passkey and trusted-device assertions are inherently multi-factor; OIDC
+  // and directory logins cannot prove a second local factor, so they are
+  // single_factor and can never enroll or manage trusted devices.
+  const assurance: SessionAssurance =
+    options.assurance ??
+    (method === "passkey" || method === "trusted_device" ? "multi_factor" : "single_factor");
+  if (method === "trusted_device" && (assurance !== "multi_factor" || !options.deviceId)) {
+    throw new Error("trusted_device sessions require multi_factor assurance and a device binding");
+  }
   await db.query(
-    `INSERT INTO auth_sessions (user_id, token_hash, csrf_hash, ip, user_agent, expires_at)
-     VALUES ($1,$2,$3,$4,$5,$6)`,
-    [user.id, sha256Hex(sessionToken), sha256Hex(csrfToken), meta.ip, meta.userAgent, expiresAt],
+    `INSERT INTO auth_sessions (user_id, token_hash, csrf_hash, ip, user_agent, expires_at, assurance, device_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+    [
+      user.id,
+      sha256Hex(sessionToken),
+      sha256Hex(csrfToken),
+      meta.ip,
+      meta.userAgent,
+      expiresAt,
+      assurance,
+      options.deviceId ?? null,
+    ],
   );
   const { roleKeys, permissions } = await loadPermissions(db, user.id);
   await recordAudit(db, {

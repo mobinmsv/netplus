@@ -9,6 +9,8 @@ import { formatDate } from "../../lib/format";
 import type { AuditEvent } from "../../lib/types";
 import { EmptyPanel, ErrorPanel, LoadingPanel, PageHeader, StatCard, StatusBadge } from "../../components/common";
 import { WorkingHoursPanel } from "../../components/WorkingHoursPanel";
+import { SecurityPosturePanel } from "../../components/SecurityPosturePanel";
+import { TrustedDevicesPanel } from "../../components/TrustedDevicesPanel";
 
 interface Summary {
   failedLogins24h: number;
@@ -222,6 +224,8 @@ export function SecurityPage() {
         }
       />
       <WorkingHoursPanel canWrite={canWrite} />
+      <SecurityPosturePanel />
+      <TrustedDevicesPanel canWrite={canWrite} />
       <div className="dashboard-grid">
         <StatCard label="ورود ناموفق ۲۴ ساعت" value={digits(summary.data?.failedLogins24h ?? 0)} tone={(summary.data?.failedLogins24h ?? 0) > 0 ? "warning" : "default"} hint="شامل رمز نادرست و کد دومرحله‌ای نادرست" />
         <StatCard label="حساب‌های قفل‌شده" value={digits(summary.data?.lockedAccounts ?? 0)} tone={(summary.data?.lockedAccounts ?? 0) > 0 ? "danger" : "default"} />

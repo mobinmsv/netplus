@@ -1,0 +1,82 @@
+{
+  "capturedAt": "2026-12-07T14:21:12.0684852Z",
+  "host": {
+    "os": "Microsoft Windows 11 Pro",
+    "build": "22000",
+    "elevated": false
+  },
+  "defender": {
+    "AMServiceEnabled": true,
+    "AntivirusEnabled": true,
+    "AntispywareEnabled": true,
+    "RealTimeProtectionEnabled": true,
+    "BehaviorMonitorEnabled": true,
+    "IoavProtectionEnabled": true,
+    "OnAccessProtectionEnabled": true,
+    "IsTamperProtected": true,
+    "AntivirusSignatureVersion": "1.463.566.0",
+    "AntivirusSignatureAge": 5,
+    "NISEnabled": true
+  },
+  "defenderPreferences": {
+    "DisableRealtimeMonitoring": false,
+    "EnableControlledFolderAccess": 0,
+    "EnableNetworkProtection": 0,
+    "AttackSurfaceReductionRules_Ids": null,
+    "AttackSurfaceReductionRules_Actions": null
+  },
+  "firewallProfiles": [
+    {
+      "Name": "Domain",
+      "Enabled": 1,
+      "DefaultInboundAction": 0,
+      "DefaultOutboundAction": 0,
+      "LogBlocked": 0,
+      "LogAllowed": 0
+    },
+    {
+      "Name": "Private",
+      "Enabled": 1,
+      "DefaultInboundAction": 0,
+      "DefaultOutboundAction": 0,
+      "LogBlocked": 0,
+      "LogAllowed": 0
+    },
+    {
+      "Name": "Public",
+      "Enabled": 1,
+      "DefaultInboundAction": 0,
+      "DefaultOutboundAction": 0,
+      "LogBlocked": 0,
+      "LogAllowed": 0
+    }
+  ],
+  "netplusFirewallRules": [
+    {
+      "name": "NetPlus Beta (TCP 18020)",
+      "direction": "Inbound",
+      "action": "Allow",
+      "enabled": true,
+      "profile": "Any",
+      "protocol": "TCP",
+      "localPort": "18020"
+    },
+    {
+      "name": "NetPlus Server (TCP 18020)",
+      "direction": "Inbound",
+      "action": "Allow",
+      "enabled": true,
+      "profile": "Domain, Private",
+      "protocol": "TCP",
+      "localPort": "18020"
+    }
+  ],
+  "defenderOperationalLog": [
+    {
+      "LogName": "Microsoft-Windows-Windows Defender/Operational",
+      "IsEnabled": true,
+      "RecordCount": 15698
+    }
+  ],
+  "note": "Read-only. This is not an EDR integration or a ransomware guarantee."
+}

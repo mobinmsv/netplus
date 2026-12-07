@@ -94,7 +94,7 @@ Parallel quick win: P-032 touches only CI/release docs and can run alongside the
 | P-025 | Real GeoIP database acceptance (SEC-003) | DB-IP Lite or MaxMind data + attribution | operator uploads DB-IP Lite (CC BY 4.0) or GeoLite2 under its terms |
 | P-026 | Live SMTP/webhook delivery (OPS-007) | operator credentials or local sink | SMTP creds or MailHog/smtp4dev; delivery/retry evidence |
 | P-027 | Physical mobile/authenticator acceptance (REF-013/AUTH-010) | devices | real passkey, mobile session, IME/touch |
-| P-033 | Advanced Security parity epic (REF-014) | component cards + runtime baseline | P-002/P-010/P-030/P-031/P-016 merge; P-024 |
+| P-033 | Advanced Security parity epic (REF-014) | 2026-12-07: SEC-005 trusted browsers tested (software key, no attestation); SEC-006 Defender status and SEC-007 firewall readback are control-plane-host only | EDR vendor/tenant/detection+response, firewall enforcement/scheduler, hardware attestation and lab apply/rollback evidence |
 | P-065 | Full parity audit (REF-019) | P-024 + all rows | independent row-by-row evidence audit |
 
 ## Hot-file ownership

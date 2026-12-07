@@ -1,0 +1,153 @@
+{
+  "capturedAt": "2026-12-07T15:02:11.913Z",
+  "host": {
+    "os": "Windows 11 Pro",
+    "build": "22000",
+    "elevated": false
+  },
+  "endpointProtection": {
+    "available": true,
+    "source": "windows-defender",
+    "scope": "control-plane-host",
+    "state": "degraded",
+    "checkedAt": "2026-12-07T15:02:11.913Z",
+    "capabilities": {
+      "readStatus": true,
+      "detect": false,
+      "respond": false,
+      "ransomwareGuarantee": false
+    },
+    "defender": {
+      "amServiceEnabled": true,
+      "antivirusEnabled": true,
+      "antispywareEnabled": true,
+      "realTimeProtectionEnabled": true,
+      "behaviorMonitorEnabled": true,
+      "ioavProtectionEnabled": true,
+      "onAccessProtectionEnabled": true,
+      "tamperProtected": true,
+      "signatureVersion": "1.463.566.0",
+      "signatureAgeDays": 5,
+      "networkInspectionEnabled": true,
+      "controlledFolderAccess": "disabled",
+      "networkProtection": "disabled",
+      "asrRules": [],
+      "exclusions": "not_collected",
+      "runningMode": "Normal",
+      "thirdPartyAv": [
+        {
+          "displayName": "Windows Defender",
+          "productState": 397568
+        }
+      ]
+    },
+    "limitations": [
+      "Read-only Defender status reported by the control-plane host; this is not an EDR integration, detection/response capability or ransomware guarantee.",
+      "Defender exclusions are not collected; other policy details may require elevation.",
+      "No vendor EDR adapter is configured; do not use this status to authorize access."
+    ]
+  },
+  "firewall": {
+    "available": true,
+    "scope": "control-plane-host",
+    "store": "ActiveStore",
+    "checkedAt": "2026-12-07T15:02:11.915Z",
+    "expectedPort": 18020,
+    "managedRuleName": "NetPlus Managed (TCP 18020)",
+    "capabilities": {
+      "readStatus": true,
+      "enforce": false,
+      "schedule": false,
+      "alert": false
+    },
+    "profiles": [
+      {
+        "name": "Domain",
+        "enabled": true,
+        "defaultInbound": "Block",
+        "defaultOutbound": "Allow",
+        "allowInboundRules": true,
+        "allowLocalFirewallRules": true,
+        "logBlocked": false,
+        "logAllowed": false
+      },
+      {
+        "name": "Private",
+        "enabled": true,
+        "defaultInbound": "Block",
+        "defaultOutbound": "Allow",
+        "allowInboundRules": true,
+        "allowLocalFirewallRules": true,
+        "logBlocked": false,
+        "logAllowed": false
+      },
+      {
+        "name": "Public",
+        "enabled": true,
+        "defaultInbound": "Block",
+        "defaultOutbound": "Allow",
+        "allowInboundRules": true,
+        "allowLocalFirewallRules": true,
+        "logBlocked": false,
+        "logAllowed": false
+      }
+    ],
+    "netplusRules": [
+      {
+        "name": "NetPlus Beta (TCP 18020)",
+        "direction": "Inbound",
+        "action": "Allow",
+        "enabled": true,
+        "profiles": [
+          "Any"
+        ],
+        "protocol": "TCP",
+        "localPorts": [
+          "18020"
+        ],
+        "remoteAddresses": [
+          "LocalSubnet"
+        ],
+        "primaryStatus": "OK",
+        "policySource": "Local",
+        "edgeTraversal": "Block"
+      },
+      {
+        "name": "NetPlus Server (TCP 18020)",
+        "direction": "Inbound",
+        "action": "Allow",
+        "enabled": true,
+        "profiles": [
+          "Domain",
+          "Private"
+        ],
+        "protocol": "TCP",
+        "localPorts": [
+          "18020"
+        ],
+        "remoteAddresses": [
+          "Any"
+        ],
+        "primaryStatus": "Inactive",
+        "policySource": "Local",
+        "edgeTraversal": "Block"
+      }
+    ],
+    "drift": [
+      "firewall_logging_disabled:Domain",
+      "firewall_logging_disabled:Private",
+      "firewall_logging_disabled:Public",
+      "managed_rule_missing",
+      "duplicate_allow_rules",
+      "rule_profile_any_or_public:NetPlus Beta (TCP 18020)",
+      "rule_remote_any:NetPlus Server (TCP 18020)",
+      "rule_inactive_current_profile:NetPlus Server (TCP 18020)"
+    ],
+    "limitations": [
+      "Read-only effective firewall readback on the control-plane host. This service never opens, closes or edits a rule at runtime and does not enforce policy.",
+      "Drift is on-demand only; there is no scheduler, history or alerting.",
+      "Only rules whose display name starts with NetPlus are inspected; a foreign allow rule on the same port is not discovered.",
+      "Domain GPO and local administrator edits can change effective policy after the read; installer/lab apply/rollback requires elevation and an explicit -Execute."
+    ]
+  }
+}

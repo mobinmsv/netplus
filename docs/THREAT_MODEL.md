@@ -84,3 +84,37 @@ See `docs/PHASE6_RDP_DEVICE_REDIRECTION.md`.
 ## Review status
 
 No independent penetration test has been completed. This model is a living engineering document, not a certification. Any claim of production security requires the open findings in `docs/SECURITY_FINDINGS.md` to be closed or explicitly accepted by the operator.
+
+## Phase 6 advanced security surfaces (2026-12-07)
+
+Scope adds trusted browsers, endpoint-protection status, Windows Firewall
+readback, and the Phase 5 WebRTC/print/shared-folder channels. These are
+**control-plane views and optional controls**, not a claim of EDR, firewall
+enforcement, OS isolation or ransomware protection.
+
+| Threat | New surface | Mitigation / status | Residual |
+|---|---|---|---|
+| Stolen session cookie | Trusted browser, portal, Electron | Trusted browser requires a non-extractable P-256 proof in addition to the `np_device` bearer identifier; the cookie alone never skips MFA; sessions are bound to `device_id`; revocation kills device sessions/sockets; Secure + HttpOnly + SameSite=Lax, path-scoped to `/api/v1/auth`, default off | A stolen cookie jar plus a compromised same-origin/XSS context can sign; cloned browser profiles are not cryptographically detectable (no ECDSA counter/attestation); LAN HTTP disables the feature |
+| Trusted-device enrollment by a stale session | Device registration | MFA-assured session + ≤10-minute recent-auth window; policy default off; cap per user; registration/verification is challenge-response; no device row without a valid signature | No hardware attestation; a compromised browser at enrollment time can register |
+| Device revocation race | Login assertion vs admin revoke | Device row `FOR UPDATE`; challenge consumed atomically; revocation revokes `auth_sessions` by `device_id` and closes in-process WS; next request fails | An already-open socket on another control-plane process is not force-closed without pub/sub |
+| Passkey/recovery persistence after reset | WebAuthn/recovery | Admin password reset/suspend deletes passkeys and unused recovery codes; passkey enrollment and recovery-code regeneration require recent auth; MFA disable already requires TOTP | Existing sessions on other instances are DB-revoked, not socket-broadcast |
+| False “Defender protected” / EDR spoofing | Endpoint status | Read-only `Get-MpComputerStatus`/`Get-MpPreference`/SecurityCenter2; report `AMRunningMode`, signature age, CFA/NP/ASR, third-party AV presence; no detection or response claim | A compromised host can report healthy; exclusions require elevation; Defender status is not an EDR tenant/integration; ransomware guarantee remains BLOCKED |
+| Firewall drift / false enforcement | Firewall readback | On-demand effective profile/NetPlus-rule readback; broad Any/Public profiles, port mismatch, disabled profiles/rules and missing rules are drift; no runtime mutation API; installer/lab script requires elevation and explicit rollback | GPO precedence/local admin edits; no scheduler/alert/history; display-name rules are spoofable; “enforcement” is not claimed |
+| WebRTC media bypass / TURN credential leak | WebRTC bridge | Signaling on authenticated owner socket; VP8 bridge default off; media is DTLS-SRTP; static ICE env; no data-channel input; 2-bridge cap; WS fallback | Media bypasses server recording/bitrate policy; TURN credentials are static env, not ephemeral; no WAN/TURN/cross-browser matrix |
+| Untrusted print PDF inline | Print to PDF | Generated locally by the helper; `%PDF-` check; one-time transfer; `application/pdf` inline + nosniff; page/size caps | No AV/DLP/content scan; arbitrary app print dialog/virtual printer remains BLOCKED |
+| Shared-folder content | Shared folders | Server-side blob store, ACLs/grants/admin override, quota, hash, inert preview allow-list, audit; no client path reaches the filesystem | No built-in AV/DLP/content scan, drive mapping/WebDAV, grant-editing UI or secure erase |
+| Privacy of observation/recording | Sessions | Observer notice and owner stop; opt-in frame recording with audit/retention | Recording has no in-session recording indicator; “no shadowing/recording” is no longer true |
+| Audit tampering | All security events | Structured org-scoped audit with actor/IP/UA/object; device/posture actions audit; no secrets/signatures/keys | Table is mutable by DB role; no WORM/hash chain/SIEM export; audit failures on some paths are swallowed |
+
+### Phase 6 security evidence bar
+
+- SEC-005 stays **PARTIAL**: software P-256 key + bearer identifier, default
+  off, no attestation/hardware validation; never “device-bound” or
+  “stolen-cookie-proof”.
+- SEC-006 stays **PARTIAL/BLOCKED for EDR parity**: Defender status readback on
+  this host only; no vendor adapter, tenant, detection or response validation.
+- SEC-007 stays **PARTIAL**: on-demand readback/drift and a lab/installer
+  apply/rollback script; no runtime port opening, scheduler, alerting or GPO
+  orchestration.
+- REF-014 stays **BLOCKED** as an aggregate Advanced Security parity claim until
+  every component has evidence and E3 items exist.
