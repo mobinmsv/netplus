@@ -1,5 +1,28 @@
 # Next executable action
 
+## ENF-009 / REF-016 multi-user RDS lab (2026-12-07)
+
+- Booted `NP-LAB-BASE` (Windows Server 2022 Eval, Desktop Experience) at 2 GB
+  (dynamic 1.5-3 GB) from the already-applied offline image; first logon
+  installed `RDS-RD-Server`, rebooted once, and stage 2 wrote
+  `C:\NetPlusLab\READY.txt` + `lab-state.json` (ok=true, RDS Installed, WinRM
+  up, IP 172.27.40.44).
+- Created two throwaway local users (`labuser1`, `labuser2`; creds in the
+  git-ignored `.data/windows-lab/lab-users-credentials.txt`) in Remote Desktop
+  Users; launched two `mstsc` sessions from the host.
+- `qwinsta` captured two concurrent independent sessions:
+  `rdp-tcp#0 labuser1 2 Active` and `rdp-tcp#1 labuser2 3 Active`; the RDS
+  grace key appeared on the first session. Evidence:
+  `.data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt` (git-ignored).
+- `clean-os` checkpoint created 2026-12-07 03:35; VM cleanly Off afterwards.
+- Honest limits: Windows Server 2022 **Evaluation** + RDS **grace**, no CALs,
+  single standalone host with no deployment/broker, two users, no per-user app
+  isolation. ENF-009/REF-016 stay **BLOCKED** and are lab `TESTED (eval grace)`,
+  never VERIFIED.
+- Next: production parity still needs RDS CALs and a real deployment; the lab is
+  now available for authorized TSplus runtime comparison and for wiring the
+  NetPlus agent into a real multi-user host.
+
 ## HOST-009 host-agent MSI service lifecycle acceptance (2026-12-07)
 
 - `scripts/windows/test-host-agent-service.ps1` ran the full lifecycle once in an

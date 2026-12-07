@@ -7,6 +7,21 @@ Scope: this workstation (`MOBIN`), the existing Hyper-V VM `NP-LAB-BASE`, and th
 Supersedes the 2026-12-03 snapshot; git history retains that earlier detailed pass.
 Related: `.project-state/BLOCKERS.md` (B-01), `docs/ENVIRONMENT.md`, `research/reports/TSPLUS_WORKFLOWS.md`, `docs/LICENSING_REQUIREMENTS.md`, `docs/PARITY_ROADMAP.md` (P-006/P-020/P-023).
 
+## 0a. Update 2026-12-07 — lab booted, RDS-ready, two sessions shown (evaluation grace only)
+
+This **supersedes the "never booted / not usable" verdict in §0 below.**
+
+- The offline WIM apply had already completed on 2026-12-05 (`PREPARE_WIM_EXIT=0`, index 2, VHDX 8.57 GB allocated) and a `pre-first-boot-2026-12-05` checkpoint existed; the §0 text that says Windows is not installed is stale.
+- On 2026-12-07 the VM was started with **2 GB** startup memory (dynamic 1.5–3 GB). First logon installed `RDS-RD-Server`, rebooted once, and stage 2 wrote `C:\NetPlusLab\READY.txt` and `lab-state.json` (`ok=true`, `rdsFeature=Installed`, WinRM Running, IP `172.27.40.44`).
+- **Two concurrent independent RDP sessions** were established from the host and captured with `qwinsta`:
+  - `rdp-tcp#0 labuser1 2 Active`
+  - `rdp-tcp#1 labuser2 3 Active`
+  - the RDS grace registry key appeared on the first session (`graceKeyPresent=True`).
+  - Evidence (git-ignored): `.data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt`.
+- A `clean-os` checkpoint was created 2026-12-07 03:35 with the RDS role, WinRM and two lab users.
+- **This is evaluation-grade only.** Windows Server 2022 Eval (`status=1`, ~180-day grace, no product key), RDS in grace, **no CALs**. Per `AGENTS.md` this must never be reported as VERIFIED multi-user parity; it is lab `TESTED (eval grace)`.
+- Still missing for parity: RDS CALs / production licensing, an RDS deployment (connection broker) rather than a single standalone host, and per-user application isolation.
+
 ## 0. Current verdict
 
 **The media is verified and the offline image is prepared on paper, but the lab is still not usable.**

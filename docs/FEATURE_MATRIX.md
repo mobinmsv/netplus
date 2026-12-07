@@ -4,7 +4,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 
 > **Important:** runtime TSplus analysis is blocked by the absence of an isolated VM. `VERIFIED`/`TESTED` below describe **our** evidence. `verifiedOrTestedPercent` is not a claim of runtime parity with TSplus.
 
-Generated at: **2026-12-07T02:11:26+03:30**.
+Generated at: **2026-12-07T03:48:39+03:30**.
 
 ## Status legend
 
@@ -70,7 +70,7 @@ Generated at: **2026-12-07T02:11:26+03:30**.
 | ENF-006 | NTFS ACL / filesystem restrictions and Open/Save dialog safety | TSplus Remote Access | P1 | **IN_PROGRESS** | 005-application-isolation | docs/APPCONTAINER_ISOLATION.md; tests/windows/appcontainer.test.ts (outside read/write denied); tests/windows/isolation.test.ts (6 passed)<br>⚠ Only AppContainer launches provide a per-session file boundary; the lab ACL-only fallback shares the user SID; Open/Save dialogs and same-user access outside the directory remain unverified |
 | ENF-007 | Job Object process-tree lifecycle cleanup | TSplus Remote Access | P1 | **IMPLEMENTED** | 006-windows-host-agent | Job Object kill-on-close plus taskkill fallback<br>⚠ Job object is not a security boundary; real forced-exit test pending |
 | ENF-008 | Application-only capture does not show unrelated windows | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Real capture filtered to launched PID window<br>⚠ A child process with its own window is not included; complex apps may be incompatible |
-| ENF-009 | Multi-user independent Windows sessions with RDS licensing | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | —<br>⚠ No RDS/VM lab; no licensing bypass |
+| ENF-009 | Multi-user independent Windows sessions with RDS licensing | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | docs/WINDOWS_LAB_STATUS.md; .data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt (git-ignored)<br>⚠ No RDS CALs or production licensing; single standalone session host with no RDS deployment/connection broker; two users only; no per-user application isolation; not VERIFIED multi-user parity |
 | ENF-010 | VM isolation for high-risk apps | TSplus Remote Access | P1 | **DISCOVERED** | 005-application-isolation | —<br>⚠ Design not implemented |
 | HOST-001 | Host enrollment with one-time token and Ed25519 key | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Real host enrolled; private key stays local and is stored at rest rather than plaintext in config<br>⚠ Token shown once; no automatic rotation UI; Windows ACL hardening still installer-dependent |
 | HOST-002 | Agent authenticated WebSocket and reconnect | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Signed handshake; reconnect observed during API restarts; malformed control/input messages are rejected<br>⚠ Single control-plane instance |
@@ -156,7 +156,7 @@ Generated at: **2026-12-07T02:11:26+03:30**.
 | REF-013 | Phone-to-session / mobile app / web app | TSplus Remote Access | P1 | **IN_PROGRESS** | 010-web-client | —<br>⚠ PWA only; no native mobile app/QR flow |
 | REF-014 | Advanced Security IP/geo/trusted device/hours/ransomware/firewall parity | TSplus Advanced Security | P1 | **BLOCKED** | 015-advanced-security | Advanced Security 7.5 product docs |
 | REF-015 | Remote support and server monitoring products | TSplus Remote Access | P1 | **NOT_APPLICABLE** | 025-reference-parity-validation | —<br>⚠ Separate products by design; only integration research remains |
-| REF-016 | Multi-user concurrent Windows sessions / RDS licensing parity | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | — |
+| REF-016 | Multi-user concurrent Windows sessions / RDS licensing parity | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | docs/WINDOWS_LAB_STATUS.md; .data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt (git-ignored)<br>⚠ RDS CALs and production licensing absent; single standalone host; no connection broker/deployment; evaluation terms only |
 | REF-017 | Electron client/admin equivalents | TSplus Remote Access | P1 | **IN_PROGRESS** | 011-electron-client | sandboxed Electron shell (contextIsolation, sandbox, no nodeIntegration) + source E2E; unsigned NSIS/portable built<br>⚠ Code signing, auto-update/rollback, full admin/native multi-window/printing parity and host-agent MSI/service still incomplete |
 | REF-018 | Installers / signed updates / rollback | TSplus Remote Access | P1 | **IN_PROGRESS** | 020-update-system;021-installers | installer/windows/README.md; installer/windows/BUILD_EVIDENCE.md; installer/windows/SHA256SUMS<br>⚠ Unsigned; no clean-VM install, service start/stop, upgrade/rollback, auto-update or Authenticode acceptance |
 | REF-019 | Full parity audit against reference product | TSplus Remote Access | P1 | **BLOCKED** | 025-reference-parity-validation | —<br>⚠ Inventory coverage only; runtime analysis blocked |

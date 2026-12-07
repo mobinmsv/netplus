@@ -193,3 +193,15 @@ Do not treat the installer/authorization matrix as production-ready.
   test. HOST-009 stays BLOCKED.
 - Tests: no new unit tests (the harness is the test); `pnpm test` unchanged at
   589 passed / 2 skipped.
+
+## 2026-12-07 - ENF-009/REF-016 multi-user RDS lab (eval grace)
+
+- Booted NP-LAB-BASE (Server 2022 Eval Desktop Experience) at 2 GB dynamic and
+  completed RDS-RD-Server install via first-logon; READY.txt/lab-state.json ok.
+- Demonstrated two concurrent independent RDP sessions (labuser1 Active,
+  labuser2 Active) captured by qwinsta; RDS grace key present; clean-os
+  checkpoint created; VM cleanly Off.
+- Evidence: .data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt
+  (git-ignored).
+- Honest gaps: evaluation OS + RDS grace, no CALs, single standalone host, two
+  users, no per-user app isolation -> lab TESTED, not VERIFIED.
