@@ -1,5 +1,13 @@
 # Next executable action
 
+## Program plan (2026-12-07)
+
+- Full phased plan for all 38 open matrix rows: `docs/PARITY_EXECUTION_PLAN_FA.md`
+  (phases 0-7, tasks T0.1-T7.5, 38-row coverage table).
+- Next executable tasks: T0.1 (repair the two failing E2E specs) and T0.3
+  (regenerate and reconcile the matrix), then T2.2 (deploy AppLocker in the
+  now-bootable lab VM).
+
 ## ENF-009 / REF-016 multi-user RDS lab (2026-12-07)
 
 - Booted `NP-LAB-BASE` (Windows Server 2022 Eval, Desktop Experience) at 2 GB

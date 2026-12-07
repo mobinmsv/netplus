@@ -10,12 +10,14 @@
 
 **Evidence rule:** a row changes status only with the evidence named in its acceptance field. A UI screen, a schema, a design document or a merged scaffold is not acceptance.
 
+**Status drift:** the per-row states in §1 and the lab notes below are the 2026-12-05 snapshot. Current row states live in `docs/FEATURE_MATRIX.md`; the phased task order lives in `docs/PARITY_EXECUTION_PLAN_FA.md`.
+
 ---
 
 ## 0. Reader contract
 
 - **E0** — implementable on this single Windows 11 host now (code + automated or local real-host evidence; no external service).
-- **E1** — **lab-conditional**, not impossible. The Hyper-V lab VM `NP-LAB-BASE` already exists: Gen2, 2 vCPU, 3 GB startup/min/max, state Off, 50 GB dynamic VHDX (`D:\NetPlusLab\vhdx\NP-LAB-BASE.vhdx`, only ~4 MB allocated), with the Windows Server 2022 Eval ISO attached (`D:\NetPlusLab\media\SERVER_EVAL_x64FRE_en-us.iso`, 4.7 GB, verification JSON present). Windows Server is **not installed** and there is no `clean-os` snapshot yet. Host: Windows 11 Pro 10.0.22000, 7.9 GB RAM total, ~0.8 GB free at last inspection, D: ~45 GB free. Installing Server Eval + snapshotting makes RDS/multi-user, clean-VM acceptance and TSplus runtime work lab-possible; it is constrained by 3 GB guest RAM on a 7.9 GB host, no spare capacity for a second simultaneous VM, and time. Docker is not running.
+- **E1** — **lab-conditional**, now available. `NP-LAB-BASE` runs Windows Server 2022 Evaluation (Desktop Experience, index 2) with `RDS-RD-Server` installed, WinRM up and a `clean-os` checkpoint taken 2026-12-07. Two concurrent independent RDP sessions were demonstrated (`labuser1`, `labuser2`, both Active) in RDS grace. Lab work is limited by the evaluation licence (≈180 days, no CALs) and by 2 GB startup memory (dynamic 1.5–3 GB) on a 7.9 GB host, so run one VM at a time. Docker is not running; a real guacd sidecar still needs setup.
 - **E2** — needs a certificate, signing key, physical device or licensed media/driver. Authenticode needs a **CA-issued** certificate; a self-signed certificate is lab-only and is not a release signature.
 - **E3** — needs an external service, tenant, feed, licence or attribution (IdP/AD, EDR, SMTP credentials or a local sink, DB-IP Lite/MaxMind data, Office, RDS CALs for production).
 - **Effort:** S ≤ 1 day, M ≈ 2–5 days, L ≈ 1–3 weeks, XL > 3 weeks for one focused engineer. These are engineering estimates, not commitments.
@@ -133,9 +135,9 @@ P-001, P-002, P-003, P-004, P-005. The existing `.project-state/PARITY_PROGRAM.m
 | **P-071** | Secured folder sharing: browser shared folder + audit; true client folder mapping needs native/WebDAV | `folders` implementer | `apps/api/src/services/shared-folders.ts` (new), `apps/api/src/routes/shared-folders.ts` (new), `apps/host-agent/src/shared-folder.ts` (new), `apps/web/src/pages/SessionPage.tsx` (folder section, after P-056), migration allocated | P-012 merged; E2 for native mapping | browser upload/download/list; ACL; quota; no drive-letter claim; `REF-007` stays BLOCKED |
 | **P-037** | Adjacent, not counted in 43: backup encryption, retention, scheduling, restore drill | `backup` implementer | `scripts/backup/*`, `apps/api/src/routes/system.ts` (backup section), `docs/BACKUP_RESTORE_GUIDE.md` | P-003 merged (settings pattern) | encrypted dump; retention policy; scheduled task; restore into throwaway DB; no secret in logs |
 
-### Lab-conditional lane — possible after installing Server Eval into NP-LAB-BASE
+### Lab-conditional lane — lab VM now bootable
 
-`NP-LAB-BASE` exists (Gen2, 2 vCPU, 3 GB, Off, 50 GB dynamic VHDX ~4 MB allocated), Server 2022 Eval ISO attached, **no OS installed and no `clean-os` snapshot**. Host 7.9 GB RAM, ~0.8 GB free at inspection, D: ~45 GB free. Install + snapshot is the next step. Matrix rows stay BLOCKED until evidence; "lab-possible" is not "tested".
+`NP-LAB-BASE` runs Windows Server 2022 Evaluation with `RDS-RD-Server`, a `clean-os` checkpoint (2026-12-07) and two lab users. It is evaluation-grade: no CALs, one standalone host, no deployment/connection broker. Host 7.9 GB RAM; keep one VM at a time. Matrix rows stay BLOCKED until evidence; "lab-possible" is not "tested".
 
 | Card | Scope | Lab constraint | Unlock action | Evidence required |
 |---|---|---|---|---|
@@ -510,9 +512,9 @@ Each block gives: current state, exact missing artifact, approach, dependencies/
 - **Effort:** M. **Environment:** E0 + external creds/local sink.
 
 #### REF-004 — Authorized runtime behavioural analysis in isolated Windows VM — BLOCKED
-- **Current:** signed TSplus bootstrappers/hashes verified; static REA evidence only. `NP-LAB-BASE` exists (Gen2, 2 vCPU, 3 GB, Off) with the Server 2022 Eval ISO attached, but Windows Server is not installed and there is no `clean-os` snapshot; no runtime screenshots/workflows/perf.
+- **Current:** signed TSplus bootstrappers/hashes verified; static REA evidence only. `NP-LAB-BASE` now runs Windows Server 2022 Evaluation with a `clean-os` checkpoint (2026-12-07), but TSplus itself has not been installed; no runtime screenshots/workflows/perf.
 - **Missing:** installed/snapshotted Windows Server 2022 eval VM, isolated network, TSplus trial install under its terms, workflow capture, performance baseline.
-- **Approach:** install Server 2022 Desktop Experience into `NP-LAB-BASE`; snapshot `clean-os`; install TSplus trial in the isolated VM; capture documented workflows, settings and perf; do not bypass activation/trial limits; remove the VM/artifacts after analysis. The 3 GB guest on a 7.9 GB host (0.8 GB free at inspection) is tight; use a dedicated machine or free RAM before running the trial.
+- **Approach:** Server 2022 Desktop Experience and the `clean-os` snapshot already exist in `NP-LAB-BASE`; install the TSplus trial in the isolated VM, capture documented workflows, settings and perf; do not bypass activation/trial limits; remove the VM/artifacts after analysis. The 2 GB guest (dynamic 1.5–3 GB) on a 7.9 GB host is tight; keep one VM at a time.
 - **Deps/licence:** Hyper-V, Windows Server eval ISO (already verified), TSplus trial terms.
 - **Ownership:** P-024: `scripts/lab/*`, `research/behavioral-analysis/*`, `research/reports/TSPLUS_RUNTIME_BEHAVIOR.md`.
 - **Acceptance/evidence:** workflow screenshots/video; version/settings recorded; perf numbers; no activation bypass. Matrix moves to VERIFIED for runtime analysis only after this.
@@ -662,7 +664,7 @@ Each block gives: current state, exact missing artifact, approach, dependencies/
 
 | Blocker | Rows affected | Why it blocks | What unblocks | Evidence needed |
 |---|---|---|---|---|
-| **RDS lab is not installed; production CALs** | ENF-009, REF-016, COMP-004, TR-003 real, TR-007 RDP, REF-005 RDP | Multi-user sessions, RDP pixel/input, print/audio/mic/drive channels, Server compatibility | `NP-LAB-BASE` exists but has no OS; install Server 2022 Eval, snapshot `clean-os`, add RDS. Production needs a Server licence + RDS CALs; eval grace is lab-only. 3 GB guest on a 7.9 GB host; no second VM concurrently. | 2 concurrent users; RDP render/input; CAL state; print/audio/mic/drive |
+| **RDS lab is evaluation-only; production CALs** | ENF-009, REF-016, COMP-004, TR-003 real, TR-007 RDP, REF-005 RDP | Multi-user sessions, RDP pixel/input, print/audio/mic/drive channels, Server compatibility | `NP-LAB-BASE` now runs Server 2022 Eval with RDS and a `clean-os` checkpoint; production needs a Server licence + RDS CALs (eval grace is lab-only). 2 GB startup (dynamic 1.5–3 GB) on a 7.9 GB host; one VM at a time. | 2 concurrent users; RDP render/input; CAL state; print/audio/mic/drive |
 | **No guacd/Linux sidecar** | TR-003, REF-005/TR-006/TR-007 RDP, PERF-002 comparison | RDP gateway transport, RDP print/audio/mic/drive | guacd 1.6.x on a Linux sidecar (Docker/WSL/Linux VM), pinned digest, loopback/private only; the Windows lab VM alone is not enough | guacd handshake; real RDP render/input; channel tests |
 | **No CA-issued Authenticode certificate** | HOST-010, REF-018, REF-017, HOST-009 distribution | Signed installers, trusted deployment, SmartScreen | CA-issued OV/EV code-signing certificate and timestamp. A self-signed certificate is lab-only, not a release signature. | `Get-AuthenticodeSignature` Valid; timestamp; clean-VM install |
 | **AppContainer/adversarial lab** | ENF-004, ENF-006 | Full isolation acceptance | P-040 code + install Server Eval in `NP-LAB-BASE`; second identity/desktop or RDS VM | Probe denies file/shell/desktop; cross-user tests |

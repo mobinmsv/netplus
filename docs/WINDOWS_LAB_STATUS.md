@@ -58,6 +58,8 @@ This **supersedes the "never booted / not usable" verdict in §0 below.**
 
 ## 2. Existing VM and disk
 
+> Historical pre-boot snapshot (2026-12-05). The VM has since been booted, RDS installed and `clean-os` created; see §0a. Do not use this table as the current state.
+
 | Item | Verified value |
 |---|---|
 | VM | `NP-LAB-BASE`; **Off**; generation 2; 2 vCPU |
@@ -278,6 +280,8 @@ Evidence files (gitignored `.data/windows-lab/`):
 - `artifact-hashes.txt` — SHA-256 of the lab scripts/templates/docs.
 
 ## 8. Explicit non-claims
+
+> Historical (2026-12-05 pass). The boot, RDS role, `clean-os` checkpoint and two-session evidence are recorded in §0a; the licensing non-claims below still apply.
 
 - The VM has **never booted**; Windows Server, RDS and a `clean-os` checkpoint do **not** exist.
 - No VM was started, no VHDX was partitioned/formatted, no WIM was applied and no snapshot was created in this pass. The elevated operator did mount the lab VHDX to prove access (`Attached=True`) but did not service it; `Mount-DiskImage` was not retried after the `0x80070079` failures.

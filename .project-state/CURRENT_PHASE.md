@@ -1,5 +1,8 @@
 # Current phase
 
+Plan: the phased execution order for all 38 open matrix rows is
+`docs/PARITY_EXECUTION_PLAN_FA.md` (2026-12-07).
+
 Updated: 2026-12-06 (Asia/Tehran)
 
 ## Phase S — Session shadowing (SES-007): TESTED (2026-12-06)
