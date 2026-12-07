@@ -17,7 +17,7 @@
 
 | اقدام | نتیجه |
 |---|---|
-| بازتولید ماتریس | ۱۲۹ ردیف: **۲۰ VERIFIED / ۴۷ TESTED / ۲۷ IMPLEMENTED / ۲۱ IN_PROGRESS / ۱۲ BLOCKED / ۱ DISCOVERED / ۱ N/A**؛ ۵۱٫۹٪ verified-or-tested (پوشش شاهد، نه parity) |
+| بازتولید ماتریس | ۱۲۹ ردیف: **۲۰ VERIFIED / ۴۷ TESTED / ۲۷ IMPLEMENTED / ۲۱ IN_PROGRESS / ۱۲ BLOCKED / ۱ DISCOVERED / ۱ N/A**؛ ۵۱٫۹٪ verified-or-tested (پوشش شاهد، نه parity). ماتریس کامل: `docs/FEATURE_MATRIX.md` و JSON |
 | تست کامل | `pnpm test` → **۷۲۶ passed + ۲ skipped / ۸۸ فایل / ۰ failed** |
 | Typecheck | `pnpm -r typecheck` → سبز |
 | Build | `pnpm --filter @netplus/web build` → سبز |
@@ -28,7 +28,7 @@
 | Production audit | ۰ advisory / ۲۵۳ ورودی production |
 | OSV | ۰ advisory / ۱۸۵ کامپوننت |
 | Backup/restore | dump رمزنگاری‌شدهٔ GPG + restore واقعی: users=8، applications=8، audit=18,355، migrations=13 |
-| Release bundle | بستهٔ منبع HEAD ساخته شد (۶۰ فایل، ۳۵۲,۶۴۲,۱۲۹ بایت، checksums 60/60 OK) اما **dirty** و **unsigned** |
+| Release bundle | بستهٔ منبع HEAD از کامیت تمیز `140fcbae` (۶۰ فایل، ۳۵۲,۶۳۸,۲۴۴ بایت، checksums 60/60 OK)؛ **unsigned**، Electron کهنه، MSI ارسالی ۳۲بیتی |
 | Pentest مستقل | **انجام نشده** (E3؛ T7.1 BLOCKED) |
 
 جزئیات خام: `.data/phase7/`، `docs/evidence/phase6-security-2026-12-07/`، `docs/evidence/phase4-msi-matrix-2026-12-07-green.json`، `docs/evidence/phase5-media-2026-12-07/`.
