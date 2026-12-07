@@ -55,6 +55,7 @@ import { useI18n } from "../lib/i18n";
 import { fitFrame, mapPointerToRemote } from "../lib/remote-pointer";
 import { PcmPlayer, startMicCapture, type MicCapture } from "../lib/pcm-audio";
 import { startWebRtc, type WebRtcClient } from "../lib/webrtc";
+import { createH264Renderer, h264Supported, type H264Renderer } from "../lib/h264-decoder";
 import { SessionFilesDialog } from "../components/SessionFilesDialog";
 import { RemoteAppDesktop } from "../components/RemoteAppDesktop";
 import type { PortalApplication } from "../lib/types";
@@ -237,6 +238,8 @@ export function SessionPage() {
   const pingSentRef = React.useRef<number | null>(null);
   const bytesWindowRef = React.useRef<{ at: number; bytes: number }>({ at: Date.now(), bytes: 0 });
   const frameWindowRef = React.useRef({ at: Date.now(), frames: 0 });
+  const h264RendererRef = React.useRef<H264Renderer | null>(null);
+  const preferH264Ref = React.useRef(false);
   const pendingPointer = React.useRef<{ x: number; y: number } | null>(null);
   const pointerFrame = React.useRef<number | null>(null);
   const pasteWaiterRef = React.useRef<{
@@ -254,6 +257,7 @@ export function SessionPage() {
   const [autoQuality, setAutoQuality] = React.useState(false);
   const [bandwidth, setBandwidth] = React.useState(0);
   const [captureSource, setCaptureSource] = React.useState<CaptureSource | null>(null);
+  const [codec, setCodec] = React.useState<"jpeg" | "webp" | "h264" | null>(null);
   const [quality, setQuality] = React.useState<string>(() => localStorage.getItem("np.quality") ?? "balanced");
   const [clipboardOpen, setClipboardOpen] = React.useState(false);
   const [clipboardText, setClipboardText] = React.useState("");
@@ -331,49 +335,17 @@ export function SessionPage() {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
   }, []);
 
-  const applyFrame = React.useCallback(async (payload: Uint8Array) => {
-    const decoded = decodeAgentFrame(payload);
-    if (!decoded) {
-      const audio = decodeAgentAudio(payload);
-      if (!audio) return;
-      audioPlayerRef.current?.push(audio.payload, audio.header.sampleRate, audio.header.channels, audio.header.encoding);
-      return;
-    }
-    const { header, image } = decoded;
-    if (header.channel === "webcam") {
-      const canvas = webcamCanvasRef.current;
-      if (!canvas) return;
-      if (canvas.width !== header.width || canvas.height !== header.height) {
-        canvas.width = header.width;
-        canvas.height = header.height;
-      }
-      const mime = header.format === "webp" ? "image/webp" : "image/jpeg";
-      const bytes = image.byteOffset === 0 && image.byteLength === image.buffer.byteLength ? image.buffer : image.buffer.slice(image.byteOffset, image.byteOffset + image.byteLength);
-      const bitmap = await createImageBitmap(new Blob([bytes as ArrayBuffer], { type: mime }));
-      const ctx = canvas.getContext("2d", { alpha: false });
-      if (ctx) ctx.drawImage(bitmap, 0, 0, header.width, header.height);
-      bitmap.close();
-      webcamWindowRef.current.frames += 1;
-      const now = Date.now();
-      if (now - webcamWindowRef.current.at >= 1000) {
-        setWebcamFps(Math.round((webcamWindowRef.current.frames * 1000) / (now - webcamWindowRef.current.at)));
-        webcamWindowRef.current = { at: now, frames: 0 };
-      }
-      return;
-    }
+  const presentCanvasFrame = React.useCallback((source: CanvasImageSource, width: number, height: number) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    if (dimensionsRef.current.width !== header.width || dimensionsRef.current.height !== header.height) {
-      dimensionsRef.current = { width: header.width, height: header.height };
-      setDimensions({ width: header.width, height: header.height });
+    if (dimensionsRef.current.width !== width || dimensionsRef.current.height !== height) {
+      dimensionsRef.current = { width, height };
+      setDimensions({ width, height });
     }
-    if (canvas.width !== header.width || canvas.height !== header.height) {
-      canvas.width = header.width;
-      canvas.height = header.height;
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
     }
-    const mime = header.format === "webp" ? "image/webp" : "image/jpeg";
-    const bytes = image.byteOffset === 0 && image.byteLength === image.buffer.byteLength ? image.buffer : image.buffer.slice(image.byteOffset, image.byteOffset + image.byteLength);
-    const bitmap = await createImageBitmap(new Blob([bytes as ArrayBuffer], { type: mime }));
     const ctx = canvas.getContext("2d", { alpha: false });
     if (ctx) {
       ctx.imageSmoothingEnabled = true;
@@ -381,7 +353,7 @@ export function SessionPage() {
       // pixels at header.width × header.height; an explicit destination also
       // prevents a stray sub-rectangle from leaving a permanent black band if
       // a future encoder rounds dimensions differently.
-      ctx.drawImage(bitmap, 0, 0, header.width, header.height);
+      ctx.drawImage(source, 0, 0, width, height);
       if (!firstFrameRef.current) {
         // Do not reveal a black boot frame. Sample a tiny downscaled probe and
         // wait until the app has painted something visible (bounded by the
@@ -415,10 +387,87 @@ export function SessionPage() {
         }
       }
     }
-    bitmap.close();
     frameWindowRef.current.frames += 1;
-    bytesWindowRef.current.bytes += image.byteLength;
   }, []);
+
+  const fallBackFromH264 = React.useCallback(() => {
+    preferH264Ref.current = false;
+    h264RendererRef.current?.close();
+    h264RendererRef.current = null;
+    const preset = QUALITY_PRESETS[localStorage.getItem("np.quality") ?? ""] ?? QUALITY_PRESETS.balanced!;
+    send({ type: "quality", quality: { maxFps: preset.maxFps, quality: preset.quality, scale: preset.scale, preferredFormat: "jpeg" } });
+  }, [send]);
+
+  const applyFrame = React.useCallback(async (payload: Uint8Array) => {
+    const decoded = decodeAgentFrame(payload);
+    if (!decoded) {
+      const audio = decodeAgentAudio(payload);
+      if (!audio) return;
+      audioPlayerRef.current?.push(audio.payload, audio.header.sampleRate, audio.header.channels, audio.header.encoding);
+      return;
+    }
+    const { header, image } = decoded;
+    if (header.channel !== "webcam") {
+      setCodec((current) => (current === header.format ? current : header.format));
+    }
+    if (header.channel === "webcam") {
+      if (header.format === "h264") return;
+      const canvas = webcamCanvasRef.current;
+      if (!canvas) return;
+      if (canvas.width !== header.width || canvas.height !== header.height) {
+        canvas.width = header.width;
+        canvas.height = header.height;
+      }
+      const mime = header.format === "webp" ? "image/webp" : "image/jpeg";
+      const bytes = image.byteOffset === 0 && image.byteLength === image.buffer.byteLength ? image.buffer : image.buffer.slice(image.byteOffset, image.byteOffset + image.byteLength);
+      const bitmap = await createImageBitmap(new Blob([bytes as ArrayBuffer], { type: mime }));
+      const ctx = canvas.getContext("2d", { alpha: false });
+      if (ctx) ctx.drawImage(bitmap, 0, 0, header.width, header.height);
+      bitmap.close();
+      webcamWindowRef.current.frames += 1;
+      const now = Date.now();
+      if (now - webcamWindowRef.current.at >= 1000) {
+        setWebcamFps(Math.round((webcamWindowRef.current.frames * 1000) / (now - webcamWindowRef.current.at)));
+        webcamWindowRef.current = { at: now, frames: 0 };
+      }
+      return;
+    }
+    if (header.format === "h264") {
+      if (!h264Supported()) {
+        fallBackFromH264();
+        return;
+      }
+      if (!h264RendererRef.current) {
+        h264RendererRef.current = createH264Renderer(
+          (frame) => {
+            presentCanvasFrame(frame, frame.displayWidth || frame.codedWidth, frame.displayHeight || frame.codedHeight);
+            frame.close();
+          },
+          (reason) => {
+            if (reason) console.warn("[session] H.264 decoder failed:", reason);
+            fallBackFromH264();
+          },
+        );
+      }
+      // Bytes count on arrival; frames count when a decoded VideoFrame is
+      // actually painted (presentCanvasFrame), not when a packet arrives.
+      bytesWindowRef.current.bytes += image.byteLength;
+      h264RendererRef.current.decode({
+        data: image,
+        key: Boolean(header.key),
+        seq: header.seq,
+        width: header.width,
+        height: header.height,
+      });
+      return;
+    }
+    const mime = header.format === "webp" ? "image/webp" : "image/jpeg";
+    const bytes = image.byteOffset === 0 && image.byteLength === image.buffer.byteLength ? image.buffer : image.buffer.slice(image.byteOffset, image.byteOffset + image.byteLength);
+    const bitmap = await createImageBitmap(new Blob([bytes as ArrayBuffer], { type: mime }));
+    presentCanvasFrame(bitmap, header.width, header.height);
+    bitmap.close();
+    bytesWindowRef.current.bytes += image.byteLength;
+  }, [presentCanvasFrame, fallBackFromH264]);
 
   const drainFrames = React.useCallback(async () => {
     if (decodingRef.current) return;
@@ -443,11 +492,16 @@ export function SessionPage() {
             endedRef.current = false;
             setTransport(message.transport);
             setMediaPolicy(message.policy ?? null);
+            h264RendererRef.current?.close();
+            h264RendererRef.current = null;
+            // Recording stores JPEG stills, so it keeps the JPEG path. The
+            // decoder is proven by the first keyframe, with JPEG fallback.
+            preferH264Ref.current = h264Supported() && message.policy?.recording !== true;
             webrtcClientRef.current?.stop();
             webrtcClientRef.current = null;
             setWebrtcActive(false);
             setWebrtcState(message.webrtc?.available ? "connecting" : "idle");
-            if (message.webrtc?.available && webrtcVideoRef.current && socketRef.current) {
+            if (message.webrtc?.available && !preferH264Ref.current && webrtcVideoRef.current && socketRef.current) {
               void startWebRtc({
                 socket: socketRef.current,
                 availability: message.webrtc,
@@ -477,7 +531,15 @@ export function SessionPage() {
             firstFrameTimerRef.current = window.setTimeout(() => setFirstFrameReady(true), 5000);
             reconnectAttempts.current = 0;
             const preset = QUALITY_PRESETS[quality] ?? QUALITY_PRESETS.balanced!;
-            send({ type: "quality", quality: { maxFps: preset.maxFps, quality: preset.quality, scale: preset.scale, preferredFormat: "jpeg" } });
+            send({
+              type: "quality",
+              quality: {
+                maxFps: preset.maxFps,
+                quality: preset.quality,
+                scale: preset.scale,
+                preferredFormat: preferH264Ref.current ? "h264" : "jpeg",
+              },
+            });
           } else if (message.type === "status") {
             if (message.status === "ended") {
               endedRef.current = true;
@@ -520,6 +582,7 @@ export function SessionPage() {
             setBandwidth(message.bandwidthBps);
             setAutoQuality(message.auto === true);
             if (message.captureSource) setCaptureSource(message.captureSource);
+            setCodec(message.codec ?? null);
           } else if (message.type === "clipboard") {
             setClipboardText(message.text);
             setClipboardOpen(true);
@@ -649,6 +712,8 @@ export function SessionPage() {
       stoppedRef.current = true;
       webrtcClientRef.current?.stop();
       webrtcClientRef.current = null;
+      h264RendererRef.current?.close();
+      h264RendererRef.current = null;
       socketRef.current?.close(1000, "page_unmounted");
       const waiter = pasteWaiterRef.current;
       if (waiter) {
@@ -862,7 +927,15 @@ export function SessionPage() {
     setQuality(next);
     localStorage.setItem("np.quality", next);
     const preset = QUALITY_PRESETS[next] ?? QUALITY_PRESETS.balanced!;
-    send({ type: "quality", quality: { maxFps: preset.maxFps, quality: preset.quality, scale: preset.scale, preferredFormat: "jpeg" } });
+    send({
+      type: "quality",
+      quality: {
+        maxFps: preset.maxFps,
+        quality: preset.quality,
+        scale: preset.scale,
+        preferredFormat: preferH264Ref.current ? "h264" : "jpeg",
+      },
+    });
   };
 
   /**
@@ -1403,6 +1476,11 @@ export function SessionPage() {
           </Badge>
           <div className="hidden items-center gap-3 text-[11px] text-muted-foreground sm:flex">
             <span className="mono">{fps} FPS</span>
+            {codec && (
+              <span className="mono" title={locale === "fa" ? "کدک جریان تصویر" : "Video stream codec"}>
+                {codec === "h264" ? "H.264" : codec.toUpperCase()}
+              </span>
+            )}
             {autoQuality && (
               <span className="mono" title={locale === "fa" ? "کیفیت خودکار تطبیقی" : "Adaptive quality"}>
                 {locale === "fa" ? "خودکار" : "auto"}
@@ -1636,7 +1714,7 @@ export function SessionPage() {
             connected={status === "connected"}
             statusLabel={statusLabel(status, locale)}
             statusTone={statusTone}
-            metrics={{ fps, latency, bandwidth }}
+            metrics={{ fps, latency, bandwidth, codec }}
             quality={quality}
             qualityOptions={qualityOptions}
             onQualityChange={changeQuality}

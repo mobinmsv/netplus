@@ -1,5 +1,24 @@
 # Current phase
 
+## Performance — H.264/WebCodecs transport (2026-12-08): LAB-VERIFIED SLICE
+
+- The default remains JPEG/WS, but a secure-context browser now negotiates
+  H.264/WS. The agent encodes with an operator-installed ffmpeg (x264
+  `ultrafast`, `zerolatency`, baseline, no B-frames, 30-frame IDR, even
+  dimensions); the browser decodes Annex B with WebCodecs and paints the
+  `VideoFrame`. Missing ffmpeg, decoder errors, plain HTTP and recording fall
+  back to JPEG; the codec badge reflects the real agent metrics.
+- Real Chromium on `https://192.168.1.74:8443`: 84 H.264 frames, key + ~51 B
+  deltas, `H.264` badge. Same-app mouse sweep: H.264 42 frames/206,886 B
+  (~33 KB/s) vs JPEG 25 frames/1,462,051 B (~210 KB/s). This is a transport
+  sample, not input-to-photon; no RDP/TSplus claim.
+- Limits: ffmpeg is not bundled (GPL/build licensing is the operator's
+  responsibility); WebCodecs requires TLS (demo uses a self-signed `:8443`
+  terminator); recording stays JPEG-only; WebRTC VP8 remains opt-in; no
+  hardware-encoder or TURN/WAN validation. PERF-002 stays blocked.
+- Evidence: `docs/PERFORMANCE_METHOD.md`, `tests/unit/h264-encoder.test.ts`,
+  this session's real-browser scripts under `.data/phase7-demo/`.
+
 Plan: the phased execution order for all 38 open matrix rows is
 `docs/PARITY_EXECUTION_PLAN_FA.md` (2026-12-07).
 

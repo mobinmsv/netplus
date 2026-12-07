@@ -76,6 +76,7 @@ import {
 import { scanInstalledApplications } from "./inventory.js";
 import { JtiStore } from "./jti-store.js";
 import { clampQuality, parseServerToAgent } from "./control-validation.js";
+import { H264Encoder, findFfmpeg } from "./h264.js";
 import { evaluateAgentIsolationLaunch, evaluateApprovedExecutable } from "./isolation.js";
 import type { IsolationPolicyFile } from "./isolation-policy.js";
 import {
@@ -159,6 +160,17 @@ interface RunningSession {
   audio: AudioCaptureSession | null;
   /** Browser microphone monitor helper (browser -> host speakers, not an app mic). */
   mic: AudioRenderSession | null;
+  /** H.264 encoder for this session; null while the JPEG path is active. */
+  h264: H264Encoder | null;
+  /** Encoder dimensions; a resize recreates the encoder and forces a new IDR. */
+  h264Meta: { width: number; height: number; sourceRect: { x: number; y: number; width: number; height: number } } | null;
+  /** Set only when ffmpeg is missing or the encoder failed for good. */
+  h264Unavailable: boolean;
+  /** Last JPEG fed to the encoder, kept for static-screen keepalive pushes. */
+  h264LastJpeg: Buffer | null;
+  lastH264PushAt: number;
+  /** Format of the last screen frame actually sent. */
+  codec: "jpeg" | "webp" | "h264";
 }
 
 function safeWindowSize(
@@ -359,7 +371,14 @@ export class HostAgent {
     }
   }
 
-  private sendFrame(session: RunningSession, header: Record<string, unknown>, jpeg: Buffer, channel: "screen" | "webcam" = "screen"): void {
+  private sendFrame(
+    session: RunningSession,
+    header: Record<string, unknown>,
+    payload: Buffer,
+    channel: "screen" | "webcam" = "screen",
+    format: "jpeg" | "webp" | "h264" = "jpeg",
+    key = false,
+  ): void {
     if (this.ws?.readyState !== WebSocket.OPEN) return;
     if (this.ws.bufferedAmount > MAX_BUFFERED) return;
     const data = encodeAgentFrame(
@@ -369,15 +388,21 @@ export class HostAgent {
         seq: session.seq++,
         width: Number(header.width),
         height: Number(header.height),
-        format: "jpeg",
+        format,
+        ...(format === "h264" ? { key } : {}),
         capturedAt: Date.now(),
         sourceRect: header.sourceRect as { x: number; y: number; width: number; height: number } | undefined,
         channel,
       },
-      jpeg,
+      payload,
     );
     try {
       this.ws.send(Buffer.from(data), { binary: true });
+      if (channel === "screen") {
+        session.frames++;
+        session.bytes += payload.length;
+        session.codec = format;
+      }
     } catch {
       // Ignore a close race; the next capture tick will resend if the socket is
       // still connected. Frame loss is preferable to an agent crash.
@@ -641,6 +666,7 @@ export class HostAgent {
           session.quality = quality;
           session.lastFrameHash = null;
           session.lastFrameSentAt = 0;
+          if (quality.preferredFormat !== "h264") this.stopH264(session);
         } else {
           // The portal sends its quality preset right after `ready`, before the
           // launched process has a window. Keep the latest value for launch.
@@ -1183,6 +1209,12 @@ export class HostAgent {
         webcam: null,
         audio: null,
         mic: null,
+        h264: null,
+        h264Meta: null,
+        h264Unavailable: false,
+        h264LastJpeg: null,
+        lastH264PushAt: 0,
+        codec: "jpeg",
       };
       this.sessions.set(sessionId, session);
       process?.onExit((code) => {
@@ -1299,7 +1331,9 @@ export class HostAgent {
             // WGC only emits a frame when the window content changes. Do not
             // fall back to screen capture just because this tick has no frame:
             // the browser already has the last frame and the cursor updates
-            // continue on their own timer.
+            // continue on their own timer. H.264 still needs input to flush
+            // the previous access unit.
+            if (session.quality.preferredFormat === "h264") this.pushH264Keepalive(session);
             schedule();
             return;
           }
@@ -1348,10 +1382,13 @@ export class HostAgent {
             schedule();
             return;
           }
+          if (session.quality.preferredFormat === "h264" && this.pushH264(session, result)) {
+            // H.264 frames are counted and sent by the encoder callback.
+            schedule();
+            return;
+          }
           session.lastFrameHash = hash;
           session.lastFrameSentAt = now;
-          session.frames++;
-          session.bytes += result.jpeg.length;
           this.sendFrame(
             session,
             { width: result.width, height: result.height, sourceRect: result.sourceRect },
@@ -1377,7 +1414,8 @@ export class HostAgent {
     void loop();
     session.metricsTimer = setInterval(() => {
       if (session.stopped) return;
-      const fps = session.frames / Math.max(1, (Date.now() - session.metricsAt) / 1000);
+      const elapsedSeconds = Math.max(1, (Date.now() - session.metricsAt) / 1000);
+      const fps = session.frames / elapsedSeconds;
       const width = session.target.kind === "window" ? safeWindowSize(session.target.window, "width", session.sourceRect?.width) : session.target.monitor.width();
       const height = session.target.kind === "window" ? safeWindowSize(session.target.window, "height", session.sourceRect?.height) : session.target.monitor.height();
       this.send({
@@ -1387,8 +1425,9 @@ export class HostAgent {
         encodeMs: Math.round(session.encodeMs),
         width,
         height,
-        bytesPerSecond: session.bytes,
+        bytesPerSecond: Math.round(session.bytes / elapsedSeconds),
         captureSource: session.captureSource,
+        codec: session.codec,
       });
       session.frames = 0;
       session.bytes = 0;
@@ -1533,6 +1572,96 @@ export class HostAgent {
     }
   }
 
+  /**
+   * Queues a captured JPEG for H.264 encoding. Returns false when this frame
+   * must use the JPEG path instead (no encoder, encoder failed, or a resize is
+   * still being applied). The first output of a new encoder is an IDR.
+   */
+  private pushH264(session: RunningSession, result: CaptureResult): boolean {
+    // libx264 requires even dimensions; the ffmpeg scale filter makes the
+    // encoded frame even, so the header must describe those same pixels.
+    const width = result.width - (result.width % 2);
+    const height = result.height - (result.height % 2);
+    if (width < 2 || height < 2) return false;
+    if (session.h264 && session.h264Meta) {
+      if (session.h264Meta.width !== width || session.h264Meta.height !== height) {
+        // x264 needs constant input dimensions; a resized window starts a new
+        // encoder, and its first access unit lets the browser reconfigure.
+        this.stopH264(session);
+      }
+    }
+    if (!session.h264) {
+      if (session.h264Unavailable) return false;
+      const ffmpegPath = findFfmpeg();
+      if (!ffmpegPath) {
+        console.warn("[agent] H.264 requested but ffmpeg was not found; using JPEG (set NETPLUS_FFMPEG_PATH)");
+        session.h264Unavailable = true;
+        session.quality = { ...session.quality, preferredFormat: "jpeg" };
+        return false;
+      }
+      let encoder: H264Encoder | null = null;
+      encoder = new H264Encoder({
+        ffmpegPath,
+        onAccessUnit: (unit) => {
+          if (session.h264 !== encoder || session.stopped) return;
+          const meta = session.h264Meta;
+          if (!meta) return;
+          this.sendFrame(
+            session,
+            { width: meta.width, height: meta.height, sourceRect: meta.sourceRect },
+            unit.data,
+            "screen",
+            "h264",
+            unit.key,
+          );
+        },
+        onFailure: (reason) => {
+          if (session.h264 !== encoder) return;
+          session.h264 = null;
+          session.h264Meta = null;
+          session.h264Unavailable = true;
+          session.quality = { ...session.quality, preferredFormat: "jpeg" };
+          console.warn(`[agent] session ${session.id}: H.264 encoder failed (${reason}); using JPEG`);
+        },
+      });
+      session.h264 = encoder;
+      session.h264Meta = { width, height, sourceRect: result.sourceRect };
+      console.info(`[agent] session ${session.id}: H.264 encoder active (${width}x${height})`);
+    }
+    if (!session.h264.usable) return false;
+    session.h264Meta = { width, height, sourceRect: result.sourceRect };
+    session.h264LastJpeg = result.jpeg;
+    session.lastH264PushAt = Date.now();
+    // Backpressure drops the frame but keeps the encoder; returning true
+    // prevents a JPEG frame from entering the H.264 stream order.
+    session.h264.push(result.jpeg);
+    return true;
+  }
+
+  /**
+   * ffmpeg's image2pipe demuxer needs the next JPEG before it emits the
+   * previous packet, and WGC emits nothing while the window is static. Re-feeding
+   * the last frame at ~10 Hz keeps that pipeline moving without waiting for a
+   * real change; a static screen encodes to tiny P-frames.
+   */
+  private pushH264Keepalive(session: RunningSession): void {
+    if (!session.h264?.usable || !session.h264LastJpeg) return;
+    const now = Date.now();
+    // Keepalive is at most 10-12.5 Hz, and no faster than the chosen preset.
+    const interval = Math.max(80, Math.round(1000 / Math.max(1, Math.min(10, session.quality.maxFps))));
+    if (now - session.lastH264PushAt < interval) return;
+    session.lastH264PushAt = now;
+    session.h264.push(session.h264LastJpeg);
+  }
+
+  private stopH264(session: RunningSession): void {
+    const encoder = session.h264;
+    session.h264 = null;
+    session.h264Meta = null;
+    session.h264LastJpeg = null;
+    if (encoder) encoder.close();
+  }
+
   private async stopSession(sessionId: string, reason: string, killProcess: boolean): Promise<void> {
     const session = this.sessions.get(sessionId);
     if (!session || session.stopped) return;
@@ -1561,6 +1690,7 @@ export class HostAgent {
     const wgc = session.wgc;
     session.wgc = null;
     if (wgc) void wgc.stop();
+    this.stopH264(session);
     this.sessions.delete(session.id);
     this.pendingQuality.delete(session.id);
     this.pendingWindowSize.delete(session.id);

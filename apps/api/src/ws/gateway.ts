@@ -106,7 +106,7 @@ function isValidQuality(value: unknown): value is QualitySettings {
   if (!Number.isInteger(value.maxFps) || (value.maxFps as number) < 1 || (value.maxFps as number) > 120) return false;
   if (!Number.isInteger(value.quality) || (value.quality as number) < 1 || (value.quality as number) > 100) return false;
   if (!inRange(value.scale, 0.1, 1)) return false;
-  return value.preferredFormat === "jpeg" || value.preferredFormat === "webp";
+  return value.preferredFormat === "jpeg" || value.preferredFormat === "webp" || value.preferredFormat === "h264";
 }
 
 const CURSOR_SHAPES = new Set(["arrow", "ibeam", "hand", "sizeall", "sizenesw", "sizens", "sizewe", "wait", "cross", "help", "no"]);
@@ -275,7 +275,9 @@ export async function registerGateway(
                   });
                 }
                 hub.sendBinaryToSessionClients(frame.header.sessionId, bytes);
-              ingestWebRtcFrame(frame.header.sessionId, frame.image);
+                // The WebRTC bridge decodes JPEG; H.264 frames already have a
+                // browser decoder and must not be fed to it.
+                if (frame.header.format !== "h264") ingestWebRtcFrame(frame.header.sessionId, frame.image);
                 // Heartbeat at most every five seconds per session.
                 if (Date.now() - cached.checkedAt > 5_000) {
                   cached.checkedAt = Date.now();
@@ -409,7 +411,7 @@ export async function registerGateway(
                 }
                 await db.query("UPDATE sessions SET last_heartbeat_at=now(), metadata = metadata || $2::jsonb WHERE id=$1", [
                   session.id,
-                  JSON.stringify({ fps: message.fps, encodeMs: message.encodeMs, width: message.width, height: message.height, bytesPerSecond: message.bytesPerSecond, captureSource: message.captureSource ?? null }),
+                  JSON.stringify({ fps: message.fps, encodeMs: message.encodeMs, width: message.width, height: message.height, bytesPerSecond: message.bytesPerSecond, captureSource: message.captureSource ?? null, codec: message.codec ?? "jpeg" }),
                 ]);
                 hub.sendToSessionClients(session.id, {
                   type: "metrics",
@@ -419,6 +421,7 @@ export async function registerGateway(
                   width: message.width,
                   height: message.height,
                   captureSource: message.captureSource,
+                  codec: message.codec,
                   quality: state?.applied,
                   auto: (state?.rung ?? 0) > 0,
                 });
@@ -991,6 +994,7 @@ export async function registerGateway(
           audio: Boolean(policy?.audio),
           microphone: Boolean(policy?.microphone),
           webcam: Boolean(policy?.webcam),
+          recording: Boolean(policy?.sessionRecording),
         },
         ...(webRtcAvailability() ? { webrtc: webRtcAvailability() } : {}),
       } satisfies ServerToClient);

@@ -49,6 +49,11 @@ try {
     fps: summarize("fps"),
     encodeMs: summarize("encodeMs"),
     bytesPerSecond: summarize("bytesPerSecond"),
+    codecs: rows.reduce((counts, row) => {
+      const codec = typeof row.codec === "string" ? row.codec : "unknown";
+      counts[codec] = (counts[codec] ?? 0) + 1;
+      return counts;
+    }, {}),
     note: "Agent-reported metrics; not input-to-photon and not an RDP/TSplus comparison.",
   }, null, 2));
 } finally {

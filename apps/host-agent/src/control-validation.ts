@@ -50,7 +50,7 @@ export const QualitySettingsSchema = z.object({
   maxFps: z.number().int().min(1).max(120),
   quality: z.number().int().min(1).max(100),
   scale: z.number().finite().min(0.1).max(1),
-  preferredFormat: z.enum(["jpeg", "webp"]).optional(),
+  preferredFormat: z.enum(["jpeg", "webp", "h264"]).optional(),
 });
 
 const launchPolicy = z
@@ -230,6 +230,7 @@ export function clampQuality(quality: QualitySettings): QualitySettings {
     maxFps: Math.max(1, Math.min(60, Math.round(quality.maxFps))),
     quality: Math.max(30, Math.min(95, Math.round(quality.quality))),
     scale: Math.max(0.25, Math.min(1, quality.scale)),
-    preferredFormat: "jpeg",
+    // H.264 is only used when the browser asks for it; JPEG stays the default.
+    preferredFormat: quality.preferredFormat === "h264" ? "h264" : "jpeg",
   };
 }

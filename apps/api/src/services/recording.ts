@@ -33,10 +33,14 @@ export interface RecordingFrame {
  */
 export async function recordFrame(
   config: RuntimeConfig,
-  header: { sessionId: string; seq: number; format: "jpeg" | "webp"; capturedAt: number },
+  header: { sessionId: string; seq: number; format: "jpeg" | "webp" | "h264"; capturedAt: number },
   bytes: Uint8Array,
 ): Promise<void> {
   if (!UUID_RE.test(header.sessionId)) return;
+  // Recording stores browser-viewable stills. H.264 is an inter-frame stream
+  // and cannot be written as a .jpg; the browser keeps JPEG when recording is
+  // enabled, and this guard keeps a crafted client from corrupting the archive.
+  if (header.format !== "jpeg" && header.format !== "webp") return;
   const now = Date.now();
   const minGap = Math.max(100, Math.floor(1000 / Math.max(1, config.recordingFps)));
   if (now - (lastWrite.get(header.sessionId) ?? 0) < minGap) return;

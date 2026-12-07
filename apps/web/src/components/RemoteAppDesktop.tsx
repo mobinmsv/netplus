@@ -37,6 +37,7 @@ export interface RemoteAppMetrics {
   fps: number;
   latency: number | null;
   bandwidth: number;
+  codec?: "jpeg" | "webp" | "h264" | null;
 }
 
 interface RemoteAppDesktopProps {
@@ -166,6 +167,7 @@ const COPY = {
     fps: "فریم بر ثانیه",
     latency: "تأخیر",
     bandwidth: "پهنای باند",
+    codec: "کدک جریان تصویر",
     keyboardHint: "ورودی متنی برای صفحه‌های لمسی و صفحه‌کلید مجازی",
     closeKeyboard: "بستن",
   },
@@ -218,6 +220,7 @@ const COPY = {
     fps: "frames per second",
     latency: "latency",
     bandwidth: "bandwidth",
+    codec: "video stream codec",
     keyboardHint: "Text input for touch screens and virtual keyboards",
     closeKeyboard: "Close",
   },
@@ -1499,6 +1502,11 @@ export function RemoteAppDesktop({
         <div className="ms-auto flex min-w-0 items-center gap-1">
           <div className="hidden items-center gap-2 pe-2 text-[10px] text-muted-foreground xl:flex">
             <span className="mono">{digits(Math.round(metrics.fps))} FPS</span>
+            {metrics.codec && (
+              <span className="mono" data-testid="session-codec" title={copy.codec}>
+                {metrics.codec === "h264" ? "H.264" : metrics.codec.toUpperCase()}
+              </span>
+            )}
             <span className="mono">{metrics.latency === null ? "—" : `${digits(metrics.latency)} ms`}</span>
             <span className="mono">{formatBytes(metrics.bandwidth)}/s</span>
           </div>

@@ -202,6 +202,8 @@ export interface SessionMediaPolicy {
   audio: boolean;
   microphone: boolean;
   webcam: boolean;
+  /** Recording is JPEG/WebP only, so the browser keeps the JPEG path when it is on. */
+  recording?: boolean;
 }
 
 /** Binary audio header: uint32 JSON length, JSON header, PCM payload. */
@@ -254,7 +256,7 @@ export type AgentToServer =
   | { type: "pong"; ts: number }
   | { type: "inventory.result"; requestId: string; apps: { name: string; executablePath: string; version: string; publisher: string }[]; scannedAt: string }
   | { type: "session.status"; sessionId: string; status: "launching" | "running" | "disconnected" | "ended" | "failed"; reason?: string; pid?: number; windowTitle?: string }
-  | { type: "session.metrics"; sessionId: string; fps: number; encodeMs: number; width: number; height: number; bytesPerSecond: number; captureSource?: CaptureSource; quality?: QualitySettings; auto?: boolean }
+  | { type: "session.metrics"; sessionId: string; fps: number; encodeMs: number; width: number; height: number; bytesPerSecond: number; captureSource?: CaptureSource; codec?: "jpeg" | "webp" | "h264"; quality?: QualitySettings; auto?: boolean }
   | { type: "session.cursor"; sessionId: string; visible: boolean; x: number; y: number; shape: CursorShape }
   | { type: "session.windowState"; sessionId: string; state: RemoteWindowState }
   | { type: "session.clipboard"; sessionId: string; text: string }
@@ -334,7 +336,12 @@ export interface QualitySettings {
   maxFps: number;
   quality: number;
   scale: number;
-  preferredFormat: "jpeg" | "webp";
+  /**
+   * `h264` asks the agent for an inter-frame H.264 stream decoded with
+   * WebCodecs. The agent falls back to JPEG when it has no encoder; the
+   * browser falls back to JPEG when it cannot decode H.264.
+   */
+  preferredFormat: "jpeg" | "webp" | "h264";
 }
 
 export type ClientToServer =
@@ -380,7 +387,7 @@ export type ServerToClient =
   | { type: "media.state"; channel: MediaChannel; state: "starting" | "active" | "stopped" | "failed"; device?: string; width?: number; height?: number; sampleRate?: number; channels?: number; code?: string }
   | { type: "mic.state"; state: "starting" | "active" | "stopped" | "failed"; code?: string }
   | { type: "status"; status: string; reason?: string }
-  | { type: "metrics"; fps: number; latencyMs: number; bandwidthBps: number; width: number; height: number; captureSource?: CaptureSource; quality?: QualitySettings; auto?: boolean }
+  | { type: "metrics"; fps: number; latencyMs: number; bandwidthBps: number; width: number; height: number; captureSource?: CaptureSource; codec?: "jpeg" | "webp" | "h264"; quality?: QualitySettings; auto?: boolean }
   | { type: "cursor"; visible: boolean; x: number; y: number; shape: CursorShape }
   | { type: "windowState"; state: RemoteWindowState }
   | { type: "clipboard"; text: string }
@@ -410,7 +417,9 @@ export interface FrameHeader {
   seq: number;
   width: number;
   height: number;
-  format: "jpeg" | "webp";
+  format: "jpeg" | "webp" | "h264";
+  /** H.264 only: this access unit is an IDR and can start a decoder. */
+  key?: boolean;
   capturedAt: number;
   /** Screen-space rectangle of the captured window for input mapping diagnostics. */
   sourceRect?: { x: number; y: number; width: number; height: number };

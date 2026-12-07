@@ -1,5 +1,33 @@
 # Next executable action
 
+## Performance slice — H.264/WebCodecs (2026-12-08)
+
+- Implemented H.264 over the authenticated session WebSocket. The browser asks
+  for `preferredFormat: "h264"` only in a secure context and when recording is
+  off; the agent uses an operator-installed ffmpeg (`NETPLUS_FFMPEG_PATH` or
+  PATH) to encode Annex B with x264 `ultrafast`/`zerolatency` (baseline, no
+  B-frames, IDR every 30 frames, even dimensions).
+- WebCodecs decodes in-band SPS/PPS (`avc: { format: "annexb" }`) and draws
+  `VideoFrame` to the existing canvas. Static screens re-feed the last JPEG at
+  ≤12.5 Hz so ffmpeg flushes and a late decoder still gets fresh frames.
+- Fallbacks: no WebCodecs or plain HTTP → JPEG; recording on → JPEG; missing
+  ffmpeg/encoder failure/decoder error → JPEG. The status bar shows the real
+  codec from agent metrics.
+- Evidence: real Chromium over `https://192.168.1.74:8443` showed 84 H.264
+  frames (first two keyframes, delta frames ~51 B) and the `H.264` badge; a
+  scripted mouse sweep measured 42 frames/206,886 B (~33 KB/s) versus JPEG
+  25 frames/1,462,051 B (~210 KB/s) on the same app. Tests: H.264 parser plus a
+  real-ffmpeg encoder test (skipped when ffmpeg is absent); full suite pending
+  in this pass.
+- Limits: ffmpeg is not bundled (licensing is the operator's choice); H.264
+  needs TLS (the demo uses a self-signed `:8443` terminator); WebRTC VP8 remains
+  opt-in and unproven for frame delivery; session recording is JPEG-only; no
+  input-to-photon harness and no RDP/TSplus comparison, so PERF-002 stays
+  BLOCKED/IN_PROGRESS.
+- Next executable: finish the full `pnpm test` run on this change set, commit,
+  and (only with a disposable/elevated lab) exercise the same flow through a
+  trusted TLS reverse proxy and a hardware H.264 encoder.
+
 ## Phase 6 — advanced security / trusted devices / endpoint posture (2026-12-07, partial)
 
 - Delivered as tested slices, not parity:
