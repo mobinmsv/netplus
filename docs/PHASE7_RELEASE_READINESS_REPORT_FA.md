@@ -107,7 +107,7 @@
 
 ## ۶. انتشار و مجوزها
 
-- بستهٔ HEAD ساخته شد: `release/netplus-0.1.0-pre-1466a7d53eb2-20261207T163414Z-phase7-audit`؛ ۶۰ فایل، checksums 60/60 OK، اما dirty tree و unsigned.
+- بستهٔ HEAD از **کامیت تمیز** ساخته شد: `release/netplus-0.1.0-pre-140fcbaefd76-20261207T164835Z-phase7-clean`؛ ۶۰ فایل، ۳۵۲,۶۳۸,۲۴۴ بایت، checksums 60/60 OK، اما unsigned؛ Electron کهنه و MSI ارسالی ۳۲بیتی/قدیمی است.
 - MSI ارسالی `NetPlus-Host-Agent-x64.msi` هنوز artifact قدیمی ۳۲بیتی/پیلود قدیمی است؛ x64 سبز فقط در `.data/installer-build` است.
 - `installer/windows/SHA256SUMS` و manifest با فایل فعلی Beta هم‌خوان نیستند؛ تا بازتولید، توزیع نکنید.
 - Electron artifactها از ۲۰۲۶-۱۲-۰۲ و کهنه‌تر از سورس هستند.

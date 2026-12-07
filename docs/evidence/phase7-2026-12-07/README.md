@@ -30,7 +30,7 @@ node scripts/audit/verify-matrix-evidence.mjs
 - Device key: 1 passed in real Chrome.
 - Backup/restore: encrypted GPG dump restored into `netplus_restore_test`; users=8, applications=8, audit=18,355, migrations=13; test DB dropped; dump deleted.
 - SBOM 185 components / lock `efa0f098…`; production audit 0/253; OSV 0/185.
-- Release bundle: 60 files, 352,642,129 bytes, 60/60 checksums OK, dirty and unsigned.
+- Release bundle: clean commit bundle `netplus-0.1.0-pre-140fcbaefd76-20261207T164835Z-phase7-clean`, 60 files, 352,638,244 bytes, 60/60 checksums OK, unsigned; Electron artifacts stale and the shipped MSI is still 32-bit.
 - Matrix: 129 rows; 20 VERIFIED / 47 TESTED / 27 IMPLEMENTED / 21 IN_PROGRESS / 12 BLOCKED / 1 DISCOVERED / 1 N/A.
 
 ## Limits

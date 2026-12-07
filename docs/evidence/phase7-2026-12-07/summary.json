@@ -42,11 +42,14 @@
     "osvAdvisories": 0
   },
   "releaseBundle": {
+    "cleanBundle": "release/netplus-0.1.0-pre-140fcbaefd76-20261207T164835Z-phase7-clean",
     "files": 60,
-    "bytes": 352642129,
+    "bytes": 352638244,
     "checksums": "60/60 OK",
-    "dirty": true,
-    "authenticode": "NotSigned"
+    "builtFromCleanCommit": true,
+    "authenticode": "NotSigned",
+    "electronArtifactsStale": true,
+    "shippedMsiStale32bit": true
   },
   "verdict": "NOT PRODUCTION READY; lab/internal evaluation only"
 }
