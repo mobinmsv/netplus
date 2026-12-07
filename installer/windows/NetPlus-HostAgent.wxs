@@ -12,14 +12,14 @@
   DPAPI-protected config, and starts the service.
 
   Build with:
-    wix build NetPlus-HostAgent.wxs -ext WixToolset.UI.wixext -d PayloadDir=...
+    wix build NetPlus-HostAgent.wxs -arch x64 -d ProductVersion=0.1.0 -ext WixToolset.UI.wixext -d PayloadDir=...
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
 
   <Package Name="NetPlus Host Agent (BUILD ONLY)"
            Manufacturer="NetPlus"
-           Version="0.1.0"
+           Version="$(var.ProductVersion)"
            UpgradeCode="D4F2A6B8-3C1E-4A7D-8E9F-5B6C7D8E9F01"
            Scope="perMachine"
            InstallerVersion="500"
@@ -97,6 +97,12 @@
                       Stop="both"
                       Remove="uninstall"
                       Wait="yes" />
+      <!-- configure-host-agent.ps1 generates this file at runtime; the MSI
+           must remove it on uninstall even though it is not an installed file. -->
+      <RemoveFile Id="RemoveGeneratedServiceXml"
+                  Directory="SERVICEDIR"
+                  Name="NetPlusHostAgent.xml"
+                  On="uninstall" />
     </Component>
 
     <Component Id="AgentStartMenuComponent" Directory="ProgramMenuDir" Guid="B8D6E4F2-6C3A-4B9D-8E1F-2A3B4C5D6E7F">

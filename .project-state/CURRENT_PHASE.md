@@ -12,6 +12,16 @@ Updated: 2026-12-07 (Asia/Tehran)
 - Local-account separation: `labuser1`/`labuser2` non-admin, medium integrity, no dangerous privileges; cross-profile read/write/delete and System32 write denied (`LOCAL_ACCOUNT_PASS`).
 - VM restored to `clean-os` and left Off; host free 3.32 GB. **Not done:** private desktop/per-user worker, production AppLocker/WDAC, product launch-as-user/credential vault (AUTH-008), AppContainer-in-RDS-VM, COM/Open-Save escape tests, LocalSystem service ACL audit.
 
+## Phase 3 — service/install/update (2026-12-07): PARTIAL / BLOCKED
+
+- **T3.4 MSI:** build script now passes WiX `-arch x64`; WXS takes `ProductVersion` and removes generated `service\NetPlusHostAgent.xml` on uninstall; config directory restricted to SYSTEM/Administrators. Current-payload x64 0.1.0/0.1.1 MSIs built in `.data/installer-build` and statically verified (`x64;1033`, ProgramFiles64Folder, extracted hashes match current source). Checked-in delivery MSI is still the old 32-bit artifact; clean install is **BLOCKED** by host RAM (`0x8007000E` at 1.5/2 GB while browser/agent apps run).
+- **T3.5 Authenticode:** self-signed lab pipeline revalidated (`SIGNED_UNTRUSTED_LAB`, untrusted chain; optional free DigiCert timestamp). Trusted production signing remains **BLOCKED** on a CA-issued certificate; delivery artifacts stay NotSigned.
+- **T3.1 worker:** Session-0 supervisor + per-user worker design and security gates recorded in `docs/SESSION_WORKER_ARCHITECTURE.md`; service config/XML ACLs hardened. No worker implementation was merged; HOST-009 remains BLOCKED.
+- **T3.2 update apply/rollback:** verified staged-update loader + executor core with fake installer/service ports and unit tests; real MSI apply/rollback remains **BLOCKED** on clean VM/x64 install and trusted signing.
+- **T3.3 clean VM matrix:** **BLOCKED** by host memory; VM restored to `clean-os` and Off.
+
+
+
 ## Phase S — Session shadowing (SES-007): TESTED (2026-12-06)
 
 - Migration `012_session_observers.sql` (`session_observers` org-scoped, expiry); `services/session-observer.ts` observer registry + one-time ticket; gateway observer-ticket socket branch; admin CRUD `/api/v1/admin/sessions/:id/shadow`; observer page + owner notice + `shadow.stop`.

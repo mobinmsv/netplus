@@ -175,3 +175,44 @@ interactive desktop.
 - PostgreSQL installation (it is a prerequisite, not bundled);
 - upgrade/rollback;
 - signed or timestamped artifacts.
+
+## Phase 3 rebuild (2026-12-07) — x64 MSI, not installed
+
+Source changes: `build-installers.ps1` now passes `-arch x64` to WiX; the WXS
+takes `ProductVersion` as a build variable and removes the generated
+`service\NetPlusHostAgent.xml` on uninstall; `configure-host-agent.ps1` restricts
+`ProgramData\NetPlusHostAgent` to SYSTEM/Administrators.
+
+The existing `.data\installer-build\staging\host-agent` payload was refreshed
+from the current `apps/host-agent/dist/index.js` (SHA-256
+`43401b57658b88ff641b66f15db373e0e072fdf10527b08ec316a9727ab60de2`) and the
+current `configure-host-agent.ps1` (SHA-256
+`36492a69fa2e7e800ce03766c8f3228ea3b13c37781e6a0f8444e768e3d25cd8`), then two
+MSIs were compiled with WiX 5.0.2 + UI extension 5.0.2:
+
+| Version | Size | SHA-256 |
+|---|---:|---|
+| 0.1.0 | 54,333,915 | `93a4496bf9d6011b38ee5fb15034cd63cff7535359e04c8ba269bafa9613d9fd` |
+| 0.1.1 | 54,333,915 | `77d6d776e454c56e6c2360f26854e8e0c01c6d5e7f717b38cefc2af2275f2fa3` |
+
+Both Summary Templates are `x64;1033`; the decompiled packages contain
+`ProgramFiles64Folder` and `RemoveFile Name="NetPlusHostAgent.xml" On="uninstall"`.
+The delivery artifact `installer\windows\NetPlus-Host-Agent-x64.msi` is still the
+old 32-bit (`Intel;1033`) 2026-12-03 build (`379d0096…`) and must not be used as
+clean-install evidence.
+
+Not done: elevated install/reboot/upgrade/repair/uninstall on a clean VM; API
+reachability from the guest; enrollment. The host could not start `NP-LAB-BASE`
+for this pass (free RAM ~1.8 GB vs 2 GB startup). The MSIs are unsigned
+(`Authenticode NotSigned`); the lab self-signed pipeline is separate and
+untrusted.
+
+Administrative extraction of the 0.1.0 x64 MSI (`msiexec /a … /qn
+TARGETDIR=.data\installer-build\msi-admin-010`) exited 0 and extracted to
+`PFiles64\NetPlus Host Agent` (not `Program Files (x86)`). The extracted
+`host-agent\dist\index.js` SHA-256 is
+`43401b57658b88ff641b66f15db373e0e072fdf10527b08ec316a9727ab60de2` and the
+extracted `scripts\configure-host-agent.ps1` SHA-256 is
+`36492a69fa2e7e800ce03766c8f3228ea3b13c37781e6a0f8444e768e3d25cd8`, exactly the
+current source. No `NetPlusHostAgent.xml` exists before first configure; the
+uninstall rule was verified by decompiling the MSI.

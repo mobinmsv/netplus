@@ -45,6 +45,11 @@ $LogDir = Join-Path $DataDir 'logs'
 $ManifestPath = Join-Path $DataDir 'agent-manifest.json'
 
 New-Item -ItemType Directory -Path $DataDir, $LogDir -Force | Out-Null
+# The service runs as LocalSystem and stores its DPAPI-protected config and
+# private key here. Users must not be able to replace that config; keep the
+# data/log tree writable only by SYSTEM and Administrators.
+& icacls.exe $DataDir /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" | Out-Null
+& icacls.exe $LogDir /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" | Out-Null
 
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 $isAdmin = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)

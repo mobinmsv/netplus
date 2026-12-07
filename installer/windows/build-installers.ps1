@@ -289,7 +289,7 @@ if (-not $SkipCompile) {
   if ($BuildMsi) {
     Write-Step 'Compiling NetPlus-Host-Agent-x64.msi (WiX)'
     $env:DOTNET_ROOT = Split-Path $Dotnet -Parent
-    & $Wix build (Join-Path $PSScriptRoot 'NetPlus-HostAgent.wxs') -ext $WixExt -d "PayloadDir=$agentStage" -o (Join-Path $OutputDir 'NetPlus-Host-Agent-x64.msi')
+    & $Wix build (Join-Path $PSScriptRoot 'NetPlus-HostAgent.wxs') -arch x64 -ext $WixExt -d "PayloadDir=$agentStage" -d "ProductVersion=0.1.0" -o (Join-Path $OutputDir 'NetPlus-Host-Agent-x64.msi')
     if ($LASTEXITCODE -ne 0) { throw 'WiX compilation failed' }
   }
 }

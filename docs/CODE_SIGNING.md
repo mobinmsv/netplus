@@ -66,6 +66,25 @@ trusts the located `signtool.exe`; it does not hash-verify the tool at runtime.
 Provision it from a verified source, prefer an explicit `-SignToolPath`, and
 control `PATH` on signing hosts.
 
+## 2a. Revalidation 2026-12-07 (untrusted lab)
+
+The existing lab PFX and BuildTools `signtool` were used on an **unsigned**
+copy of the portable Node executable (not a catalog-signed Windows binary):
+
+- `-AllowUntrustedLab -SkipTimestamp`: `SIGNED_UNTRUSTED_LAB`, untrusted, not
+  timestamped; `Get-AuthenticodeSignature = UnknownError`.
+- `-AllowUntrustedLab -TimestampUrl http://timestamp.digicert.com`:
+  `SIGNED_UNTRUSTED_LAB`, untrusted, **timestamped=True** with
+  `CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1`; status remains
+  `UnknownError` because the self-signed root is not trusted.
+
+The certificate is absent from CurrentUser/LocalMachine Root and
+TrustedPublisher stores. A catalog-signed Windows binary can show
+`Get-AuthenticodeSignature = Valid` because the catalog signature wins even
+after an embedded lab signature; do not use such a binary as lab evidence.
+Trusted production signing, a public CA chain and release acceptance remain
+**BLOCKED** until a CA-issued certificate exists.
+
 ## 3. Lab certificate (throwaway, NOT trusted)
 
 Generated with:

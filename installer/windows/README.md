@@ -97,10 +97,17 @@ The script:
 # Host-agent MSI
 $env:DOTNET_ROOT = "D:\Desktop\Codes\Projects\netplus\.data\installer-tools\dotnet"
 .data\installer-tools\wix5\wix.exe build installer\windows\NetPlus-HostAgent.wxs `
+  -arch x64 -d ProductVersion=0.1.0 `
   -ext "D:\Desktop\Codes\Projects\netplus\.data\installer-tools\.wix\extensions\WixToolset.UI.wixext\5.0.2\wixext5\WixToolset.UI.wixext.dll" `
   -d "PayloadDir=D:\Desktop\Codes\Projects\netplus\.data\installer-build\staging\host-agent" `
-  -o "D:\Desktop\Codes\Projects\netplus\installer\windows\NetPlus-Host-Agent-x64.msi"
+  -o "D:\Desktop\Codes\Projects\netplus\.data\installer-build\NetPlus-Host-Agent-phase3-0.1.0-x64.msi"
 ```
+
+**2026-12-07:** the checked-in MSI is still the old 32-bit build. A current-payload
+x64 0.1.0/0.1.1 pair was built under `.data/installer-build` and statically
+verified (`x64;1033`, `ProgramFiles64Folder`, current `dist/index.js` and
+`configure-host-agent.ps1` hashes). Do not replace the delivery artifact until
+the clean-VM matrix passes; see `BUILD_EVIDENCE.md`.
 
 ## Server installer design
 
