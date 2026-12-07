@@ -21,10 +21,15 @@ This is the honest scope of P-016:
 ## Apply/rollback core
 
 `loadVerifiedStagedUpdate` re-verifies the signed manifest and re-hashes the
-artifact at apply time; it refuses marker/manifest version mismatch, an installed
+artifact before apply; it refuses marker/manifest version mismatch, an installed
 version different from the staging origin, a rollback target below the manifest
 floor, a missing/foreign artifact and revoked/expired keys. Rejected artifacts
 are quarantined with a reason file.
+
+**Residual:** the executor re-hashes the applied/previous packages immediately
+before every installer operation, but it does not re-check the manifest
+signature/expiry after load. The caller must load immediately before `apply()`
+(or a future adapter must provide a re-verify callback inside the lock).
 
 `UpdateExecutor` is dependency-free and takes an `InstallerRunner` and
 `ServiceController`, so its state machine is tested without running `msiexec`.
