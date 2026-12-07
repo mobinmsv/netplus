@@ -31,10 +31,10 @@ TSplus is a **non-RDS** multi-session product, not an RDS-role deployment.
 4. Farm/gateway is proprietary (Farm Controller + Gateway, API port 19955,
    weighted load balancing, sticky sessions), not Microsoft RD Connection Broker.
    No live migration of an active session is documented.
-5. Runtime analysis remains **BLOCKED_POLICY** in this pass: no trial download or
-   activation. CAL-dependent and production-licence tests are
-   **BLOCKED_EXTERNAL_COST**. A two-server farm/performance run is additionally
-   **BLOCKED_CAPACITY** on the 8 GB host.
+5. Runtime analysis remains **BLOCKED_POLICY** in this pass: no new trial
+   download, installation or activation was performed. CAL-dependent and
+   production-licence tests are **BLOCKED_EXTERNAL_COST**. A two-server
+   farm/performance run is additionally **BLOCKED_CAPACITY** on the 8 GB host.
 
 ## 2. Architecture (documented)
 

@@ -1,0 +1,115 @@
+{
+  "startedAt": "2026-12-07T07:01:52.4352446Z",
+  "host": "MOBIN",
+  "vm": "NP-LAB-BASE",
+  "msi010": "48474e7909d577326e0e9047ebba570e27bdcb85a0628a5b1ade810bda43af3e",
+  "msi011": "ba885ec4089dbaa681c7da7a6f8778ed627812294f391df4d980aa7d09c5c9cd",
+  "cleanRequested": true,
+  "steps": [
+    {
+      "name": "preflight-clean",
+      "ok": true,
+      "detail": "service=False arp=0 root=True programData=False processes=0 cleanRequested=True",
+      "at": "2026-12-07T07:02:05.9815795Z"
+    },
+    {
+      "name": "clean-vm",
+      "ok": true,
+      "detail": "uninstalled= service=False root=False programData=False",
+      "at": "2026-12-07T07:02:06.5996091Z"
+    },
+    {
+      "name": "install-010",
+      "ok": true,
+      "detail": "exit=0 service=True/Stopped/Manual root=True node=True dist=True x86=False sig=NotSigned",
+      "at": "2026-12-07T07:04:20.1661406Z"
+    },
+    {
+      "name": "create-generated-service-xml",
+      "ok": true,
+      "detail": "sentinel written before upgrade",
+      "at": "2026-12-07T07:04:20.3981501Z"
+    },
+    {
+      "name": "reboot-survival",
+      "ok": true,
+      "detail": "service=True/Stopped file=True xml=True",
+      "at": "2026-12-07T07:07:25.8775582Z"
+    },
+    {
+      "name": "upgrade-011",
+      "ok": true,
+      "detail": "exit=0 service=True/Manual versions=0.1.1 xml=True x86=False",
+      "at": "2026-12-07T07:15:52.7207922Z"
+    },
+    {
+      "name": "repair-011",
+      "ok": true,
+      "detail": "exit=0 node=True service=True",
+      "at": "2026-12-07T07:22:09.8910941Z"
+    },
+    {
+      "name": "uninstall-011",
+      "ok": true,
+      "detail": "exit=0 service=False xml=True productResidue=0 residueCount=2 programData=False startMenu=False",
+      "at": "2026-12-07T07:24:53.0154786Z"
+    }
+  ],
+  "ok": true,
+  "preflight": {
+    "arp": [],
+    "processes": [],
+    "service": false,
+    "installRoot": true,
+    "programData": false
+  },
+  "clean": {
+    "installRoot": false,
+    "service": false,
+    "uninstalled": [],
+    "programData": false
+  },
+  "install": {
+    "exit": 0,
+    "distExists": true,
+    "msiSignature": "NotSigned",
+    "serviceStatus": "Stopped",
+    "programFilesX86": false,
+    "installRootExists": true,
+    "nodeExists": true,
+    "serviceExists": true,
+    "serviceStartType": "Manual"
+  },
+  "afterReboot": {
+    "serviceStatus": "Stopped",
+    "fileExists": true,
+    "serviceExists": true,
+    "xmlSentinel": true
+  },
+  "upgrade": {
+    "exit": 0,
+    "xmlSentinel": true,
+    "serviceStartType": "Manual",
+    "serviceExists": true,
+    "x86Root": false,
+    "versions": [
+      "0.1.1"
+    ]
+  },
+  "repair": {
+    "nodeRestored": true,
+    "serviceExists": true,
+    "exit": 0
+  },
+  "uninstall": {
+    "exit": 0,
+    "productResidue": [],
+    "xmlSentinel": true,
+    "programData": false,
+    "serviceExists": false,
+    "startMenu": false,
+    "residueCount": 2
+  },
+  "completedAt": "2026-12-07T07:24:53.0204795Z",
+  "evidenceNote": "Committed copy of the green clean lifecycle run on Server 2022 Evaluation. ok=true; every step passed. Only PowerShell remoting metadata (PSComputerName/RunspaceId/PSShowComputerName) was removed; no secrets."
+}

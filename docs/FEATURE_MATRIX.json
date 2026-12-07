@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T10:41:42+03:30",
+  "generatedAt": "2026-12-07T10:56:26+03:30",
   "referenceProduct": "TSplus Remote Access",
   "referenceVersion": "19.50.0.0 (docs v19)",
   "securityReference": "TSplus Advanced Security 7.5.0.0",
@@ -1018,7 +1018,7 @@
       "e2eTest": "",
       "securityTest": "",
       "acceptance": "2026-12-07: untrusted lab Authenticode pipeline revalidated on an unsigned dummy (SIGNED_UNTRUSTED_LAB, Get-AuthenticodeSignature UnknownError; optional free DigiCert RFC3161 timestamp); current-payload x64 0.1.0/0.1.1 MSIs built and statically verified (x64;1033, ProgramFiles64Folder; generated service XML intentionally retained across upgrades); delivery artifacts remain NotSigned (MSI 379d0096...)",
-      "limitations": "No CA certificate/trusted chain, so no trusted signature; the Server 2022 eval VM MSI clean lifecycle passed every step (green ok=true confirmation pending) but it is not a clean-VM-image or trusted-signing acceptance; delivery artifacts remain NotSigned",
+      "limitations": "No CA certificate/trusted chain, so no trusted signature; the Server 2022 eval VM MSI clean lifecycle passed every step (green ok=true confirmation passed) but it is not a clean-VM-image or trusted-signing acceptance; delivery artifacts remain NotSigned",
       "blocker": "B-07",
       "parity": "Unsigned build only"
     },
@@ -2258,7 +2258,7 @@
       "integrationTest": "",
       "e2eTest": "",
       "securityTest": "",
-      "acceptance": "2026-12-07: Windows Server 2022 Evaluation Desktop installed; RDS-RD-Server in evaluation grace; two concurrent RDP sessions observed with qwinsta; x64 MSI clean lifecycle passed every step on 2026-12-07: install 0.1.0 exit 0, reboot survival, upgrade 0.1.1 (DisplayVersion 0.1.1), repair and uninstall (only the documented generated XML remains); the green ok=true confirmation is pending. A dirty-VM 0.1.0 install had exited 1603 because a newer build was already present, not a clean-install result. NetPlus agent launch/capture/input on Server is NOT TESTED.",
+      "acceptance": "2026-12-07: Windows Server 2022 Evaluation Desktop installed; RDS-RD-Server in evaluation grace; two concurrent RDP sessions observed with qwinsta; x64 MSI clean lifecycle passed every step on 2026-12-07: install 0.1.0 exit 0, reboot survival, upgrade 0.1.1 (DisplayVersion 0.1.1), repair and uninstall (only the documented generated XML remains); the green ok=true confirmation passed. A dirty-VM 0.1.0 install had exited 1603 because a newer build was already present, not a clean-install result. NetPlus agent launch/capture/input on Server is NOT TESTED.",
       "limitations": "Agent/reconnect/service-capture/resource evidence on Server absent; guest ~1-1.5 GiB and host 8 GB; no CALs, broker or production RDS; Datacenter/2025 not run; the matrix is not a pass",
       "blocker": "B-01; B-06",
       "parity": "Partial lab environment"

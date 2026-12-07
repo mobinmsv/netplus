@@ -78,6 +78,5 @@ remains blocked.
 - NetPlus agent on Windows Server, reconnect and resource/stability remain
   **NOT TESTED**. The x64 MSI lifecycle is **PASS (clean lifecycle)** on Server
   2022 Eval: install 0.1.0, reboot survival, upgrade 0.1.1, repair and uninstall
-  all passed; only the documented generated service XML remains. The overall
-  `ok=false` in the first clean file came from the old preflight scoring; a green
-  confirmation is pending.
+  all passed; only the documented generated service XML remains. The green confirmation (`ok=true`) is the primary evidence; the first clean
+  file's `ok=false` came from the old preflight scoring.

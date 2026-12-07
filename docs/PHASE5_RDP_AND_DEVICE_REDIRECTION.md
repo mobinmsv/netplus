@@ -137,7 +137,7 @@ implement them.
 3. **No licensed RDS host exists in this environment.** The FreeRDP acceptance test is opt-in and
    only proves a dead-target TCP failure, not authentication, rendering, input, or
    teardown against a real host. `NP-LAB-BASE` now boots Windows Server 2022 Evaluation with
-   RDS in grace (2026-12-07), but it is a 1 GiB guest, has no NetPlus agent, and has no RDS
+   RDS in grace (2026-12-07), but it is a ~1–1.5 GiB dynamic guest, has no NetPlus agent, and has no RDS
    CALs/broker; production RDS remains `BLOCKED_EXTERNAL_COST`. See
    `docs/WINDOWS_LAB_STATUS.md` and `docs/PHASE4_COMPATIBILITY_BENCHMARK.md`.
 4. **The WebRTC POC is not a product path.** It proves Chromium ↔ Node ICE/STUN/DTLS and a

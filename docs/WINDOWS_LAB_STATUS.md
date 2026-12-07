@@ -13,10 +13,10 @@ Related: `.project-state/BLOCKERS.md` (B-01, B-05, B-06), `docs/PHASE4_COMPATIBI
 - The lab **exists and boots**: Windows Server 2022 Standard Evaluation (Desktop
   Experience), `RDS-RD-Server` installed, WinRM running, two local standard
   users, `clean-os` checkpoint present.
-- It is **not yet a NetPlus agent test bed**: the VM is currently assigned
-  **1 GiB** with ~139 MB free in the guest, and the host has ~1.7 GB free. That
-  is enough for the MSI lifecycle matrix (starting now) but not for a stable
-  agent + capture + browser session.
+- The VM was used for the MSI lifecycle matrix and is now **cleanly Off**
+  (not snapshot-restored). The green run passed all seven steps (`ok=true`).
+  It is **not yet a NetPlus agent test bed**: a live agent/browser session needs
+  a 2 GB guest and API reachability; the guest was ~1–1.5 GiB dynamic.
 - **No RDS CALs, no production Windows Server licence, no connection broker.**
   Two concurrent RDP sessions were demonstrated in evaluation grace on
   2026-12-07 03:44. That is lab evidence only, never licensed multi-user parity.
@@ -54,7 +54,7 @@ Related: `.project-state/BLOCKERS.md` (B-01, B-05, B-06), `docs/PHASE4_COMPATIBI
 | VM | `NP-LAB-BASE`, generation 2, 2 vCPU, dynamic memory |
 | Current memory | Startup **1.5 GB**, min **1.0 GB**, max **3.0 GB**; assigned **1 GiB** |
 | `clean-os` memory | Startup/min/max **3/2/3 GB** (the checkpoint's own config) |
-| State | **Running** for the 2026-12-07 MSI matrix; heartbeat OK |
+| State | **Off** after the 2026-12-07 MSI matrix (clean shutdown; no snapshot restore) |
 | Checkpoints | `pre-first-boot-2026-12-05`, `clean-os` (2026-12-07 03:35) |
 | Disk chain | base `NP-LAB-BASE.vhdx` ~9.2 GB + two AVHDX (~1.6 GB, ~1.1 GB growing) |
 | ISO | `SERVER_EVAL_x64FRE_en-us.iso` attached at SCSI 0/1 |
@@ -108,7 +108,7 @@ Related: `.project-state/BLOCKERS.md` (B-01, B-05, B-06), `docs/PHASE4_COMPATIBI
 | T4.0 | Media/edition inventory and hash check | **VERIFIED** | Server 2022 Eval ISO 5,044,094,976 B, SHA-256 `3E4FA6D8…25325`; WIM 4 images, index 2 installed |
 | T4.1-A | NetPlus agent on Server console, launch/capture/input | **NOT RUN** | Guest ~1–1.5 GiB dynamic with too little free memory at inspection; Node absent; API loopback-only; host RAM low |
 | T4.1-B | Agent reconnect/backoff/revocation | **NOT RUN** | Depends on T4.1-A |
-| T4.1-C | MSI install → reboot → upgrade → repair → uninstall | **PASS (clean lifecycle); green confirmation pending** | Install 0.1.0 exit 0, reboot survival, upgrade 0.1.1 (version 0.1.1), repair, uninstall all passed; only the documented generated XML remains. Dirty-VM 1603 was a pre-existing newer build |
+| T4.1-C | MSI install → reboot → upgrade → repair → uninstall | **PASS (clean lifecycle, green)** | Install 0.1.0 exit 0, reboot survival, upgrade 0.1.1 (version 0.1.1), repair, uninstall all passed; JSON `ok=true`; only the documented generated XML remains. Dirty-VM 1603 was a pre-existing newer build |
 | T4.1-D | 30–60 min one-user resource/stability | **BLOCKED_RESOURCE** | Guest needs ≥2 GB; host needs ≥2.5 GB free |
 | T4.1-E | Standard-user permissions/AppLocker/cross-profile | **PARTIAL (tested Phase 2)** | Event 8004 denial; profile separation; not product launch-as-user |
 | T4.2-A | Two concurrent RDP sessions in eval grace | **TESTED (historical 03:44)** | `rdp-tcp#0 labuser1`, `rdp-tcp#1 labuser2`; do not re-run (§4) |
@@ -151,7 +151,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\lab\preflight.ps1 `
 - `docs/evidence/rds-two-sessions-2026-12-07.txt` — committed copy (no secrets).
 - `scripts/windows/run-host-agent-msi-matrix.ps1` — committed, parameterized MSI matrix.
 - `.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07-clean.json` — clean lifecycle run (all steps pass; `ok=false` only from the old preflight scoring).
-- `.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07-green.json` — green confirmation run (pending).
+- `.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07-green.json` — green confirmation (`ok=true`); committed copy at `docs/evidence/phase4-msi-matrix-2026-12-07-green.json`.
+- `.data/windows-lab/evidence/phase4-final-state.json` — VM Off, no service/ARP, only XML residue, grace key absent, OS eval not extended; committed copy at `docs/evidence/phase4-final-state-2026-12-07.json`.
 - `.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07.json` — dirty-VM attempt (1603 due to pre-existing newer build).
 
 ## 8. Explicit non-claims

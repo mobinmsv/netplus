@@ -214,9 +214,8 @@ state, the x64 0.1.0 install exited 0 (demand-start service, x64 root,
 exited 0 with the service removed and no product-file residue. Only the
 documented generated `service\NetPlusHostAgent.xml` (37 B + directory) remains.
 A dirty-VM first attempt exited 1603 because a newer build was already present;
-that was contamination, not a clean-install failure. The first clean JSON has
-`ok=false` only from the old preflight scoring; a green `ok=true` confirmation is
-pending. Evidence: `.data\windows-lab\evidence\phase4-msi-matrix-2026-12-07-clean.json`
+that was contamination, not a clean-install failure. The green confirmation run has `ok=true`; the earlier clean JSON's `ok=false`
+was only the old preflight scoring. Evidence: `.data\windows-lab\evidence\phase4-msi-matrix-2026-12-07-clean.json`
 and the committed script `scripts\windows\run-host-agent-msi-matrix.ps1`.
 
 Not done: clean-VM-image acceptance (the VM has RDS/lab state), API reachability

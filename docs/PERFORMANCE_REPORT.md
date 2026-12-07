@@ -45,7 +45,7 @@ Browser observation in a Chrome session with balanced preset showed ~13–17 FPS
 
 ## Missing / blocked
 
-- RDP baseline (Microsoft RDP), TSplus HTML5 baseline, and NetPlus RDP/WebRTC modes: **BLOCKED**. A Server 2022 Evaluation VM with RDS in grace now exists, but it is a 1 GiB guest with no authorized TSplus runtime, no CALs/broker and no agent session; the transports are not implemented. See `docs/PHASE4_COMPATIBILITY_BENCHMARK.md`.
+- RDP baseline (Microsoft RDP), TSplus HTML5 baseline, and NetPlus RDP/WebRTC modes: **BLOCKED**. A Server 2022 Evaluation VM with RDS in grace now exists, but it is a ~1–1.5 GiB dynamic guest with no authorized TSplus runtime, no CALs/broker and no agent session; the transports are not implemented. See `docs/PHASE4_COMPATIBILITY_BENCHMARK.md`.
 - Network shaping (latency/loss/bandwidth) and browser decode instrumentation.
 - Multi-user/load and long-duration tests.
 - Hardware encoder, WebRTC congestion control.

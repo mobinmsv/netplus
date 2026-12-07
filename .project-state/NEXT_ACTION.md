@@ -23,10 +23,10 @@
 - **Benchmark:** the honest input-to-software-display harness is designed but
   not implemented/run (`docs/PHASE4_COMPATIBILITY_BENCHMARK.md`). PERF-002 stays
   BLOCKED for the comparative baseline. No photon/WAN/load measurement exists.
-- Next executable: inspect the MSI matrix result; if it passed, update the
-  Phase 3/REF-018/HOST-010 evidence (still unsigned and not agent acceptance).
-  Then either (a) free RAM and run the agent-on-Server console test, or
-  (b) implement the NetPlus-only latency harness and produce raw JSON.
+- Next executable: green MSI JSON confirmed `ok=true`; update Phase 3/REF-018/
+  HOST-010 evidence (still unsigned and not agent acceptance). Then either
+  (a) free RAM and run the agent-on-Server console test, or (b) implement the
+  NetPlus-only latency harness and produce raw JSON.
 
 ## Phase 3 — service/install/update (2026-12-07, partial)
 

@@ -588,7 +588,7 @@ Each block gives: current state, exact missing artifact, approach, dependencies/
 - **Effort:** L. **Environment:** E0 partial; E3 Office.
 
 #### COMP-004 — Windows Server/RDS compatibility — IN_PROGRESS
-- **Current:** Windows Server 2022 Evaluation Desktop installed in `NP-LAB-BASE`; `RDS-RD-Server` in evaluation grace; two concurrent RDP sessions observed; x64 0.1.0→0.1.1 MSI clean lifecycle (install, reboot, upgrade, repair, uninstall) passed every step on 2026-12-07; green `ok=true` confirmation pending. **NetPlus agent launch/capture/input on Server is not tested.** Host 8 GB, guest ~1–1.5 GiB dynamic (not test-ready for a live session); production CALs/broker absent.
+- **Current:** Windows Server 2022 Evaluation Desktop installed in `NP-LAB-BASE`; `RDS-RD-Server` in evaluation grace; two concurrent RDP sessions observed; x64 0.1.0→0.1.1 MSI clean lifecycle (install, reboot, upgrade, repair, uninstall) passed every step on 2026-12-07; green `ok=true` confirmation passed. **NetPlus agent launch/capture/input on Server is not tested.** Host 8 GB, guest ~1–1.5 GiB dynamic (not test-ready for a live session); production CALs/broker absent.
 - **Missing:** agent-on-Server launch/capture/input, reconnect, service lifecycle, resource/stability, Datacenter/2025 editions, production RDS/CALs.
 - **Approach:** when guest memory is raised to 2 GB and the API is reachable on the lab switch (or run the control plane in-guest), run the same launch/capture/input matrix on Server Desktop Experience via the console session (not RDP, to avoid starting a new RDS grace); record OS build, GPU, session type; no licensing bypass. Production CALs are E3.
 - **Deps/licence:** E1 lab (Server Eval) + E3 production CALs.

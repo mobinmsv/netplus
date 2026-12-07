@@ -1,0 +1,50 @@
+{
+  "capturedAt": "2026-12-07T07:26:52.6947910Z",
+  "vm": {
+    "Name": "NP-LAB-BASE",
+    "State": 2,
+    "Uptime": {
+      "Ticks": 13135410000,
+      "Days": 0,
+      "Hours": 0,
+      "Milliseconds": 541,
+      "Minutes": 21,
+      "Seconds": 53,
+      "TotalDays": 0.015203020833333332,
+      "TotalHours": 0.3648725,
+      "TotalMilliseconds": 1313541,
+      "TotalMinutes": 21.89235,
+      "TotalSeconds": 1313.541
+    },
+    "MemoryAssigned": 1073741824,
+    "MemoryDemand": 762314752,
+    "CPUUsage": 4
+  },
+  "guest": {
+    "processCount": 0,
+    "graceKeyPresent": false,
+    "arp": [],
+    "residue": [
+      {
+        "FullName": "C:\\Program Files\\NetPlus Host Agent\\service",
+        "Length": null
+      },
+      {
+        "FullName": "C:\\Program Files\\NetPlus Host Agent\\service\\NetPlusHostAgent.xml",
+        "Length": 37
+      }
+    ],
+    "programData": false,
+    "serviceExists": false,
+    "license": [
+      {
+        "Name": "Windows(R), ServerStandardEval edition",
+        "LicenseStatus": 1,
+        "GracePeriodRemaining": 258743
+      }
+    ],
+    "residueCount": 2
+  },
+  "note": "Read-only final state after the Phase 4 MSI matrix. The VM was not snapshot-restored; clean-os is retained but must not be restored.",
+  "evidenceNote": "Committed copy of the read-only final state after the Phase 4 MSI matrix: VM Off, no NetPlus service/ARP entry/process, only the 37-byte generated XML residue, RDS GracePeriod key absent, Windows Server Eval remaining ~258,743 minutes (not extended). No snapshot restore was used. Only PowerShell remoting metadata was removed; no secrets."
+}

@@ -13,11 +13,11 @@
 | Server editions/media inventory | **VERIFIED** (Server 2022 Eval ISO; index 2 installed) |
 | OS + RDS role capability | **TESTED (evaluation grace, historical)** — two RDP sessions on 2026-12-07 03:44 |
 | NetPlus agent on Windows Server | **NOT RUN** — guest ~1–1.5 GiB dynamic with little free memory, Node absent, API loopback-only |
-| MSI install → reboot → upgrade → repair → uninstall | **PASS (clean lifecycle)** — clean run all steps passed; overall `ok=false` only from the old preflight scoring; green confirmation running |
+| MSI install → reboot → upgrade → repair → uninstall | **PASS (clean lifecycle, green)** — all steps passed; JSON `ok=true`; unsigned |
 | Concurrent NetPlus users | **BLOCKED_PRODUCT** — no per-user session worker (HOST-009) |
 | Production RDS (CALs, broker, deployment) | **BLOCKED_EXTERNAL_COST** |
 | VM-per-app isolation | **BLOCKED_RESOURCE/POLICY** — 8 GB host, nested disabled, snapshot reset forbidden |
-| TSplus runtime comparison | **BLOCKED_POLICY** — trial not downloaded/installed/activated |
+| TSplus runtime comparison | **BLOCKED_POLICY** — bootstrappers downloaded/static verified earlier; not installed, activated or authorized in this pass |
 | TSplus public-doc/static research | **COMPLETE** — cited delta report; no runtime claim |
 | Input-to-display benchmark | **DESIGNED, NOT RUN** — honest software-display boundary; no comparative baseline |
 
@@ -36,7 +36,7 @@ once (disclosed in §4); do not repeat it.
 | Media | Official Server 2022 Eval ISO, 5,044,094,976 B, SHA-256 `3E4FA6D8…25325`; 4 images |
 | Editions on media | Standard/Datacenter, Core/Desktop Experience; **index 2 installed** |
 | Other media | No Server 2025 ISO, no licensed Server media, no Windows 11 Enterprise Eval ISO |
-| VM | `NP-LAB-BASE`, Gen2, 2 vCPU, dynamic 1.5/1.0/3.0 GB, assigned ~1–1.5 GiB, Running |
+| VM | `NP-LAB-BASE`, Gen2, 2 vCPU, dynamic 1.5/1.0/3.0 GB, ~1–1.5 GiB at the matrix run; **Off** after the clean shutdown |
 | Guest | Server 2022 Standard Eval 20348, RDS-RD-Server installed, WinRM, workgroup, no Node |
 | Users | `labuser1`/`labuser2` standard users in Remote Desktop Users; Administrator enabled |
 | Network | Default Switch internal `172.27.32.1/20`; guest `172.27.40.44`; API loopback-only, no 8080 listener |
@@ -60,7 +60,7 @@ once (disclosed in §4); do not repeat it.
 |---|---|---|---|---|
 | C-01 | Agent launch/capture/input on Server console | Install the per-machine MSI **elevated as Administrator**; run a dev agent in the `labuser1` console session; publish `charmap.exe`; launch; click/key | agent log, session row, real JPEG, input sentinel | **NOT RUN** |
 | C-02 | Reconnect/backoff/revocation | Restart API/agent; revoke session; replay ticket | reconnect log, session state, 401/404, audit | **NOT RUN** |
-| C-03 | MSI lifecycle | install 0.1.0 → reboot → upgrade 0.1.1 → repair → uninstall | MSI exit codes, service state, ARP version, file/XML retention | **PASS (clean lifecycle)** — green confirmation pending |
+| C-03 | MSI lifecycle | install 0.1.0 → reboot → upgrade 0.1.1 → repair → uninstall | MSI exit codes, service state, ARP version, file/XML retention | **PASS (clean lifecycle, green)** — `ok=true` |
 | C-04 | Resource/stability, one user | 30–60 min session; sample CPU/RAM/disk/FPS | CSV/JSON counters, process cleanup | **BLOCKED_RESOURCE** |
 | C-05 | Standard-user permissions | AppLocker allow/deny; cross-profile read/write/delete; System32 write | Event 8004, denials, file effects | **PARTIAL (Phase 2)** |
 | C-06 | Two RDP sessions in eval grace | Two users via RDP; `qwinsta`; licence state | session list | **TESTED (historical 03:44; do not re-run)** |
@@ -99,9 +99,9 @@ signature/files check → write a generated service-XML sentinel → reboot → 
 survival → upgrade to 0.1.1 → verify exact version/XML/no x86 root → delete
 `node.exe` and repair → uninstall → verify service/product-file removal and the
 documented XML residue. Raw output:
-`.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07-clean.json` (clean run,
-committed sanitized copy at `docs/evidence/phase4-msi-matrix-2026-12-07-clean.json`)
-and the earlier dirty-VM attempt `phase4-msi-matrix-2026-12-07.json`.
+`.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07-green.json` (green,
+`ok=true`; committed copy at `docs/evidence/phase4-msi-matrix-2026-12-07-green.json`),
+the earlier clean run `...-clean.json` and the dirty-VM attempt `...2026-12-07.json`.
 
 **Pass criteria:** install exit 0 with service, x64 root and node/dist present;
 upgrade exit 0 with `DisplayVersion=0.1.1`; repair restores `node.exe`; uninstall
@@ -120,10 +120,16 @@ process exit 0.
 | repair 0.1.1 | exit 0; deleted `node.exe` restored; service present |
 | uninstall 0.1.1 | exit 0; service removed; no product-file residue; `ProgramData` and Start Menu absent; only the documented generated `service\NetPlusHostAgent.xml` remains (37 B + its directory) |
 
-The run's `ok=false` is **only** because the initial dirty preflight was scored as a
-failure before `-Clean` ran. The script's preflight scoring has been corrected; a
-green confirmation run is in progress. Cite the green JSON once it exists; do not
-call the whole matrix accepted from the `ok=false` file alone.
+The earlier clean run's `ok=false` was **only** because the initial dirty preflight
+was scored as a failure before `-Clean` ran. The script's preflight scoring was
+corrected; the green confirmation run (`phase4-msi-matrix-2026-12-07-green.json`,
+`ok=true`) is the primary acceptance evidence.
+
+**Final state:** the VM was cleanly shut down (no snapshot restore); no NetPlus
+service/ARP entry/process remains, only the documented 37-byte
+`service\NetPlusHostAgent.xml` residue. The RDS `GracePeriod` key is absent and
+the Windows Server Eval licence remaining was ~258,743 minutes (not extended).
+Evidence: `docs/evidence/phase4-final-state-2026-12-07.json`.
 
 **Dirty-VM finding (first attempt):** install-010 exited **1603**. The log says
 "A newer version of NetPlus Host Agent is already installed" at
@@ -202,7 +208,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows\run-host-age
 
 | ID | Class | Fact | Unblocks when |
 |---|---|---|---|
-| P4-RAM | BLOCKED_RESOURCE | Host ~1.7 GB free; guest ~1–1.5 GiB with little free memory; 1.5/2 GB starts can fail `0x8007000E` | Host ≥2.5 GB free, guest 2 GB, one test at a time |
+| P4-RAM | BLOCKED_RESOURCE | Host ~2.5 GB free after the VM shutdown; the guest needs 2 GB and was ~1–1.5 GiB during the matrix | Raise guest to 2 GB with host ≥2.5 GB free (3.5 preferred), one test at a time |
 | P4-DISK | BLOCKED_RESOURCE | `D:` ~10.5–12 GB free; second VM/clone below floor | Free/move ≥15–20 GB |
 | P4-NET | BLOCKED_NETWORK | API loopback-only; no 8080 listener; firewall needs elevation | Bind to lab switch + restricted rule, or run control plane in guest |
 | P4-AGENT | NOT RUN | No NetPlus agent/reconnect/service-capture evidence on Server | C-01/C-02/C-04 complete |

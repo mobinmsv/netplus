@@ -32,10 +32,10 @@ untrusted Authenticode lab are implemented/tested.
   before every installer operation.
 - No real `msiexec`/service adapter is shipped and `index.ts` is not wired:
   real apply/rollback remains **BLOCKED** on trusted signing and a real runner.
-  The clean MSI install/upgrade/repair/uninstall lifecycle now passes on Server
-  2022 Eval (green confirmation pending).
+  The clean MSI install/upgrade/repair/uninstall lifecycle passes on Server
+  2022 Eval (green `ok=true`).
 
-## T3.3 Server 2022 Eval MSI lifecycle — PASS (clean lifecycle); green confirmation pending
+## T3.3 Server 2022 Eval MSI lifecycle — PASS (clean lifecycle, green `ok=true`)
 
 - 2026-12-07: the VM was booted at 1.5 GB. From a verified no-product state, the
   x64 0.1.0 install exited 0 (demand-start service, x64 root, `node.exe`/`dist`
@@ -46,9 +46,8 @@ untrusted Authenticode lab are implemented/tested.
 - The first dirty-VM attempt exited 1603 with "a newer version ... already
   installed"; that was a pre-existing newer build from a partial run, not a
   clean-install failure.
-- The first clean JSON has `ok=false` only because the initial dirty preflight
-  was scored as a failure; the script has been corrected and a green `ok=true`
-  confirmation is pending. Cite the green JSON when it exists.
+- The green confirmation has `ok=true`; the earlier clean JSON's `ok=false` was
+  only the old dirty-preflight scoring. Cite the green JSON as primary evidence.
 - This is **not** a clean-VM-image acceptance, not trusted signing, and not
   agent service capture. Clean in place; never restore `clean-os` (it left the
   RDS grace key absent).
