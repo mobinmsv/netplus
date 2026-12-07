@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T20:14:31+03:30",
+  "generatedAt": "2026-12-07T20:23:08+03:30",
   "referenceProduct": "TSplus Remote Access",
   "referenceVersion": "19.50.0.0 (docs v19)",
   "securityReference": "TSplus Advanced Security 7.5.0.0",
@@ -2048,7 +2048,7 @@
       "referenceProduct": "TSplus Remote Access",
       "referenceEdition": "Trial/Enterprise (documented)",
       "referenceVersion": "19.50.0.0 (docs v19)",
-      "evidence": "backup/restore test verified users/apps/audit/migrations in a throwaway DB",
+      "evidence": "docs/BACKUP_RESTORE_GUIDE.md; scripts/test/backup-restore.ps1; scripts/backup/backup-db.ps1; scripts/backup/restore-db.ps1",
       "feature": "Database backup/restore automation",
       "priority": "P1",
       "spec": "019-backup-recovery",
@@ -2058,8 +2058,8 @@
       "integrationTest": "",
       "e2eTest": "",
       "securityTest": "",
-      "acceptance": "pg_dump, pg_restore and count verification pass",
-      "limitations": "Encryption/retention/scheduled automation still pending",
+      "acceptance": "2026-12-07: plain and encrypted GPG dump -> restore into a throwaway DB -> counts verified (users=8/apps=8/audit=18,355/migrations=13); test DB dropped; no secret in logs",
+      "limitations": "Encryption and -RetainDays exist; scheduled/off-host job, key rotation, RPO/RTO and production DR rehearsal remain absent",
       "blocker": "",
       "parity": "Partial"
     },

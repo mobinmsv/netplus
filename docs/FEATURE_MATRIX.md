@@ -4,7 +4,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 
 > **Important:** runtime TSplus analysis is blocked by the absence of an isolated VM. `VERIFIED`/`TESTED` below describe **our** evidence. `verifiedOrTestedPercent` is not a claim of runtime parity with TSplus.
 
-Generated at: **2026-12-07T20:14:31+03:30**.
+Generated at: **2026-12-07T20:23:08+03:30**.
 
 ## Status legend
 
@@ -133,7 +133,7 @@ Generated at: **2026-12-07T20:14:31+03:30**.
 | OPS-002 | Prometheus metrics | TSplus Remote Access | P1 | **IMPLEMENTED** | 018-monitoring | Live counts emitted<br>⚠ No OpenTelemetry |
 | OPS-003 | Usage reports and CSV export | TSplus Remote Access | P1 | **IMPLEMENTED** | 018-monitoring | Queries real sessions; CSV with BOM<br>⚠ No PDF export |
 | OPS-004 | Configuration export (secrets excluded) | TSplus Remote Access | P1 | **IMPLEMENTED** | 019-backup-recovery | JSON export without hashes/MFA/enrollment tokens<br>⚠ No import yet |
-| OPS-005 | Database backup/restore automation | TSplus Remote Access | P1 | **TESTED** | 019-backup-recovery | backup/restore test verified users/apps/audit/migrations in a throwaway DB<br>⚠ Encryption/retention/scheduled automation still pending |
+| OPS-005 | Database backup/restore automation | TSplus Remote Access | P1 | **TESTED** | 019-backup-recovery | docs/BACKUP_RESTORE_GUIDE.md; scripts/test/backup-restore.ps1; scripts/backup/backup-db.ps1; scripts/backup/restore-db.ps1<br>⚠ Encryption and -RetainDays exist; scheduled/off-host job, key rotation, RPO/RTO and production DR rehearsal remain absent |
 | OPS-006 | Server farm/gateway management | TSplus Remote Access | P1 | **IN_PROGRESS** | 016-gateway;017-server-farm | Host registry/routing works; no gateway redundancy<br>⚠ No central farm sync/live migration |
 | OPS-007 | Alerts and notifications | TSplus Remote Access | P1 | **TESTED** | 018-monitoring | tests/integration/smtp-sink.test.ts; tests/integration/notifications.test.ts<br>⚠ Operator SMTP/webhook credentials are external; no retry/backoff queue or delivery receipts; no DKIM/SPF automation |
 | OPS-008 | Session audit CSV export | TSplus Remote Access | P1 | **IMPLEMENTED** | 018-monitoring | CSV export of session history<br>⚠ No scheduled daily export |
