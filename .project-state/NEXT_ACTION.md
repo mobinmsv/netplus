@@ -1,5 +1,33 @@
 # Next executable action
 
+## Phase 3 — service/install/update (2026-12-07, partial)
+
+- **x64 MSI:** build script passes `-arch x64`; WXS takes `ProductVersion` and
+  removes generated `service\NetPlusHostAgent.xml` on uninstall; config ACL
+  restricted to SYSTEM/Administrators. Current-payload x64 0.1.0/0.1.1 MSIs are
+  in `.data/installer-build` and statically verified (`x64;1033`,
+  `ProgramFiles64Folder`, extracted hashes match current source). The checked-in
+  delivery MSI is still the old 32-bit artifact.
+- **Clean VM matrix:** BLOCKED. `NP-LAB-BASE` is Off; host free RAM is ~0.6–1.8 GB
+  and 1.5/2 GB startup fails with `0x8007000E` while browser/agent apps run.
+  Restore `clean-os` is intact. Run install → reboot → upgrade to 0.1.1 →
+  repair → uninstall when RAM is available; verify `C:\Program Files`, service
+  registration, and removal of the generated XML.
+- **Update apply/rollback:** `apps/host-agent/src/update-apply.ts` re-verifies the
+  signed manifest/artifact, enforces the rollback floor, locks and journals
+  atomically, quarantines rejected artifacts, and tests stop→install→start,
+  installer failure→uninstall+previous MSI, reboot codes and crash recovery with
+  fake ports (39 unit tests). No real `msiexec`/service adapter is shipped; that
+  remains BLOCKED on the clean-VM matrix and trusted signing.
+- **Signing:** self-signed lab pipeline revalidated (`SIGNED_UNTRUSTED_LAB`,
+  untrusted chain; optional free DigiCert RFC3161 timestamp). Trusted production
+  signing remains BLOCKED on a CA-issued certificate; delivery artifacts stay
+  NotSigned.
+- **Per-user worker:** design only (`docs/SESSION_WORKER_ARCHITECTURE.md`);
+  Session-0 supervisor + per-session worker, HMAC pipe, WTS/CreateProcessAsUser,
+  backoff and no Session-0 capture. HOST-009 remains BLOCKED; do not merge a
+  half-wired service.
+
 ## Phase 2 isolation pass (2026-12-07)
 
 - AppContainer adversarial suite **5/5**: only SeChangeNotify, low integrity,

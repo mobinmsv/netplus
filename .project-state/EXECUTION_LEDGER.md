@@ -19,7 +19,7 @@ Rule: a task is complete only with a command output or a committed evidence file
 | T0.1 repair E2E drift | **complete** | commit `0e5a9f7`; desktop-shell 9/9; accessibility 5 passed + 1 gated skip (0 serious/critical axe); portal 1/1 |
 | T0.2 correct stale docs | **complete** | roadmap/lab status/BLOCKERS reconciled 2026-12-07; AGENTS.md counts/claims updated (`512a277`); ACCESSIBILITY_AUDIT session/supplemental evidence updated |
 | T0.3 regenerate and reconcile matrix | **complete** | UI-011 → TESTED with 2026-12-07 evidence; SEC-013 evidence refreshed (stays IN_PROGRESS pending a green scheduled CI run); ENF-005 → TESTED (lab); matrix regenerated: 128 rows, 20 VERIFIED / 44 TESTED / 27 IMPLEMENTED / 14 IN_PROGRESS / 20 BLOCKED / 2 DISCOVERED / 1 N/A, 50.0% verified-or-tested |
-| T0.4 green baseline | **complete** | `pnpm typecheck` exit 0; `pnpm test` exit 0: 77 passed + 1 skipped files, **589 passed + 2 skipped tests** (999.79 s, `.data/phase0-test.log`). After Phase 2 + QR/Electron changes: **607 passed + 2 skipped** across 81 files (80 passed + 1 skipped; 290.97 s, `.data/final-full-test.log`), typecheck green |
+| T0.4 green baseline | **complete** | `pnpm typecheck` exit 0; `pnpm test` exit 0: 77 passed + 1 skipped files, **589 passed + 2 skipped tests** (999.79 s, `.data/phase0-test.log`). After Phase 2 + QR/Electron: **607 passed + 2 skipped** (290.97 s). After Phase 3 update core: **636 passed + 1 environmental timeout + 2 skipped** across 82 files (804 s); the timeout was the FreeRDP probe under RAM pressure, isolated rerun **6 passed + 1 skipped in 194 ms**. Typecheck green |
 
 ### Root causes repaired in T0.1 (real regressions, not weakened tests)
 
@@ -58,6 +58,15 @@ Rule: a task is complete only with a command output or a committed evidence file
 
 Findings: AppContainer alone does not block child processes (Job active-process limit does); a junction to a broadly-readable system file is not an escape (DACL, not path); in-place AppLocker rollback needs a reboot; AppLocker does not govern the built-in Administrator, so standard-user tests are required; Windows exit codes for denied file writes/deletes are unreliable, so acceptance uses filesystem effects.
 
+## Phase 3 — service, install, update (2026-12-07)
+
+| Task | State | Evidence |
+|---|---|---|
+| T3.1 per-user worker | **BLOCKED / design only** | `docs/SESSION_WORKER_ARCHITECTURE.md` (Session-0 supervisor, per-session worker, HMAC pipe, WTS/CreateProcessAsUser, backoff, no Session-0 capture); service XML/config ACL hardened. No worker merged; HOST-009 stays BLOCKED |
+| T3.2 update apply/rollback | **core implemented; real apply BLOCKED** | `apps/host-agent/src/update-apply.ts` + `tests/unit/agent-update-apply.test.ts` (38) and updater load cases (13) = **51 passed**, host-agent typecheck green; re-verifies signed manifest/artifact, rollback floor, atomic state/lock, quarantine, stop→install→start, failure→uninstall+previous MSI, reboot codes, crash recovery. No real msiexec/service apply |
+| T3.3 clean-VM matrix | **BLOCKED** | `NP-LAB-BASE` Off; host free ~0.6–1.8 GB; 1.5/2 GB startup failed `0x8007000E`; D: below clone floor. No install/upgrade/repair/uninstall evidence |
+| T3.4 MSI rebuild | **build done, not delivery/accepted** | x64 `-arch x64`, ProductVersion variable, RemoveFile for generated service XML, current payload; 0.1.0/0.1.1 MSIs built in `.data/installer-build`, admin extraction `x64;1033` + hashes match; checked-in MSI still old 32-bit |
+| T3.5 Authenticode | **lab only; trusted BLOCKED** | self-signed dummy signed (`SIGNED_UNTRUSTED_LAB`, `UnknownError`, no trusted root), optional free DigiCert RFC3161 timestamp; no CA cert/trusted chain |
 
 - Ruling: use the disposable `netplus_e2e_test` server instead of resetting the user's dev admin password — avoids destroying user data; cost if wrong: the a11y E2E does not exercise the dev DB, which it never needed.
 - Ruling: restore documented window chrome instead of rewriting the acceptance tests — tests encode the product contract; cost if wrong: extra UI that the product later decides to remove.
