@@ -19,6 +19,29 @@ The following are the security capabilities identified from official product sco
 9. Session/connection audit and brute-force statistics.
 10. Backup/protection of configuration and security policy.
 
+## Documented security defaults to verify (2026-12-07)
+
+These are vendor-documented behaviours, not observed runtime results:
+
+- **Client-side application command line is enabled by default.** TSplus docs
+  state the application command line can be specified on the client side. This
+  is a security-relevant default that must be tested before claiming equivalence
+  with server-enforced launch authorization.
+- **Logon tickets carry `WinPassword` in the URL query string.** Treat ticket
+  URLs as credentials and avoid logging/referrer leakage.
+- **Secure Sessions is UI customization, not an access boundary.** The vendor
+  says its primary purpose is to customize the interface, not to apply access
+  permissions. The separate Permissions feature edits NTFS/registry/printer
+  ACLs; neither is an OS sandbox.
+- **Multi-session depends on a kernel compatibility updater.** `/updatekernel`
+  applies Windows compatibility updates and requires a valid licence; vendor
+  docs warn that Windows updates can regress a server to two sessions. This is
+  an opaque stability/security dependency.
+- **Advanced Security includes a kernel driver** and its 7.5 changelog lists
+  driver BSOD fixes. Behaviour and isolation effectiveness are unverified.
+- **HTML5 clipboard is text/IME only; microphone is not supported over HTML5**
+  (Webcam Bridge is Enterprise, Windows client, RDP only).
+
 ## Our current implementation status
 
 | Area | Status | Evidence / caveat |
@@ -32,8 +55,8 @@ The following are the security capabilities identified from official product sco
 | Firewall integration | BLOCKED | not attempted; would require explicit authorization |
 | Ransomware/EDR | BLOCKED | no guarantee or integration |
 | Signed updates | BLOCKED | no release/signing pipeline |
-| WebAuthn/passkeys | BLOCKED | not implemented |
-| Session recording/shadowing | BLOCKED | not implemented; no hidden monitoring |
+| WebAuthn/passkeys | IMPLEMENTED | server + UI + Chromium virtual-authenticator E2E; physical authenticator pending (`docs/WEBAUTHN.md`) |
+| Session recording/shadowing | IMPLEMENTED | opt-in throttled recording, admin download, audited read-only observation (`docs`/matrix B-11); not TSplus-equivalent |
 
 ## Security analysis constraints
 

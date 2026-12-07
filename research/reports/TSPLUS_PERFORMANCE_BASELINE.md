@@ -5,8 +5,11 @@
 ## Why
 
 - TSplus trial was downloaded only as signed bootstrappers and not installed.
-- No isolated Windows VM/RDS host exists. Installing/running the proprietary trial on the user's production workstation was not authorized.
-- Meaningful comparison requires equivalent hardware, OS build, resolution, network shaping, workload and security settings.
+- **2026-12-07 update:** an isolated Windows Server 2022 Evaluation VM
+  (`NP-LAB-BASE`) now exists with RDS in evaluation grace, but the TSplus trial
+  is still not installed, downloaded or activated in this pass (policy). A
+  meaningful comparison also requires equivalent hardware, OS build, resolution,
+  network shaping, workload and security settings.
 - REA toolchain check (updated 2026-12-02): skill v42 and CLI 6.7.0 are present; the OpenCode MCP connection was repaired and is connected with 207 tools. No native analysis provider is configured. No TSplus runtime measurement was made. See `research/REA_SETUP_REPORT.md`.
 
 ## What was measured locally instead (NetPlus WebSocket fallback)
