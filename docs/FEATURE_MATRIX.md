@@ -4,7 +4,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 
 > **Important:** runtime TSplus analysis is blocked by the absence of an isolated VM. `VERIFIED`/`TESTED` below describe **our** evidence. `verifiedOrTestedPercent` is not a claim of runtime parity with TSplus.
 
-Generated at: **2026-12-07T03:48:39+03:30**.
+Generated at: **2026-12-07T05:33:31+03:30**.
 
 ## Status legend
 
@@ -21,12 +21,12 @@ Generated at: **2026-12-07T03:48:39+03:30**.
 - BLOCKED: **21**
 - DISCOVERED: **2**
 - IMPLEMENTED: **27**
-- IN_PROGRESS: **15**
+- IN_PROGRESS: **14**
 - NOT_APPLICABLE: **1**
-- TESTED: **42**
+- TESTED: **43**
 - VERIFIED: **20**
 - Total tracked features: **128**
-- Verified or tested: **62** (48.4% of tracked scope)
+- Verified or tested: **63** (49.2% of tracked scope)
 
 ## Matrix
 
@@ -113,7 +113,7 @@ Generated at: **2026-12-07T03:48:39+03:30**.
 | UI-008 | Admin center modules (users/groups/apps/hosts/sessions/audit/security/reports/settings/monitoring) | TSplus Remote Access | P1 | **IMPLEMENTED** | 012-admin-center | All pages call real APIs; build succeeds; manual screenshots<br>⚠ Not all mutations E2E automated; role editor limited |
 | UI-009 | Web portal customization/branding | TSplus Remote Access | P1 | **IMPLEMENTED** | 012-admin-center | docs.tsplus.net/tsplus/webportal-customization<br>⚠ Custom domain and full page templates not implemented |
 | UI-010 | Maintenance mode / announcements | TSplus Remote Access | P1 | **IMPLEMENTED** | 012-admin-center | Maintenance blocks non-super-admin launches; announcement shown<br>⚠ Not E2E tested |
-| UI-011 | Accessibility (keyboard/focus/labels/validation) | TSplus Remote Access | P1 | **IN_PROGRESS** | 024-production-hardening | Axe WCAG 2.2 A/AA: 0 serious/critical on login, admin overview/portal (dark/light, desktop+mobile), dialog focus trap and every admin route including the observer page; the observer warning strip now uses --warning tokens after axe found a real contrast violation<br>⚠ No screen-reader or physical-device audit; the session-canvas keyboard-capture test is stale after the RemoteApp shell change (canvas hidden until the first real frame) and currently fails, so remote keyboard capture is not covered by E2E |
+| UI-011 | Accessibility (keyboard/focus/labels/validation) | TSplus Remote Access | P1 | **TESTED** | 024-production-hardening | Axe WCAG 2.2 A/AA: 0 serious/critical on login, admin overview/portal (dark/light, desktop+mobile), dialog focus trap, session canvas keyboard capture/release and every admin route including the observer page; the session canvas owns the only key handler and Escape releases it; the observer warning strip now uses --warning tokens after axe found a real contrast violation<br>⚠ No screen-reader or physical-device audit; automated axe/keyboard coverage only (E2) |
 | UI-012 | TSplus Web App / PWA native-like client | TSplus Remote Access | P1 | **IMPLEMENTED** | 010-web-client | docs.tsplus.net/tsplus/web-app<br>⚠ Not packaged as store app |
 | SEC-001 | Brute-force protection / progressive lockout | TSplus Advanced Security | P1 | **TESTED** | 015-advanced-security | TSplus Advanced Security docs; local implementation<br>⚠ No global distributed rate limiter/Redis |
 | SEC-002 | IP blocking/allowlist/denylist | TSplus Advanced Security | P1 | **TESTED** | 015-advanced-security | docs/NETWORK_ACCESS_CONTROL.md; migration 011_ip_denials.sql<br>⚠ Not a host firewall; Windows Firewall integration is separate; no connection-flood limiter or honeypot listener yet |
@@ -127,7 +127,7 @@ Generated at: **2026-12-07T03:48:39+03:30**.
 | SEC-010 | Structured audit/security events | TSplus Remote Access | P1 | **TESTED** | 018-monitoring | Denied launches, logins, mutations audited<br>⚠ No SIEM/webhook export yet |
 | SEC-011 | SQL injection / IDOR / auth bypass tests | TSplus Remote Access | P1 | **TESTED** | 024-production-hardening | SQLi login rejected; cross-user session denied; CSRF enforced<br>⚠ No full penetration test |
 | SEC-012 | Signed update verification | TSplus Remote Access | P1 | **TESTED** | 020-update-system | Signed-manifest publish, artifact hash+size verification, pinned key ring with revocation/expiry, admin routes and agent-side updater are implemented and tested<br>⚠ No production release signing key and no real published release, so the end-to-end trust chain is not exercised outside tests |
-| SEC-013 | SBOM and dependency security scan | TSplus Remote Access | P1 | **IN_PROGRESS** | 024-production-hardening | CycloneDX 1.5 SBOM (119 production components, lockfile SHA-256 embedded) + license inventory; pnpm audit --prod reports 0 advisories / 183 production deps at point-in-time<br>⚠ Point-in-time only; no maintained CI CVE programme or independent penetration test |
+| SEC-013 | SBOM and dependency security scan | TSplus Remote Access | P1 | **IN_PROGRESS** | 024-production-hardening | CycloneDX 1.5 SBOM refreshed 2026-12-07 (152 production components, lockfile SHA-256 embedded) + license inventory; .github/workflows/supply-chain.yml gates pnpm audit, OSV and SBOM drift on push/PR/weekly; local run 2026-12-07: audit 0 advisories / 216 production entries, OSV 0 advisories / 152 components, regenerated SBOM diff PASS<br>⚠ No green scheduled GitHub Actions run observed in this session; independent penetration test remains E3; results are point-in-time |
 | SEC-014 | 2FA web portal parity | TSplus Two-Factor Authentication | P1 | **TESTED** | 002-identity-authentication | docs.tsplus.net/tsplus/twofactorauthentication<br>⚠ No SMS/email provider; no AD password change integration |
 | OPS-001 | Health endpoint and agent count | TSplus Remote Access | P1 | **IMPLEMENTED** | 018-monitoring | Live DB + hub health |
 | OPS-002 | Prometheus metrics | TSplus Remote Access | P1 | **IMPLEMENTED** | 018-monitoring | Live counts emitted<br>⚠ No OpenTelemetry |

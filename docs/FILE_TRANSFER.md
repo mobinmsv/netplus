@@ -104,7 +104,7 @@ The API audits `clipboard.files_paste`, `clipboard.files_read` and `clipboard.fi
 | Oversize upload memory/disk DoS | Streaming spool with byte cap, `content-length` pre-check, quota, active count, rate limit | Spool consumes disk until retention; no per-org disk quota |
 | Tampered bytes | SHA-256 from browser checked by API; agent re-checks; download callback checked by API | A malicious browser can send a wrong hash (it fails); SHA-256 is integrity, not authenticity |
 | Untrusted file rendered by the portal | Preview serves only a hard-coded set of text (`text/plain`) and image types, capped at 512 KB, with `nosniff`, `content-disposition: inline` and a sandboxing CSP; HTML/SVG/PDF/Office are never rendered | A malicious image could still exploit a browser decoder bug; the preview is a convenience, not a scanner. Text is shown in a `<pre>` (React-escaped), not as HTML |
-| Malware / data loss prevention | None | **No antivirus, content disarm, DLP or file-type sniffing.** Extension checks (including the preview allow-list) are not content checks. Do not treat this as a security boundary for hostile files. |
+| Malware / data loss prevention | Optional fail-closed external scanner hook on completed uploads: a deployment-provided executable (`clamdscan`, DLP agent) receives the spool path as one argument, no shell; non-zero/timeout/missing binary rejects the transfer and audits `FILE_SCAN_*`. | **No built-in antivirus, content disarm, DLP or file-type sniffing.** The hook is disabled unless configured, and extension checks are not content checks. Do not treat this as a security boundary without a real scanner and an accepted signature policy. |
 | Drive redirection / remote app file dialogs | None | **Not implemented.** Uploads land in an agent-managed per-session folder; the remote app is not given a virtual drive. Open/Save dialogs can still reach whatever the interactive user can reach (B-05). |
 | Multi-user filesystem isolation | None | The agent runs as one interactive user; files are protected by the deployment ACLs, not a per-user OS boundary |
 | Encryption at rest | Spool files are mode `0600` and short-lived; DB stores metadata only | Spool is not encrypted at rest; use BitLocker/volume encryption if required |
@@ -117,7 +117,14 @@ FILE_TRANSFER_DIR=.data/file-transfers
 FILE_TRANSFER_MAX_MB=256
 FILE_TRANSFER_SESSION_QUOTA_MB=1024
 FILE_TRANSFER_RETENTION_MINUTES=60
+# Optional fail-closed scan of completed uploads. The spool path is appended as
+# one argument (no shell). Leave the command empty to disable.
+FILE_TRANSFER_SCAN_COMMAND=
+FILE_TRANSFER_SCAN_ARGS=[]
+FILE_TRANSFER_SCAN_TIMEOUT_SECONDS=60
 ```
+
+The scan hook runs after the SHA-256 check and before the transfer is marked ready. A missing binary, a non-zero exit, an infected verdict or a timeout fails the transfer (HTTP 422 with `FILE_SCAN_UNAVAILABLE`, `FILE_SCAN_REJECTED` or `FILE_SCAN_TIMEOUT`) and records an audit event. Scanner stdout/stderr is never returned or logged because it can contain file content. This is an integration point, not a bundled antivirus; an operator must install and update the scanner.
 
 Host agent: files are stored under `NETPLUS_AGENT_FILE_TRANSFER_ROOT` when set, otherwise `<isolation root>/transfers/<sessionId>/`. If the agent has no transfer root configured, every `session.file` request fails closed with `FILE_TRANSFER_ROOT_UNCONFIGURED`.
 
@@ -129,6 +136,7 @@ Host agent: files are stored under `NETPLUS_AGENT_FILE_TRANSFER_ROOT` when set, 
 - `tests/unit/clipboard-service.test.ts` — paste transfer binding (user/session/host), direction/status, remote path basename, extension and duplicate-path authorization.
 - `tests/unit/agent-control-validation.test.ts` — typed clipboard file messages accepted; empty/oversized/malformed payloads rejected.
 - `tests/unit/file-transfer-token.test.ts` — HMAC round-trip, tamper, wrong secret, expiry, malformed claims.
+- `tests/unit/file-scan.test.ts` — scan hook: disabled pass, zero exit, non-zero rejection, missing binary fail-closed, timeout fail-closed, and a metacharacter filename passed as one argv entry (no shell).
 - `tests/unit/file-transfer-validation.test.ts` — shared filename/path/extension rules.
 - `tests/windows/file-transfer.test.ts` — opt-in real Windows NTFS smoke (`NETPLUS_REAL_FILE_TRANSFER=1`), passed on this host.
 - `tests/windows/clipboard-explorer.test.ts` — opt-in real Windows CF_HDROP acceptance (`NETPLUS_REAL_CLIPBOARD=1`), 3 passed on this host: native write/read round-trip, remote-list filtering against download roots, and a two-file agent-confined list pasted by Explorer into a real folder with content verification. Transcript and foreground limitation: `docs/evidence/clipboard-explorer-acceptance-2026-12-04.md`.
@@ -148,4 +156,4 @@ The acceptance test created two files under `<temp>/transfer-root/session-accept
 
 ## Not complete
 
-No antivirus/content scanning, no drive redirection, no file preview, no resumable/parallel chunk transfer, no cancellation UI, no admin transfer browser, no per-org storage quota, no shared spool for multi-instance control planes, and no physical-device/real-browser E2E of the dialog. The file clipboard does **not** implement image/HTML clipboard formats, does **not** make pasted files appear as a virtual drive, and has **not** been accepted with a literal human/automated Ctrl+V keystroke into a foreground Explorer window in this repository; the real Windows test invokes Explorer's Paste command and verifies the resulting files. Opening a file from a remote application's Open dialog and saving through a Save dialog are still manual paths that use whatever the interactive user can reach (B-05), not a virtual drive.
+The scanner hook ships disabled and is not a bundled antivirus or DLP engine. There is no drive redirection, no virtual drive/drive letter, no per-org storage quota, no shared spool for multi-instance control planes, no admin transfer browser, and no real malware-signature acceptance. The preview is text/image only and is not a content scanner. The file clipboard does **not** implement image/HTML clipboard formats, does **not** make pasted files appear as a virtual drive, and has **not** been accepted with a literal human/automated Ctrl+V keystroke into a foreground Explorer window in this repository; the real Windows test invokes Explorer's Paste command and verifies the resulting files. Opening a file from a remote application's Open dialog and saving through a Save dialog are still manual paths that use whatever the interactive user can reach (B-05), not a virtual drive.

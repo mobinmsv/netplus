@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:8dd01e37-081c-5e4c-a7bc-f0b51c94f1f8",
+  "serialNumber": "urn:uuid:890f2cef-d36c-51c9-ab43-dff4ec5c2f6c",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-05T16:14:47.899Z",
+    "timestamp": "2026-12-06T20:04:24.656Z",
     "tools": [
       {
         "vendor": "NetPlus",
@@ -21,7 +21,7 @@
     "properties": [
       {
         "name": "netplus:pnpmLockSha256",
-        "value": "8dd01e37081cbe4c17bcf0b51c94f1f8747a723dc0d4808b66e3c761d0ed88d9"
+        "value": "890f2cefd36ce1c97b43dff4ec5c2f6c6d1a4f5f9f6e0ff57fb4b99f723aede5"
       },
       {
         "name": "netplus:scope",
@@ -2159,6 +2159,33 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/ldapts@9.3.6",
+      "name": "ldapts",
+      "version": "9.3.6",
+      "purl": "pkg:npm/ldapts@9.3.6",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "description": "LDAP client",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/ldapts/ldapts#readme"
+        }
+      ],
+      "properties": [
+        {
+          "name": "netplus:licenseSource",
+          "value": "pnpm licenses list --json --prod"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/light-my-request@6.8.1",
       "name": "light-my-request",
       "version": "6.8.1",
@@ -3714,6 +3741,33 @@
         {
           "type": "website",
           "url": "https://github.com/mafintosh/stream-shift"
+        }
+      ],
+      "properties": [
+        {
+          "name": "netplus:licenseSource",
+          "value": "pnpm licenses list --json --prod"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/strict-event-emitter-types@2.0.0",
+      "name": "strict-event-emitter-types",
+      "version": "2.0.0",
+      "purl": "pkg:npm/strict-event-emitter-types@2.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ],
+      "description": "Strictly and safely type any EventEmitter-like interface on any object",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/bterlson/typed-event-emitter#readme"
         }
       ],
       "properties": [

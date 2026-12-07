@@ -1,0 +1,62 @@
+# Execution ledger — Phase 0 and Phase 1
+
+Plan: `docs/PARITY_EXECUTION_PLAN_FA.md`
+Started: 2026-12-07 (Asia/Tehran)
+Rule: a task is complete only with a command output or a committed evidence file; status changes are recorded here and in the matrix only with evidence.
+
+## Environment facts (verified)
+
+- Repo `main` at `0e5a9f7` before Phase 0; clean except pre-existing untracked `prompts/`, `skills/`, `docs/TRUTH_PASS_2026-12-05.md`, `scripts/windows/vm-boot-when-safe.ps1`.
+- Node 22.20.0, pnpm 8.6.11, PostgreSQL accepting connections on 5432.
+- Docker daemon is NOT running; WSL2 Ubuntu 22.04 is available.
+- Dev database `netplus` admin password no longer matches `.env`; do not mutate the user's dev DB. Accessibility E2E runs against the disposable seeded `netplus_e2e_test` server (`scripts/test/webauthn-e2e-server.mts`, `localhost:8090`).
+- Preview server `vite preview` on `127.0.0.1:4173` serves the built SPA; it must be restarted after a rebuild if it caches `index.html`.
+
+## Phase 0 — truth and green baseline
+
+| Task | State | Evidence |
+|---|---|---|
+| T0.1 repair E2E drift | **complete** | commit `0e5a9f7`; desktop-shell 9/9 passed; accessibility 5 passed + 1 gated skip (0 serious/critical axe) |
+| T0.2 correct stale docs | in progress | roadmap/lab status/BLOCKERS already reconciled 2026-12-07; AGENTS.md and ACCESSIBILITY_AUDIT still need the new counts |
+| T0.3 regenerate and reconcile matrix | in progress | matrix regenerated in `1c40bb5`; UI-011/SEC-013 evidence still to reconcile after Phase 1 runs |
+| T0.4 green baseline | in progress | `pnpm typecheck` green; full `pnpm test` running, log `.data/phase0-test.log` |
+
+### Root causes repaired in T0.1 (real regressions, not weakened tests)
+
+1. `RemoteAppDesktop` defaulted new sessions to `normal` although docs and tests require edge-to-edge `maximized`.
+2. The local titlebar, layout menu, minimize/close controls and `titlebarBadge` render were dropped by an earlier rewrite; handlers, CSS and copy strings still existed. Restored.
+3. `AUTO_FIT_TO_FRAME` was hard-disabled; docs and acceptance require fixed-size refit. Re-enabled, gated to initial launch before user adjustment.
+4. The fit calculation added one 8 px side while CSS uses an 8 px frame on all four sides; fixed.
+5. The late-aspect-settle fit was blocked by the "initial resize acknowledged" flag; separated it from "auto-fit already done".
+6. The desktop-shell test hardcoded storage key `v2` while the component uses app-scoped `v3`; test now discovers the key instead of hardcoding a version.
+7. The a11y keyboard test used a nonexistent session, so the correctly-hidden-until-first-frame canvas never appeared; it now supplies a mocked authenticated socket with a real JPEG frame. All assertions unchanged.
+
+## Phase 1 — affordable slices
+
+| Task | State | Notes |
+|---|---|---|
+| T1.5 security CI | **verified locally** | `.github/workflows/supply-chain.yml` has audit/OSV/SBOM-diff jobs. 2026-12-07 local: audit PASS 0 advisories/216 prod entries; OSV PASS 0/152; regenerated SBOM diff PASS; docs/SBOM.json refreshed 150→152 (ldapts, strict-event-emitter-types) |
+| T1.8 accessibility | **complete (automated)** | desktop-shell 9/9; accessibility 5 passed + 1 gated skip; supplemental `E2E_A11Y_FULL=1` 15 routes, 0 serious/critical; only known incomplete observer overlay. UI-011 → TESTED, screen reader/physical device remains E2 |
+| T1.3 real guacd | **partial / version-gap evidence** | guacd 1.3.0 + RDP plugin installed from the free Ubuntu archive in WSL; real `select→args` handshake PASS (75 args, printing/audio/mic/drive advertised). The opt-in live test fails because 1.3.0 does not advertise `cert-fingerprints`; the gateway requires guacd 1.6.x certificate pinning. TR-003 stays BLOCKED. No RDP pixel claim |
+| T1.1 file transfer | **scan hook implemented** | quota/retention/cancel/resume/preview already existed; added fail-closed external malware/DLP scan hook (`FILE_TRANSFER_SCAN_*`), unit 6/6, no shell, no stdout leak. Route integration + full regression pending |
+| T1.2 clipboard image/HTML | **not affordable in this slice** | Windows clipboard bridge is explicitly text/CF_HDROP only; image/HTML needs new native formats, protocol fields, size/type policy and a real Windows acceptance test |
+| T1.4 HA | **not affordable in this slice** | no coordination service; two-instance routing/failover is a multi-day change touching gateway hot files |
+| T1.6 QR handoff | **delegated (security core + UI)** | design: opaque 256-bit token, hash-only DB, fragment URL, 120 s TTL, atomic single-use, CSRF, audit, `reconnectSession` policy reuse, no auth bypass; implementer working |
+| T1.7 SAML | **not affordable in this slice** | no SAML SP, signed assertion/audience/replay checks; security-sensitive and larger than one session; real IdP remains E3 |
+| T1.9 Server/RDS compatibility | **blocked by lab capacity this slice** | VM is Off; needs a packaged agent + Node on Server 2022 and a 2 GB guest run |
+| T1.10 Electron | **delegated (bounded slice)** | admin/tray/print/updater already exist; implementer is adding portal print bridge, explicit admin/portal entry, allowlisted deep links and a sandboxed second window |
+
+## Rulings
+
+- Ruling: use the disposable `netplus_e2e_test` server instead of resetting the user's dev admin password — avoids destroying user data; cost if wrong: the a11y E2E does not exercise the dev DB, which it never needed.
+- Ruling: restore documented window chrome instead of rewriting the acceptance tests — tests encode the product contract; cost if wrong: extra UI that the product later decides to remove.
+- Ruling: enable auto-fit only before user adjustment — preserves the existing "never fight the user's resize" rule; cost if wrong: a late frame may resize a window the user has not touched.
+- Ruling: install guacd from the Ubuntu archive in WSL (free) — no paid licence; cost if wrong: WSL/guacd is a lab dependency, not a supported production host, and must not be reported as production deployment.
+
+## Commands of record
+
+```
+pnpm --filter @netplus/web build
+E2E_BASE_URL=http://127.0.0.1:4173 pnpm exec playwright test tests/e2e/desktop-shell.spec.ts --reporter=list
+E2E_BASE_URL=http://localhost:8090 E2E_ADMIN_EMAIL=admin@netplus.test E2E_ADMIN_PASSWORD='E2E!Admin2026' pnpm exec playwright test tests/e2e/accessibility.spec.ts --reporter=list
+```

@@ -15,6 +15,7 @@ import { assertCsrf, clientIp, requireAuth, requirePasswordCurrent, userAgent } 
 import { ApiError, conflict, forbidden, notFound, serviceUnavailable } from "../lib/errors.js";
 import { recordAudit } from "../lib/audit.js";
 import { getSession, getSessionForUser } from "../services/sessions.js";
+import { scanFile } from "../services/file-scan.js";
 import {
   appendChunkToSpool,
   auditFileDenied,
@@ -413,6 +414,26 @@ export async function registerFileTransferRoutes(
       if (!quotaAfter.ok) {
         await recordFailure(db, config, transfer, "FILE_TRANSFER_QUOTA");
         throw new ApiError(429, "FILE_TRANSFER_QUOTA", "سهمیه یا تعداد انتقال‌های هم‌زمان این نشست تکمیل شده است");
+      }
+      const scan = await scanFile(transferSpoolPath(config, transfer.id), {
+        command: config.fileTransferScanCommand,
+        args: config.fileTransferScanArgs,
+        timeoutMs: config.fileTransferScanTimeoutMs,
+      });
+      if (!scan.ok) {
+        await recordFailure(db, config, transfer, scan.code);
+        void auditFileDenied(db, {
+          orgId: session.org_id,
+          userId: auth.user.id,
+          userLabel: auth.user.email,
+          sessionId: session.id,
+          ip: clientIp(req),
+          userAgent: userAgent(req),
+          direction: "upload",
+          code: scan.code,
+          reason: scan.detail ?? scan.code,
+        });
+        throw new ApiError(422, scan.code, "اسکن امنیتی فایل را رد کرد");
       }
       const ready = await markTransferReady(db, transfer.id, hashed.sizeBytes, hashed.sha256);
       if (!ready) throw conflict("وضعیت انتقال فایل معتبر نیست", "TRANSFER_STATE_INVALID");

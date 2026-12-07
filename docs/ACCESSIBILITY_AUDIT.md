@@ -191,3 +191,24 @@ These were found by axe or by manual keyboard/focus checks and fixed in source (
   agent the canvas is hidden until `ready && firstFrameReady`, so the test fails at "canvas visible".
   Remote keyboard capture is therefore **not** covered by the E2E suite today; this is tracked in
   `docs/FEATURE_MATRIX.json` (UI-011) and the gap audit.
+
+## Update 2026-12-07 — session keyboard regression repaired; RemoteApp chrome restored
+
+- The test now supplies a mocked authenticated session socket that emits a real JPEG frame, so the
+  real `SessionPage` exposes the canvas through its normal first-frame path. **No assertion was
+  relaxed**: the test still proves the canvas is the only key handler, Tab reaches every shell
+  control and the canvas, Escape releases capture, and a shell control never activates capture.
+- Restoring the documented RemoteApp titlebar/layout menu was required for the keyboard contract:
+  the titlebar, layout menu, minimize/maximize-restore/close controls are real buttons again and
+  are reachable by Tab. New sessions open maximized, so the test accepts either the
+  "maximize" or "restore" label for the same control.
+- Evidence (2026-12-07): `tests/e2e/accessibility.spec.ts` → **5 passed + 1 gated skip** against the
+  disposable seeded server; session scan 0 serious/critical (2 incomplete: `aria-prohibited-attr`
+  on `time`, color-contrast on the boot icon/desktop label), mobile portal 1 documented incomplete.
+- `tests/e2e/desktop-shell.spec.ts` → **9/9 passed**, including the axe scan of the restored chrome.
+- UI-011 moves to `TESTED` for automated axe/keyboard coverage. A screen-reader and physical-device
+  audit (E2) and the supplemental 15-route sweep remain separate evidence.
+- Supplemental sweep (2026-12-07, `E2E_A11Y_FULL=1`): **15 routes, 0 serious/critical**; the only
+  incomplete is the known observer overlay button contrast that axe cannot compute over
+  `bg-black/70`. This closes the route coverage part of UI-011; screen-reader/physical-device
+  acceptance remains E2.

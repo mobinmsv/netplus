@@ -1,13 +1,13 @@
 # Third-party licenses
 
-Generated 2026-12-05 from the installed pnpm tree via `scripts/release/generate-sbom.mjs --summary`. The production CycloneDX SBOM has **150 components** (lockfile SHA-256 `8dd01e37…`); the license distribution below covers **521 installed package entries** (production + development) and is informational. Full machine-readable inventory: `docs/SBOM.json`.
+Generated 2026-12-07 from the installed pnpm tree via `scripts/release/generate-sbom.mjs --summary`. The production CycloneDX SBOM has **152 components** (lockfile SHA-256 `890f2cef…`); the license distribution below covers **523 installed package entries** (production + development) and is informational. Full machine-readable inventory: `docs/SBOM.json`.
 
 ## License distribution
 
 | License                          | Packages |
 | -------------------------------- | -------: |
-| MIT                              |      423 |
-| ISC                              |       47 |
+| MIT                              |      424 |
+| ISC                              |       48 |
 | Apache-2.0                       |       18 |
 | BlueOak-1.0.0                    |        8 |
 | BSD-3-Clause                     |        8 |

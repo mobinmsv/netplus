@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T03:48:39+03:30",
+  "generatedAt": "2026-12-07T05:33:31+03:30",
   "referenceProduct": "TSplus Remote Access",
   "referenceVersion": "19.50.0.0 (docs v19)",
   "securityReference": "TSplus Advanced Security 7.5.0.0",
@@ -9,17 +9,17 @@
     "byStatus": {
       "VERIFIED": 20,
       "BLOCKED": 21,
-      "TESTED": 42,
+      "TESTED": 43,
       "DISCOVERED": 2,
-      "IN_PROGRESS": 15,
+      "IN_PROGRESS": 14,
       "IMPLEMENTED": 27,
       "NOT_APPLICABLE": 1
     },
     "verified": 20,
-    "tested": 42,
+    "tested": 43,
     "implemented": 27,
     "blocked": 21,
-    "verifiedOrTestedPercent": 48.4
+    "verifiedOrTestedPercent": 49.2
   },
   "features": [
     {
@@ -1652,13 +1652,13 @@
       "priority": "P1",
       "spec": "024-production-hardening",
       "module": "UI components",
-      "status": "IN_PROGRESS",
+      "status": "TESTED",
       "unitTest": "",
       "integrationTest": "",
-      "e2eTest": "tests/e2e/accessibility.spec.ts (login, admin/portal dark+light, dialog, mobile; supplemental 15-route sweep incl. /admin/sessions/:id/observe passes with E2E_A11Y_FULL=1, 2026-12-06)",
+      "e2eTest": "tests/e2e/accessibility.spec.ts (login, admin/portal dark+light, dialog, mobile; session keyboard capture with a mocked first frame, 2026-12-07; supplemental 15-route sweep incl. /admin/sessions/:id/observe passes with E2E_A11Y_FULL=1, 2026-12-06)",
       "securityTest": "",
-      "acceptance": "Axe WCAG 2.2 A/AA: 0 serious/critical on login, admin overview/portal (dark/light, desktop+mobile), dialog focus trap and every admin route including the observer page; the observer warning strip now uses --warning tokens after axe found a real contrast violation",
-      "limitations": "No screen-reader or physical-device audit; the session-canvas keyboard-capture test is stale after the RemoteApp shell change (canvas hidden until the first real frame) and currently fails, so remote keyboard capture is not covered by E2E",
+      "acceptance": "Axe WCAG 2.2 A/AA: 0 serious/critical on login, admin overview/portal (dark/light, desktop+mobile), dialog focus trap, session canvas keyboard capture/release and every admin route including the observer page; the session canvas owns the only key handler and Escape releases it; the observer warning strip now uses --warning tokens after axe found a real contrast violation",
+      "limitations": "No screen-reader or physical-device audit; automated axe/keyboard coverage only (E2)",
       "blocker": "",
       "parity": "Incomplete"
     },
@@ -1932,14 +1932,14 @@
       "feature": "SBOM and dependency security scan",
       "priority": "P1",
       "spec": "024-production-hardening",
-      "module": "docs/SBOM.json; docs/THIRD_PARTY_LICENSES.md; scripts/release/generate-sbom.mjs",
+      "module": "docs/SBOM.json; docs/THIRD_PARTY_LICENSES.md; scripts/release/generate-sbom.mjs; .github/workflows/supply-chain.yml",
       "status": "IN_PROGRESS",
       "unitTest": "",
       "integrationTest": "",
       "e2eTest": "",
       "securityTest": "",
-      "acceptance": "CycloneDX 1.5 SBOM (119 production components, lockfile SHA-256 embedded) + license inventory; pnpm audit --prod reports 0 advisories / 183 production deps at point-in-time",
-      "limitations": "Point-in-time only; no maintained CI CVE programme or independent penetration test",
+      "acceptance": "CycloneDX 1.5 SBOM refreshed 2026-12-07 (152 production components, lockfile SHA-256 embedded) + license inventory; .github/workflows/supply-chain.yml gates pnpm audit, OSV and SBOM drift on push/PR/weekly; local run 2026-12-07: audit 0 advisories / 216 production entries, OSV 0 advisories / 152 components, regenerated SBOM diff PASS",
+      "limitations": "No green scheduled GitHub Actions run observed in this session; independent penetration test remains E3; results are point-in-time",
       "blocker": "",
       "parity": "Partial"
     },

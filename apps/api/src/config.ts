@@ -62,6 +62,13 @@ const EnvSchema = z.object({
   FILE_TRANSFER_MAX_MB: z.coerce.number().int().min(1).max(10240).default(256),
   FILE_TRANSFER_SESSION_QUOTA_MB: z.coerce.number().int().min(1).max(102400).default(1024),
   FILE_TRANSFER_RETENTION_MINUTES: z.coerce.number().int().min(5).max(10080).default(60),
+  // Optional malware/DLP scanner. Empty command disables the hook; when set,
+  // the file is appended as one argument and a non-zero/timeout/missing binary
+  // rejects the transfer. Args are a JSON string array (for example
+  // ["--no-summary"] for clamdscan); no shell is used.
+  FILE_TRANSFER_SCAN_COMMAND: z.string().trim().max(1024).default(""),
+  FILE_TRANSFER_SCAN_ARGS: z.string().default("[]"),
+  FILE_TRANSFER_SCAN_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(600).default(60),
   COOKIE_SECURE: z
     .string()
     .optional()
@@ -141,6 +148,9 @@ export type AppConfig = z.infer<typeof EnvSchema> & {
   fileTransferMaxMb: number;
   fileTransferSessionQuotaMb: number;
   fileTransferRetentionMinutes: number;
+  fileTransferScanCommand: string;
+  fileTransferScanArgs: string[];
+  fileTransferScanTimeoutMs: number;
   webauthnRpId: string;
   webauthnRpName: string;
   webauthnOrigins: string[];
@@ -300,6 +310,20 @@ function resolveOidc(value: z.infer<typeof EnvSchema>): OidcClientConfig | null 
   };
 }
 
+function parseScannerArgs(raw: string): string[] {
+  if (!raw.trim()) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("FILE_TRANSFER_SCAN_ARGS must be a JSON string array");
+  }
+  if (!Array.isArray(parsed) || parsed.some((entry) => typeof entry !== "string")) {
+    throw new Error("FILE_TRANSFER_SCAN_ARGS must be a JSON string array");
+  }
+  return parsed;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = EnvSchema.safeParse(env);
   if (!parsed.success) {
@@ -329,6 +353,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     fileTransferMaxMb: value.FILE_TRANSFER_MAX_MB,
     fileTransferSessionQuotaMb: value.FILE_TRANSFER_SESSION_QUOTA_MB,
     fileTransferRetentionMinutes: value.FILE_TRANSFER_RETENTION_MINUTES,
+    fileTransferScanCommand: value.FILE_TRANSFER_SCAN_COMMAND,
+    fileTransferScanArgs: parseScannerArgs(value.FILE_TRANSFER_SCAN_ARGS),
+    fileTransferScanTimeoutMs: value.FILE_TRANSFER_SCAN_TIMEOUT_SECONDS * 1000,
     ...webauthn,
     oidc,
     isolationRequired: value.REQUIRE_APP_ISOLATION ?? value.NODE_ENV === "production",
