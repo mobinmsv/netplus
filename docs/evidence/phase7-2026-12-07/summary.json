@@ -42,9 +42,9 @@
     "osvAdvisories": 0
   },
   "releaseBundle": {
-    "cleanBundle": "release/netplus-0.1.0-pre-140fcbaefd76-20261207T164835Z-phase7-clean",
+    "cleanBundle": "release/netplus-0.1.0-pre-6e6293fde4c2-20261207T170646Z-phase7-final",
     "files": 60,
-    "bytes": 352638244,
+    "bytes": 352639141,
     "checksums": "60/60 OK",
     "builtFromCleanCommit": true,
     "authenticode": "NotSigned",

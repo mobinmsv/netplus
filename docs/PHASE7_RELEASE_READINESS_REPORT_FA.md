@@ -28,7 +28,7 @@
 | Production audit | ۰ advisory / ۲۵۳ ورودی production |
 | OSV | ۰ advisory / ۱۸۵ کامپوننت |
 | Backup/restore | dump رمزنگاری‌شدهٔ GPG + restore واقعی: users=8، applications=8، audit=18,355، migrations=18 |
-| Release bundle | بستهٔ منبع HEAD از کامیت تمیز `140fcbae` (۶۰ فایل، ۳۵۲,۶۳۸,۲۴۴ بایت، checksums 60/60 OK)؛ **unsigned**، Electron کهنه، MSI ارسالی ۳۲بیتی |
+| Release bundle | بستهٔ منبع HEAD از کامیت تمیز `6e6293f` (۶۰ فایل، ۳۵۲,۶۳۹,۱۴۱ بایت، checksums 60/60 OK)؛ **unsigned**، Electron کهنه، MSI ارسالی ۳۲بیتی |
 | Pentest مستقل | **انجام نشده** (E3؛ T7.1 BLOCKED) |
 
 جزئیات خام: `.data/phase7/`، `docs/evidence/phase6-security-2026-12-07/`، `docs/evidence/phase4-msi-matrix-2026-12-07-green.json`، `docs/evidence/phase5-media-2026-12-07/`.
@@ -109,7 +109,7 @@
 
 ## ۶. انتشار و مجوزها
 
-- بستهٔ HEAD از **کامیت تمیز** ساخته شد: `release/netplus-0.1.0-pre-140fcbaefd76-20261207T164835Z-phase7-clean`؛ ۶۰ فایل، ۳۵۲,۶۳۸,۲۴۴ بایت، checksums 60/60 OK، اما unsigned؛ Electron کهنه و MSI ارسالی ۳۲بیتی/قدیمی است.
+- بستهٔ HEAD از **کامیت تمیز** ساخته شد: `release/netplus-0.1.0-pre-6e6293fde4c2-20261207T170646Z-phase7-final`؛ ۶۰ فایل، ۳۵۲,۶۳۹,۱۴۱ بایت، checksums 60/60 OK، اما unsigned؛ Electron کهنه و MSI ارسالی ۳۲بیتی/قدیمی است.
 - MSI ارسالی `NetPlus-Host-Agent-x64.msi` هنوز artifact قدیمی ۳۲بیتی/پیلود قدیمی است؛ x64 سبز فقط در `.data/installer-build` است.
 - `installer/windows/SHA256SUMS` و manifest با فایل فعلی Beta هم‌خوان نیستند؛ تا بازتولید، توزیع نکنید.
 - Electron artifactها از ۲۰۲۶-۱۲-۰۲ و کهنه‌تر از سورس هستند.
