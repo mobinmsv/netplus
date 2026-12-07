@@ -495,7 +495,7 @@ export function RemoteAppDesktop({
       autoFitDoneRef.current = true;
       announce(copy.adaptedLive);
     },
-    [announce, copy.adaptedLive, workArea],
+    [announce, copy.adaptedLive, nativeWindowControls, workArea],
   );
 
   // Restore window geometry once the stage has a measured size. Stored bounds
