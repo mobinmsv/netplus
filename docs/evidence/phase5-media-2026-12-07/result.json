@@ -1,26 +1,26 @@
 {
   "ok": true,
-  "apiUrl": "http://127.0.0.1:33505",
+  "apiUrl": "http://127.0.0.1:33714",
   "mode": "admin-fixture",
-  "sessionId": "4353ee3b-d64a-4a85-8f9a-f5f2a6a6b6ce",
-  "applicationId": "bd42218b-7e57-4c95-a67b-0c6f54954a1e",
-  "hostId": "5aeb23fe-56c9-4aee-b6d8-8087f893fac4",
-  "rootPid": 19828,
-  "harnessChildPid": 21636,
+  "sessionId": "76d3ee3f-d80c-4330-9e74-8a05711c8369",
+  "applicationId": "b911d3fc-4dec-4843-8914-8dc05552dc07",
+  "hostId": "f93086cb-af8a-4df1-9792-b8c2940374a8",
+  "rootPid": 22020,
+  "harnessChildPid": 19220,
   "treePids": [
-    19828,
-    21636,
-    20984
+    22020,
+    19220,
+    25132
   ],
   "firstFrame": {
     "seq": 0,
     "width": 410,
     "height": 200,
-    "bytes": 5111,
-    "sha256": "4c56e076dbe0bd4befce045575e579dd0b4dce64fea324ba53d17d257cd7afd8"
+    "bytes": 5096,
+    "sha256": "dd36aedf3b468702a381405b067baaa7c53612968d8d38675c65f9489008068f"
   },
   "postInputFrame": {
-    "seq": 97,
+    "seq": 15,
     "sha256": "0e998dbcf3b7b714c9c6ee0b51247084bcc9ccc599c02556e418806a7ba34135"
   },
   "input": {
@@ -31,36 +31,40 @@
     "sentinel": true,
     "effectAsserted": false
   },
+  "print": {
+    "pdf": "print.pdf"
+  },
   "audio": {
-    "chunks": 86,
-    "bytes": 2146560,
-    "peakRms": 0.11488764136819865
+    "chunks": 5,
+    "bytes": 115200,
+    "peakRms": 0.018826212512159678
   },
   "webcam": {
     "frames": 3,
     "distinct": 3,
     "width": 640,
     "height": 480,
-    "firstSha256": "8cfd4123b6b6c2aac04bd6e90733fdad82d838aa9d003b6e248a0e3a3489636e",
-    "lastSha256": "103ee261a94487373bd2fc31343eb001189c2bd43c58e3430554f8ed864943f1"
+    "firstSha256": "1d67694d46519560f9c3ec4156c309a27595eb4c7531629116d51db48879a0bd",
+    "lastSha256": "0630af489f5fc26226eda785989fb73301215758a29be6194c3fce3ad8fe69d0"
   },
   "checks": [
-    "enrolled smoke host 5aeb23fe-56c9-4aee-b6d8-8087f893fac4",
-    "agent process 14764 authenticated",
+    "enrolled smoke host f93086cb-af8a-4df1-9792-b8c2940374a8",
+    "agent process 21260 authenticated",
     "media flag=true stored webcam=true",
-    "created disposable app bd42218b-7e57-4c95-a67b-0c6f54954a1e and user da93ec7b-c478-4b1c-9e9a-ef0a5fcc60d0",
-    "session 4353ee3b-d64a-4a85-8f9a-f5f2a6a6b6ce requested",
+    "created disposable app b911d3fc-4dec-4843-8914-8dc05552dc07 and user 5b6f70dd-ef40-4607-bdc3-7c4794b9b3a7",
+    "session 76d3ee3f-d80c-4330-9e74-8a05711c8369 requested",
     "real webcam frames=3, distinct=3",
-    "audio loopback chunks=86 peakRms=0.1149",
-    "real process tree root pid=19828",
-    "harness child pid=21636 is alive",
+    "audio loopback chunks=5 peakRms=0.0188",
+    "print PDF bytes=6223",
+    "real process tree root pid=22020",
+    "harness child pid=19220 is alive",
     "agent survived null quality/event payloads",
     "sent mouse click (0.5,0.5) and key Enter",
     "input sentinel file written by the real application",
-    "captured frame seq=0 410x200 5111B",
-    "post-input frame seq=97 sha256=0e998dbcf3b7",
+    "captured frame seq=0 410x200 5096B",
+    "post-input frame seq=15 sha256=0e998dbcf3b7",
     "session terminated through the real API",
-    "process tree reaped (19828,21636,20984)"
+    "process tree reaped (22020,19220,25132)"
   ],
-  "finishedAt": "2026-12-07T09:02:01.363Z"
+  "finishedAt": "2026-12-07T09:19:38.485Z"
 }

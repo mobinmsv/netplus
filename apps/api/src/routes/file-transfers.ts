@@ -586,6 +586,27 @@ export async function registerFileTransferRoutes(
       reply.header("x-content-type-options", "nosniff");
       return reply.send(createReadStream(path, { end: length - 1 }));
     }
+    const isPrint = Boolean(transfer.detail && (transfer.detail as { kind?: unknown }).kind === "print");
+    if (isPrint) {
+      await recordAudit(db, {
+        orgId: transfer.org_id,
+        category: "print",
+        actorType: "user",
+        actorId: auth.user.id,
+        actorLabel: auth.user.email,
+        action: "print.delivered",
+        objectType: "file_transfer",
+        objectId: transfer.id,
+        ip: clientIp(req),
+        userAgent: userAgent(req),
+        detail: { sessionId: session.id, filename: transfer.filename, sizeBytes: Number(transfer.size_bytes) },
+      });
+      reply.header("content-type", "application/pdf");
+      reply.header("content-length", String(info.size));
+      reply.header("content-disposition", `inline; filename="${asciiFilename(transfer.filename)}"`);
+      reply.header("x-content-type-options", "nosniff");
+      return reply.send(createReadStream(path));
+    }
     await recordAudit(db, {
       orgId: transfer.org_id,
       category: "file",

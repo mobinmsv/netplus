@@ -1,5 +1,7 @@
 import WebSocket from "ws";
-import { hostname } from "node:os";
+import { hostname, tmpdir } from "node:os";
+import { spawn } from "node:child_process";
+import { mkdir, readFile, rm } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import {
@@ -39,6 +41,7 @@ import {
   AudioRenderSession,
   MediaUnavailableError,
   WebcamSession,
+  findMediaHelperPath,
   type AudioChunk,
   type WebcamFrame,
 } from "./host-media.js";
@@ -381,6 +384,55 @@ export class HostAgent {
     }
   }
 
+  private async handlePrint(message: Extract<ServerToAgent, { type: "session.print" }>): Promise<void> {
+    const session = this.sessions.get(message.sessionId);
+    if (!session || session.stopped) return;
+    const fail = (code: string): void => {
+      this.send({ type: "session.file.result", transferId: message.transferId, ok: false, error: code.slice(0, 120) });
+    };
+    if (!session.app.policy.printing) return fail("PRINT_DENIED");
+    if (message.expiresAt && Date.parse(message.expiresAt) < Date.now()) return fail("PRINT_TOKEN_EXPIRED");
+    const helper = findMediaHelperPath("NetPlusPrintToPdf.exe");
+    if (!helper) return fail("PRINT_HELPER_MISSING");
+    const image = Buffer.from(message.imageBase64, "base64");
+    const jpeg = image.length > 3 && image[0] === 0xff && image[1] === 0xd8 && image[2] === 0xff;
+    const png = image.length > 8 && image[0] === 0x89 && image[1] === 0x50 && image[2] === 0x4e && image[3] === 0x47;
+    if (!jpeg && !png) return fail("PRINT_IMAGE_INVALID");
+    const dir = join(this.fileTransferRoot ?? tmpdir(), "print");
+    await mkdir(dir, { recursive: true });
+    const out = join(dir, `${message.printJobId}.pdf`);
+    const child = spawn(helper, ["--out", out, "--kind", "image", "--title", message.title, "--max-pages", String(message.maxPages)], {
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    child.stdin.end(image);
+    const result = await new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
+      let stdout = "";
+      let stderr = "";
+      child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString("utf8")));
+      child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString("utf8")));
+      const timer = setTimeout(() => {
+        try { child.kill(); } catch { /* already gone */ }
+      }, 60_000);
+      child.on("error", () => { clearTimeout(timer); resolve({ code: -1, stdout, stderr }); });
+      child.on("exit", (code) => { clearTimeout(timer); resolve({ code, stdout, stderr }); });
+    });
+    if (result.code !== 0) {
+      await rm(out, { force: true }).catch(() => undefined);
+      return fail(result.code === 3 ? "PRINT_PAGE_LIMIT" : "PRINT_FAILED");
+    }
+    const pdf = await readFile(out).catch(() => null);
+    await rm(out, { force: true }).catch(() => undefined);
+    if (!pdf || pdf.length < 5 || pdf.subarray(0, 5).toString("ascii") !== "%PDF-") return fail("PRINT_PDF_INVALID");
+    const sha256 = createHash("sha256").update(pdf).digest("hex");
+    try {
+      await postDownloadContent(this.config.server, message.url, pdf, sha256);
+    } catch {
+      return fail("PRINT_DELIVERY_FAILED");
+    }
+    this.send({ type: "session.file.result", transferId: message.transferId, ok: true, sha256, sizeBytes: pdf.length });
+  }
+
   private async handleMedia(message: Extract<ServerToAgent, { type: "session.media" }>): Promise<void> {
     const session = this.sessions.get(message.sessionId);
     if (!session || session.stopped) return;
@@ -660,6 +712,11 @@ export class HostAgent {
             ok: false,
             error: "DISPLAY_SWITCH_FAILED",
           });
+        });
+        break;
+      case "session.print":
+        void this.handlePrint(message).catch(() => {
+          this.send({ type: "session.file.result", transferId: message.transferId, ok: false, error: "PRINT_FAILED" });
         });
         break;
       case "session.media":

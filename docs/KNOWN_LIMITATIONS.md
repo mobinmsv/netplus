@@ -138,3 +138,14 @@ TSplus trial/runtime behavior, exact UI, lockout defaults, printing internals, f
   restore, built-in AV/DLP or secure erase. Quota and ACLs are tested at the API
   level; the browser dialog is typechecked/built, not browser-E2E.
 - WebRTC remains POC-only; no product media bridge, TURN/WAN or codec benchmark.
+
+## Print to PDF (Phase 5, added 2026-12-07)
+
+- The implemented print path renders the **session view screenshot** through
+  Microsoft Print to PDF and delivers the PDF via the existing one-time transfer.
+  It is **not** an application print dialog, universal/virtual printer, print
+  queue/preview/cancel, copies/page range, RDP/Guacamole printing or a signed
+  printer driver. The helper is unsigned; Microsoft Print to PDF must exist.
+- Evidence: `docs/PRINT_TO_PDF.md`,
+  `docs/evidence/phase5-media-2026-12-07/print.pdf` (6,223 bytes, producer
+  `Microsoft: Print To PDF`).

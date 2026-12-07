@@ -4,7 +4,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 
 > **Important:** runtime TSplus analysis is blocked by the absence of an isolated VM. `VERIFIED`/`TESTED` below describe **our** evidence. `verifiedOrTestedPercent` is not a claim of runtime parity with TSplus.
 
-Generated at: **2026-12-07T12:36:27+03:30**.
+Generated at: **2026-12-07T12:50:59+03:30**.
 
 ## Status legend
 
@@ -23,10 +23,10 @@ Generated at: **2026-12-07T12:36:27+03:30**.
 - IMPLEMENTED: **27**
 - IN_PROGRESS: **16**
 - NOT_APPLICABLE: **1**
-- TESTED: **47**
+- TESTED: **48**
 - VERIFIED: **20**
-- Total tracked features: **128**
-- Verified or tested: **67** (52.3% of tracked scope)
+- Total tracked features: **129**
+- Verified or tested: **68** (52.7% of tracked scope)
 
 ## Matrix
 
@@ -144,7 +144,8 @@ Generated at: **2026-12-07T12:36:27+03:30**.
 | COMP-002 | Chrome browser session | TSplus Remote Access | P1 | **VERIFIED** | 023-compatibility | Chrome real session/frames/input<br>⚠ Edge/Firefox/Safari not tested |
 | COMP-003 | Win32 applications (.NET/WPF/Office/Electron apps) | TSplus Remote Access | P1 | **IN_PROGRESS** | 023-compatibility | Classic Win32 Character Map verified<br>⚠ Office/.NET/WPF/Electron/single-instance matrix incomplete |
 | COMP-004 | Windows Server/RDS compatibility | TSplus Remote Access | P1 | **IN_PROGRESS** | 023-compatibility | docs/WINDOWS_LAB_STATUS.md; docs/PHASE4_COMPATIBILITY_BENCHMARK.md; docs/COMPATIBILITY_MATRIX.md; docs/evidence/rds-two-sessions-2026-12-07.txt; .data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt (git-ignored)<br>⚠ Agent/reconnect/service-capture/resource evidence on Server absent; guest ~1-1.5 GiB and host 8 GB; no CALs, broker or production RDS; Datacenter/2025 not run; the matrix is not a pass |
-| REF-005 | Universal/virtual printer | TSplus Remote Access | P1 | **BLOCKED** | 014-printing | docs.tsplus.net/tsplus/universal-printer |
+| REF-005 | Universal/virtual printer | TSplus Remote Access | P1 | **BLOCKED** | 014-printing | docs.tsplus.net/tsplus/universal-printer; docs/PRINT_TO_PDF.md<br>⚠ No universal/virtual printer, print-dialog capture, queue/preview/cancel or RDP/Guacamole printing. A separate local print-to-PDF slice is PRINT-001. |
+| PRINT-001 | Local print-to-PDF of the session view | TSplus Remote Access | P1 | **TESTED** | 014-printing | docs/PRINT_TO_PDF.md; docs/evidence/phase5-media-2026-12-07/result.json; docs/evidence/phase5-media-2026-12-07/print.pdf<br>⚠ Prints the session view screenshot, not an arbitrary application print dialog; no virtual printer/port monitor, queue, preview, cancel, copies/page range, Persian document layout, RDP printing or Ghostscript; helper unsigned |
 | REF-006 | File transfer | TSplus Remote Access | P1 | **IN_PROGRESS** | 013-file-redirection | docs.tsplus.net/tsplus/file-transfer; docs/FILE_TRANSFER.md<br>⚠ Not drive redirection; no virtual drive/drive letters, malware/DLP/content scanning, shared spool or admin transfer browser. Resume is per-file re-selection, not a persisted file handle; preview is text/image only |
 | REF-007 | Secured folder sharing / client-side file open | TSplus Remote Access | P1 | **TESTED** | 013-file-redirection | docs/SHARED_FOLDERS.md; tests/integration/shared-folders.test.ts (10 passed); tests/unit/shared-folder-policy.test.ts (8 passed)<br>⚠ Server-side storage only; no drive letter, WebDAV/SMB, Explorer integration, Open/Save-dialog redirection, grant-editing UI, trash restore, AV/DLP engine or secure erase |
 | REF-008 | Webcam bridge / audio redirection | TSplus Remote Access | P1 | **TESTED** | 013-file-redirection | docs/HOST_MEDIA.md; docs/evidence/phase5-media-2026-12-07/result.json; webcam-frame.jpg<br>⚠ Preview only; applications cannot see a virtual camera; AVICap32/DirectShow ~3-5 fps on this host; Media Foundation path not built; browser dialog not browser-E2E; no audio/video device parity |

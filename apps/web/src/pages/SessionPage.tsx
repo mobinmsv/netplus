@@ -13,6 +13,7 @@ import {
   MicOff,
   Minimize2,
   MonitorSmartphone,
+  Printer,
   Power,
   RefreshCw,
   Signal,
@@ -43,7 +44,10 @@ import {
   get,
   getSessionFiles,
   post,
+  getSessionPrints,
+  requestSessionPrint,
   requestSessionDownload,
+  sessionPrintContentPath,
   uploadSessionFile,
   wsUrl,
 } from "../lib/api";
@@ -264,6 +268,10 @@ export function SessionPage() {
   const [keyboardOpen, setKeyboardOpen] = React.useState(false);
   const [keyboardActive, setKeyboardActive] = React.useState(false);
   const [filesOpen, setFilesOpen] = React.useState(false);
+  const [printOpen, setPrintOpen] = React.useState(false);
+  const [printBusy, setPrintBusy] = React.useState(false);
+  const [printError, setPrintError] = React.useState<string | null>(null);
+  const [printReadyUrl, setPrintReadyUrl] = React.useState<string | null>(null);
   const [monitors, setMonitors] = React.useState<MonitorInfo[]>([]);
   const [monitorId, setMonitorId] = React.useState<number | null>(null);
   const [monitorBusy, setMonitorBusy] = React.useState(false);
@@ -1229,6 +1237,38 @@ export function SessionPage() {
     };
   }, []);
 
+  const printCurrentView = React.useCallback(async () => {
+    const canvas = canvasRef.current;
+    if (!canvas || !mediaPolicy?.printing) return;
+    setPrintBusy(true);
+    setPrintError(null);
+    setPrintReadyUrl(null);
+    try {
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+      const imageBase64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+      const job = await requestSessionPrint(id, imageBase64, title);
+      let completed = false;
+      for (let attempt = 0; attempt < 40 && !completed; attempt++) {
+        await new Promise((resolve) => window.setTimeout(resolve, 750));
+        const result = await getSessionPrints(id);
+        const found = result.jobs.find((entry) => entry.id === job.printJobId);
+        if (found?.status === "completed" && found.transferId) {
+          const url = sessionPrintContentPath(id, found.transferId);
+          setPrintReadyUrl(url);
+          window.open(url, "_blank", "noopener");
+          completed = true;
+        } else if (found?.status === "failed" || found?.status === "cancelled") {
+          throw new Error(found.status);
+        }
+      }
+      if (!completed) throw new Error("PRINT_TIMEOUT");
+    } catch (cause) {
+      setPrintError(cause instanceof Error ? cause.message : "PRINT_FAILED");
+    } finally {
+      setPrintBusy(false);
+    }
+  }, [id, mediaPolicy?.printing, title]);
+
   const remoteSurface = (
     <div
       ref={surfaceRef}
@@ -1346,6 +1386,16 @@ export function SessionPage() {
           </Button>
           <Button variant="ghost" size="icon" onClick={() => setFilesOpen(true)} aria-label="انتقال فایل">
             <Files className="size-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setPrintOpen(true)}
+            aria-label="چاپ نمای نشست"
+            title={mediaPolicy?.printing ? "چاپ نمای نشست به PDF" : "چاپ برای این برنامه مجاز نیست"}
+            disabled={!mediaPolicy?.printing}
+          >
+            <Printer className="size-4" />
           </Button>
           <Button
             variant="ghost"
@@ -1767,6 +1817,34 @@ export function SessionPage() {
             پیش‌نمایش فقط برای این نشست است و ضبط نمی‌شود. برای دیدن تصویر در برنامه‌های میزبان به درایور دوربین مجازی امضاشده نیاز است که در این نسخه ارائه نمی‌شود.
           </p>
         </div>
+      </Dialog>
+      <Dialog
+        open={printOpen}
+        onOpenChange={setPrintOpen}
+        title="چاپ نمای نشست به PDF"
+        description="یک تصویر از نمای فعلی نشست از طریق چاپگر واقعی Microsoft Print to PDF به PDF تبدیل و با همان مسیر انتقال یک‌بارمصرف تحویل می‌شود."
+        className="max-w-xl"
+        footer={
+          <div className="flex w-full items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground" aria-live="polite">
+              {printBusy ? "در حال چاپ…" : printError ? `خطا: ${printError}` : printReadyUrl ? "PDF آماده است" : "آماده"}
+            </span>
+            <div className="flex gap-2">
+              {printReadyUrl && (
+                <Button variant="outline" onClick={() => window.open(printReadyUrl, "_blank", "noopener")}>
+                  باز کردن PDF
+                </Button>
+              )}
+              <Button onClick={() => void printCurrentView()} disabled={printBusy || !mediaPolicy?.printing}>
+                {printBusy ? <Loader2 className="size-4 animate-spin" /> : <Printer className="size-4" />} چاپ
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <p className="text-sm text-muted-foreground">
+          این مسیر یک کار چاپ واقعی روی میزبان ایجاد می‌کند، اما چاپ از دیالوگ چاپ یک برنامهٔ دلخواه نیست: تصویر نمای نشست چاپ می‌شود و درایور چاپگر مجازی امضاشده برای برنامه‌ها ارائه نمی‌شود.
+        </p>
       </Dialog>
 
       {isDesktop && (

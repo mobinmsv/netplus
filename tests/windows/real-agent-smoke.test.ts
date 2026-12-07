@@ -52,6 +52,7 @@ const INPUT_Y = Number(process.env.NETPLUS_REAL_INPUT_Y ?? "0.5");
 const EXPECT_INPUT_EFFECT = process.env.NETPLUS_REAL_EXPECT_INPUT_EFFECT === "1";
 const KEEP_EVIDENCE = process.env.NETPLUS_REAL_SMOKE_KEEP === "1";
 const MEDIA = process.env.NETPLUS_REAL_MEDIA === "1";
+const PRINT = process.env.NETPLUS_REAL_PRINT === "1";
 const ADMIN_MODE = Boolean(ADMIN_EMAIL && ADMIN_PASSWORD);
 const USER_MODE = Boolean(USER_EMAIL && USER_PASSWORD && EXISTING_APP_ID);
 
@@ -311,7 +312,7 @@ async function createSmokeFixture(state: SmokeState): Promise<void> {
     policy: {
       clipboard: "disabled",
       fileTransfer: "disabled",
-      printing: false,
+      printing: PRINT,
       audio: MEDIA,
       microphone: MEDIA,
       webcam: MEDIA,
@@ -659,6 +660,32 @@ describe("real Windows host-agent smoke (opt-in)", () => {
         ws.send(JSON.stringify({ type: "media.stop", channel: "audio" }));
         logStep(state, `audio loopback chunks=${state.audioChunks.length} peakRms=${Math.max(...state.audioChunks.map((chunk) => chunk.rms)).toFixed(4)}`);
       }
+
+      if (PRINT) {
+        const request = await state.user!.post<{ printJobId: string; transferId: string }>(
+          `/api/v1/portal/sessions/${state.sessionId}/print`,
+          { imageBase64: firstFrame.buffer.toString("base64"), title: "NetPlus smoke print" },
+        );
+        if (request.status !== 202) throw new Error(`print request failed (${request.status})`);
+        const job = await waitFor(
+          async () => {
+            const list = await state.user!.get<{ jobs: { id: string; transferId: string | null; status: string }[] }>(
+              `/api/v1/portal/sessions/${state.sessionId}/print`,
+            );
+            const found = list.data.jobs?.find((entry) => entry.id === request.data.printJobId);
+            return found?.status === "completed" && found.transferId ? found : null;
+          },
+          45_000,
+          500,
+          "print job completed",
+        );
+        const pdf = await state.user!.getBytes(`/api/v1/portal/sessions/${state.sessionId}/files/${job.transferId}/content`);
+        if (pdf.status !== 200) throw new Error(`print PDF fetch failed (${pdf.status})`);
+        if (pdf.bytes.subarray(0, 5).toString("ascii") !== "%PDF-") throw new Error("print output is not a PDF");
+        if (pdf.bytes.length < 1000) throw new Error("print PDF is implausibly small");
+        writeFileSync(join(state.smokeDir, "print.pdf"), pdf.bytes);
+        logStep(state, `print PDF bytes=${pdf.bytes.length}`);
+      }
       const afterProcesses = await listProcesses();
       const newMatches = afterProcesses.filter(
         (process) => process.name.toLowerCase() === expectedExeName && !beforeMatches.has(process.pid),
@@ -782,6 +809,7 @@ describe("real Windows host-agent smoke (opt-in)", () => {
         firstFrame: { seq: firstFrame.seq, width: firstFrame.width, height: firstFrame.height, bytes: firstFrame.bytes, sha256: firstFrame.sha256 },
         postInputFrame: { seq: newer.seq, sha256: newer.sha256 },
         input: { kind: "click+key", x: INPUT_X, y: INPUT_Y, key: keyCode, sentinel: Boolean(state.harnessPath), effectAsserted: EXPECT_INPUT_EFFECT },
+        ...(PRINT ? { print: { pdf: "print.pdf" } } : {}),
         ...(state.audioChunks.length > 0
           ? {
               audio: {

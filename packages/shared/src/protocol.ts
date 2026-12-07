@@ -136,6 +136,19 @@ export type ServerToAgent =
   /** Browser microphone monitor: start/stop, then bounded PCM16 chunks. */
   | { type: "session.mic"; sessionId: string; action: "start" | "stop" }
   | { type: "session.mic.chunk"; sessionId: string; seq: number; sampleRate: number; channels: number; data: string }
+  /** Print a browser-supplied screenshot through the real Windows PDF printer. */
+  | {
+      type: "session.print";
+      sessionId: string;
+      printJobId: string;
+      transferId: string;
+      /** Relative one-time agent upload URL for the resulting PDF. */
+      url: string;
+      title: string;
+      imageBase64: string;
+      maxPages: number;
+      expiresAt?: string;
+    }
   | { type: "pong"; ts: number };
 
 /** Coarse pointer shapes reported by the host agent; never a raw handle. */

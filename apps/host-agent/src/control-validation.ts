@@ -174,6 +174,17 @@ export const ServerToAgentSchema = z.discriminatedUnion("type", [
     action: z.enum(["start", "stop"]),
   }),
   z.object({
+    type: z.literal("session.print"),
+    sessionId: identifier,
+    printJobId: z.string().min(1).max(128),
+    transferId: z.string().min(1).max(128),
+    url: z.string().min(1).max(8192),
+    title: z.string().min(1).max(200),
+    imageBase64: z.string().min(100).max(4_000_000),
+    maxPages: z.number().int().min(1).max(100),
+    expiresAt: z.string().max(100).optional(),
+  }),
+  z.object({
     type: z.literal("session.mic.chunk"),
     sessionId: identifier,
     seq: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),

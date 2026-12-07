@@ -275,3 +275,18 @@ export interface Branding {
 }
 
 export type { Permission };
+
+export interface SessionPrintJob {
+  id: string;
+  transferId: string | null;
+  documentName: string;
+  status: string;
+  pages: number | null;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+export interface SessionPrintResponse {
+  jobs: SessionPrintJob[];
+  limits: { maxPages: number; maxImageBytes: number };
+}

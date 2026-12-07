@@ -1,25 +1,25 @@
 {
-  "generatedAt": "2026-12-07T12:36:27+03:30",
+  "generatedAt": "2026-12-07T12:50:59+03:30",
   "referenceProduct": "TSplus Remote Access",
   "referenceVersion": "19.50.0.0 (docs v19)",
   "securityReference": "TSplus Advanced Security 7.5.0.0",
   "note": "Reference runtime behavior was not verified (no isolated VM). VERIFIED/TESTED refer to our implementation evidence. Inventory coverage is not runtime parity.",
   "summary": {
-    "total": 128,
+    "total": 129,
     "byStatus": {
       "VERIFIED": 20,
       "BLOCKED": 16,
-      "TESTED": 47,
+      "TESTED": 48,
       "DISCOVERED": 1,
       "IN_PROGRESS": 16,
       "IMPLEMENTED": 27,
       "NOT_APPLICABLE": 1
     },
     "verified": 20,
-    "tested": 47,
+    "tested": 48,
     "implemented": 27,
     "blocked": 16,
-    "verifiedOrTestedPercent": 52.3
+    "verifiedOrTestedPercent": 52.7
   },
   "features": [
     {
@@ -2268,20 +2268,40 @@
       "referenceProduct": "TSplus Remote Access",
       "referenceEdition": "Trial/Enterprise (documented)",
       "referenceVersion": "19.50.0.0 (docs v19)",
-      "evidence": "docs.tsplus.net/tsplus/universal-printer",
+      "evidence": "docs.tsplus.net/tsplus/universal-printer; docs/PRINT_TO_PDF.md",
       "feature": "Universal/virtual printer",
       "priority": "P1",
       "spec": "014-printing",
-      "module": "",
+      "module": "apps/host-agent/native/print/NetPlusPrintToPdf.cs; apps/api/src/routes/print-jobs.ts",
       "status": "BLOCKED",
       "unitTest": "",
       "integrationTest": "",
       "e2eTest": "",
       "securityTest": "",
       "acceptance": "",
-      "limitations": "",
+      "limitations": "No universal/virtual printer, print-dialog capture, queue/preview/cancel or RDP/Guacamole printing. A separate local print-to-PDF slice is PRINT-001.",
       "blocker": "B-04",
-      "parity": "Missing"
+      "parity": "Missing (local screenshot PDF is PRINT-001)"
+    },
+    {
+      "id": "PRINT-001",
+      "referenceProduct": "TSplus Remote Access",
+      "referenceEdition": "Trial/Enterprise (documented)",
+      "referenceVersion": "19.50.0.0 (docs v19)",
+      "evidence": "docs/PRINT_TO_PDF.md; docs/evidence/phase5-media-2026-12-07/result.json; docs/evidence/phase5-media-2026-12-07/print.pdf",
+      "feature": "Local print-to-PDF of the session view",
+      "priority": "P1",
+      "spec": "014-printing",
+      "module": "apps/host-agent/native/print/NetPlusPrintToPdf.cs; apps/api/src/routes/print-jobs.ts; apps/host-agent/src/agent.ts; apps/web/src/pages/SessionPage.tsx",
+      "status": "TESTED",
+      "unitTest": "",
+      "integrationTest": "tests/windows/real-agent-smoke.test.ts (opt-in, NETPLUS_REAL_PRINT=1)",
+      "e2eTest": "",
+      "securityTest": "",
+      "acceptance": "2026-12-07 real disposable API+agent+session: the browser-view JPEG was rendered by Microsoft Print to PDF, delivered through the one-time transfer, and served inline as a 6,223-byte %PDF file (pdfinfo producer Microsoft: Print To PDF).",
+      "limitations": "Prints the session view screenshot, not an arbitrary application print dialog; no virtual printer/port monitor, queue, preview, cancel, copies/page range, Persian document layout, RDP printing or Ghostscript; helper unsigned",
+      "blocker": "B-04",
+      "parity": "Local screenshot PDF only"
     },
     {
       "id": "REF-006",

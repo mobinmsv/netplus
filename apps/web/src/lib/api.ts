@@ -283,6 +283,18 @@ export const getSessionDisplay = (sessionId: string) =>
 export const requestSessionDownload = (sessionId: string, path: string) =>
   post<UploadedTransferResponse>(`/portal/sessions/${encodeURIComponent(sessionId)}/files/download`, { path });
 
+export const requestSessionPrint = (sessionId: string, imageBase64: string, title?: string) =>
+  post<{ printJobId: string; transferId: string }>(
+    `/portal/sessions/${encodeURIComponent(sessionId)}/print`,
+    { imageBase64, ...(title ? { title } : {}) },
+  );
+
+export const getSessionPrints = (sessionId: string) =>
+  get<import("./types").SessionPrintResponse>(`/portal/sessions/${encodeURIComponent(sessionId)}/print`);
+
+export const sessionPrintContentPath = (sessionId: string, transferId: string) =>
+  `/api/v1/portal/sessions/${encodeURIComponent(sessionId)}/files/${encodeURIComponent(transferId)}/content`;
+
 export async function downloadSessionTransfer(
   sessionId: string,
   transferId: string,

@@ -30,6 +30,7 @@ import { registerHostRoutes } from "./routes/hosts.js";
 import { registerAdminSessionRoutes } from "./routes/admin-sessions.js";
 import { registerFileTransferRoutes } from "./routes/file-transfers.js";
 import { registerSharedFolderRoutes } from "./routes/shared-folders.js";
+import { registerPrintRoutes } from "./routes/print-jobs.js";
 import { registerAuditRoutes } from "./routes/audit.js";
 import { registerNotificationRoutes } from "./routes/notifications.js";
 import type { NotificationTransport } from "./services/notifications.js";
@@ -248,6 +249,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
   await registerAdminSessionRoutes(app, deps);
   await registerFileTransferRoutes(app, deps);
   await registerSharedFolderRoutes(app, deps);
+  await registerPrintRoutes(app, deps);
   await registerAuditRoutes(app, deps);
   await registerNotificationRoutes(app, {
     ...deps,
