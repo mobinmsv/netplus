@@ -104,7 +104,7 @@ untrusted Authenticode lab are implemented/tested.
   not a code result; rerun the full serial suite on a free host before release.
 - MSI administrative extraction exit 0; current payload hashes matched.
 - Self-signed dummy signing verified untrusted (and optionally timestamped).
-- Clean-VM install/upgrade/repair/uninstall: **not run** (RAM).
+- Clean-VM install/upgrade/repair/uninstall: **passed on the Server 2022 eval VM** for the x64 test MSIs (2026-12-07 green JSON); the shipped MSI is still the older 32-bit artifact, so this is not shipped-artifact acceptance.
 
 ## Next executable action
 

@@ -1,0 +1,52 @@
+{
+  "capturedAt": "2026-12-07T19:55:00+03:30",
+  "head": "1466a7d (working tree had Phase 7 fixes at test time)",
+  "tests": {
+    "vitest": {
+      "passed": 726,
+      "skipped": 2,
+      "files": 88,
+      "failed": 0
+    },
+    "typecheck": "green",
+    "webBuild": "green"
+  },
+  "e2e": {
+    "desktopShell": {
+      "passed": 7,
+      "failed": 2,
+      "total": 9
+    },
+    "accessibility": {
+      "passed": 5,
+      "skipped": 1
+    },
+    "deviceKey": {
+      "passed": 1
+    }
+  },
+  "backupRestore": {
+    "users": 8,
+    "applications": 8,
+    "auditEvents": 18355,
+    "migrations": 13,
+    "encrypted": true,
+    "ciphertextSha256": "recorded in run log, dump deleted"
+  },
+  "supplyChain": {
+    "sbomComponents": 185,
+    "lockSha256Prefix": "efa0f098fe4c3e49",
+    "productionAuditEntries": 253,
+    "auditAdvisories": 0,
+    "osvComponents": 185,
+    "osvAdvisories": 0
+  },
+  "releaseBundle": {
+    "files": 60,
+    "bytes": 352642129,
+    "checksums": "60/60 OK",
+    "dirty": true,
+    "authenticode": "NotSigned"
+  },
+  "verdict": "NOT PRODUCTION READY; lab/internal evaluation only"
+}

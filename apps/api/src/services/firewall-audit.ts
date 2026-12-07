@@ -227,20 +227,31 @@ export function parseFirewallStatus(
 export class WindowsFirewallProvider {
   readonly id = "windows-firewall";
   private cache: { at: number; status: FirewallStatus } | null = null;
+  private inFlight: Promise<FirewallStatus> | null = null;
 
   async readStatus(): Promise<FirewallStatus> {
     // Get-NetFirewallRule scans every local rule; cache briefly so opening the
-    // Security page or a health probe does not repeat the scan.
+    // Security page or a health probe does not repeat the scan. Dedupe a burst
+    // of concurrent misses so it cannot spawn one PowerShell per request.
     if (this.cache && Date.now() - this.cache.at < 20_000) return this.cache.status;
-    const status = await this.readUncached();
-    this.cache = { at: Date.now(), status };
-    return status;
+    if (this.inFlight) return this.inFlight;
+    this.inFlight = this.readUncached()
+      .then((status) => {
+        this.cache = { at: Date.now(), status };
+        return status;
+      })
+      .finally(() => {
+        this.inFlight = null;
+      });
+    return this.inFlight;
   }
 
   private async readUncached(): Promise<FirewallStatus> {
     const checkedAt = new Date().toISOString();
-    const configured = Number(process.env.NETPLUS_FIREWALL_PORT ?? "18020");
-    const expectedPort = Number.isInteger(configured) && configured > 0 && configured <= 65535 ? configured : 18020;
+    // Public listener port, not the internal API port. Deployments behind a
+    // proxy set NETPLUS_FIREWALL_PORT; otherwise use PORT (default 8080).
+    const configured = Number(process.env.NETPLUS_FIREWALL_PORT ?? process.env.PORT ?? "8080");
+    const expectedPort = Number.isInteger(configured) && configured > 0 && configured <= 65535 ? configured : 8080;
     const managedRuleName = `NetPlus Managed (TCP ${expectedPort})`;
     if (process.platform !== "win32") {
       return {

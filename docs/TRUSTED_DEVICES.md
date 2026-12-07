@@ -87,12 +87,14 @@ All session issuance goes through `issueSessionForUser`:
 | OIDC | `single_factor` | null |
 | LDAP/Active Directory simple bind | `single_factor` | null |
 
-`requireMultiFactor` gates enrollment and `requireRecentAuth` requires the
-session to be at most 10 minutes old (`STEP_UP_REQUIRED` otherwise). Because a
-device assertion creates a new session, it is itself a fresh authentication
-event. Federation logins cannot enroll a trusted browser: OIDC/LDAP are
-`single_factor`, and a passkey is already multi-factor, so it does not need the
-device shortcut.
+`requireMultiFactor` gates enrollment and `requireRecentAuth` requires an
+explicit `auth_sessions.reauth_at` proof at most 10 minutes old
+(`STEP_UP_REQUIRED` otherwise). Password, passkey and trusted-device logins set
+it at creation; OIDC/LDAP sessions leave it NULL and must call
+`POST /api/v1/auth/reauth` (password + TOTP when enabled) or use a local login.
+A fresh MFA session is still a recent-auth proof, so a stolen fresh session is
+a documented residual risk. Federation logins cannot enroll a trusted browser:
+OIDC/LDAP are `single_factor`, and passkey is already multi-factor.
 
 ## Endpoints
 

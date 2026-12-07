@@ -29,7 +29,7 @@
 
 ## Cryptography and codecs
 - No custom cryptography. Node crypto standard primitives: Ed25519, AES-256-GCM, scrypt, HMAC-SHA1 (TOTP), SHA-256.
-- JPEG encoding via `sharp` (libvips) and browser decoding; WebRTC codecs are not implemented.
+- JPEG encoding via `sharp` (libvips) and browser decoding; the LAN VP8 bridge exists but no TURN/WAN/codec-benchmark or H.264 decision is made. `sharp`/libvips is LGPL-3.0-or-later in the bundled win32 package and needs a redistribution review.
 - Any future codec/library choice must be license-reviewed (H.264 patent/licensing, etc.).
 
 ## Fonts

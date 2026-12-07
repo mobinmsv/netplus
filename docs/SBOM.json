@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:9ae6a6cc-2889-5a54-af5f-e03265b95d71",
+  "serialNumber": "urn:uuid:efa0f098-fe4c-5e49-ac02-1e64c628030f",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-07T02:14:59.731Z",
+    "timestamp": "2026-12-07T09:34:24.843Z",
     "tools": [
       {
         "vendor": "NetPlus",
@@ -21,7 +21,7 @@
     "properties": [
       {
         "name": "netplus:pnpmLockSha256",
-        "value": "9ae6a6cc28895a548f5fe03265b95d71dcd80e13f0c6f0197fcb6ebe56f0b631"
+        "value": "efa0f098fe4c3e498c021e64c628030f3223041570d6377dc36774e951ffca0d"
       },
       {
         "name": "netplus:scope",
@@ -1052,6 +1052,60 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/%40roamhq%2Fwrtc@0.10.0",
+      "name": "@roamhq/wrtc",
+      "version": "0.10.0",
+      "purl": "pkg:npm/%40roamhq%2Fwrtc@0.10.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
+      "description": "Standards-compliant WebRTC implementation for Node",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/WonderInventions/node-webrtc"
+        }
+      ],
+      "properties": [
+        {
+          "name": "netplus:licenseSource",
+          "value": "pnpm licenses list --json --prod"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40roamhq%2Fwrtc-win32-x64@0.10.0",
+      "name": "@roamhq/wrtc-win32-x64",
+      "version": "0.10.0",
+      "purl": "pkg:npm/%40roamhq%2Fwrtc-win32-x64@0.10.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
+      "description": "The Windows 64-bit binary for @roamhq/wrtc.",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/WonderInventions/node-webrtc#readme"
+        }
+      ],
+      "properties": [
+        {
+          "name": "netplus:licenseSource",
+          "value": "pnpm licenses list --json --prod"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/%40simplewebauthn%2Fbrowser@14.0.0",
       "name": "@simplewebauthn/browser",
       "version": "14.0.0",
@@ -1743,6 +1797,33 @@
         {
           "type": "website",
           "url": "https://github.com/tcort/dijkstrajs"
+        }
+      ],
+      "properties": [
+        {
+          "name": "netplus:licenseSource",
+          "value": "pnpm licenses list --json --prod"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/domexception@4.0.0",
+      "name": "domexception",
+      "version": "4.0.0",
+      "purl": "pkg:npm/domexception@4.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "description": "An implementation of the DOMException class from browsers",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/jsdom/domexception#readme"
         }
       ],
       "properties": [
@@ -4658,6 +4739,33 @@
         {
           "type": "website",
           "url": "https://github.com/TooTallNate/util-deprecate"
+        }
+      ],
+      "properties": [
+        {
+          "name": "netplus:licenseSource",
+          "value": "pnpm licenses list --json --prod"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/webidl-conversions@7.0.0",
+      "name": "webidl-conversions",
+      "version": "7.0.0",
+      "purl": "pkg:npm/webidl-conversions@7.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
+      "description": "Implements the WebIDL algorithms for converting to and from JavaScript values",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/jsdom/webidl-conversions#readme"
         }
       ],
       "properties": [

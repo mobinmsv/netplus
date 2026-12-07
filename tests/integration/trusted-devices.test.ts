@@ -187,13 +187,13 @@ describe("SEC-005 trusted browser devices", () => {
 
     // A multi-factor session older than ten minutes cannot enroll.
     await server.db.query(
-      "UPDATE auth_sessions SET created_at=now() - interval '11 minutes' WHERE user_id=$1",
+      "UPDATE auth_sessions SET reauth_at=now() - interval '11 minutes' WHERE user_id=$1",
       [user.userId],
     );
     const stale = await user.client.post("/api/v1/auth/devices/register/options", {});
     expect(stale.status).toBe(403);
     expect((stale.data as { error?: { code?: string } }).error?.code).toBe("STEP_UP_REQUIRED");
-    await server.db.query("UPDATE auth_sessions SET created_at=now() WHERE user_id=$1", [user.userId]);
+    await server.db.query("UPDATE auth_sessions SET reauth_at=now() WHERE user_id=$1", [user.userId]);
   });
 
   it("registers a strict public JWK and sets an HttpOnly, SameSite=Lax, scoped cookie", async () => {
@@ -558,6 +558,12 @@ describe("SEC-005 trusted browser devices", () => {
     expect(reset.status, JSON.stringify(reset.data)).toBe(200);
     expect(await activeDevices(resetUser.userId)).toBe(0);
     expect((await resetUser.client.get("/api/v1/auth/me")).status).toBe(401);
+    const resetCredentials = await server.db.query<{ totp_enabled: boolean; totp_secret: string | null }>(
+      "SELECT totp_enabled, totp_secret FROM users WHERE id=$1",
+      [resetUser.userId],
+    );
+    expect(resetCredentials.rows[0]?.totp_enabled).toBe(false);
+    expect(resetCredentials.rows[0]?.totp_secret).toBeNull();
 
     const suspendUser = await createMfaUser("device-admin-suspend@test.local");
     await enrollDevice(suspendUser.client);
@@ -572,6 +578,26 @@ describe("SEC-005 trusted browser devices", () => {
     expect(deleted.status).toBe(200);
     expect(await activeDevices(deleteUser.userId)).toBe(0);
     expect((await deleteUser.client.get("/api/v1/auth/me")).status).toBe(401);
+  });
+
+  it("requires an explicit re-authentication proof before a credential change", async () => {
+    await enablePolicy();
+    const user = await createMfaUser("device-reauth@test.local");
+    await server.db.query(
+      "UPDATE auth_sessions SET reauth_at=now() - interval '11 minutes' WHERE user_id=$1",
+      [user.userId],
+    );
+    const stale = await user.client.post("/api/v1/auth/devices/register/options", {});
+    expect(stale.status).toBe(403);
+    expect((stale.data as { error?: { code?: string } }).error?.code).toBe("STEP_UP_REQUIRED");
+
+    const reauth = await user.client.post("/api/v1/auth/reauth", {
+      password: PASSWORD,
+      totp: await nextTotp(user.userId, user.secret),
+    });
+    expect(reauth.status, JSON.stringify(reauth.data)).toBe(200);
+    const fresh = await user.client.post("/api/v1/auth/devices/register/options", {});
+    expect(fresh.status, JSON.stringify(fresh.data)).toBe(200);
   });
 
   it("revokes devices on passkey add and remove", async () => {

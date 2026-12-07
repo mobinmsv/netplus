@@ -2,9 +2,11 @@
 
 **Status:** planning artifact. This is **not** a parity claim.
 
-**Updated:** 2026-12-05. **Owner:** parity architect. **Integrator:** parent session.
+**Updated:** 2026-12-07 (Phase 7 audit). **Owner:** parity architect. **Integrator:** parent session.
 
-**Scope:** every `BLOCKED`, `IN_PROGRESS` and `DISCOVERED` row in `docs/FEATURE_MATRIX.md`. After the Wave 0 truth pass (`docs/TRUTH_PASS_2026-12-05.md`, matrix regenerated `2026-12-06T02:50:01+03:30`) the open set is **41 rows** = 27 BLOCKED + 12 IN_PROGRESS + 2 DISCOVERED. The other 87 rows are outside this program except where a card must not regress them. SEC-002, SEC-003 and OPS-007 are delivered (TESTED) and are no longer open work; the rows below are retained for history.
+> **Phase 7 banner:** the per-row states below are historical (2026-12-05 snapshot). The current authoritative states are in `docs/FEATURE_MATRIX.md` (129 rows; 20 VERIFIED / 50 TESTED / 27 IMPLEMENTED / 18 IN_PROGRESS / 12 BLOCKED / 1 DISCOVERED / 1 N/A; 31 open). Several rows below (SEC-005/006/007, ENF-004/005/006, TR-005/006, REF-007/008, UI-011) are stale; do not cite them over the matrix.
+
+**Scope:** every `BLOCKED`, `IN_PROGRESS` and `DISCOVERED` row in `docs/FEATURE_MATRIX.md`. After the Wave 0 truth pass (`docs/TRUTH_PASS_2026-12-05.md`, matrix regenerated `2026-12-06T02:50:01+03:30`) the historical open set was **41 rows** = 27 BLOCKED + 12 IN_PROGRESS + 2 DISCOVERED; the current open set is **31 rows** = 12 BLOCKED + 18 IN_PROGRESS + 1 DISCOVERED. The other 87 rows are outside this program except where a card must not regress them. SEC-002, SEC-003 and OPS-007 are delivered (TESTED) and are no longer open work; the rows below are retained for history.
 
 **Requirement baseline:** TSplus Remote Access v19.50 and TSplus Advanced Security 7.5 **documentation and installer metadata**. Runtime behaviour is unverified (`REF-004`), so every "parity" statement below means "requirement understood from documentation", not "observed in TSplus".
 
@@ -22,7 +24,7 @@
 - **E3** — needs an external service, tenant, feed, licence or attribution (IdP/AD, EDR, SMTP credentials or a local sink, DB-IP Lite/MaxMind data, Office, RDS CALs for production).
 - **Effort:** S ≤ 1 day, M ≈ 2–5 days, L ≈ 1–3 weeks, XL > 3 weeks for one focused engineer. These are engineering estimates, not commitments.
 
-A card can be **partly E0 and partly E1/E2/E3**. The implementation is split so the E0 part is not held hostage by the lab/external part, and the matrix row stays `BLOCKED` until the lab/external part has evidence. "Lab-possible" is not "done"; the VM is off and has no OS.
+A card can be **partly E0 and partly E1/E2/E3**. The implementation is split so the E0 part is not held hostage by the lab/external part, and the matrix row stays `BLOCKED` until the lab/external part has evidence. "Lab-possible" is not "done"; the VM is off and has no current installed OS; the VM has an installed Server 2022 eval image and is Off.
 
 ---
 
@@ -521,7 +523,7 @@ Each block gives: current state, exact missing artifact, approach, dependencies/
 - **Effort:** L. **Environment:** E1 lab (RAM/time-constrained) + trial authorization.
 
 #### REF-019 — Full parity audit against reference product — BLOCKED
-- **Current:** inventory coverage only; runtime TSplus behaviour unverified; 39.8% is verified/tested tracked scope, not parity.
+- **Current:** inventory coverage only; runtime TSplus behaviour unverified; 54.3% is verified/tested tracked scope, not parity.
 - **Missing:** independent row-by-row audit with runtime baseline, evidence links, denominator policy, and an explicit non-parity conclusion where evidence is missing.
 - **Approach:** after P-024 and the component cards, run an independent audit against `docs/FEATURE_MATRIX.json`; require evidence per row; publish the denominator; no aggregate parity percentage without runtime evidence. This is a documentation/verification card, not a feature.
 - **Deps/licence:** P-024; all component evidence.

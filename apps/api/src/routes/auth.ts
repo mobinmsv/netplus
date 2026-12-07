@@ -23,6 +23,13 @@ import {
 
 type LoginInput = z.infer<typeof LoginSchema>;
 
+const ReauthSchema = z
+  .object({
+    password: z.string().min(1).max(500),
+    totp: z.string().trim().regex(/^[0-9]{6}$/).optional(),
+  })
+  .strict();
+
 export function setSessionCookies(reply: FastifyReply, config: RuntimeConfig, token: string, csrf: string, expiresAt: Date): void {
   const maxAge = Math.max(1, Math.floor((expiresAt.getTime() - Date.now()) / 1000));
   reply.setCookie(SESSION_COOKIE, token, {
@@ -129,6 +136,68 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; c
       csrfToken: req.cookies[CSRF_COOKIE] ?? "",
     });
   });
+
+  app.post(
+    "/api/v1/auth/reauth",
+    { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
+    async (req, reply) => {
+      const auth = requireAuth(req);
+      assertCsrf(req);
+      const body = parseBody(ReauthSchema, req.body);
+      if (!(await verifyUserPassword(db, auth.user.id, body.password))) {
+        await recordAudit(db, {
+          orgId: auth.user.orgId,
+          category: "security",
+          severity: "warning",
+          actorType: "user",
+          actorId: auth.user.id,
+          actorLabel: auth.user.email,
+          action: "auth.reauth_failed",
+          ip: clientIp(req),
+          userAgent: userAgent(req),
+        });
+        throw unauthorized("رمز عبور یا کد دومرحله‌ای نادرست است", "INVALID_CREDENTIALS");
+      }
+      if (auth.user.totpEnabled) {
+        const row = (
+          await db.query<{ totp_secret: string | null; totp_last_step: string | null }>(
+            "SELECT totp_secret, totp_last_step FROM users WHERE id=$1",
+            [auth.user.id],
+          )
+        ).rows[0];
+        if (!row?.totp_secret || !body.totp) {
+          throw unauthorized("کد دومرحله‌ای الزامی است", "MFA_REQUIRED");
+        }
+        const result = verifyTotp(
+          decryptSecret(row.totp_secret, config.SESSION_SECRET),
+          body.totp,
+          row.totp_last_step ? Number(row.totp_last_step) : null,
+        );
+        if (!result.valid || !result.step) {
+          throw unauthorized("رمز عبور یا کد دومرحله‌ای نادرست است", "INVALID_CREDENTIALS");
+        }
+        const advanced = await db.query(
+          "UPDATE users SET totp_last_step=$2 WHERE id=$1 AND (totp_last_step IS NULL OR totp_last_step < $2)",
+          [auth.user.id, result.step],
+        );
+        if (advanced.rowCount !== 1) {
+          throw unauthorized("رمز عبور یا کد دومرحله‌ای نادرست است", "INVALID_CREDENTIALS");
+        }
+      }
+      await db.query("UPDATE auth_sessions SET reauth_at=now() WHERE id=$1 AND revoked_at IS NULL", [auth.sessionId]);
+      await recordAudit(db, {
+        orgId: auth.user.orgId,
+        category: "security",
+        actorType: "user",
+        actorId: auth.user.id,
+        actorLabel: auth.user.email,
+        action: "auth.reauthenticated",
+        ip: clientIp(req),
+        userAgent: userAgent(req),
+      });
+      return reply.send({ ok: true, reauthAt: new Date().toISOString() });
+    },
+  );
 
   app.post("/api/v1/auth/change-password", async (req, reply) => {
     const auth = requireAuth(req);

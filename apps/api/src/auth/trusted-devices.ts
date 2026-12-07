@@ -850,20 +850,22 @@ export async function revokeAllTrustedDevices(
       [input.orgId, input.userId],
     );
     const deviceIds = active.rows.map((row) => row.id);
-    if (deviceIds.length === 0) return { found: true, devices: 0, sessions: [] as string[] };
-
-    await client.query(
-      `UPDATE trusted_devices
-          SET status='revoked', revoked_at=now(), revoked_by=$2, revoked_reason=$3
-        WHERE id = ANY($1::uuid[]) AND status='active'`,
-      [deviceIds, input.actor.id, input.reason.slice(0, 120)],
-    );
+    if (deviceIds.length > 0) {
+      await client.query(
+        `UPDATE trusted_devices
+            SET status='revoked', revoked_at=now(), revoked_by=$2, revoked_reason=$3
+          WHERE id = ANY($1::uuid[]) AND status='active'`,
+        [deviceIds, input.actor.id, input.reason.slice(0, 120)],
+      );
+    }
+    // Revoke every device-bound session for this user, including sessions whose
+    // device row was already revoked by an earlier credential change.
     const sessions = await client.query<{ id: string }>(
       `UPDATE auth_sessions SET revoked_at=now()
-        WHERE device_id = ANY($1::uuid[]) AND revoked_at IS NULL
+        WHERE user_id=$1 AND device_id IS NOT NULL AND revoked_at IS NULL
           ${input.exceptSessionId ? "AND id <> $2" : ""}
         RETURNING id`,
-      input.exceptSessionId ? [deviceIds, input.exceptSessionId] : [deviceIds],
+      input.exceptSessionId ? [input.userId, input.exceptSessionId] : [input.userId],
     );
     await recordAudit(client, {
       orgId: input.orgId,

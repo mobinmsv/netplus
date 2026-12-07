@@ -27,8 +27,10 @@ export interface AuthContext {
   /** Assurance of the login that created this session, not of the device. */
   assurance: SessionAssurance;
   deviceId: string | null;
-  /** When this login was issued. A session is not a recent-auth proof forever. */
+  /** When this login was issued. */
   authenticatedAt: Date;
+  /** Last explicit password/TOTP step-up; NULL for federation sessions. */
+  reauthAt: Date | null;
 }
 
 /** Trusted-device enrollment and credential changes need a fresh login. */
@@ -44,6 +46,7 @@ interface SessionRow {
   revoked_at: Date | null;
   last_seen_at: Date;
   created_at: Date;
+  reauth_at: Date | null;
   assurance: string;
   device_id: string | null;
   user_id: string;
@@ -84,7 +87,7 @@ export async function getAuthContext(req: FastifyRequest, db: Queryable, config:
   const row = (
     await db.query<SessionRow>(
       `SELECT s.id AS session_id, s.csrf_hash, s.expires_at, s.revoked_at, s.last_seen_at,
-              s.created_at, s.assurance, s.device_id,
+              s.created_at, s.reauth_at, s.assurance, s.device_id,
               u.id AS user_id, u.org_id, u.email, u.username, u.display_name, u.status,
               u.must_change_password, u.totp_enabled
          FROM auth_sessions s
@@ -109,6 +112,7 @@ export async function getAuthContext(req: FastifyRequest, db: Queryable, config:
     assurance: row.assurance === "multi_factor" ? "multi_factor" : "single_factor",
     deviceId: row.device_id,
     authenticatedAt: new Date(row.created_at),
+    reauthAt: row.reauth_at ? new Date(row.reauth_at) : null,
     user: {
       id: row.user_id,
       orgId: row.org_id,
@@ -154,13 +158,13 @@ export function requireMultiFactor(req: FastifyRequest): AuthContext {
 }
 
 /**
- * A session can live for hours, but enrolling a trusted browser or rotating a
- * credential must prove the human is still present. Session creation is the
- * last fresh authentication event (a device assertion also creates a session).
+ * Sensitive credential changes require an explicit re-authentication proof.
+ * Password/passkey/trusted-device logins set reauth_at at creation; OIDC/LDAP
+ * sessions leave it NULL and must call /auth/reauth or use a local login.
  */
 export function requireRecentAuth(req: FastifyRequest, windowMs = RECENT_AUTH_WINDOW_MS): AuthContext {
   const auth = requireAuth(req);
-  if (Date.now() - auth.authenticatedAt.getTime() > windowMs) {
+  if (!auth.reauthAt || Date.now() - auth.reauthAt.getTime() > windowMs) {
     throw forbidden("برای این عملیات دوباره وارد شوید", "STEP_UP_REQUIRED");
   }
   return auth;

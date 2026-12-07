@@ -60,7 +60,7 @@ describe("endpoint protection and firewall status are read-only (SEC-006/007)", 
       limitations: string[];
     }>("/api/v1/admin/security/firewall");
     expect(firewall.status).toBe(200);
-    expect(firewall.data.expectedPort).toBe(18020);
+    expect(firewall.data.expectedPort).toBe(8080);
     expect(Array.isArray(firewall.data.profiles)).toBe(true);
     expect(Array.isArray(firewall.data.netplusRules)).toBe(true);
     expect(firewall.data.limitations.join(" ")).toMatch(/never opens/i);

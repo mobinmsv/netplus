@@ -32,7 +32,8 @@ The API readback is stricter than the raw audit script:
 `scripts/windows/netplus-firewall-policy.ps1` is the **only** mutation path:
 
 ```powershell
-# read-only plan (uses the local PersistentStore)
+# read-only plan (uses the local PersistentStore; port is explicit here)
+
 powershell -File scripts/windows/netplus-firewall-policy.ps1 -Action Plan
 
 # elevated, explicit, Domain/Private, LocalSubnet, edge traversal blocked

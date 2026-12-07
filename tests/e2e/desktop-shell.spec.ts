@@ -270,13 +270,13 @@ test("application session renders an accessible RemoteApp desktop with working w
   expect(stageBox?.height).toBe(752);
 
   const titlebar = page.getByTestId("remoteapp-titlebar");
-  // New sessions start edge-to-edge; double-click restores the normal rectangle.
-  await expect(window).toHaveAttribute("data-window-state", "maximized");
-  await titlebar.dblclick({ position: { x: 180, y: 18 } });
+  // First use starts in a normal window; maximize/restore must round-trip.
   await expect(window).toHaveAttribute("data-window-state", "normal");
   await page.getByRole("button", { name: "Maximize window" }).click();
   await expect(window).toHaveAttribute("data-window-state", "maximized");
   await expect(page.getByRole("button", { name: "Restore window size" })).toBeVisible();
+  await page.getByRole("button", { name: "Restore window size" }).click();
+  await expect(window).toHaveAttribute("data-window-state", "normal");
 
   await page.getByRole("button", { name: "Restore window size" }).click();
   await expect(window).toHaveAttribute("data-window-state", "normal");
@@ -461,6 +461,11 @@ test("native window controls keep the shell layout controls available", async ({
   // remote window to the browser stage instead of maximizing to the host
   // screen (which can be larger than the browser).
   await expect(page.getByRole("button", { name: "Window layout", exact: true })).toBeVisible();
+  if (await page.getByRole("button", { name: "Restore window size", exact: true }).count()) {
+    await page.getByRole("button", { name: "Restore window size", exact: true }).click();
+  }
+  await expect(page.getByRole("button", { name: "Maximize window", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Maximize window", exact: true }).click();
   await expect(page.getByRole("button", { name: "Restore window size", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Minimize window", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Close application and end session", exact: true })).toHaveCount(0);
@@ -538,6 +543,10 @@ test("pointer mapping reaches every remote edge in maximized, normal, snapped an
     }
   };
 
+  if (await page.getByRole("button", { name: "Restore window size" }).count()) {
+    await page.getByRole("button", { name: "Restore window size" }).click();
+  }
+  await page.getByRole("button", { name: "Maximize window" }).click();
   await expect(window).toHaveAttribute("data-window-state", "maximized");
   await assertAllEdges("maximized");
 

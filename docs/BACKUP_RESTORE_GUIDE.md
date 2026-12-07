@@ -1,4 +1,4 @@
-# Backup and restore guide (partial)
+# Backup and restore guide
 
 ## Verified implementation (2026-12-02)
 
@@ -15,7 +15,7 @@
 3. Record the NetPlus version, migration versions and host enrollment metadata separately.
 4. Never place `.env`, control private keys or agent configs in a shared backup without encryption.
 
-## Database backup (target procedure, requires test)
+## Database backup (verified procedure)
 Use a dedicated PostgreSQL role and encrypted backup storage:
 
 ```powershell

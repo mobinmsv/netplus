@@ -5,6 +5,15 @@ Plan: the phased execution order for all 38 open matrix rows is
 
 Updated: 2026-12-07 (Asia/Tehran)
 
+## Phase 6 — advanced security slices (2026-12-07): PARTIAL / TESTED slices
+
+- **SEC-005 trusted browsers:** migration 017; non-extractable WebCrypto P-256 key + HttpOnly `np_device` identifier; MFA-assured + recent-auth enrollment; 60 s single-use challenge; `auth_sessions.device_id/assurance`; reciprocal revocation (password change/reset/suspend/delete/MFA disable/recovery rotation/passkey add-remove); default-off per-org policy; admin/user UI. Software key, no attestation; LAN HTTP refused; revocation immediate only in one control-plane process. Evidence: `docs/TRUSTED_DEVICES.md`, unit 24, integration 12, real-Chrome key E2E 1.
+- **SEC-006 Defender status:** read-only `Get-MpComputerStatus`/`Get-MpPreference`/SecurityCenter2 with honest `protected|degraded|at_risk|unknown`; empty/partial output fails closed; exclusions not collected; no mutation route. This host is `degraded` (CFA/NP off, no ASR). Not an EDR integration, detection/response or ransomware guarantee.
+- **SEC-007 firewall readback:** effective `ActiveStore`, per-rule port/address filters, drift for remote Any/public, duplicate/missing canonical/inactive/GPO rules, logging and profile overrides; on-demand only; no runtime mutation. The installer/lab script is exact-rule, Domain/Private, LocalSubnet, edge traversal blocked, and refuses non-elevated/no-Execute/Any/0.0.0.0/0. Apply/rollback was not executed (no elevation).
+- **Auth hardening:** passkey add/remove, recovery-code regeneration and device enrollment require a fresh ≤10-minute login; admin reset/suspend/delete delete passkeys and unused recovery codes and revoke devices/sessions. Rate-limit errors now return 429; duplicate active device keys and failed registrations are handled/audited.
+- **Verification:** full `pnpm test` **726 passed + 2 skipped across 88 files**; `pnpm -r typecheck` green; web build green; `e2e:device-key` 1 passed. Evidence: `docs/evidence/phase6-security-2026-12-07/`.
+- **Still absent:** EDR vendor/tenant/detection+response, ransomware guarantee, firewall enforcement/scheduler/alerting/lab apply-rollback evidence, hardware attestation/physical passkey acceptance, full browser login E2E, WS device-revocation test. SEC-006/007 stay IN_PROGRESS; REF-014 stays BLOCKED.
+
 ## Phase 5 — media and devices (2026-12-07): PARTIAL, lab-verified
 
 - **WebRTC LAN bridge:** owner-only session WS signaling; real agent screen JPEG → I420 → VP8 (`@roamhq/wrtc`) in the API; Chromium `<video>` overlay + WS canvas fallback; default off (`WEBRTC_ENABLED=1`). Real Chromium probe decoded **5 VP8 frames/15,794 bytes/412px**; Node libwebrtc decoded 11 frames/14,562 bytes. No TURN/WAN, >2 bridges, audio/webcam over WebRTC, data-channel input or cross-browser matrix.

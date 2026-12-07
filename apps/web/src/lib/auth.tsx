@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
-import { api, type User } from "./api";
+import { ApiError, api, type User } from "./api";
 import { loginWithPasskey as beginPasskeyLogin } from "./webauthn";
 import { forgetDeviceKey, signDeviceChallenge } from "./device-key";
 
@@ -65,10 +65,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           method: "POST",
           body: { challengeId: stepUp.challengeId, signature },
         });
-      } catch {
-        // Missing/cleared key or a rejected proof must fall back to TOTP, never
-        // to a weaker login. The retry is the normal MFA path.
-        await forgetDeviceKey(stepUp.userId).catch(() => undefined);
+      } catch (error) {
+        // A rejected proof or missing key falls back to TOTP, never to a weaker
+        // login. A network error must not delete a still-valid local key.
+        if (error instanceof ApiError && (error.status === 401 || error.code === "MFA_REQUIRED")) {
+          await forgetDeviceKey(stepUp.userId).catch(() => undefined);
+        }
         result = await api<{ user: User }>("/auth/login", {
           method: "POST",
           body: { ...input, skipDevice: true },

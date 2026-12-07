@@ -47,7 +47,7 @@ export function TrustedBrowsersCard(): React.ReactElement {
   const load = React.useCallback(async () => {
     try {
       const result = await get<{ devices: TrustedDevice[] }>("/auth/devices");
-      setDevices(result.devices);
+      setDevices(result.devices.filter((device) => device.status === "active"));
       setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "خواندن فهرست ناموفق بود");

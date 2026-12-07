@@ -261,9 +261,12 @@ export async function issueSessionForUser(
   if (method === "trusted_device" && (assurance !== "multi_factor" || !options.deviceId)) {
     throw new Error("trusted_device sessions require multi_factor assurance and a device binding");
   }
+  // OIDC/LDAP prove an upstream identity, not a local password/TOTP step-up.
+  // Sensitive local credential changes therefore require /auth/reauth.
+  const reauthAt = method === "oidc" || method === "directory" ? null : new Date();
   await db.query(
-    `INSERT INTO auth_sessions (user_id, token_hash, csrf_hash, ip, user_agent, expires_at, assurance, device_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+    `INSERT INTO auth_sessions (user_id, token_hash, csrf_hash, ip, user_agent, expires_at, assurance, device_id, reauth_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
     [
       user.id,
       sha256Hex(sessionToken),
@@ -273,6 +276,7 @@ export async function issueSessionForUser(
       expiresAt,
       assurance,
       options.deviceId ?? null,
+      reauthAt,
     ],
   );
   const { roleKeys, permissions } = await loadPermissions(db, user.id);

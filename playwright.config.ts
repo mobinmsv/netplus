@@ -13,6 +13,7 @@ export default defineConfig({
     baseURL,
     channel: "chrome",
     headless: true,
+    deviceScaleFactor: 1,
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
   },

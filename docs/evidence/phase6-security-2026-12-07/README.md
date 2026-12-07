@@ -17,6 +17,7 @@ powershell -NoProfile -ExecutionPolicy Bypass `
   -File scripts/security/audit-security-posture.ps1 `
   -OutFile .data/phase6/security-posture.json
 
+$env:NETPLUS_FIREWALL_PORT="18020"
 node --import tsx .data/phase6/probe-services.mts
 ```
 
@@ -33,7 +34,7 @@ node --import tsx .data/phase6/probe-services.mts
   (drift: broad profile); `NetPlus Server (TCP 18020)` on `Domain, Private`,
   remote `Any`, primary status `Inactive` (drift: remote Any and latent). Neither is
   the canonical `NetPlus Managed (TCP 18020)`, and logging is disabled on all profiles.
-- The API reports on-demand drift only; it cannot mutate rules and does not claim enforcement.
+- The API reports on-demand drift only; it cannot mutate rules and does not claim enforcement. The evidence explicitly set `NETPLUS_FIREWALL_PORT=18020`; the provider default is now the API `PORT` (8080), not a hardcoded 18020.
 - Browser key check: `pnpm e2e:device-key` — 1 passed in real Chrome; the private key
   is non-extractable, the public JWK is exactly `kty/crv/x/y`, and the signature verifies
   over `netplus-device-v1\n<challenge>`.

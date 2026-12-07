@@ -1,6 +1,6 @@
 # Third-party licenses
 
-Generated 2026-12-07 from the installed pnpm tree via `scripts/release/generate-sbom.mjs --summary`. The production CycloneDX SBOM has **181 components** (lockfile SHA-256 `9ae6a6cc…`); the license distribution below covers **537 installed package entries** (production + development) and is informational. Full machine-readable inventory: `docs/SBOM.json`.
+Generated 2026-12-07 from the installed pnpm tree via `scripts/release/generate-sbom.mjs --summary`. The production CycloneDX SBOM has **185 components** (lockfile SHA-256 `efa0f098…`); the license distribution below covers **541 installed package entries** (production + development) and is informational. Full machine-readable inventory: `docs/SBOM.json`.
 
 ## License distribution
 
@@ -52,3 +52,12 @@ VibeFarsi registry source is vendored under `packages/ui/src` (provenance in `do
 - Proprietary TSplus installers are not included in this repository.
 - Some dev dependencies (TypeScript, Vitest, Playwright when added) are test/build tools and are not shipped in the runtime bundle.
 - Generate a release-specific SBOM from the production install tree before shipping.
+
+## Phase 7 redistribution notes (2026-12-07)
+
+- **Vazirmatn font:** SIL Open Font License 1.1. The license text is now shipped at `apps/web/public/fonts/OFL.txt`; the font is copied into the web build and installer payload.
+- **sharp / libvips:** the `@img/sharp-win32-x64` package declares `Apache-2.0 AND LGPL-3.0-or-later`. The beta installer bundles `node_modules`, so a redistribution review and LGPL notice/source-relink offer are still required before shipping; this is a **release blocker**, not a completed compliance claim.
+- **@roamhq/wrtc:** BSD-2-Clause package, but its prebuilt binary bundles WebRTC and third-party code. The installed package points to a `THIRD_PARTY_LICENSES.md` that is not present; a codec/patent and third-party-notice review is required before distributing the WebRTC-enabled build. WebRTC is default-off.
+- **Ghostscript:** not bundled. RDP printing remains gated by an explicit operator acknowledgement; no AGPL/commercial conclusion is made here.
+- **Windows/CALs:** Windows Server Evaluation is lab-only; production RDS still requires a Windows Server licence and RDS CALs (external cost).
+- **Installer notices:** the current installer copies Node/PostgreSQL/Caddy/WinSW/VC++ notices but not the Vazirmatn OFL, sharp/libvips LGPL or WebRTC third-party notices. Add them to the payload before a stable release.

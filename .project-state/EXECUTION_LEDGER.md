@@ -100,3 +100,14 @@ E2E_BASE_URL=http://localhost:8090 E2E_ADMIN_EMAIL=admin@netplus.test E2E_ADMIN_
 | REF-014 | **BLOCKED** | No aggregate claim: SEC-006/007 are readback only, SEC-005 lacks attestation, EDR vendor/detection absent |
 
 Verified: full `pnpm test` **724 passed + 2 skipped across 88 files**; `pnpm -r typecheck` green; web build green; DeviceKey real-Chrome E2E 1 passed. Registration failures are audited, registration endpoints are rate-limited and duplicate active public keys are rejected. Remaining follow-ups: WS device-revocation test, full browser login E2E (skip TOTP → clear IndexedDB → TOTP), registration options leaner rate-limit test. No firewall apply/rollback or Defender change was executed.
+
+## Phase 7 — release-readiness audit (2026-12-07, partial)
+
+- **Baseline:** HEAD `1466a7d`; 129-row matrix; independent parity, security, release/licence, deployment and media audits dispatched.
+- **Downgrades:** TR-005 (WebRTC input/TURN absent), REF-007 (no drive mapping), UI-011 (desktop-shell 7/9, two window tests fail) moved TESTED → IN_PROGRESS. No row upgraded without new evidence.
+- **Security fixes:** migration 018 `auth_sessions.reauth_at`; `/auth/reauth`; OIDC/LDAP sessions require explicit step-up; MFA setup/enable require recent auth; admin reset clears TOTP/passkeys/recovery/devices/sessions; MFA disable revokes other sessions and is rate-limited; revoke-all clears orphan device sessions; device assert is network-guarded; firewall expected port follows `NETPLUS_FIREWALL_PORT`/`PORT`; Defender requires blocking ASR + known tamper; in-flight posture dedupe; revoked browsers filtered; audit script no longer requests exclusions.
+- **Backup:** encrypted GPG dump + restore into `netplus_restore_test`; users=8/apps=8/audit=18,355/migrations=13; plaintext/ciphertext test dumps deleted. Guide updated; scheduling/off-host/key rotation still absent.
+- **Supply chain:** SBOM 185 / lock `efa0f098…` / audit 0-253 / OSV 0-185; production audit clean, dev tree has advisories and is not shipped.
+- **Tests:** `pnpm test` 726 passed + 2 skipped / 88 files; typecheck and web build green; accessibility 5+1 gated skip; device-key 1 passed; desktop-shell 7/9 (two failures recorded, not hidden).
+- **Release:** source bundle `release/netplus-0.1.0-pre-1466a7d53eb2-20261207T163414Z-phase7-audit` 60 files / 352,642,129 B / 60 checksums OK, dirty and unsigned; shipped MSI still old 32-bit; no CA signature; no independent pentest.
+- **Verdict:** ALPHA / INTERNAL / PRE-RELEASE. Production and full parity are NOT approved. Final report: `docs/PHASE7_RELEASE_READINESS_REPORT_FA.md`; evidence: `docs/evidence/phase7-2026-12-07/`.

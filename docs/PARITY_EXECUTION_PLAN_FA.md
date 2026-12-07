@@ -43,17 +43,17 @@
 
 | سنجه | مقدار |
 |---|---|
-| کل ردیف‌ها | ۱۲۸ |
+| کل ردیف‌ها | ۱۲۹ |
 | `VERIFIED` | ۲۰ |
-| `TESTED` | ۴۲ |
+| `TESTED` | ۴۷ |
 | `IMPLEMENTED` | ۲۷ |
-| `IN_PROGRESS` | ۱۵ |
-| `BLOCKED` | ۲۱ |
-| `DISCOVERED` | ۲ |
+| `IN_PROGRESS` | ۲۱ |
+| `BLOCKED` | ۱۲ |
+| `DISCOVERED` | ۱ |
 | `NOT_APPLICABLE` | ۱ |
-| verified-or-tested | ۶۲/۱۲۸ = **۴۸.۴٪** (پوشش شواهد، نه parity) |
+| verified-or-tested | ۶۷/۱۲۹ = **۵۱.۹٪** (پوشش شواهد، نه parity) |
 
-**ردیف‌های باز این برنامه: ۳۸ = ۲۱ BLOCKED + ۱۵ IN_PROGRESS + ۲ DISCOVERED.**
+**ردیف‌های باز فعلی: ۳۴ = ۱۲ BLOCKED + ۲۱ IN_PROGRESS + ۱ DISCOVERED.** جدول ۳۸ ردیفی بخش ۴ نقشهٔ برنامهٔ اولیه است؛ چند ردیف آن اکنون TESTED شده‌اند و مرجع وضعیت، ماتریس است.
 
 ### 1.1 چه چیزی تازه آزاد شد (پایهٔ فازهای بعدی)
 

@@ -131,6 +131,30 @@ describe("Defender status parsing", () => {
     expect(status.state).toBe("protected");
   });
 
+  it("does not report protected for audit-only ASR or unknown tamper state", () => {
+    const base = {
+      amServiceEnabled: true,
+      antivirusEnabled: true,
+      realTimeProtectionEnabled: true,
+      behaviorMonitorEnabled: true,
+      ioavProtectionEnabled: true,
+      onAccessProtectionEnabled: true,
+      signatureAgeDays: 1,
+      controlledFolderAccess: 1,
+      networkProtection: 1,
+      runningMode: "Normal",
+    };
+    const auditOnly = parseDefenderStatus(
+      JSON.stringify({ ...base, tamperProtected: true, asrIds: ["x"], asrActions: ["2"] }),
+    );
+    expect(auditOnly.state).toBe("degraded");
+
+    const unknownTamper = parseDefenderStatus(
+      JSON.stringify({ ...base, tamperProtected: null, asrIds: ["x"], asrActions: ["1"] }),
+    );
+    expect(unknownTamper.state).toBe("degraded");
+  });
+
   it("handles an empty ASR list without injecting null rules", () => {
     const status = parseDefenderStatus(
       JSON.stringify({ amServiceEnabled: true, realTimeProtectionEnabled: true, asrIds: [null], asrActions: [null] }),

@@ -67,7 +67,7 @@ Date: 2026-12-02
 - A trusted browser is a **non-extractable browser WebCrypto P-256 key** stored in IndexedDB plus a server-issued `np_device` bearer identifier. The identifier alone never skips MFA: the server issues a 60-second single-use challenge and verifies a raw IEEE-P1363 signature over `netplus-device-v1\n<challenge>`.
 - Enrollment requires an existing **multi-factor** session (TOTP/recovery/passkey) and a recent authentication (≤10 minutes); no device row is created without a valid signature. The feature is **off by default** per organization and is refused when secure cookies are disabled (LAN HTTP).
 - Trust replaces the TOTP/recovery step on later password logins only. It never replaces the password and never creates a second factor for a user without MFA.
-- Sessions carry `device_id` and `assurance`; revocation sets the device revoked, revokes its `auth_sessions` and closes in-process session sockets. Password reset, suspension and MFA disable also revoke trusted devices, passkeys and unused recovery codes.
+- Sessions carry `device_id` and `assurance`; revocation sets the device revoked, revokes its `auth_sessions` and closes in-process session sockets. Admin password reset/suspension/delete revoke trusted devices, passkeys, unused recovery codes and sessions; MFA disable revokes devices and other sessions but deliberately leaves passkeys (a separate factor).
 - Limits: software-backed key (no attestation/counter), XSS in the portal can sign, cloned browser profiles are not detectable, and immediate socket close is single-process. See `docs/TRUSTED_DEVICES.md`.
 
 ## Endpoint protection and firewall posture (Phase 6, read-only)

@@ -309,10 +309,13 @@ export async function registerAdminIdentityRoutes(
     if (params.id === auth.user.id) throw badRequest("برای تغییر رمز خودتان از صفحه‌ی پروفایل استفاده کنید");
     await assertCanManageTarget(db, auth, auth.user.orgId, params.id);
     const temporaryPassword = generateTemporaryPassword();
-    await db.query("UPDATE users SET password_hash=$2, must_change_password=false, failed_login_count=0, locked_until=NULL, updated_at=now() WHERE id=$1", [
-      params.id,
-      await hashPassword(temporaryPassword),
-    ]);
+    await db.query(
+      `UPDATE users
+          SET password_hash=$2, must_change_password=false, failed_login_count=0, locked_until=NULL,
+              totp_enabled=false, totp_secret=NULL, totp_last_step=NULL, updated_at=now()
+        WHERE id=$1`,
+      [params.id, await hashPassword(temporaryPassword)],
+    );
     const devices = await revokeAllTrustedDevices(db, {
       orgId: auth.user.orgId,
       userId: params.id,

@@ -187,13 +187,14 @@ function defenderState(defender: NonNullable<EndpointProtectionStatus["defender"
   // Passive mode or a third-party primary AV makes the Defender view ambiguous.
   if (defender.runningMode !== "Normal" && defender.runningMode !== "0") return "unknown";
   if (defender.thirdPartyAv.some((product) => !/defender/i.test(product.displayName))) return "unknown";
+  const hasBlockingAsr = defender.asrRules.some((rule) => rule.action === "1" || /block/i.test(rule.action));
   if (
-    defender.tamperProtected === false ||
+    defender.tamperProtected !== true ||
     defender.signatureAgeDays === null ||
     defender.signatureAgeDays > 7 ||
     defender.controlledFolderAccess !== "enabled" ||
     defender.networkProtection !== "enabled" ||
-    defender.asrRules.length === 0
+    !hasBlockingAsr
   ) {
     return "degraded";
   }
@@ -205,14 +206,22 @@ export class WindowsDefenderProvider implements EndpointProtectionProvider {
   readonly kind = "defender-readback" as const;
   readonly capabilities = CAPABILITIES;
   private cache: { at: number; status: EndpointProtectionStatus } | null = null;
+  private inFlight: Promise<EndpointProtectionStatus> | null = null;
 
   async readStatus(): Promise<EndpointProtectionStatus> {
     // The admin page may poll; a short cache avoids spawning PowerShell on
-    // every request. checkedAt still shows the actual read time.
+    // every request, and the in-flight promise dedupes a concurrent stampede.
     if (this.cache && Date.now() - this.cache.at < 20_000) return this.cache.status;
-    const status = await this.readUncached();
-    this.cache = { at: Date.now(), status };
-    return status;
+    if (this.inFlight) return this.inFlight;
+    this.inFlight = this.readUncached()
+      .then((status) => {
+        this.cache = { at: Date.now(), status };
+        return status;
+      })
+      .finally(() => {
+        this.inFlight = null;
+      });
+    return this.inFlight;
   }
 
   private async readUncached(): Promise<EndpointProtectionStatus> {

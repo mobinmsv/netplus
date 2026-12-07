@@ -100,6 +100,7 @@ function requestAction(req: FastifyRequest): string {
   if (req.method === "POST" && path === "/api/v1/auth/login") return "auth.login";
   if (req.method === "POST" && path === "/api/v1/auth/webauthn/login/options") return "auth.webauthn_login";
   if (req.method === "POST" && path === "/api/v1/auth/webauthn/login/verify") return "auth.webauthn_login";
+  if (req.method === "POST" && path === "/api/v1/auth/devices/assert") return "auth.device_assert";
   if (req.method === "GET" && path === "/api/v1/auth/oidc/callback") return "auth.oidc_callback";
   if (req.method === "POST" && /^\/api\/v1\/portal\/applications\/[^/]+\/launch$/.test(path)) return "session.launch";
   if (req.method === "POST" && /^\/api\/v1\/portal\/sessions\/[^/]+\/reconnect$/.test(path)) return "session.reconnect";
@@ -460,6 +461,22 @@ export class NetworkAccessService {
              FROM webauthn_challenges c
              JOIN users u ON u.id=c.user_id
             WHERE c.id=$1 AND c.purpose='authentication' AND c.consumed_at IS NULL
+            LIMIT 1`,
+          [body.challengeId],
+        )
+      ).rows[0];
+      if (!row) return;
+      orgId = row.org_id;
+      actor = { id: row.id, label: row.email };
+    } else if (req.method === "POST" && path === "/api/v1/auth/devices/assert") {
+      const body = req.body as { challengeId?: unknown } | null | undefined;
+      if (typeof body?.challengeId !== "string" || !UUID_PATTERN.test(body.challengeId)) return;
+      const row = (
+        await this.db.query<{ id: string; org_id: string; email: string }>(
+          `SELECT u.id, u.org_id, u.email
+             FROM trusted_device_challenges c
+             JOIN users u ON u.id=c.user_id
+            WHERE c.id=$1 AND c.purpose='assertion' AND c.consumed_at IS NULL
             LIMIT 1`,
           [body.challengeId],
         )

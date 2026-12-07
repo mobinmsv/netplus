@@ -48,7 +48,7 @@ and the built SPA were exercised normally; host-agent enrollment/launch signatur
    - the session page has no serious/critical axe violations.
 5. **Mobile viewport** — 390 × 844 with `hasTouch`; axe audits of login, admin overview and portal; the
    mobile menu is opened and must trap focus, Escape must restore it to the menu button.
-6. **Supplemental route sweep** — gated by `E2E_A11Y_FULL=1`; audits every admin route plus `/sessions`
+6. **Supplemental route sweep** — gated by `E2E_A11Y_FULL=1`; audits 15 routes including the observer page, but **not** `/admin/identity` or `/admin/applications/:id`
    and `/profile`.
 
 The suite skips, rather than fails, when the API is not reachable:
@@ -205,7 +205,7 @@ These were found by axe or by manual keyboard/focus checks and fixed in source (
 - Evidence (2026-12-07): `tests/e2e/accessibility.spec.ts` → **5 passed + 1 gated skip** against the
   disposable seeded server; session scan 0 serious/critical (2 incomplete: `aria-prohibited-attr`
   on `time`, color-contrast on the boot icon/desktop label), mobile portal 1 documented incomplete.
-- `tests/e2e/desktop-shell.spec.ts` → **9/9 passed**, including the axe scan of the restored chrome.
+- `tests/e2e/desktop-shell.spec.ts` → **7/9 passed** on 2026-12-07; the axe scan passed, but two window-control/pointer tests failed (restore-button visibility and maximize state). UI-011 is therefore IN_PROGRESS, not closed.
 - UI-011 moves to `TESTED` for automated axe/keyboard coverage. A screen-reader and physical-device
   audit (E2) and the supplemental 15-route sweep remain separate evidence.
 - Supplemental sweep (2026-12-07, `E2E_A11Y_FULL=1`): **15 routes, 0 serious/critical**; the only

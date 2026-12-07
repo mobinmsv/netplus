@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-12-07T15:02:11.913Z",
+  "capturedAt": "2026-12-07T16:40:19.605Z",
   "host": {
     "os": "Windows 11 Pro",
     "build": "22000",
@@ -10,7 +10,7 @@
     "source": "windows-defender",
     "scope": "control-plane-host",
     "state": "degraded",
-    "checkedAt": "2026-12-07T15:02:11.913Z",
+    "checkedAt": "2026-12-07T16:40:19.605Z",
     "capabilities": {
       "readStatus": true,
       "detect": false,
@@ -51,7 +51,7 @@
     "available": true,
     "scope": "control-plane-host",
     "store": "ActiveStore",
-    "checkedAt": "2026-12-07T15:02:11.915Z",
+    "checkedAt": "2026-12-07T16:40:19.609Z",
     "expectedPort": 18020,
     "managedRuleName": "NetPlus Managed (TCP 18020)",
     "capabilities": {
