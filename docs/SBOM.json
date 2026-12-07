@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:efa0f098-fe4c-5e49-ac02-1e64c628030f",
+  "serialNumber": "urn:uuid:85fd480b-32fe-5ef6-a375-00f21b523277",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-07T09:34:24.843Z",
+    "timestamp": "2026-12-07T19:39:03.474Z",
     "tools": [
       {
         "vendor": "NetPlus",
@@ -21,7 +21,7 @@
     "properties": [
       {
         "name": "netplus:pnpmLockSha256",
-        "value": "efa0f098fe4c3e498c021e64c628030f3223041570d6377dc36774e951ffca0d"
+        "value": "85fd480b32fe8ef6537500f21b523277319c48cc23efb2e08adeb6b809daad63"
       },
       {
         "name": "netplus:scope",
@@ -30,6 +30,60 @@
     ]
   },
   "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40babel%2Fruntime@7.29.17",
+      "name": "@babel/runtime",
+      "version": "7.29.17",
+      "purl": "pkg:npm/%40babel%2Fruntime@7.29.17",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "description": "babel's modular runtime helpers",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://babel.dev/docs/en/next/babel-runtime"
+        }
+      ],
+      "properties": [
+        {
+          "name": "netplus:licenseSource",
+          "value": "pnpm licenses list --json --prod"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40cubone%2Freact-file-manager@1.37.0",
+      "name": "@cubone/react-file-manager",
+      "version": "1.37.0",
+      "purl": "pkg:npm/%40cubone%2Freact-file-manager@1.37.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "description": "React File Manager is an open-source, user-friendly component designed to easily manage files and folders within applications. With smooth drag-and-drop functionality, responsive design, and efficient navigation, it simplifies file handling in any React project.",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/Saifullah-dev/react-file-manager#readme"
+        }
+      ],
+      "properties": [
+        {
+          "name": "netplus:licenseSource",
+          "value": "pnpm licenses list --json --prod"
+        }
+      ]
+    },
     {
       "type": "library",
       "bom-ref": "pkg:npm/%40fastify%2Faccept-negotiator@2.1.3",
@@ -426,6 +480,33 @@
         {
           "type": "website",
           "url": "https://github.com/fastify/fastify-websocket#readme"
+        }
+      ],
+      "properties": [
+        {
+          "name": "netplus:licenseSource",
+          "value": "pnpm licenses list --json --prod"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40fontsource%2Fnunito-sans@5.3.1",
+      "name": "@fontsource/nunito-sans",
+      "version": "5.3.1",
+      "purl": "pkg:npm/%40fontsource%2Fnunito-sans@5.3.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "OFL-1.1"
+          }
+        }
+      ],
+      "description": "Self-host the Nunito Sans font in a neatly bundled NPM package.",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://fontsource.org/fonts/nunito-sans"
         }
       ],
       "properties": [
@@ -2347,6 +2428,33 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/i18next@25.10.10",
+      "name": "i18next",
+      "version": "25.10.10",
+      "purl": "pkg:npm/i18next@25.10.10",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "description": "i18next internationalization framework",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://www.i18next.com"
+        }
+      ],
+      "properties": [
+        {
+          "name": "netplus:licenseSource",
+          "value": "pnpm licenses list --json --prod"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/inherits@2.0.4",
       "name": "inherits",
       "version": "2.0.4",
@@ -3724,6 +3832,33 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/react-collapsed@4.2.0",
+      "name": "react-collapsed",
+      "version": "4.2.0",
+      "purl": "pkg:npm/react-collapsed@4.2.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "description": "A React custom-hook for creating flexible and accessible expand/collapse components.",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/roginfarrer/collapsed#readme"
+        }
+      ],
+      "properties": [
+        {
+          "name": "netplus:licenseSource",
+          "value": "pnpm licenses list --json --prod"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/react-dom@19.2.0",
       "name": "react-dom",
       "version": "19.2.0",
@@ -3740,6 +3875,33 @@
         {
           "type": "website",
           "url": "https://react.dev/"
+        }
+      ],
+      "properties": [
+        {
+          "name": "netplus:licenseSource",
+          "value": "pnpm licenses list --json --prod"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/react-icons@5.7.0",
+      "name": "react-icons",
+      "version": "5.7.0",
+      "purl": "pkg:npm/react-icons@5.7.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "description": "SVG React icons of popular icon packs using ES6 imports",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/react-icons/react-icons#readme"
         }
       ],
       "properties": [
@@ -4588,6 +4750,33 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/tiny-warning@1.0.3",
+      "name": "tiny-warning",
+      "version": "1.0.3",
+      "purl": "pkg:npm/tiny-warning@1.0.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "description": "A tiny warning function",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://github.com/alexreardon/tiny-warning#readme"
+        }
+      ],
+      "properties": [
+        {
+          "name": "netplus:licenseSource",
+          "value": "pnpm licenses list --json --prod"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/toad-cache@3.7.4",
       "name": "toad-cache",
       "version": "3.7.4",
@@ -4685,6 +4874,33 @@
         {
           "type": "website",
           "url": "https://github.com/Microsoft/tsyringe#readme"
+        }
+      ],
+      "properties": [
+        {
+          "name": "netplus:licenseSource",
+          "value": "pnpm licenses list --json --prod"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/typescript@5.9.3",
+      "name": "typescript",
+      "version": "5.9.3",
+      "purl": "pkg:npm/typescript@5.9.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "description": "TypeScript is a language for application scale JavaScript development",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://www.typescriptlang.org/"
         }
       ],
       "properties": [
