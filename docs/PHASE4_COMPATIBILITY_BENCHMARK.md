@@ -12,7 +12,7 @@
 |---|---|
 | Server editions/media inventory | **VERIFIED** (Server 2022 Eval ISO; index 2 installed) |
 | OS + RDS role capability | **TESTED (evaluation grace, historical)** — two RDP sessions on 2026-12-07 03:44 |
-| NetPlus agent on Windows Server | **NOT RUN** — guest ~1–1.5 GiB dynamic with little free memory, Node absent, API loopback-only |
+| NetPlus agent on Windows Server | **NOT RUN** — VM Off; guest was ~1–1.5 GiB with little free memory, Node absent, API loopback-only |
 | MSI install → reboot → upgrade → repair → uninstall | **PASS (clean lifecycle, green)** — all steps passed; JSON `ok=true`; unsigned |
 | Concurrent NetPlus users | **BLOCKED_PRODUCT** — no per-user session worker (HOST-009) |
 | Production RDS (CALs, broker, deployment) | **BLOCKED_EXTERNAL_COST** |
@@ -216,7 +216,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows\run-host-age
 | P4-WORKER | BLOCKED_PRODUCT | No per-user session worker; Session-0 service cannot capture | HOST-009 worker implemented/tested |
 | P4-VMISO | BLOCKED_RESOURCE/POLICY | Nested disabled, 8 GB host, snapshot reset forbidden on eval | Larger licensed lab |
 | P4-MEDIA | BLOCKED_MEDIA | No Server 2025 eval media | Official download (not this pass) |
-| P4-TSPLUS | BLOCKED_POLICY | Trial not installed/activated; runtime comparison unavailable | Written authorization + isolated licensed lab |
+| P4-TSPLUS | BLOCKED_POLICY | Bootstrappers downloaded/static verified earlier; not installed, activated or authorized in this pass; runtime comparison unavailable | Written authorization + isolated licensed lab |
 | P4-PERF | BLOCKED_RUNTIME | No instrumented RDP/TSplus baseline; harness not implemented | Harness run + comparable baselines |
 
 ## 10. Explicit non-claims
