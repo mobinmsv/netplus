@@ -21,6 +21,8 @@ claim.
   NETPLUS_AGENT_ISOLATION=off`): **PASS** — real Windows app + real agent +
   disposable API + Chromium; webcam/audio/print/WebRTC/screen/input/cleanup.
 - `pnpm typecheck`: green (api, host-agent, web).
+- `pnpm --filter @netplus/web build`: green (21.65 s; existing chunk-size warning).
+- Full `pnpm test`: **669 passed, 2 skipped, 0 failed** (84 files, 264 s).
 - Targeted tests: access 16, shared-folder policy 8, shared-folder integration 10,
   existing file-transfer integration 11 = **45 passed**.
 - Real smoke is opt-in and not CI; it is evidence, not a production service.

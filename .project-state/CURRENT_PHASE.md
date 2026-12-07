@@ -14,7 +14,7 @@ Updated: 2026-12-07 (Asia/Tehran)
 - **Print to PDF:** session-view JPEG → Microsoft Print to PDF via real Windows spooler → existing one-time transfer → inline PDF; combined run **6,238-byte PDF**, producer Microsoft: Print To PDF. Not an app print dialog/virtual printer.
 - **Secure shared folders:** persistent org-scoped blob store with ACL/grants/admin override, transactional quota, chunked upload/resume, preview/rename/soft delete/audit; 10 integration + 8 policy tests; browser dialog built/typechecked.
 - **Policy fix:** empty assignment overrides no longer inject false defaults and silently deny allowed webcam/audio/mic (regression tests). All media/printing default false and are server-enforced.
-- **Verification:** combined real smoke PASS (API+agent+Chromium: webcam/audio/print/WebRTC/screen/input/cleanup); `pnpm typecheck` green; web build green; targeted 45 tests pass. Full suite not yet rerun.
+- **Verification:** combined real smoke PASS (API+agent+Chromium: webcam/audio/print/WebRTC/screen/input/cleanup); `pnpm typecheck` green; web build green; full `pnpm test` **669 passed + 2 skipped** (84 files, 264 s).
 - **Still blocked:** TURN/coturn/WAN, virtual camera/mic drivers, arbitrary application print, drive-letter/WebDAV shared folders, browser E2E of the full media UI/microphone, multi-session media/codec benchmark.
 
 

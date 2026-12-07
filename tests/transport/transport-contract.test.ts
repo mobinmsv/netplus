@@ -54,10 +54,10 @@ describe("WebSocketFrameTransport", () => {
 });
 
 describe("WebRtcTransport", () => {
-  it("does not pretend a POC is a working transport", async () => {
+  it("points direct WebRTC start at the authenticated session bridge", async () => {
     const transport = new WebRtcTransport();
     expect(transport.capabilities.video).toBe("media-track");
-    await expect(transport.start(context)).rejects.toMatchObject({ code: "webrtc_not_integrated" });
+    await expect(transport.start(context)).rejects.toMatchObject({ code: "webrtc_requires_session_gateway" });
     expect(transport.state).toBe("failed");
   });
 });
@@ -65,7 +65,7 @@ describe("WebRtcTransport", () => {
 describe("transport registry honesty", () => {
   it("marks only the WebSocket frame stream as available", () => {
     expect(describeTransport("websocket-frames")).toMatchObject({ status: "implemented", available: true });
-    expect(describeTransport("webrtc")).toMatchObject({ status: "poc-verified", available: false });
+    expect(describeTransport("webrtc")).toMatchObject({ status: "implemented", available: false });
     expect(describeTransport("rdp")).toMatchObject({ status: "build-only", available: false });
     expect(describeTransport("rdp-gateway")).toMatchObject({ status: "build-only", available: false });
   });

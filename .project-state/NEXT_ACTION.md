@@ -8,7 +8,7 @@
   1. Browser E2E of the full SessionPage webcam/audio/print UI and microphone capture (the current Chromium proof uses the probe page).
   2. TURN/coturn free lab (WSL/pion) + relay candidate/selected-pair evidence; no paid TURN.
   3. Signed virtual camera/microphone driver (E2) and arbitrary app print driver (E2) remain external/blocked.
-  4. Full `pnpm test` regression and, if needed, WebRTC multi-session/codec benchmark (PERF-003).
+  4. WebRTC multi-session/codec benchmark (PERF-003) remains blocked by host capacity; full `pnpm test` already passed 669/2 skipped.
 - Do not claim WAN/multi-user media, app-level device redirection, drive mapping or RDP/TSplus parity.
 
 ## Phase 4 — compatibility / RDS / benchmark (2026-12-07, partial)
