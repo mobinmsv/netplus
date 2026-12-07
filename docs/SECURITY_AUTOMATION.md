@@ -38,11 +38,11 @@ powershell -File scripts/windows/netplus-firewall-policy.ps1 -Action Plan
 
 # elevated, explicit, Domain/Private, LocalSubnet, edge traversal blocked
 powershell -File scripts/windows/netplus-firewall-policy.ps1 `
-  -Action Apply -Execute -Port 18020
+  -Action Apply -Execute -Port 8080
 
 # elevated rollback of only the managed rule
 powershell -File scripts/windows/netplus-firewall-policy.ps1 `
-  -Action Rollback -Execute -Port 18020
+  -Action Rollback -Execute -Port 8080
 ```
 
 It refuses Apply/Rollback without elevation and `-Execute`, refuses `Any` /

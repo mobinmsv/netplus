@@ -29,9 +29,9 @@
     "users": 8,
     "applications": 8,
     "auditEvents": 18355,
-    "migrations": 13,
+    "migrations": 18,
     "encrypted": true,
-    "ciphertextSha256": "recorded in run log, dump deleted"
+    "ciphertextSha256": "FCC8F044FF2AF3F22BA93AF8E69C0CF171ADB3B1525FA20856CF4F19F3EACFFB"
   },
   "supplyChain": {
     "sbomComponents": 185,

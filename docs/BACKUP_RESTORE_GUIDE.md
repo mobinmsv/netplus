@@ -1,13 +1,17 @@
 # Backup and restore guide
 
-## Verified implementation (2026-12-02)
+## Verified implementation (2026-12-07)
 
-`scripts/test/backup-restore.ps1` was executed successfully: `pg_dump` → restore into `netplus_restore_test` → counts verified (users=4, applications=3, audit_events=73, schema_migrations=1) → test DB dropped. The dump is retained under `.data/backups/` (ignored by Git). Encryption/automation/retention are still pending.
+`scripts/test/backup-restore.ps1` passed on the local PostgreSQL 16 instance: `pg_dump` → restore into `netplus_restore_test` → counts verified (**users=8, applications=8, audit_events=18,355, schema_migrations=18**) → test database dropped. The dump is git-ignored under `.data/backups/`.
+
+The encrypted path was also executed: `scripts/backup/backup-db.ps1 -Encrypt` produced an AES-256 GPG dump (SHA-256 `FCC8F044…EACFFB`), verified it by decrypting to a temporary file and running `pg_restore --list`, removed the plaintext, and recorded the ciphertext hash. `scripts/backup/restore-db.ps1` decrypted that dump into `netplus_restore_test`; the same counts (including **18 migrations**) were verified and the test DB/dump were removed. The passphrase came from `NETPLUS_BACKUP_PASSPHRASE` and was passed to GPG through a temporary restricted file, never a command line or log.
+
+**Still not implemented:** a scheduled backup job, off-host copy, key custody/rotation and a documented RPO/RTO. Encryption does not replace operator key management.
 
 ## Current implementation
 - Admin → Monitoring → **Export configuration** produces JSON without secrets (password hashes, MFA secrets, recovery codes, enrollment tokens and host private keys are excluded).
 - Sessions, audit and operational data live in PostgreSQL; a configuration export is **not** a database backup.
-- `pg_dump`/restore automation and a verified restore test are still pending (`.project-state/TASKS` T-017).
+- `scripts/backup/backup-db.ps1` and `scripts/backup/restore-db.ps1` implement encrypted dump/restore; the verified local run is above.
 
 ## Configuration backup (manual, today)
 1. Admin → Monitoring → Export configuration.
@@ -43,4 +47,4 @@ Never restore over production without a maintenance window and a fresh backup.
 - Document RPO/RTO outcomes; this build has no automated HA/failover.
 
 ## Known gaps
-No automated backup job, encryption, retention schedule, restore verification or rollback test exists. Do not claim backup/recovery complete.
+No automated scheduling/off-host job, key rotation, RPO/RTO or production rollback drill exists. Encryption and restore verification are implemented and locally verified; do not claim full disaster-recovery certification.

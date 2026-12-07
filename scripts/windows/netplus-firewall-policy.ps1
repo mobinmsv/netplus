@@ -15,7 +15,7 @@
 param(
   [ValidateSet('Plan', 'Apply', 'Rollback')]
   [string]$Action = 'Plan',
-  [int]$Port = 18020,
+  [int]$Port = 8080,
   [string]$RemoteAddress = 'LocalSubnet',
   [switch]$Execute
 )

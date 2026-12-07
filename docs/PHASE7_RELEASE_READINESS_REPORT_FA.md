@@ -27,13 +27,13 @@
 | SBOM | ۱۸۵ کامپوننت، lock `efa0f098…`، `--check` سبز |
 | Production audit | ۰ advisory / ۲۵۳ ورودی production |
 | OSV | ۰ advisory / ۱۸۵ کامپوننت |
-| Backup/restore | dump رمزنگاری‌شدهٔ GPG + restore واقعی: users=8، applications=8، audit=18,355، migrations=13 |
+| Backup/restore | dump رمزنگاری‌شدهٔ GPG + restore واقعی: users=8، applications=8، audit=18,355، migrations=18 |
 | Release bundle | بستهٔ منبع HEAD از کامیت تمیز `140fcbae` (۶۰ فایل، ۳۵۲,۶۳۸,۲۴۴ بایت، checksums 60/60 OK)؛ **unsigned**، Electron کهنه، MSI ارسالی ۳۲بیتی |
 | Pentest مستقل | **انجام نشده** (E3؛ T7.1 BLOCKED) |
 
 جزئیات خام: `.data/phase7/`، `docs/evidence/phase6-security-2026-12-07/`، `docs/evidence/phase4-msi-matrix-2026-12-07-green.json`، `docs/evidence/phase5-media-2026-12-07/`.
 
-> **محدودیت ممیزی شاهد:** اسکریپت `scripts/audit/verify-matrix-evidence.mjs` فقط وجود مسیر/نام تست را بررسی می‌کند. ۲۳ ادعای TESTED/VERIFIED خارج از ۳۸ ردیف، شاهد را به‌صورت متن/دستور ثبت کرده‌اند و پیوند فایل صریح ندارند؛ ۳۸ ردیف برنامه به‌صورت مستقل توسط دو subagent بازبینی شد. این محدودیت در حکم نهایی لحاظ شده است.
+> **محدودیت ممیزی شاهد:** اسکریپت `scripts/audit/verify-matrix-evidence.mjs` فقط وجود مسیر/نام تست را بررسی می‌کند. ۲۲ ادعای TESTED/VERIFIED خارج از ۳۸ ردیف، شاهد را به‌صورت متن/دستور ثبت کرده‌اند و پیوند فایل صریح ندارند؛ ۳۸ ردیف برنامه به‌صورت مستقل توسط دو subagent بازبینی شد. این محدودیت در حکم نهایی لحاظ شده است.
 
 ## ۳. ماتریس ۳۸ ردیف باز (پس از ممیزی)
 
@@ -86,8 +86,10 @@
 |---|---|---|
 | **Critical** | F-001: capture/input فقط «برنامه» را نشان می‌دهد، نه جداسازی OS؛ برنامهٔ منتشرشده به فایل/دسکتاپ دسترسی دارد | **باز / BLOCKED** — هیچ ادعای isolation نکنید |
 | High | TLS/WSS بیرونی است؛ listener HTTP غیر-loopback در production رد نمی‌شود | **باز (deployment)** — reverse proxy اجباری |
-| High | F-018: نشست تازه/دزدیده‌شده می‌توانست creds پایدار بسازد | **PARTIALLY MITIGATED**: `reauth_at`، OIDC/LDAP step-up، MFA setup/enable با recent-auth، پاک‌سازی TOTP/passkey/recovery/devices در reset |
+| High | F-018: نشست تازه/دزدیده‌شده می‌توانست creds پایدار بسازد | **PARTIALLY MITIGATED**: `reauth_at`، MFA setup/enable با recent-auth، پاک‌سازی TOTP/passkey/recovery/devices در reset؛ **federated step-up وجود ندارد** و کاربران OIDC/LDAP بدون رمز محلی fail-closed می‌شوند |
+| High | کاربران OIDC/LDAP بدون رمز محلی نمی‌توانند reauth را کامل کنند و از تغییر creds محلی fail-closed بیرون می‌مانند | مستند در `docs/TRUSTED_DEVICES.md`; نیاز به federated step-up آینده |
 | Medium | `mustChangePassword` عملاً اجرا نمی‌شود | باز — قرارداد reset را در گزارش محدود می‌کند |
+| Medium | F-019: reset/suspend revocation چند مرحله‌ای و غیراتمیک است؛ ورود هم‌زمان می‌تواند در فاصلهٔ ابطال‌ها نشست بسازد | باز — epoch/تراکنش و تست race لازم است |
 | Medium | نرخ تلاش MFA disable / تغییر رمز و شمارندهٔ per-account | تا حدی: rate limit 10/min برای reauth/disable؛ شمارندهٔ کامل نیست |
 | Medium | posture routes سراسری‌اند و به `security.read` هر org دیده می‌شوند | dedupe در-flight اضافه شد؛ محدودیت single-tenant مستند است |
 | Medium | پورت پیش‌فرض drift فایروال ۱۸۰۲۰ بود | اصلاح به `NETPLUS_FIREWALL_PORT` یا `PORT` (پیش‌فرض ۸۰۸۰) |
@@ -113,6 +115,10 @@
 - Electron artifactها از ۲۰۲۶-۱۲-۰۲ و کهنه‌تر از سورس هستند.
 - npm production: مجوزهای permissive؛ **LGPL-3.0** برای `sharp/libvips` و third-party notices مفقود WebRTC نیاز به بررسی حقوقی دارند. OFL وزیرمتن اضافه شد.
 - Ghostscript همراه نیست؛ چاپ RDP همچنان تصمیم AGPL/تجاری است. RDS/CAL و CA و EDR و IdP و Office هزینه/منبع بیرونی‌اند.
+
+## ۶.۱. بازبینی مستقل
+
+بازبین مستقل در دور اول **REJECT** داد: سه ادعای امنیتی (MFA setup/enable، MFA disable و backup/MFA reset) با کد هم‌خوان نبودند و مورد اصلاح قرار گرفتند. در دور دوم **ACCEPT WITH CONDITIONS** داد؛ شرایط باقی‌مانده (شمارش تست ۱۲→۱۳، جملهٔ متناقض backup، ادعای OIDC/LDAP step-up و ابهام F-018) اصلاح شد. حکم «آماده نبودن تولید» تأیید شد. این تأیید، pentest مستقل یا گواهی تولید نیست.
 
 ## ۷. اقدامات بعدی (به ترتیب)
 

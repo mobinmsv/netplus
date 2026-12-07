@@ -244,7 +244,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; c
   });
 
   app.post("/api/v1/auth/mfa/setup", async (req, reply) => {
-    const auth = requireAuth(req);
+    const auth = requireRecentAuth(req);
     assertCsrf(req);
     if (auth.user.totpEnabled) throw badRequest("ورود دومرحله‌ای از قبل فعال است");
     const secret = generateTotpSecret();
@@ -265,7 +265,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; c
   });
 
   app.post("/api/v1/auth/mfa/enable", async (req, reply) => {
-    const auth = requireAuth(req);
+    const auth = requireRecentAuth(req);
     assertCsrf(req);
     const body = parseBody(MfaEnableSchema, req.body);
     const row = (await db.query<{ totp_secret: string | null }>("SELECT totp_secret FROM users WHERE id=$1", [auth.user.id])).rows[0];
@@ -287,8 +287,11 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; c
     return reply.send({ ok: true, recoveryCodes });
   });
 
-  app.post("/api/v1/auth/mfa/disable", async (req, reply) => {
-    const auth = requireAuth(req);
+  app.post(
+    "/api/v1/auth/mfa/disable",
+    { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } },
+    async (req, reply) => {
+    const auth = requireRecentAuth(req);
     assertCsrf(req);
     const body = parseBody(MfaEnableSchema, req.body);
     const row = (
@@ -309,6 +312,8 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; c
       reason: "mfa_disabled",
       exceptSessionId: auth.sessionId,
     });
+    const otherSessions = await revokeAllUserSessions(db, auth.user.id, auth.sessionId);
+    closeSessionSocketsForUser(auth.user.id, auth.sessionId);
     reply.clearCookie(DEVICE_COOKIE, { path: DEVICE_COOKIE_PATH });
     await recordAudit(db, {
       orgId: auth.user.orgId,
@@ -319,10 +324,11 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; c
       actorLabel: auth.user.email,
       action: "auth.mfa_disabled",
       ip: clientIp(req),
-      detail: { trustedDevicesRevoked: devices.devices },
+      detail: { trustedDevicesRevoked: devices.devices, otherSessionsRevoked: otherSessions },
     });
     return reply.send({ ok: true });
-  });
+    },
+  );
 
   app.post("/api/v1/auth/mfa/recovery-codes", async (req, reply) => {
     const auth = requireRecentAuth(req);

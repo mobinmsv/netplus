@@ -182,7 +182,7 @@ Device events are written to `audit_events` and awaited (not fire-and-forget):
 | Command | Result |
 |---|---|
 | `npx vitest run tests/unit/trusted-devices.test.ts` | 24 passed (policy matrix, real WebCrypto P1363 + DER rejection, JWK rejection) |
-| `npx vitest run tests/integration/trusted-devices.test.ts` | 12 passed on real PostgreSQL (gates, strict JWK + duplicate-key rejection, step-up/assert, rotation/replay, revocation race, cap/cap race, policy off/UA/expiry, reciprocal revocation, self-removal, admin permissions/audit, shared-assurance matrix); registration failures are audited and the endpoints have a 120/min per-IP route limit |
+| `npx vitest run tests/integration/trusted-devices.test.ts` | 13 passed on real PostgreSQL (gates, strict JWK + duplicate-key rejection, step-up/assert, rotation/replay, revocation race, cap/cap race, policy off/UA/expiry, reciprocal revocation, self-removal, admin permissions/audit, shared-assurance matrix); registration failures are audited and the endpoints have a 120/min per-IP route limit |
 | `pnpm exec playwright test --config playwright.device-key.config.ts` | 1 passed in real Chrome: non-extractable private key, public JWK exactly `kty/crv/x/y`, 64-byte P1363 signature verifies |
 | `pnpm test` | 724 passed + 2 skipped across 88 files (2026-12-07) |
 | `pnpm -r typecheck` / `pnpm --filter @netplus/web build` | green |
@@ -196,3 +196,14 @@ password-only login skips TOTP; clear IndexedDB → TOTP returns) is still missi
 
 Keep `SEC-005` **PARTIAL** (software key, no attestation, no browser E2E).
 Do not mark it VERIFIED or describe it as device-bound MFA.
+
+## Federated step-up limitation (2026-12-07)
+
+OIDC and LDAP/AD sessions are `single_factor` and have `reauth_at = NULL`.
+`POST /auth/reauth` requires the local password (and TOTP when enabled), but
+JIT/federated accounts may hold a non-login sentinel hash instead of a local
+password. Until a separate federated step-up ceremony is implemented, those
+users **cannot enroll a trusted browser, add/remove a passkey, or rotate local
+recovery codes**. This is a deliberate fail-closed limitation, not a claim that
+federated step-up works. A local administrator password reset or a local
+password login is the current recovery path.
