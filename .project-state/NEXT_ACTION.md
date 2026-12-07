@@ -17,7 +17,7 @@
   signed manifest/artifact, enforces the rollback floor, locks and journals
   atomically, quarantines rejected artifacts, and tests stop→install→start,
   installer failure→uninstall+previous MSI, reboot codes and crash recovery with
-  fake ports (39 unit tests). No real `msiexec`/service adapter is shipped; that
+  fake ports (51 unit tests). No real `msiexec`/service adapter is shipped; that
   remains BLOCKED on the clean-VM matrix and trusted signing.
 - **Signing:** self-signed lab pipeline revalidated (`SIGNED_UNTRUSTED_LAB`,
   untrusted chain; optional free DigiCert RFC3161 timestamp). Trusted production
