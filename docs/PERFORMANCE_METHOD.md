@@ -8,8 +8,8 @@
 The default session transport is **JPEG frames over the authenticated WebSocket**.
 The API also has an optional LAN WebRTC VP8 bridge (`WEBRTC_ENABLED=1`,
 960×540/30 fps, max 2 bridges, 4 Mbps, browser playout delay target 0) with WS
-fallback. It is enabled by default only when `NODE_ENV=development`; production
-remains opt-in. The bridge is not enabled by
+fallback. It is remains opt-in until a browser matrix proves frame delivery; the measured default
+is JPEG/WS. The bridge is not enabled by
 default because the browser/firewall matrix and TURN/WAN path are incomplete.
 
 ## What was optimized

@@ -5,10 +5,10 @@ const bridges = new Map<string, WebRtcBridge>();
 const MAX_BRIDGES = 2;
 
 export function webRtcEnabled(): boolean {
-  // Opt-in in production; enabled by default in the local development demo so
-  // the faster path is actually exercised. WEBRTC_ENABLED=0 still forces WS.
-  if (process.env.WEBRTC_ENABLED === "0") return false;
-  return process.env.WEBRTC_ENABLED === "1" || process.env.NODE_ENV === "development";
+  // The bridge is still opt-in: negotiation can report connected while no
+  // decodable frames arrive on some browsers, so the default remains the
+  // measured JPEG/WS path. Set WEBRTC_ENABLED=1 only after the browser matrix.
+  return process.env.WEBRTC_ENABLED === "1";
 }
 
 export function webRtcIceServers(): WebRtcIceServer[] {
