@@ -21,6 +21,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ((Get-CimInstance Win32_OperatingSystem).Caption -notmatch 'Evaluation') {
+  throw 'Refusing to change local security policy on a non-Evaluation host; this script is lab-only.'
+}
 
 function Grant-BatchLogonRight([string]$account) {
   $inf = Join-Path $OutputRoot 'secpol-export.inf'

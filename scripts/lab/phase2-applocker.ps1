@@ -18,6 +18,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ((Get-CimInstance Win32_OperatingSystem).Caption -notmatch 'Evaluation') {
+  throw 'Refusing to change AppLocker policy on a non-Evaluation host; this script is lab-only.'
+}
 $root = Join-Path $OutputRoot 'applocker'
 $allowedDir = Join-Path $root 'allowed'
 $deniedDir = Join-Path $root 'denied'
