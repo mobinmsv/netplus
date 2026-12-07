@@ -61,6 +61,7 @@ export const DEFAULT_APPLICATION_POLICY: ApplicationPolicy = {
   // so a future transport cannot silently turn it on.
   audio: false,
   microphone: false,
+  webcam: false,
   allowedChildProcesses: [],
   allowedDirectories: [],
   allowedExtensions: [],
@@ -94,6 +95,7 @@ export function mergePolicy(base: ApplicationPolicy, override?: Partial<Applicat
   if (typeof override.printing === "boolean") out.printing = base.printing && override.printing;
   if (typeof override.audio === "boolean") out.audio = base.audio && override.audio;
   if (typeof override.microphone === "boolean") out.microphone = base.microphone && override.microphone;
+  if (typeof override.webcam === "boolean") out.webcam = base.webcam && override.webcam;
   if (typeof override.sessionRecording === "boolean") out.sessionRecording = base.sessionRecording && override.sessionRecording;
   if (Array.isArray(override.allowedChildProcesses)) out.allowedChildProcesses = intersectStrings(base.allowedChildProcesses, override.allowedChildProcesses);
   if (Array.isArray(override.allowedDirectories)) out.allowedDirectories = intersectStrings(base.allowedDirectories, override.allowedDirectories);

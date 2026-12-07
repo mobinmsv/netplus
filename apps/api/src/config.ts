@@ -69,6 +69,14 @@ const EnvSchema = z.object({
   FILE_TRANSFER_SCAN_COMMAND: z.string().trim().max(1024).default(""),
   FILE_TRANSFER_SCAN_ARGS: z.string().default("[]"),
   FILE_TRANSFER_SCAN_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(600).default(60),
+  // Persistent org-scoped shared folders. Bytes live in a server-side blob
+  // store, not on a host drive; per-file, per-folder and per-org limits are
+  // enforced transactionally at upload start and completion.
+  SHARED_DIR: z.string().default(".data/shared"),
+  SHARED_FILE_MAX_MB: z.coerce.number().int().min(1).max(10240).default(64),
+  SHARED_FOLDER_QUOTA_MB: z.coerce.number().int().min(1).max(1_048_576).default(2048),
+  SHARED_ORG_QUOTA_MB: z.coerce.number().int().min(1).max(4_194_304).default(20_480),
+  SHARED_TRASH_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
   COOKIE_SECURE: z
     .string()
     .optional()
@@ -151,6 +159,11 @@ export type AppConfig = z.infer<typeof EnvSchema> & {
   fileTransferScanCommand: string;
   fileTransferScanArgs: string[];
   fileTransferScanTimeoutMs: number;
+  sharedDir: string;
+  sharedFileMaxMb: number;
+  sharedFolderQuotaMb: number;
+  sharedOrgQuotaMb: number;
+  sharedTrashRetentionDays: number;
   webauthnRpId: string;
   webauthnRpName: string;
   webauthnOrigins: string[];
@@ -356,6 +369,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     fileTransferScanCommand: value.FILE_TRANSFER_SCAN_COMMAND,
     fileTransferScanArgs: parseScannerArgs(value.FILE_TRANSFER_SCAN_ARGS),
     fileTransferScanTimeoutMs: value.FILE_TRANSFER_SCAN_TIMEOUT_SECONDS * 1000,
+    sharedDir: resolve(value.SHARED_DIR),
+    sharedFileMaxMb: value.SHARED_FILE_MAX_MB,
+    sharedFolderQuotaMb: value.SHARED_FOLDER_QUOTA_MB,
+    sharedOrgQuotaMb: value.SHARED_ORG_QUOTA_MB,
+    sharedTrashRetentionDays: value.SHARED_TRASH_RETENTION_DAYS,
     ...webauthn,
     oidc,
     isolationRequired: value.REQUIRE_APP_ISOLATION ?? value.NODE_ENV === "production",

@@ -12,6 +12,7 @@ export async function loadSessionPolicy(db: Db, sessionId: string): Promise<{
   printing: boolean;
   audio: boolean;
   microphone: boolean;
+  webcam: boolean;
   captureMode: string;
   allowedDirectories: string[];
   allowedExtensions: string[];
@@ -40,6 +41,7 @@ export async function loadSessionPolicy(db: Db, sessionId: string): Promise<{
     printing: Boolean(p.printing ?? false),
     audio: Boolean(p.audio ?? false),
     microphone: Boolean(p.microphone ?? false),
+    webcam: Boolean(p.webcam ?? false),
     captureMode: String(p.captureMode ?? (r.kind === "desktop" ? "desktop" : "window")),
     allowedDirectories: Array.isArray(p.allowedDirectories) ? (p.allowedDirectories as string[]) : [],
     allowedExtensions: Array.isArray(p.allowedExtensions) ? (p.allowedExtensions as string[]) : [],

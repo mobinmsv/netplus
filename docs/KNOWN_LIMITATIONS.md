@@ -119,3 +119,22 @@ TSplus trial/runtime behavior, exact UI, lockout defaults, printing internals, f
   RDP/TSplus comparison.
 - VM-per-app isolation is not implemented and is blocked by RAM/disk/nested
   virtualization; snapshot-reset isolation is prohibited on the eval VM.
+
+## Host media and shared folders (Phase 5, added 2026-12-07)
+
+- **Webcam is a host preview, not a virtual camera.** `NetPlusWebcamCapture.exe`
+  uses in-box DirectShow/AVICap32 at ~3–5 fps/640×480; applications cannot see
+  the stream. A signed virtual-camera driver is required and not shipped.
+- **Audio output is whole-system WASAPI loopback**, not per-application. It
+  uses MIT-licensed NAudio 2.2.1 vendored under
+  `apps/host-agent/native/audio/lib`; no Opus encoder, no WAN/bitrate work.
+- **Microphone is a monitor**, not application input: browser `getUserMedia`
+  PCM can play on host speakers, but a published app cannot select it without a
+  signed virtual audio driver. Browser capture/consent/mute is not E2E tested.
+- Media is owner-only and never recorded; observers do not receive webcam/audio.
+  There is no multi-session media budget, observer media or recording.
+- **Shared folders are server-side storage**, not drive redirection: no drive
+  letter, WebDAV/SMB, Explorer/Open-Save integration, grant-editing UI, trash
+  restore, built-in AV/DLP or secure erase. Quota and ACLs are tested at the API
+  level; the browser dialog is typechecked/built, not browser-E2E.
+- WebRTC remains POC-only; no product media bridge, TURN/WAN or codec benchmark.

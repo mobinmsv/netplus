@@ -82,10 +82,21 @@ export async function downloadFile(path: string, fallbackName: string): Promise<
   if (!response.ok) throw new ApiError(response.status, "DOWNLOAD_FAILED", "دانلود ناموفق بود");
   const blob = await response.blob();
   const disposition = response.headers.get("content-disposition") ?? "";
-  const match = disposition.match(/filename="([^"]+)"/);
+  const utf8 = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  const ascii = disposition.match(/filename="([^"]+)"/);
+  let headerName: string | null = null;
+  if (utf8?.[1]) {
+    try {
+      headerName = decodeURIComponent(utf8[1]);
+    } catch {
+      headerName = ascii?.[1] ?? null;
+    }
+  } else {
+    headerName = ascii?.[1] ?? null;
+  }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = match?.[1] ?? fallbackName;
+  a.download = headerName ?? fallbackName;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -113,11 +124,12 @@ export interface UploadedTransferResponse {
 const UPLOAD_CHUNK_BYTES = 4 * 1024 * 1024;
 const UPLOAD_MAX_RETRIES = 3;
 
-/**
- * Chunked resumable upload. The server is the only source of truth for how
- * many bytes it accepted, so a retry continues at the confirmed offset instead
- * of restarting the file.
- */
+interface ChunkedUploadStart {
+  uploadedBytes: number;
+  transfer?: { id: string };
+  file?: { id: string };
+}
+
 function xhrUploadRequest<T>(
   method: string,
   url: string,
@@ -158,25 +170,27 @@ function xhrUploadRequest<T>(
   });
 }
 
-export async function uploadSessionFile(
-  sessionId: string,
+/**
+ * Chunked resumable upload shared by session transfers and shared folders.
+ * The server is the only source of truth for how many bytes it accepted, so a
+ * retry continues at the confirmed offset instead of restarting the file.
+ */
+async function uploadChunkedFile<T>(
+  base: string,
   file: File,
-  overwrite: boolean,
+  startHeaders: Record<string, string>,
+  completeHeaders: (sha256: string) => Record<string, string>,
   onProgress?: (loaded: number, total: number) => void,
-): Promise<UploadedTransferResponse> {
+): Promise<T> {
   const sha256 = await sha256Hex(await file.arrayBuffer());
-  const base = `/api/v1/portal/sessions/${encodeURIComponent(sessionId)}/files/uploads`;
-  const start = await xhrUploadRequest<{ transfer: import("./types").SessionFileTransfer; uploadedBytes: number }>(
-    "POST",
-    base,
-    null,
-    {
-      "x-file-name": encodeURIComponent(file.name),
-      "x-file-sha256": sha256,
-      "x-file-size": String(file.size),
-      ...(overwrite ? { "x-file-overwrite": "1" } : {}),
-    },
-  );
+  const start = await xhrUploadRequest<ChunkedUploadStart>("POST", base, null, {
+    "x-file-name": encodeURIComponent(file.name),
+    "x-file-sha256": sha256,
+    "x-file-size": String(file.size),
+    ...startHeaders,
+  });
+  const uploadId = start.transfer?.id ?? start.file?.id;
+  if (!uploadId) throw new ApiError(500, "UPLOAD_FAILED", "شناسه‌ی ارسال فایل دریافت نشد");
   let offset = Math.min(start.uploadedBytes, file.size);
   let retries = 0;
   while (offset < file.size) {
@@ -184,7 +198,7 @@ export async function uploadSessionFile(
     try {
       const result = await xhrUploadRequest<{ receivedBytes: number }>(
         "PUT",
-        `${base}/${start.transfer.id}`,
+        `${base}/${uploadId}`,
         file.slice(offset, end),
         { "x-file-offset": String(offset) },
         (loaded) => onProgress?.(Math.min(file.size, offset + loaded), file.size),
@@ -205,7 +219,22 @@ export async function uploadSessionFile(
     }
   }
   onProgress?.(file.size, file.size);
-  return xhrUploadRequest<UploadedTransferResponse>("POST", `${base}/${start.transfer.id}/complete`, null, {});
+  return xhrUploadRequest<T>("POST", `${base}/${uploadId}/complete`, null, completeHeaders(sha256));
+}
+
+export async function uploadSessionFile(
+  sessionId: string,
+  file: File,
+  overwrite: boolean,
+  onProgress?: (loaded: number, total: number) => void,
+): Promise<UploadedTransferResponse> {
+  return uploadChunkedFile<UploadedTransferResponse>(
+    `/api/v1/portal/sessions/${encodeURIComponent(sessionId)}/files/uploads`,
+    file,
+    overwrite ? { "x-file-overwrite": "1" } : {},
+    () => ({}),
+    onProgress,
+  );
 }
 
 export const cancelSessionTransfer = (sessionId: string, transferId: string) =>
@@ -217,11 +246,8 @@ export const cancelSessionTransfer = (sessionId: string, transferId: string) =>
 export type SessionTransferPreview = { kind: "text"; text: string } | { kind: "image"; url: string };
 
 /** First 512 KB only; the API decides which types may be rendered inline. */
-export async function previewSessionTransfer(sessionId: string, transferId: string): Promise<SessionTransferPreview> {
-  const response = await fetch(
-    `/api/v1/portal/sessions/${encodeURIComponent(sessionId)}/files/${encodeURIComponent(transferId)}/content?preview=1`,
-    { credentials: "include" },
-  );
+async function fetchPreview(path: string): Promise<SessionTransferPreview> {
+  const response = await fetch(`/api/v1${path}`, { credentials: "include" });
   if (response.status === 401) window.dispatchEvent(new CustomEvent("np:unauthorized"));
   if (!response.ok) {
     let code = "PREVIEW_FAILED";
@@ -242,6 +268,12 @@ export async function previewSessionTransfer(sessionId: string, transferId: stri
   return { kind: "text", text: await response.text() };
 }
 
+export async function previewSessionTransfer(sessionId: string, transferId: string): Promise<SessionTransferPreview> {
+  return fetchPreview(
+    `/portal/sessions/${encodeURIComponent(sessionId)}/files/${encodeURIComponent(transferId)}/content?preview=1`,
+  );
+}
+
 export const getSessionFiles = (sessionId: string) =>
   get<import("./types").SessionFilesResponse>(`/portal/sessions/${encodeURIComponent(sessionId)}/files`);
 
@@ -259,5 +291,55 @@ export async function downloadSessionTransfer(
   await downloadFile(
     `/portal/sessions/${encodeURIComponent(sessionId)}/files/${encodeURIComponent(transferId)}/content`,
     fallbackName,
+  );
+}
+
+export const getSharedFolders = () => get<import("./types").SharedFoldersResponse>("/portal/shared-folders");
+
+export const createSharedFolder = (input: {
+  name: string;
+  visibility: "org" | "restricted";
+}) => post<{ folder: import("./types").SharedFolderSummary }>("/portal/shared-folders", input);
+
+export const deleteSharedFolder = (folderId: string) =>
+  del<{ ok: boolean }>(`/portal/shared-folders/${encodeURIComponent(folderId)}`);
+
+export const getSharedFolderFiles = (folderId: string) =>
+  get<import("./types").SharedFolderFilesResponse>(`/portal/shared-folders/${encodeURIComponent(folderId)}/files`);
+
+export async function uploadSharedFile(
+  folderId: string,
+  file: File,
+  overwrite: boolean,
+  onProgress?: (loaded: number, total: number) => void,
+): Promise<{ file: import("./types").SharedFile }> {
+  return uploadChunkedFile<{ file: import("./types").SharedFile }>(
+    `/api/v1/portal/shared-folders/${encodeURIComponent(folderId)}/files/uploads`,
+    file,
+    overwrite ? { "x-file-overwrite": "1" } : {},
+    (sha256) => ({ "x-file-sha256": sha256 }),
+    onProgress,
+  );
+}
+
+export const renameSharedFile = (folderId: string, fileId: string, name: string) =>
+  patch<{ file: import("./types").SharedFile }>(
+    `/portal/shared-folders/${encodeURIComponent(folderId)}/files/${encodeURIComponent(fileId)}`,
+    { name },
+  );
+
+export const deleteSharedFile = (folderId: string, fileId: string) =>
+  del<{ ok: boolean }>(`/portal/shared-folders/${encodeURIComponent(folderId)}/files/${encodeURIComponent(fileId)}`);
+
+export async function downloadSharedFile(folderId: string, fileId: string, fallbackName: string): Promise<void> {
+  await downloadFile(
+    `/portal/shared-folders/${encodeURIComponent(folderId)}/files/${encodeURIComponent(fileId)}/content`,
+    fallbackName,
+  );
+}
+
+export async function previewSharedFile(folderId: string, fileId: string): Promise<SessionTransferPreview> {
+  return fetchPreview(
+    `/portal/shared-folders/${encodeURIComponent(folderId)}/files/${encodeURIComponent(fileId)}/content?preview=1`,
   );
 }

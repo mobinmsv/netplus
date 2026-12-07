@@ -14,6 +14,8 @@ import type { AgentHub } from "../services/agent-hub.js";
 import { assertCsrf, clientIp, requireAuth, requirePasswordCurrent, userAgent } from "../auth/context.js";
 import { ApiError, conflict, forbidden, notFound, serviceUnavailable } from "../lib/errors.js";
 import { recordAudit } from "../lib/audit.js";
+import { PREVIEW_MAX_BYTES, previewContentType } from "../lib/preview.js";
+import { asciiFilename, decodeHeaderFilename, headerValue } from "../lib/http-filename.js";
 import { getSession, getSessionForUser } from "../services/sessions.js";
 import { scanFile } from "../services/file-scan.js";
 import {
@@ -52,52 +54,6 @@ import {
 } from "../services/file-transfer.js";
 
 const DownloadRequestSchema = z.object({ path: z.string().min(1).max(4096) }).strict();
-
-const PREVIEW_MAX_BYTES = 512 * 1024;
-
-// Only inert text and image types are served inline; everything else stays an
-// attachment and is never rendered by this origin.
-const PREVIEW_TYPES: Record<string, string> = {
-  txt: "text/plain; charset=utf-8",
-  log: "text/plain; charset=utf-8",
-  csv: "text/plain; charset=utf-8",
-  json: "text/plain; charset=utf-8",
-  xml: "text/plain; charset=utf-8",
-  md: "text/plain; charset=utf-8",
-  ini: "text/plain; charset=utf-8",
-  cfg: "text/plain; charset=utf-8",
-  yml: "text/plain; charset=utf-8",
-  yaml: "text/plain; charset=utf-8",
-  js: "text/plain; charset=utf-8",
-  ts: "text/plain; charset=utf-8",
-  css: "text/plain; charset=utf-8",
-  html: "text/plain; charset=utf-8",
-  png: "image/png",
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  gif: "image/gif",
-  webp: "image/webp",
-};
-
-function previewContentType(filename: string): string | null {
-  const extension = filename.split(".").pop()?.toLowerCase() ?? "";
-  return PREVIEW_TYPES[extension] ?? null;
-}
-
-function headerValue(req: FastifyRequest, name: string): string | null {
-  const value = req.headers[name];
-  if (Array.isArray(value)) return value[0] ?? null;
-  return typeof value === "string" ? value : null;
-}
-
-function decodeHeaderFilename(raw: string): string {
-  if (!raw.includes("%")) return raw;
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return raw;
-  }
-}
 
 function shaHeadersMatch(declared: string | null, actual: string): boolean {
   return declared !== null && declared.toLowerCase() === actual.toLowerCase();
@@ -167,10 +123,6 @@ function ensureDirection(
       "FILE_TRANSFER_DIRECTION_DENIED",
     );
   }
-}
-
-function asciiFilename(filename: string): string {
-  return filename.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
 }
 
 export async function registerFileTransferRoutes(

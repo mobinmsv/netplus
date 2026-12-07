@@ -4,7 +4,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 
 > **Important:** runtime TSplus analysis is blocked by the absence of an isolated VM. `VERIFIED`/`TESTED` below describe **our** evidence. `verifiedOrTestedPercent` is not a claim of runtime parity with TSplus.
 
-Generated at: **2026-12-07T10:56:26+03:30**.
+Generated at: **2026-12-07T12:36:27+03:30**.
 
 ## Status legend
 
@@ -18,15 +18,15 @@ Generated at: **2026-12-07T10:56:26+03:30**.
 
 ## Summary
 
-- BLOCKED: **20**
+- BLOCKED: **16**
 - DISCOVERED: **1**
 - IMPLEMENTED: **27**
-- IN_PROGRESS: **15**
+- IN_PROGRESS: **16**
 - NOT_APPLICABLE: **1**
-- TESTED: **44**
+- TESTED: **47**
 - VERIFIED: **20**
 - Total tracked features: **128**
-- Verified or tested: **64** (50.0% of tracked scope)
+- Verified or tested: **67** (52.3% of tracked scope)
 
 ## Matrix
 
@@ -98,8 +98,8 @@ Generated at: **2026-12-07T10:56:26+03:30**.
 | TR-003 | HTML5 RDP-compatible browser client | TSplus Remote Access | P1 | **IN_PROGRESS** | 008-rdp-transport | docs.tsplus.net/tsplus (HTML5 client)<br>⚠ Unproven against a live guacd/RDP host; the default portal transport remains the native captured-frame WebSocket |
 | TR-004 | Browser session resolution/DPI scaling | TSplus Remote Access | P1 | **IMPLEMENTED** | 010-web-client | docs.tsplus.net/tsplus/html5-client-mobile-devices-resolution<br>⚠ No explicit server-side DPI negotiation yet |
 | TR-005 | Native WebRTC media/input transport | TSplus Remote Access | P1 | **BLOCKED** | 009-webrtc-transport | —<br>⚠ Not implemented |
-| TR-006 | Audio output redirection | TSplus Remote Access | P1 | **BLOCKED** | 013-file-redirection | —<br>⚠ Not implemented |
-| TR-007 | Microphone redirection | TSplus Remote Access | P1 | **BLOCKED** | 013-file-redirection | —<br>⚠ Not implemented |
+| TR-006 | Audio output redirection | TSplus Remote Access | P1 | **TESTED** | 013-file-redirection | docs/HOST_MEDIA.md; docs/evidence/phase5-media-2026-12-07/result.json<br>⚠ Whole-system mix, not per-application; no per-process loopback; browser playback is not browser-E2E/audible-verified; PCM f32 ~1.5 Mbps at 48 kHz stereo; no Opus; no recording |
+| TR-007 | Microphone redirection | TSplus Remote Access | P1 | **IN_PROGRESS** | 013-file-redirection | docs/HOST_MEDIA.md<br>⚠ Monitor only: browser mic plays on host speakers; a published application cannot see it. App-level microphone needs a signed virtual audio driver (E2); browser capture/consent/mute E2E remains |
 | TR-008 | Multi-monitor support | TSplus Remote Access | P1 | **TESTED** | 010-web-client | Host reports all displays; desktop launch targets a chosen monitor; running session switches monitor without relaunch; malformed/unknown ids and application sessions are refused<br>⚠ Physical multi-head and per-monitor DPI acceptance not run; guacd/RDP path still denies multiMonitor |
 | TR-009 | Touch gestures and mobile virtual keyboard | TSplus Remote Access | P1 | **IMPLEMENTED** | 010-web-client | Pointer events and text input panel implemented<br>⚠ Not tested on physical mobile; no pinch-zoom |
 | TR-010 | Connection quality/latency/FPS indicators | TSplus Remote Access | P1 | **VERIFIED** | 010-web-client | FPS, bandwidth and ping latency visible in real session<br>⚠ Latency is network RTT, not true input-to-photon |
@@ -146,11 +146,11 @@ Generated at: **2026-12-07T10:56:26+03:30**.
 | COMP-004 | Windows Server/RDS compatibility | TSplus Remote Access | P1 | **IN_PROGRESS** | 023-compatibility | docs/WINDOWS_LAB_STATUS.md; docs/PHASE4_COMPATIBILITY_BENCHMARK.md; docs/COMPATIBILITY_MATRIX.md; docs/evidence/rds-two-sessions-2026-12-07.txt; .data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt (git-ignored)<br>⚠ Agent/reconnect/service-capture/resource evidence on Server absent; guest ~1-1.5 GiB and host 8 GB; no CALs, broker or production RDS; Datacenter/2025 not run; the matrix is not a pass |
 | REF-005 | Universal/virtual printer | TSplus Remote Access | P1 | **BLOCKED** | 014-printing | docs.tsplus.net/tsplus/universal-printer |
 | REF-006 | File transfer | TSplus Remote Access | P1 | **IN_PROGRESS** | 013-file-redirection | docs.tsplus.net/tsplus/file-transfer; docs/FILE_TRANSFER.md<br>⚠ Not drive redirection; no virtual drive/drive letters, malware/DLP/content scanning, shared spool or admin transfer browser. Resume is per-file re-selection, not a persisted file handle; preview is text/image only |
-| REF-007 | Secured folder sharing / client-side file open | TSplus Remote Access | P1 | **BLOCKED** | 013-file-redirection | — |
-| REF-008 | Webcam bridge / audio redirection | TSplus Remote Access | P1 | **BLOCKED** | 013-file-redirection | — |
+| REF-007 | Secured folder sharing / client-side file open | TSplus Remote Access | P1 | **TESTED** | 013-file-redirection | docs/SHARED_FOLDERS.md; tests/integration/shared-folders.test.ts (10 passed); tests/unit/shared-folder-policy.test.ts (8 passed)<br>⚠ Server-side storage only; no drive letter, WebDAV/SMB, Explorer integration, Open/Save-dialog redirection, grant-editing UI, trash restore, AV/DLP engine or secure erase |
+| REF-008 | Webcam bridge / audio redirection | TSplus Remote Access | P1 | **TESTED** | 013-file-redirection | docs/HOST_MEDIA.md; docs/evidence/phase5-media-2026-12-07/result.json; webcam-frame.jpg<br>⚠ Preview only; applications cannot see a virtual camera; AVICap32/DirectShow ~3-5 fps on this host; Media Foundation path not built; browser dialog not browser-E2E; no audio/video device parity |
 | REF-009 | Farm/gateway/load balancing/logon ticket | TSplus Remote Access | P1 | **IN_PROGRESS** | 016-gateway;017-server-farm | docs.tsplus.net/tsplus/farm-overview<br>⚠ Host registry/least-load selection; no gateway redundancy/farm sync |
 | FILE-001 | Server-mediated session file transfer (upload/download) with policy enforcement | TSplus Remote Access | P1 | **TESTED** | 004-application-publishing | docs/FILE_TRANSFER.md; 6 integration + 12 unit + 1 real-Windows filesystem smoke<br>⚠ No drive redirection, malware/DLP/content scanning, file preview, resumable/cancel, admin transfer browser, per-org quota, shared spool/HA or real-application file-dialog acceptance |
-| REF-010 | HTML5 clipboard/file transfer/audio | TSplus Remote Access | P1 | **IN_PROGRESS** | 008-rdp-transport;013-file-redirection | —<br>⚠ Text clipboard and server-mediated session file transfer exist; no audio redirection, drive redirection or full HTML5 parity |
+| REF-010 | HTML5 clipboard/file transfer/audio | TSplus Remote Access | P1 | **IN_PROGRESS** | 008-rdp-transport;013-file-redirection | docs/HOST_MEDIA.md; docs/SHARED_FOLDERS.md; docs/FILE_TRANSFER.md<br>⚠ Text clipboard, server-mediated session transfer, secure shared folders, host audio loopback and webcam preview exist; no drive redirection, app microphone, audio-input-to-app, full rich clipboard or RDP/HTML5 parity |
 | REF-011 | AD SSO / SAML portal / Web Credentials | TSplus Remote Access | P1 | **BLOCKED** | 002-identity-authentication | — |
 | REF-012 | Session audit CSV journal | TSplus Remote Access | P1 | **IMPLEMENTED** | 018-monitoring | —<br>⚠ On-demand CSV, not daily scheduled journal |
 | REF-013 | Phone-to-session / mobile app / web app | TSplus Remote Access | P1 | **IN_PROGRESS** | 010-web-client | docs/MOBILE_HANDOFF.md; tests/integration/mobile-handoff.test.ts (7 passed); tests/unit/session-handoff.test.ts (3 passed); tests/e2e/mobile-qr.spec.ts (3 passed); migration 014<br>⚠ No physical-phone camera scan, real mobile browser session or real host reconnect; no native mobile app; no cleanup job for expired/used handoff rows; PUBLIC_ORIGIN must be externally reachable |

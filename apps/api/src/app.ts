@@ -29,6 +29,7 @@ import { registerApplicationRoutes } from "./routes/admin-applications.js";
 import { registerHostRoutes } from "./routes/hosts.js";
 import { registerAdminSessionRoutes } from "./routes/admin-sessions.js";
 import { registerFileTransferRoutes } from "./routes/file-transfers.js";
+import { registerSharedFolderRoutes } from "./routes/shared-folders.js";
 import { registerAuditRoutes } from "./routes/audit.js";
 import { registerNotificationRoutes } from "./routes/notifications.js";
 import type { NotificationTransport } from "./services/notifications.js";
@@ -38,6 +39,7 @@ import { registerRdpRoutes } from "./routes/rdp.js";
 import { registerSystemRoutes } from "./routes/system.js";
 import { registerGateway } from "./ws/gateway.js";
 import { startFileTransferSweeper } from "./services/file-transfer.js";
+import { startSharedFolderSweeper } from "./services/shared-folders.js";
 import { createGeoResolver } from "./security/geo.js";
 import { NetworkAccessService } from "./security/network-access.js";
 import { registerAdminSecurityNetworkRoutes } from "./routes/admin-security-network.js";
@@ -176,7 +178,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
   // potentially large file in memory.
   app.addContentTypeParser(
     "application/octet-stream",
-    { bodyLimit: config.fileTransferMaxMb * 1024 * 1024 },
+    { bodyLimit: Math.max(config.fileTransferMaxMb, config.sharedFileMaxMb) * 1024 * 1024 },
     (_req, payload, done) => {
       done(null, payload);
     },
@@ -245,6 +247,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
   await registerHostRoutes(app, deps);
   await registerAdminSessionRoutes(app, deps);
   await registerFileTransferRoutes(app, deps);
+  await registerSharedFolderRoutes(app, deps);
   await registerAuditRoutes(app, deps);
   await registerNotificationRoutes(app, {
     ...deps,
@@ -286,9 +289,11 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
 
   const sweeper = startSessionSweeper(db, hub);
   const transferSweeper = startFileTransferSweeper(db, config);
+  const sharedSweeper = startSharedFolderSweeper(db, config);
   app.addHook("onClose", async () => {
     clearInterval(sweeper);
     clearInterval(transferSweeper);
+    clearInterval(sharedSweeper);
     hub.shutdown();
     if (ownsDb) await db.end();
   });

@@ -14,6 +14,7 @@ export const ApplicationPolicySchema = z
     printing: z.boolean(),
     audio: z.boolean(),
     microphone: z.boolean(),
+    webcam: z.boolean().default(false),
     allowedChildProcesses: z.array(z.string().min(1).max(260)).max(100).default([]),
     allowedDirectories: z.array(z.string().min(1).max(1024)).max(50).default([]),
     allowedExtensions: z.array(z.string().regex(/^\.?[a-zA-Z0-9]{1,16}$/)).max(50).default([]),
@@ -25,6 +26,31 @@ export const ApplicationPolicySchema = z
   .strict();
 
 export type ApplicationPolicy = z.infer<typeof ApplicationPolicySchema>;
+
+/**
+ * Per-assignment overrides must stay truly optional. Using
+ * `ApplicationPolicySchema.partial()` is unsafe because fields with `.default()`
+ * are still populated when missing, which would silently turn an empty override
+ * into `printing/audio/microphone/webcam: false` and deny features allowed by
+ * the application policy. Overrides may only tighten what was explicitly set.
+ */
+export const ApplicationPolicyOverridesSchema = z
+  .object({
+    clipboard: ClipboardMode.optional(),
+    fileTransfer: FileTransferMode.optional(),
+    printing: z.boolean().optional(),
+    audio: z.boolean().optional(),
+    microphone: z.boolean().optional(),
+    webcam: z.boolean().optional(),
+    allowedChildProcesses: z.array(z.string().min(1).max(260)).max(100).optional(),
+    allowedDirectories: z.array(z.string().min(1).max(1024)).max(50).optional(),
+    allowedExtensions: z.array(z.string().regex(/^\.?[a-zA-Z0-9]{1,16}$/)).max(50).optional(),
+    fileSizeLimitMb: z.number().int().min(1).max(10240).optional(),
+    network: z.enum(["allow", "deny"]).optional(),
+    captureMode: CaptureMode.optional(),
+    sessionRecording: z.boolean().optional(),
+  })
+  .strict();
 
 export const ScheduleSchema = z
   .object({
@@ -155,7 +181,7 @@ export const AssignmentCreateSchema = z
     principalType: z.enum(["user", "group"]),
     principalId: uuid,
     effect: z.enum(["allow", "deny"]).default("allow"),
-    policyOverrides: ApplicationPolicySchema.partial().default({}),
+    policyOverrides: ApplicationPolicyOverridesSchema.default({}),
   })
   .strict();
 

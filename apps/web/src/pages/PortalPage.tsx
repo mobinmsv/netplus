@@ -4,6 +4,7 @@ import {
   ArrowUpLeft,
   Download,
   Expand,
+  FolderOpen,
   Laptop,
   LayoutGrid,
   Loader2,
@@ -25,6 +26,7 @@ import type { ActiveSession, PortalApplication } from "../lib/types";
 import { EmptyPanel, StatusBadge } from "../components/common";
 import { AppIcon } from "../components/AppIcon";
 import { SessionHandoffDialog } from "../components/SessionHandoffDialog";
+import { SharedFilesDialog } from "../components/SharedFilesDialog";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -59,6 +61,7 @@ export function PortalPage() {
   const [installPrompt, setInstallPrompt] = React.useState<BeforeInstallPromptEvent | null>(null);
   const [displayPicker, setDisplayPicker] = React.useState<{ application: PortalApplication; monitors: MonitorInfo[]; monitorId: number } | null>(null);
   const [handoff, setHandoff] = React.useState<ActiveSession | null>(null);
+  const [sharedFilesOpen, setSharedFilesOpen] = React.useState(false);
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -211,6 +214,9 @@ export function PortalPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => setSharedFilesOpen(true)}>
+              <FolderOpen className="size-4" /> فایل‌های اشتراکی
+            </Button>
             <Badge variant="success" className="gap-1">
               <Wifi className="size-3" /> {sessions.length ? `${digits(sessions.length)} نشست فعال` : "بدون نشست فعال"}
             </Badge>
@@ -431,6 +437,8 @@ export function PortalPage() {
           if (!open) setHandoff(null);
         }}
       />
+
+      <SharedFilesDialog open={sharedFilesOpen} onOpenChange={setSharedFilesOpen} />
     </div>
   );
 }

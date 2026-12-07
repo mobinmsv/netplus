@@ -48,6 +48,7 @@ export interface AgentLaunchApp {
     printing: boolean;
     audio: boolean;
     microphone: boolean;
+    webcam: boolean;
     allowedChildProcesses: string[];
     allowedDirectories: string[];
     allowedExtensions: string[];
@@ -130,6 +131,11 @@ export type ServerToAgent =
    * then acknowledges with `session.display.result`.
    */
   | { type: "session.display"; sessionId: string; monitorId: number }
+  /** Start/stop a host media helper. The gateway enforces the session policy. */
+  | { type: "session.media"; sessionId: string; channel: MediaChannel; action: "start" | "stop"; maxFps?: number }
+  /** Browser microphone monitor: start/stop, then bounded PCM16 chunks. */
+  | { type: "session.mic"; sessionId: string; action: "start" | "stop" }
+  | { type: "session.mic.chunk"; sessionId: string; seq: number; sampleRate: number; channels: number; data: string }
   | { type: "pong"; ts: number };
 
 /** Coarse pointer shapes reported by the host agent; never a raw handle. */
@@ -151,6 +157,54 @@ export type CursorShape =
 
 /** How the host agent obtained the current frames. Honest, not a claim of RDP. */
 export type CaptureSource = "wgc" | "window" | "desktop" | "composited-screen";
+
+/** Host media channels delivered over the authenticated session socket. */
+export type MediaChannel = "webcam" | "audio";
+
+/** Effective session policy exposed to the owner UI (deny-by-default server). */
+export interface SessionMediaPolicy {
+  printing: boolean;
+  audio: boolean;
+  microphone: boolean;
+  webcam: boolean;
+}
+
+/** Binary audio header: uint32 JSON length, JSON header, PCM payload. */
+export interface AgentAudioHeader {
+  type: "audio";
+  sessionId: string;
+  seq: number;
+  capturedAt: number;
+  sampleRate: number;
+  channels: number;
+  encoding: "f32" | "pcm16";
+  frames: number;
+}
+
+export function encodeAgentAudio(header: AgentAudioHeader, payload: Uint8Array): Uint8Array {
+  const headerBytes = new TextEncoder().encode(JSON.stringify(header));
+  const out = new Uint8Array(FRAME_HEADER_BYTES + headerBytes.length + payload.length);
+  new DataView(out.buffer).setUint32(0, headerBytes.length, false);
+  out.set(headerBytes, FRAME_HEADER_BYTES);
+  out.set(payload, FRAME_HEADER_BYTES + headerBytes.length);
+  return out;
+}
+
+export function decodeAgentAudio(buffer: Uint8Array): { header: AgentAudioHeader; payload: Uint8Array } | null {
+  if (buffer.byteLength < FRAME_HEADER_BYTES + 2) return null;
+  const headerLength = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength).getUint32(0, false);
+  if (headerLength <= 1 || headerLength > 16 * 1024) return null;
+  if (buffer.byteLength < FRAME_HEADER_BYTES + headerLength) return null;
+  try {
+    const header = JSON.parse(new TextDecoder().decode(buffer.subarray(FRAME_HEADER_BYTES, FRAME_HEADER_BYTES + headerLength))) as AgentAudioHeader;
+    if (header.type !== "audio" || !header.sessionId) return null;
+    if (header.channels < 1 || header.channels > 2 || header.sampleRate < 8000 || header.sampleRate > 96000) return null;
+    if (header.encoding !== "f32" && header.encoding !== "pcm16") return null;
+    return { header, payload: buffer.subarray(FRAME_HEADER_BYTES + headerLength) };
+  } catch {
+    return null;
+  }
+}
 
 export type AgentToServer =
   | {
@@ -195,6 +249,25 @@ export type AgentToServer =
       error?: string;
     }
   | {
+      type: "session.media.result";
+      sessionId: string;
+      channel: MediaChannel;
+      state: "active" | "stopped" | "failed";
+      device?: string;
+      width?: number;
+      height?: number;
+      sampleRate?: number;
+      channels?: number;
+      /** Bounded machine-readable failure code. */
+      code?: string;
+    }
+  | {
+      type: "session.mic.result";
+      sessionId: string;
+      state: "active" | "stopped" | "failed";
+      code?: string;
+    }
+  | {
       type: "session.file.result";
       transferId: string;
       ok: boolean;
@@ -232,6 +305,11 @@ export interface QualitySettings {
 export type ClientToServer =
   | { type: "input"; event: InputEvent }
   | { type: "quality"; quality: QualitySettings }
+  | { type: "media.start"; channel: MediaChannel; maxFps?: number }
+  | { type: "media.stop"; channel: MediaChannel }
+  | { type: "mic.start" }
+  | { type: "mic.stop" }
+  | { type: "mic.chunk"; seq: number; sampleRate: number; channels: number; data: string }
   | { type: "clipboard.set"; text: string }
   | { type: "clipboard.read" }
   | { type: "clipboard.files.paste"; transferIds: string[] }
@@ -245,7 +323,19 @@ export type ClientToServer =
   | { type: "ping"; ts: number };
 
 export type ServerToClient =
-  | { type: "ready"; sessionId: string; width: number; height: number; transport: "websocket-frames"; observer?: boolean; expiresAt?: string }
+  | {
+      type: "ready";
+      sessionId: string;
+      width: number;
+      height: number;
+      transport: "websocket-frames";
+      observer?: boolean;
+      expiresAt?: string;
+      /** Effective media policy for the owner UI; the server still enforces it. */
+      policy?: SessionMediaPolicy;
+    }
+  | { type: "media.state"; channel: MediaChannel; state: "starting" | "active" | "stopped" | "failed"; device?: string; width?: number; height?: number; sampleRate?: number; channels?: number; code?: string }
+  | { type: "mic.state"; state: "starting" | "active" | "stopped" | "failed"; code?: string }
   | { type: "status"; status: string; reason?: string }
   | { type: "metrics"; fps: number; latencyMs: number; bandwidthBps: number; width: number; height: number; captureSource?: CaptureSource; quality?: QualitySettings; auto?: boolean }
   | { type: "cursor"; visible: boolean; x: number; y: number; shape: CursorShape }
@@ -288,6 +378,8 @@ export const FRAME_HEADER_BYTES = 4;
 /** Agent → gateway frame header. The gateway forwards the image to the browser. */
 export interface AgentFrameHeader extends FrameHeader {
   sessionId: string;
+  /** Screen frames are the default; webcam frames are owner-only and never recorded. */
+  channel?: "screen" | "webcam";
 }
 
 export function encodeAgentFrame(header: AgentFrameHeader, image: Uint8Array): Uint8Array {

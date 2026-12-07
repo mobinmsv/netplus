@@ -1,0 +1,66 @@
+{
+  "ok": true,
+  "apiUrl": "http://127.0.0.1:33505",
+  "mode": "admin-fixture",
+  "sessionId": "4353ee3b-d64a-4a85-8f9a-f5f2a6a6b6ce",
+  "applicationId": "bd42218b-7e57-4c95-a67b-0c6f54954a1e",
+  "hostId": "5aeb23fe-56c9-4aee-b6d8-8087f893fac4",
+  "rootPid": 19828,
+  "harnessChildPid": 21636,
+  "treePids": [
+    19828,
+    21636,
+    20984
+  ],
+  "firstFrame": {
+    "seq": 0,
+    "width": 410,
+    "height": 200,
+    "bytes": 5111,
+    "sha256": "4c56e076dbe0bd4befce045575e579dd0b4dce64fea324ba53d17d257cd7afd8"
+  },
+  "postInputFrame": {
+    "seq": 97,
+    "sha256": "0e998dbcf3b7b714c9c6ee0b51247084bcc9ccc599c02556e418806a7ba34135"
+  },
+  "input": {
+    "kind": "click+key",
+    "x": 0.5,
+    "y": 0.5,
+    "key": "Enter",
+    "sentinel": true,
+    "effectAsserted": false
+  },
+  "audio": {
+    "chunks": 86,
+    "bytes": 2146560,
+    "peakRms": 0.11488764136819865
+  },
+  "webcam": {
+    "frames": 3,
+    "distinct": 3,
+    "width": 640,
+    "height": 480,
+    "firstSha256": "8cfd4123b6b6c2aac04bd6e90733fdad82d838aa9d003b6e248a0e3a3489636e",
+    "lastSha256": "103ee261a94487373bd2fc31343eb001189c2bd43c58e3430554f8ed864943f1"
+  },
+  "checks": [
+    "enrolled smoke host 5aeb23fe-56c9-4aee-b6d8-8087f893fac4",
+    "agent process 14764 authenticated",
+    "media flag=true stored webcam=true",
+    "created disposable app bd42218b-7e57-4c95-a67b-0c6f54954a1e and user da93ec7b-c478-4b1c-9e9a-ef0a5fcc60d0",
+    "session 4353ee3b-d64a-4a85-8f9a-f5f2a6a6b6ce requested",
+    "real webcam frames=3, distinct=3",
+    "audio loopback chunks=86 peakRms=0.1149",
+    "real process tree root pid=19828",
+    "harness child pid=21636 is alive",
+    "agent survived null quality/event payloads",
+    "sent mouse click (0.5,0.5) and key Enter",
+    "input sentinel file written by the real application",
+    "captured frame seq=0 410x200 5111B",
+    "post-input frame seq=97 sha256=0e998dbcf3b7",
+    "session terminated through the real API",
+    "process tree reaped (19828,21636,20984)"
+  ],
+  "finishedAt": "2026-12-07T09:02:01.363Z"
+}

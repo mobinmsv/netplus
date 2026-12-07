@@ -63,6 +63,43 @@ export function isAllowedFileExtension(filename: string, allowedExtensions: read
   return allowedExtensions.some((entry) => normalizeExtension(entry) === extension);
 }
 
+/**
+ * Default deny-list for shared-folder uploads. This is not malware scanning:
+ * it only stops executable/script types that have no place in a document
+ * folder. Operators who need real scanning must configure the file scan hook.
+ */
+export const DANGEROUS_FILE_EXTENSIONS = [
+  ".exe",
+  ".dll",
+  ".scr",
+  ".com",
+  ".pif",
+  ".bat",
+  ".cmd",
+  ".msi",
+  ".msp",
+  ".cpl",
+  ".ps1",
+  ".psm1",
+  ".vbs",
+  ".vbe",
+  ".jse",
+  ".wsf",
+  ".wsh",
+  ".hta",
+  ".lnk",
+  ".reg",
+  ".jar",
+  ".gadget",
+  ".application",
+  ".appref-ms",
+] as const;
+
+export function isDangerousFileExtension(filename: string): boolean {
+  const extension = fileExtension(filename);
+  return (DANGEROUS_FILE_EXTENSIONS as readonly string[]).includes(extension);
+}
+
 export type RequestedPathResult =
   | { ok: true; path: string }
   | { ok: false; code: "FILE_PATH_INVALID" | "FILE_PATH_TRAVERSAL" };

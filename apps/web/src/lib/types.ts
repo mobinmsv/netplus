@@ -108,6 +108,48 @@ export interface SessionFilesResponse {
   limits: { maxFileSizeMb: number; sessionQuotaMb: number; retentionMinutes: number };
 }
 
+export interface SharedFolderSummary {
+  id: string;
+  name: string;
+  visibility: "org" | "restricted";
+  ownerId: string;
+  role: "read" | "write";
+  quotaBytes: number;
+  usedBytes: number;
+  fileCount: number;
+  createdAt: string;
+}
+
+export interface SharedFile {
+  id: string;
+  name: string;
+  sizeBytes: number;
+  sha256: string | null;
+  status: "uploading" | "ready" | "rejected" | "failed";
+  error: string | null;
+  uploaderId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SharedFolderLimits {
+  maxFileSizeMb: number;
+  folderQuotaMb: number;
+  orgQuotaMb: number;
+  trashRetentionDays: number;
+}
+
+export interface SharedFoldersResponse {
+  folders: SharedFolderSummary[];
+  limits: SharedFolderLimits;
+}
+
+export interface SharedFolderFilesResponse {
+  folder: SharedFolderSummary;
+  files: SharedFile[];
+  limits: SharedFolderLimits;
+}
+
 export interface SessionDisplayResponse {
   monitors: MonitorInfo[];
   monitorId: number | null;

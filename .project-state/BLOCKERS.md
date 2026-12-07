@@ -27,7 +27,7 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 
 ### B-03 — Native WebRTC transport
 - Requires native media stack (encoder/packetizer, ICE/STUN/TURN, codec compatibility), a test network matrix and Windows host capacity.
-- Not implemented. No benchmark claim against RDP or TSplus is made.
+- **2026-12-07:** the earlier POC is still the only WebRTC evidence; a product API media-bridge design exists (real agent frames -> I420/VP8, authenticated signaling on the session socket, default-off, WS fallback) but is **not implemented**. No TURN/coturn or WAN path; no benchmark claim against RDP or TSplus.
 
 ### B-04 — Remote printing / virtual printer
 - Requires a signed virtual printer driver or a validated PDF pipeline plus a real application print test.
@@ -75,12 +75,14 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 - **Still absent:** shared observer registry for a multi-instance control plane (the registry is process-local), recording of observed sessions, and an axe sweep of the observer page.
 
 ### B-12 — File transfer / drive redirection
+- **2026-12-07 shared folder slice:** persistent org-scoped shared folders are implemented server-side with ACLs (owner/org/restricted, direct+group grants, admin override), transactional quota, chunked upload/resume, SHA-256 dedupe, preview, rename, soft delete and audit. Evidence: `docs/SHARED_FOLDERS.md`, `tests/integration/shared-folders.test.ts` (10), `tests/unit/shared-folder-policy.test.ts` (8). This is **not** a drive: no drive letter, WebDAV/SMB, Explorer/Open-Save redirection, grant-editing UI, trash restore or AV/DLP engine.
 - **Partial (2026-12-03):** server-mediated upload/download is implemented for a running session: API policy enforcement, one-time HMAC URLs, agent path confinement under the per-session folder and `allowedDirectories`, hash/size checks, audit and the session-page dialog. Evidence: `docs/FILE_TRANSFER.md`, `tests/integration/file-transfer.test.ts` (6 passed), host-agent unit tests and a real Windows filesystem smoke.
 - **Still absent:** drive redirection, virtual drive letters, antivirus/DLP/content scanning, file preview, resumable transfers, admin transfer browser, cancellation, per-org disk quota, shared spool/HA, and real-application file-dialog acceptance. Do not advertise drive redirection or safe Open/Save behavior.
 - **2026-12-04 Phase 6:** parameter mapping for a Guacamole RDPDR virtual drive (`enable-drive`, per-session `drive-path`, upload/download direction flags) is implemented and tested. No guacd drive, directory provisioning, quota, cleanup or browser file manager exists; `create-drive-path` is forced false.
 
 ### B-13 — Audio/microphone/multi-monitor
-- Audio output, microphone redirection and WebRTC media are not implemented.
+- **2026-12-07 media slice:** host audio **loopback** (WASAPI via MIT NAudio) and host **webcam preview** (AVICap32) are implemented and delivered owner-only over the authenticated session; a real smoke captured 86 non-silent audio chunks and 3 distinct 640x480 camera frames while a real app ran. Browser `PcmPlayer`/mic capture code exists but is not browser-E2E; microphone is a monitor to host speakers, and a published application still cannot see a virtual camera/microphone. Signed drivers (E2) and per-app audio remain BLOCKED. Evidence: `docs/HOST_MEDIA.md`, `docs/evidence/phase5-media-2026-12-07/`.
+- Audio output/microphone **redirection into applications** and WebRTC media are not implemented.
 - **Agent-mode multi-monitor is implemented (2026-12-06):** the host reports every display, a desktop launch targets a chosen monitor, and a running desktop session can switch monitors over the session socket without relaunch (`tests/integration/multi-monitor.test.ts`, 5 tests). Physical multi-head and per-monitor DPI acceptance has not been run, so the claim is protocol/UI level only.
 - **2026-12-04 Phase 6:** `disable-audio` and `enable-audio-input` parameter gates are tested; no browser playback, `getUserMedia`, consent/mute UI or latency evidence exists. Guacamole 1.6.x has **no** true RDP multi-monitor (`GUACAMOLE-288` open, updated 2026-07-20); a `multiMonitor: true` policy is denied.
 

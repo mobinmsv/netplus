@@ -13,6 +13,7 @@ import {
   type ServerToAgent,
 } from "@netplus/shared";
 import {
+  encodeAgentAudio,
   encodeAgentFrame,
   evaluateForegroundInput,
   isolationHelloCapabilities,
@@ -33,6 +34,14 @@ import {
   type CaptureSource,
   type CaptureTarget,
 } from "./capture.js";
+import {
+  AudioCaptureSession,
+  AudioRenderSession,
+  MediaUnavailableError,
+  WebcamSession,
+  type AudioChunk,
+  type WebcamFrame,
+} from "./host-media.js";
 import { WgcCaptureSession, WgcUnavailableError } from "./wgc-capture.js";
 import { launchProcess, parseArguments } from "./process.js";
 import {
@@ -141,6 +150,24 @@ interface RunningSession {
   wgc: WgcCaptureSession | null;
   wgcStarting: boolean;
   captureSource: CaptureSource;
+  /** Host webcam preview helper (owner-only, never recorded). */
+  webcam: WebcamSession | null;
+  /** Host audio loopback helper (owner-only, never recorded). */
+  audio: AudioCaptureSession | null;
+  /** Browser microphone monitor helper (browser -> host speakers, not an app mic). */
+  mic: AudioRenderSession | null;
+}
+
+function safeWindowSize(
+  window: { width: () => number; height: () => number },
+  key: "width" | "height",
+  fallback?: number,
+): number {
+  try {
+    return key === "width" ? window.width() : window.height();
+  } catch {
+    return fallback ?? 0;
+  }
 }
 
 const DEFAULT_QUALITY: QualitySettings = { maxFps: 30, quality: 65, scale: 1, preferredFormat: "jpeg" };
@@ -318,7 +345,18 @@ export class HostAgent {
     }
   }
 
-  private sendFrame(session: RunningSession, header: Record<string, unknown>, jpeg: Buffer): void {
+  private sendBinary(data: Uint8Array): boolean {
+    if (this.ws?.readyState !== WebSocket.OPEN) return false;
+    if (this.ws.bufferedAmount > MAX_BUFFERED) return false;
+    try {
+      this.ws.send(Buffer.from(data), { binary: true });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private sendFrame(session: RunningSession, header: Record<string, unknown>, jpeg: Buffer, channel: "screen" | "webcam" = "screen"): void {
     if (this.ws?.readyState !== WebSocket.OPEN) return;
     if (this.ws.bufferedAmount > MAX_BUFFERED) return;
     const data = encodeAgentFrame(
@@ -330,7 +368,8 @@ export class HostAgent {
         height: Number(header.height),
         format: "jpeg",
         capturedAt: Date.now(),
-        sourceRect: header.sourceRect as { x: number; y: number; width: number; height: number },
+        sourceRect: header.sourceRect as { x: number; y: number; width: number; height: number } | undefined,
+        channel,
       },
       jpeg,
     );
@@ -340,6 +379,145 @@ export class HostAgent {
       // Ignore a close race; the next capture tick will resend if the socket is
       // still connected. Frame loss is preferable to an agent crash.
     }
+  }
+
+  private async handleMedia(message: Extract<ServerToAgent, { type: "session.media" }>): Promise<void> {
+    const session = this.sessions.get(message.sessionId);
+    if (!session || session.stopped) return;
+    const fail = (code: string): void => {
+      this.send({ type: "session.media.result", sessionId: message.sessionId, channel: message.channel, state: "failed", code });
+    };
+    if (message.channel === "webcam") {
+      if (message.action === "stop") {
+        const current = session.webcam;
+        session.webcam = null;
+        current?.stop();
+        this.send({ type: "session.media.result", sessionId: message.sessionId, channel: "webcam", state: "stopped" });
+        return;
+      }
+      if (!session.app.policy.webcam) return fail("WEBCAM_DENIED");
+      const current = session.webcam;
+      session.webcam = null;
+      current?.stop();
+      try {
+        const webcam = await WebcamSession.start(
+          { maxFps: message.maxFps },
+          {
+            onFrame: (frame) => this.sendWebcamFrame(session, frame),
+            onFatal: (error) => {
+              if (session.webcam === webcam) session.webcam = null;
+              this.send({ type: "session.media.result", sessionId: message.sessionId, channel: "webcam", state: "failed", code: error.code });
+            },
+          },
+        );
+        session.webcam = webcam;
+        this.send({ type: "session.media.result", sessionId: message.sessionId, channel: "webcam", state: "active", device: "camera 0", width: 640, height: 480 });
+      } catch (error) {
+        fail(error instanceof MediaUnavailableError ? error.code : "WEBCAM_FAILED");
+      }
+      return;
+    }
+    if (message.action === "stop") {
+      const current = session.audio;
+      session.audio = null;
+      current?.stop();
+      this.send({ type: "session.media.result", sessionId: message.sessionId, channel: "audio", state: "stopped" });
+      return;
+    }
+    if (!session.app.policy.audio) return fail("AUDIO_DENIED");
+    const current = session.audio;
+    session.audio = null;
+    current?.stop();
+    try {
+      const audio = await AudioCaptureSession.start(
+        "loopback",
+        {},
+        (chunk) => this.sendAudioChunk(session, chunk),
+        (error) => {
+          if (session.audio === audio) session.audio = null;
+          this.send({ type: "session.media.result", sessionId: message.sessionId, channel: "audio", state: "failed", code: error.code });
+        },
+      );
+      session.audio = audio;
+      this.send({ type: "session.media.result", sessionId: message.sessionId, channel: "audio", state: "active", sampleRate: 48_000, channels: 2 });
+    } catch (error) {
+      fail(error instanceof MediaUnavailableError ? error.code : "AUDIO_FAILED");
+    }
+  }
+
+  private sendWebcamFrame(session: RunningSession, frame: WebcamFrame): void {
+    if (session.stopped || session.webcam === null) return;
+    this.sendFrame(session, { width: frame.width, height: frame.height }, frame.jpeg, "webcam");
+  }
+
+  private sendAudioChunk(session: RunningSession, chunk: AudioChunk): void {
+    if (session.stopped || session.audio === null) return;
+    const bytesPerSample = chunk.encoding === "f32" ? 4 : 2;
+    const frames = Math.floor(chunk.payload.length / (bytesPerSample * chunk.channels));
+    const data = encodeAgentAudio(
+      {
+        type: "audio",
+        sessionId: session.id,
+        seq: session.seq++,
+        capturedAt: Date.now(),
+        sampleRate: chunk.sampleRate,
+        channels: chunk.channels,
+        encoding: chunk.encoding,
+        frames,
+      },
+      chunk.payload,
+    );
+    this.sendBinary(data);
+  }
+
+  private async handleMic(message: Extract<ServerToAgent, { type: "session.mic" }>): Promise<void> {
+    const session = this.sessions.get(message.sessionId);
+    if (!session || session.stopped) return;
+    if (message.action === "stop") {
+      const current = session.mic;
+      session.mic = null;
+      current?.stop();
+      this.send({ type: "session.mic.result", sessionId: message.sessionId, state: "stopped" });
+      return;
+    }
+    if (!session.app.policy.microphone) {
+      this.send({ type: "session.mic.result", sessionId: message.sessionId, state: "failed", code: "MIC_DENIED" });
+      return;
+    }
+    const current = session.mic;
+    session.mic = null;
+    current?.stop();
+    try {
+      const mic = await AudioRenderSession.start();
+      session.mic = mic;
+      this.send({ type: "session.mic.result", sessionId: message.sessionId, state: "active" });
+    } catch (error) {
+      this.send({ type: "session.mic.result", sessionId: message.sessionId, state: "failed", code: error instanceof MediaUnavailableError ? error.code : "MIC_FAILED" });
+    }
+  }
+
+  private handleMicChunk(message: Extract<ServerToAgent, { type: "session.mic.chunk" }>): void {
+    const session = this.sessions.get(message.sessionId);
+    if (!session || session.stopped || !session.mic) return;
+    if (message.sampleRate !== 48_000 || (message.channels !== 1 && message.channels !== 2)) return;
+    let pcm: Buffer;
+    try {
+      pcm = Buffer.from(message.data, "base64");
+    } catch {
+      return;
+    }
+    if (pcm.length === 0 || pcm.length > 64 * 1024 || pcm.length % 2 !== 0) return;
+    if (message.channels === 1) {
+      const stereo = Buffer.alloc(pcm.length * 2);
+      for (let i = 0; i < pcm.length; i += 2) {
+        stereo[i * 2] = pcm[i]!;
+        stereo[i * 2 + 1] = pcm[i + 1]!;
+        stereo[i * 2 + 2] = pcm[i]!;
+        stereo[i * 2 + 3] = pcm[i + 1]!;
+      }
+      pcm = stereo;
+    }
+    session.mic.write(pcm);
   }
 
   /** Rate-limited, value-free diagnostic for malformed control traffic. */
@@ -483,6 +661,21 @@ export class HostAgent {
             error: "DISPLAY_SWITCH_FAILED",
           });
         });
+        break;
+      case "session.media":
+        void this.handleMedia(message).catch(() => {
+          this.noteRejectedMessage("media_handler_error");
+          this.send({ type: "session.media.result", sessionId: message.sessionId, channel: message.channel, state: "failed", code: "MEDIA_FAILED" });
+        });
+        break;
+      case "session.mic":
+        void this.handleMic(message).catch(() => {
+          this.noteRejectedMessage("mic_handler_error");
+          this.send({ type: "session.mic.result", sessionId: message.sessionId, state: "failed", code: "MIC_FAILED" });
+        });
+        break;
+      case "session.mic.chunk":
+        this.handleMicChunk(message);
         break;
       case "session.clipboard.files":
         void this.handleClipboardFilePaste(message).catch(() => {
@@ -930,6 +1123,9 @@ export class HostAgent {
         wgc: null,
         wgcStarting: false,
         captureSource: target.kind === "window" ? "window" : "desktop",
+        webcam: null,
+        audio: null,
+        mic: null,
       };
       this.sessions.set(sessionId, session);
       process?.onExit((code) => {
@@ -1125,8 +1321,8 @@ export class HostAgent {
     session.metricsTimer = setInterval(() => {
       if (session.stopped) return;
       const fps = session.frames / Math.max(1, (Date.now() - session.metricsAt) / 1000);
-      const width = session.target.kind === "window" ? session.target.window.width() : session.target.monitor.width();
-      const height = session.target.kind === "window" ? session.target.window.height() : session.target.monitor.height();
+      const width = session.target.kind === "window" ? safeWindowSize(session.target.window, "width", session.sourceRect?.width) : session.target.monitor.width();
+      const height = session.target.kind === "window" ? safeWindowSize(session.target.window, "height", session.sourceRect?.height) : session.target.monitor.height();
       this.send({
         type: "session.metrics",
         sessionId: session.id,

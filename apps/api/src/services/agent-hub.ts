@@ -144,6 +144,18 @@ export class AgentHub {
     this.deliveryStats.set(sessionId, stats);
   }
 
+  /** Owner-only binary media (webcam/audio): observers must never receive it. */
+  sendBinaryToSessionOwners(sessionId: string, data: Uint8Array): number {
+    let delivered = 0;
+    for (const client of this.sessionClients.get(sessionId) ?? []) {
+      if (client.readyState !== WebSocket.OPEN || isObserverSocket(client)) continue;
+      if (client.bufferedAmount > 512 * 1024) continue;
+      client.send(data, { binary: true });
+      delivered++;
+    }
+    return delivered;
+  }
+
   /**
    * Per-session frame delivery counters since the last call. The control plane
    * uses this as the congestion signal; the map is bounded by session count and

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { spawn, type ChildProcess } from "node:child_process";
 import { basename, join } from "node:path";
 import WebSocket from "ws";
-import { decodeAgentFrame, type ServerToClient } from "@netplus/shared";
+import { decodeAgentAudio, decodeAgentFrame, type ServerToClient } from "@netplus/shared";
 import { TestClient } from "../helpers/http.js";
 import {
   forceKillTree,
@@ -51,6 +51,7 @@ const INPUT_X = Number(process.env.NETPLUS_REAL_INPUT_X ?? "0.5");
 const INPUT_Y = Number(process.env.NETPLUS_REAL_INPUT_Y ?? "0.5");
 const EXPECT_INPUT_EFFECT = process.env.NETPLUS_REAL_EXPECT_INPUT_EFFECT === "1";
 const KEEP_EVIDENCE = process.env.NETPLUS_REAL_SMOKE_KEEP === "1";
+const MEDIA = process.env.NETPLUS_REAL_MEDIA === "1";
 const ADMIN_MODE = Boolean(ADMIN_EMAIL && ADMIN_PASSWORD);
 const USER_MODE = Boolean(USER_EMAIL && USER_PASSWORD && EXISTING_APP_ID);
 
@@ -83,6 +84,10 @@ interface SmokeState {
   childPid: number | null;
   treePids: number[];
   frames: CapturedFrame[];
+  webcamFrames: CapturedFrame[];
+  audioChunks: { bytes: number; rms: number }[];
+  mediaPolicy: { webcam?: boolean; audio?: boolean; microphone?: boolean } | null;
+  mediaStates: string[];
   endedReason: string | null;
   checks: string[];
 }
@@ -307,8 +312,9 @@ async function createSmokeFixture(state: SmokeState): Promise<void> {
       clipboard: "disabled",
       fileTransfer: "disabled",
       printing: false,
-      audio: false,
-      microphone: false,
+      audio: MEDIA,
+      microphone: MEDIA,
+      webcam: MEDIA,
       allowedChildProcesses: [],
       allowedDirectories: [],
       allowedExtensions: [],
@@ -321,6 +327,8 @@ async function createSmokeFixture(state: SmokeState): Promise<void> {
   });
   state.admin.expectOk(createdApp);
   state.appId = createdApp.data.id;
+  const appRow = await state.admin.get<{ application: { policy: { webcam?: boolean } } }>(`/api/v1/admin/applications/${state.appId}`);
+  logStep(state, `media flag=${MEDIA} stored webcam=${Boolean(appRow.data.application?.policy?.webcam)}`);
 
   const assignment = await state.admin.post<{ id: string }>(`/api/v1/admin/applications/${state.appId}/assignments`, {
     applicationId: state.appId,
@@ -357,7 +365,11 @@ function watchSocket(state: SmokeState, ws: WebSocket): void {
     if (!isBinary) {
       try {
         const message = JSON.parse(data.toString()) as ServerToClient;
-        if (message.type === "status" && (message.status === "ended" || message.status === "failed")) {
+        if (message.type === "ready") {
+          state.mediaPolicy = message.policy ?? null;
+        } else if (message.type === "media.state") {
+          state.mediaStates.push(`${message.channel}:${message.state}${message.code ? `:${message.code}` : ""}`);
+        } else if (message.type === "status" && (message.status === "ended" || message.status === "failed")) {
           state.endedReason = message.reason ?? message.status;
         } else if (message.type === "error") {
           state.endedReason = `${message.code}: ${message.message}`;
@@ -369,7 +381,34 @@ function watchSocket(state: SmokeState, ws: WebSocket): void {
     }
     const buffer = Buffer.isBuffer(data) ? Buffer.from(data) : Buffer.from(data as ArrayBuffer);
     const decoded = decodeAgentFrame(new Uint8Array(buffer));
-    if (!decoded || decoded.header.sessionId !== state.sessionId) return;
+    if (!decoded) {
+      const audio = decodeAgentAudio(new Uint8Array(buffer));
+      if (!audio || audio.header.sessionId !== state.sessionId) return;
+      let rms = 0;
+      if (audio.header.encoding === "f32") {
+        const view = new Float32Array(audio.payload.buffer.slice(audio.payload.byteOffset, audio.payload.byteOffset + audio.payload.byteLength));
+        let sum = 0;
+        for (const sample of view) sum += sample * sample;
+        rms = view.length > 0 ? Math.sqrt(sum / view.length) : 0;
+      }
+      state.audioChunks.push({ bytes: audio.payload.byteLength, rms });
+      if (state.audioChunks.length > 120) state.audioChunks.shift();
+      return;
+    }
+    if (decoded.header.sessionId !== state.sessionId) return;
+    if (decoded.header.channel === "webcam") {
+      state.webcamFrames.push({
+        seq: decoded.header.seq,
+        width: decoded.header.width,
+        height: decoded.header.height,
+        bytes: decoded.image.byteLength,
+        sha256: createHash("sha256").update(decoded.image).digest("hex"),
+        receivedAt: Date.now(),
+        buffer: Buffer.from(decoded.image),
+      });
+      if (state.webcamFrames.length > 60) state.webcamFrames.shift();
+      return;
+    }
     state.frames.push({
       seq: decoded.header.seq,
       width: decoded.header.width,
@@ -513,6 +552,10 @@ describe("real Windows host-agent smoke (opt-in)", () => {
       childPid: null,
       treePids: [],
       frames: [],
+      webcamFrames: [],
+      audioChunks: [],
+      mediaPolicy: null,
+      mediaStates: [],
       endedReason: null,
       checks: [],
     };
@@ -570,6 +613,52 @@ describe("real Windows host-agent smoke (opt-in)", () => {
       });
 
       const firstFrame = await waitForFrame(state, () => true, 30_000, "first captured frame");
+
+      if (MEDIA) {
+        expect(state.mediaPolicy?.webcam, "session policy exposes webcam").toBe(true);
+        ws.send(JSON.stringify({ type: "media.start", channel: "webcam", maxFps: 5 }));
+        await waitFor(
+          () => (state.mediaStates.some((entry) => entry === "webcam:active") ? true : null),
+          20_000,
+          200,
+          "webcam media state active",
+        );
+        await waitFor(
+          () => (state.webcamFrames.length >= 3 ? state.webcamFrames : null),
+          20_000,
+          150,
+          "three real webcam frames",
+        );
+        const hashes = new Set(state.webcamFrames.map((frame) => frame.sha256));
+        expect(hashes.size, "webcam frames are fresh, not a static placeholder").toBeGreaterThan(1);
+        expect(state.webcamFrames[0]!.width).toBe(640);
+        expect(state.webcamFrames[0]!.height).toBe(480);
+        ws.send(JSON.stringify({ type: "media.stop", channel: "webcam" }));
+        logStep(state, `real webcam frames=${state.webcamFrames.length}, distinct=${hashes.size}`);
+
+        ws.send(JSON.stringify({ type: "media.start", channel: "audio" }));
+        await waitFor(
+          () => (state.mediaStates.some((entry) => entry === "audio:active") ? true : null),
+          20_000,
+          200,
+          "audio media state active",
+        );
+        const player = spawn(
+          "powershell.exe",
+          ["-NoProfile", "-Command", "(New-Object Media.SoundPlayer 'C:\\Windows\\Media\\Alarm01.wav').PlaySync()"],
+          { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
+        );
+
+        await waitFor(
+          () => (state.audioChunks.length >= 3 ? state.audioChunks : null),
+          15_000,
+          200,
+          "three audio chunks while a host tone plays",
+        );
+        expect(Math.max(...state.audioChunks.map((chunk) => chunk.rms)), "audio is non-silent").toBeGreaterThan(0.001);
+        ws.send(JSON.stringify({ type: "media.stop", channel: "audio" }));
+        logStep(state, `audio loopback chunks=${state.audioChunks.length} peakRms=${Math.max(...state.audioChunks.map((chunk) => chunk.rms)).toFixed(4)}`);
+      }
       const afterProcesses = await listProcesses();
       const newMatches = afterProcesses.filter(
         (process) => process.name.toLowerCase() === expectedExeName && !beforeMatches.has(process.pid),
@@ -654,6 +743,7 @@ describe("real Windows host-agent smoke (opt-in)", () => {
       if (EXPECT_INPUT_EFFECT && newer.sha256 === baseline.sha256) throw new Error("input did not change the captured frame");
       writeFileSync(join(state.smokeDir, "frame-first.jpg"), firstFrame.buffer);
       writeFileSync(join(state.smokeDir, "frame-after-input.jpg"), newer.buffer);
+      if (state.webcamFrames.length > 0) writeFileSync(join(state.smokeDir, "webcam-frame.jpg"), state.webcamFrames[0]!.buffer);
 
       expect(firstFrame.width).toBeGreaterThan(10);
       expect(firstFrame.height).toBeGreaterThan(10);
@@ -692,6 +782,27 @@ describe("real Windows host-agent smoke (opt-in)", () => {
         firstFrame: { seq: firstFrame.seq, width: firstFrame.width, height: firstFrame.height, bytes: firstFrame.bytes, sha256: firstFrame.sha256 },
         postInputFrame: { seq: newer.seq, sha256: newer.sha256 },
         input: { kind: "click+key", x: INPUT_X, y: INPUT_Y, key: keyCode, sentinel: Boolean(state.harnessPath), effectAsserted: EXPECT_INPUT_EFFECT },
+        ...(state.audioChunks.length > 0
+          ? {
+              audio: {
+                chunks: state.audioChunks.length,
+                bytes: state.audioChunks.reduce((sum, chunk) => sum + chunk.bytes, 0),
+                peakRms: Math.max(...state.audioChunks.map((chunk) => chunk.rms)),
+              },
+            }
+          : {}),
+        ...(state.webcamFrames.length > 0
+          ? {
+              webcam: {
+                frames: state.webcamFrames.length,
+                distinct: new Set(state.webcamFrames.map((frame) => frame.sha256)).size,
+                width: state.webcamFrames[0]!.width,
+                height: state.webcamFrames[0]!.height,
+                firstSha256: state.webcamFrames[0]!.sha256,
+                lastSha256: state.webcamFrames[state.webcamFrames.length - 1]!.sha256,
+              },
+            }
+          : {}),
         checks: state.checks,
         finishedAt: new Date().toISOString(),
       };

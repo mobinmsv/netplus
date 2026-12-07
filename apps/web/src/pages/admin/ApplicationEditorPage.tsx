@@ -672,6 +672,12 @@ export function ApplicationEditorPage() {
                   <span className="text-xs">{form.policy.microphone ? "فعال" : "غیرفعال"}</span>
                 </div>
               </Field>
+              <Field label="دوربین میزبان" htmlFor="policy-webcam">
+                <div className="flex h-10 items-center gap-2 rounded-field border-line border-border px-3">
+                  <Switch checked={form.policy.webcam} onCheckedChange={(checked) => setPolicy("webcam", checked)} id="policy-webcam" label="دوربین میزبان" />
+                  <span className="text-xs">{form.policy.webcam ? "فعال" : "غیرفعال"}</span>
+                </div>
+              </Field>
               <Field label="شبکه" htmlFor="policy-network">
                 <Select
                   id="policy-network"

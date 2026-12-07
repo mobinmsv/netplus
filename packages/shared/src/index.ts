@@ -3,6 +3,7 @@ export * from "./access.js";
 export * from "./schemas.js";
 export * from "./auth-directory.js";
 export * from "./files.js";
+export * from "./shared-folders.js";
 export * from "./protocol.js";
 export * from "./isolation.js";
 export * from "./rdp.js";

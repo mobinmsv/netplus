@@ -226,6 +226,7 @@ export async function launchApplication(
       printing: policy.printing,
       audio: policy.audio,
       microphone: policy.microphone,
+      webcam: policy.webcam,
       allowedChildProcesses: policy.allowedChildProcesses,
       allowedDirectories: policy.allowedDirectories,
       allowedExtensions: policy.allowedExtensions,

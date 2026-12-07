@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  AssignmentCreateSchema,
   DEFAULT_APPLICATION_POLICY,
   evaluateApplicationAccess,
   isWithinSchedule,
@@ -156,6 +157,31 @@ describe("policy overrides are monotonic (tighten only)", () => {
     expect(result.policy.clipboard).toBe("read");
     expect(result.policy.printing).toBe(false);
     expect(result.policy.fileTransfer).toBe("upload");
+  });
+
+  it("empty assignment overrides do not disable media allowed by the app", () => {
+    const mediaApp: AccessApplication = {
+      ...app,
+      policy: { ...app.policy, webcam: true, audio: true, microphone: true },
+    };
+    const result = evaluateApplicationAccess(mediaApp, [allow("user", "user-a")], { userId: "user-a", groupIds: [] });
+    expect(result.allowed).toBe(true);
+    expect(result.policy.webcam).toBe(true);
+    expect(result.policy.audio).toBe(true);
+    expect(result.policy.microphone).toBe(true);
+  });
+
+  it("parses an empty assignment override without injecting false defaults", () => {
+    const parsed = AssignmentCreateSchema.parse({
+      applicationId: "11111111-1111-4111-8111-111111111111",
+      principalType: "user",
+      principalId: "22222222-2222-4222-8222-222222222222",
+      effect: "allow",
+      policyOverrides: {},
+    });
+    expect(parsed.policyOverrides).toEqual({});
+    expect("webcam" in parsed.policyOverrides).toBe(false);
+    expect("audio" in parsed.policyOverrides).toBe(false);
   });
 
   it("a group allow cannot widen a user allow", () => {

@@ -2,22 +2,28 @@ import * as React from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
+  Camera,
   Clipboard,
   Expand,
   Files,
   Gauge,
   Keyboard,
   Loader2,
+  Mic,
+  MicOff,
   Minimize2,
   MonitorSmartphone,
   Power,
   RefreshCw,
   Signal,
+  Volume2,
+  VolumeX,
   WifiOff,
 } from "lucide-react";
 import { Badge, Button, Dialog, Select, Separator, useToast } from "@netplus/ui";
 import {
   CLIPBOARD_FILES_MAX,
+  decodeAgentAudio,
   decodeAgentFrame,
   isAllowedFileExtension,
   type ClientToServer,
@@ -27,6 +33,7 @@ import {
   type MonitorInfo,
   type RemoteWindowState,
   type ServerToClient,
+  type SessionMediaPolicy,
 } from "@netplus/shared";
 import {
   ApiError,
@@ -42,6 +49,7 @@ import {
 } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { fitFrame, mapPointerToRemote } from "../lib/remote-pointer";
+import { PcmPlayer, startMicCapture, type MicCapture } from "../lib/pcm-audio";
 import { SessionFilesDialog } from "../components/SessionFilesDialog";
 import { RemoteAppDesktop } from "../components/RemoteAppDesktop";
 import type { PortalApplication } from "../lib/types";
@@ -81,6 +89,16 @@ function statusLabel(status: ConnectionStatus, locale: "fa" | "en" = "fa"): stri
     },
   } as const;
   return labels[locale][status];
+}
+
+function toBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, Math.min(bytes.length, i + chunk)));
+  }
+  return btoa(binary);
 }
 
 function captureSourceLabel(source: CaptureSource, locale: string): string {
@@ -250,6 +268,21 @@ export function SessionPage() {
   const [monitorId, setMonitorId] = React.useState<number | null>(null);
   const [monitorBusy, setMonitorBusy] = React.useState(false);
   const [transport, setTransport] = React.useState("websocket-frames");
+  const [mediaPolicy, setMediaPolicy] = React.useState<SessionMediaPolicy | null>(null);
+  const [webcamOpen, setWebcamOpen] = React.useState(false);
+  const [webcamState, setWebcamState] = React.useState<"idle" | "starting" | "active" | "stopped" | "failed">("idle");
+  const [webcamError, setWebcamError] = React.useState<string | null>(null);
+  const [webcamFps, setWebcamFps] = React.useState(0);
+  const webcamCanvasRef = React.useRef<HTMLCanvasElement>(null);
+  const webcamWindowRef = React.useRef({ at: Date.now(), frames: 0 });
+  const [audioState, setAudioState] = React.useState<"idle" | "starting" | "active" | "stopped" | "failed">("idle");
+  const [audioError, setAudioError] = React.useState<string | null>(null);
+  const [audioMuted, setAudioMuted] = React.useState(false);
+  const audioPlayerRef = React.useRef<PcmPlayer | null>(null);
+  const [micState, setMicState] = React.useState<"idle" | "starting" | "active" | "stopped" | "failed">("idle");
+  const [micError, setMicError] = React.useState<string | null>(null);
+  const micCaptureRef = React.useRef<MicCapture | null>(null);
+  const micSeqRef = React.useRef(0);
   // The cursor moves at up to 30 Hz; keep its position out of React state so
   // frames are not competing with a full page re-render. Only visibility and
   // shape (rare changes) re-render.
@@ -287,10 +320,36 @@ export function SessionPage() {
 
   const applyFrame = React.useCallback(async (payload: Uint8Array) => {
     const decoded = decodeAgentFrame(payload);
-    if (!decoded) return;
+    if (!decoded) {
+      const audio = decodeAgentAudio(payload);
+      if (!audio) return;
+      audioPlayerRef.current?.push(audio.payload, audio.header.sampleRate, audio.header.channels, audio.header.encoding);
+      return;
+    }
+    const { header, image } = decoded;
+    if (header.channel === "webcam") {
+      const canvas = webcamCanvasRef.current;
+      if (!canvas) return;
+      if (canvas.width !== header.width || canvas.height !== header.height) {
+        canvas.width = header.width;
+        canvas.height = header.height;
+      }
+      const mime = header.format === "webp" ? "image/webp" : "image/jpeg";
+      const bytes = image.byteOffset === 0 && image.byteLength === image.buffer.byteLength ? image.buffer : image.buffer.slice(image.byteOffset, image.byteOffset + image.byteLength);
+      const bitmap = await createImageBitmap(new Blob([bytes as ArrayBuffer], { type: mime }));
+      const ctx = canvas.getContext("2d", { alpha: false });
+      if (ctx) ctx.drawImage(bitmap, 0, 0, header.width, header.height);
+      bitmap.close();
+      webcamWindowRef.current.frames += 1;
+      const now = Date.now();
+      if (now - webcamWindowRef.current.at >= 1000) {
+        setWebcamFps(Math.round((webcamWindowRef.current.frames * 1000) / (now - webcamWindowRef.current.at)));
+        webcamWindowRef.current = { at: now, frames: 0 };
+      }
+      return;
+    }
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const { header, image } = decoded;
     if (dimensionsRef.current.width !== header.width || dimensionsRef.current.height !== header.height) {
       dimensionsRef.current = { width: header.width, height: header.height };
       setDimensions({ width: header.width, height: header.height });
@@ -370,6 +429,7 @@ export function SessionPage() {
           if (message.type === "ready") {
             endedRef.current = false;
             setTransport(message.transport);
+            setMediaPolicy(message.policy ?? null);
             setStatus("connected");
             setError(null);
             setCursorVisible(false);
@@ -391,6 +451,20 @@ export function SessionPage() {
               endedRef.current = false;
               setStatus("connected");
             }
+          } else if (message.type === "media.state") {
+            if (message.channel === "webcam") {
+              setWebcamState(message.state);
+              if (message.state === "failed") setWebcamError(message.code ?? "WEBCAM_FAILED");
+              if (message.state === "active") setWebcamError(null);
+            } else {
+              setAudioState(message.state);
+              if (message.state === "failed") setAudioError(message.code ?? "AUDIO_FAILED");
+              if (message.state === "active") setAudioError(null);
+            }
+          } else if (message.type === "mic.state") {
+            setMicState(message.state);
+            if (message.state === "failed") setMicError(message.code ?? "MIC_FAILED");
+            if (message.state === "active") setMicError(null);
           } else if (message.type === "metrics") {
             setFps(Math.round(message.fps));
             setBandwidth(message.bandwidthBps);
@@ -1079,6 +1153,82 @@ export function SessionPage() {
     }
   };
 
+  const toggleAudio = React.useCallback(async () => {
+    if (audioState === "starting" || audioState === "active") {
+      send({ type: "media.stop", channel: "audio" });
+      const player = audioPlayerRef.current;
+      audioPlayerRef.current = null;
+      await player?.close();
+      setAudioState("idle");
+      setAudioMuted(false);
+      return;
+    }
+    if (!mediaPolicy?.audio) return;
+    try {
+      const player = await PcmPlayer.create();
+      audioPlayerRef.current = player;
+      setAudioError(null);
+      setAudioState("starting");
+      send({ type: "media.start", channel: "audio" });
+    } catch (cause) {
+      setAudioState("failed");
+      setAudioError(cause instanceof Error ? cause.message : "AUDIO_PLAYER_FAILED");
+    }
+  }, [audioState, mediaPolicy?.audio, send]);
+
+  const toggleMic = React.useCallback(async () => {
+    if (micState === "starting" || micState === "active") {
+      micCaptureRef.current?.stop();
+      micCaptureRef.current = null;
+      send({ type: "mic.stop" });
+      setMicState("idle");
+      return;
+    }
+    if (!mediaPolicy?.microphone) return;
+    try {
+      const capture = await startMicCapture((pcm) => {
+        send({
+          type: "mic.chunk",
+          seq: micSeqRef.current++,
+          sampleRate: 48_000,
+          channels: 1,
+          data: toBase64(pcm),
+        });
+      });
+      micCaptureRef.current = capture;
+      setMicError(null);
+      setMicState("starting");
+      send({ type: "mic.start" });
+    } catch (cause) {
+      setMicState("failed");
+      setMicError(cause instanceof Error ? cause.message : "MIC_PERMISSION_DENIED");
+    }
+  }, [mediaPolicy?.microphone, micState, send]);
+
+  React.useEffect(() => {
+    if (!webcamOpen) return;
+    if (!mediaPolicy?.webcam) {
+      setWebcamOpen(false);
+      return;
+    }
+    setWebcamError(null);
+    setWebcamState("starting");
+    send({ type: "media.start", channel: "webcam", maxFps: 5 });
+    return () => {
+      send({ type: "media.stop", channel: "webcam" });
+    };
+  }, [mediaPolicy?.webcam, send, webcamOpen]);
+
+  React.useEffect(() => {
+    return () => {
+      micCaptureRef.current?.stop();
+      micCaptureRef.current = null;
+      const player = audioPlayerRef.current;
+      audioPlayerRef.current = null;
+      void player?.close();
+    };
+  }, []);
+
   const remoteSurface = (
     <div
       ref={surfaceRef}
@@ -1198,6 +1348,36 @@ export function SessionPage() {
             <Files className="size-4" />
           </Button>
           <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setWebcamOpen(true)}
+            aria-label="دوربین میزبان"
+            title={mediaPolicy?.webcam ? "دوربین میزبان" : "دوربین میزبان برای این برنامه مجاز نیست"}
+            disabled={!mediaPolicy?.webcam}
+          >
+            <Camera className="size-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => void toggleAudio()}
+            aria-label={audioState === "active" || audioState === "starting" ? "قطع صدای میزبان" : "شنیدن صدای میزبان"}
+            title={mediaPolicy?.audio ? "صدای میزبان" : "صدای میزبان برای این برنامه مجاز نیست"}
+            disabled={!mediaPolicy?.audio}
+          >
+            {audioState === "active" || audioState === "starting" ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => void toggleMic()}
+            aria-label={micState === "active" || micState === "starting" ? "قطع میکروفون" : "ارسال میکروفون"}
+            title={mediaPolicy?.microphone ? "میکروفون (پایش میزبان)" : "میکروفون برای این برنامه مجاز نیست"}
+            disabled={!mediaPolicy?.microphone}
+          >
+            {micState === "active" || micState === "starting" ? <Mic className="size-4" /> : <MicOff className="size-4" />}
+          </Button>
+          <Button
             id="session-keyboard-toggle"
             variant="ghost"
             size="icon"
@@ -1229,6 +1409,12 @@ export function SessionPage() {
             <Power className="size-4" /> پایان
           </Button>
         </header>
+      )}
+      {(audioError || micError) && (
+        <div role="alert" className="flex shrink-0 flex-wrap items-center gap-2 border-b border-destructive/40 bg-destructive/10 px-3 py-1.5 text-xs text-destructive">
+          {audioError && <span>صدا: {audioError}</span>}
+          {micError && <span>میکروفون: {micError}</span>}
+        </div>
       )}
 
       {isDesktop ? (
@@ -1557,6 +1743,31 @@ export function SessionPage() {
       </Dialog>
 
       <SessionFilesDialog open={filesOpen} onOpenChange={setFilesOpen} sessionId={id} />
+      <Dialog
+        open={webcamOpen}
+        onOpenChange={setWebcamOpen}
+        title="دوربین میزبان"
+        description="این تصویر از دوربین متصل به میزبان می‌آید، نه از دوربین این دستگاه. برای استفاده، سیاست برنامه باید دوربین را مجاز کند."
+        className="max-w-3xl"
+        footer={
+          <div className="flex w-full items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground" aria-live="polite">
+              {webcamState === "starting" ? "در حال روشن‌کردن دوربین…" : webcamState === "active" ? `${webcamFps} فریم بر ثانیه` : webcamState === "failed" ? "دوربین در دسترس نیست" : "خاموش"}
+              {webcamError ? ` · ${webcamError}` : ""}
+            </span>
+            <Button variant="outline" onClick={() => setWebcamOpen(false)}>بستن</Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <div className="flex min-h-48 items-center justify-center overflow-hidden rounded-control border border-line bg-black/40">
+            <canvas ref={webcamCanvasRef} className="max-h-[60vh] w-full object-contain" aria-label="پیش‌نمایش دوربین میزبان" />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            پیش‌نمایش فقط برای این نشست است و ضبط نمی‌شود. برای دیدن تصویر در برنامه‌های میزبان به درایور دوربین مجازی امضاشده نیاز است که در این نسخه ارائه نمی‌شود.
+          </p>
+        </div>
+      </Dialog>
 
       {isDesktop && (
         <footer className="hidden shrink-0 items-center justify-between border-t border-border bg-card/70 px-4 py-1.5 text-[10px] text-muted-foreground sm:flex">

@@ -5,6 +5,7 @@ import type { WebSocket } from "ws";
 import {
   CLIPBOARD_FILES_MAX,
   HostInventorySchema,
+  decodeAgentAudio,
   decodeAgentFrame,
   validateRequestedHostPath,
   validateTransferFilename,
@@ -143,7 +144,7 @@ export async function registerGateway(
   deps: { db: Db; config: RuntimeConfig; hub: AgentHub },
 ): Promise<void> {
   const { db, config, hub } = deps;
-  const sessionPolicyCache = new Map<string, { hostId: string; status: string; recording: boolean; checkedAt: number }>();
+  const sessionPolicyCache = new Map<string, { hostId: string; status: string; recording: boolean; webcam: boolean; audio: boolean; checkedAt: number }>();
   /**
    * Adaptive quality state per session: the browser's preset is the ceiling,
    * and `applied` is what the agent was last told to encode.
@@ -243,32 +244,65 @@ export async function registerGateway(
             if (isBinary) {
               const bytes = Array.isArray(data) ? Buffer.concat(data) : Buffer.isBuffer(data) ? data : Buffer.from(data);
               const frame = decodeAgentFrame(bytes);
-              if (!frame) return;
-              let cached = sessionPolicyCache.get(frame.header.sessionId);
-              if (!cached || Date.now() - cached.checkedAt > 30_000) {
-                const session = await getSession(db, frame.header.sessionId);
+              if (frame) {
+                let cached = sessionPolicyCache.get(frame.header.sessionId);
+                if (!cached || Date.now() - cached.checkedAt > 30_000) {
+                  const session = await getSession(db, frame.header.sessionId);
+                  if (!session) return;
+                  const policy = await loadSessionPolicy(db, frame.header.sessionId);
+                  cached = {
+                    hostId: session.host_id,
+                    status: session.status,
+                    recording: Boolean(policy?.sessionRecording),
+                    webcam: Boolean(policy?.webcam),
+                    audio: Boolean(policy?.audio),
+                    checkedAt: Date.now(),
+                  };
+                  sessionPolicyCache.set(frame.header.sessionId, cached);
+                }
+                if (cached.hostId !== host.id || !["launching", "running", "disconnected"].includes(cached.status)) return;
+                if (frame.header.channel === "webcam") {
+                  // Host camera preview: owner-only, never recorded, and it does
+                  // not keep a dead screen session alive.
+                  if (!cached.webcam) return;
+                  hub.sendBinaryToSessionOwners(frame.header.sessionId, bytes);
+                  return;
+                }
+                if (cached.recording) {
+                  void recordFrame(config, frame.header, frame.image).catch((error) => {
+                    console.warn("[recording] frame write failed:", (error as Error).message);
+                  });
+                }
+                hub.sendBinaryToSessionClients(frame.header.sessionId, bytes);
+                // Heartbeat at most every five seconds per session.
+                if (Date.now() - cached.checkedAt > 5_000) {
+                  cached.checkedAt = Date.now();
+                  void db.query("UPDATE sessions SET last_heartbeat_at=now() WHERE id=$1", [frame.header.sessionId]).catch(() => undefined);
+                }
+                return;
+              }
+              const audio = decodeAgentAudio(bytes);
+              if (!audio) return;
+              let audioCached = sessionPolicyCache.get(audio.header.sessionId);
+              if (!audioCached || Date.now() - audioCached.checkedAt > 30_000) {
+                const session = await getSession(db, audio.header.sessionId);
                 if (!session) return;
-                const policy = await loadSessionPolicy(db, frame.header.sessionId);
-                cached = {
+                const policy = await loadSessionPolicy(db, audio.header.sessionId);
+                audioCached = {
                   hostId: session.host_id,
                   status: session.status,
                   recording: Boolean(policy?.sessionRecording),
+                  webcam: Boolean(policy?.webcam),
+                  audio: Boolean(policy?.audio),
                   checkedAt: Date.now(),
                 };
-                sessionPolicyCache.set(frame.header.sessionId, cached);
+                sessionPolicyCache.set(audio.header.sessionId, audioCached);
               }
-              if (cached.hostId !== host.id || !["launching", "running", "disconnected"].includes(cached.status)) return;
-              if (cached.recording) {
-                void recordFrame(config, frame.header, frame.image).catch((error) => {
-                  console.warn("[recording] frame write failed:", (error as Error).message);
-                });
-              }
-              hub.sendBinaryToSessionClients(frame.header.sessionId, bytes);
-              // Heartbeat at most every five seconds per session.
-              if (Date.now() - cached.checkedAt > 5_000) {
-                cached.checkedAt = Date.now();
-                void db.query("UPDATE sessions SET last_heartbeat_at=now() WHERE id=$1", [frame.header.sessionId]).catch(() => undefined);
-              }
+              if (audioCached.hostId !== host.id || !["launching", "running", "disconnected"].includes(audioCached.status)) return;
+              // Audio is owner-only and never recorded; it must not be a
+              // heartbeat for a dead screen either.
+              if (!audioCached.audio) return;
+              hub.sendBinaryToSessionOwners(audio.header.sessionId, bytes);
               return;
             }
             const raw = Buffer.isBuffer(data) ? data.toString("utf8") : String(data);
@@ -607,6 +641,51 @@ export async function registerGateway(
                 });
                 break;
               }
+              case "session.media.result": {
+                if (message.channel !== "webcam" && message.channel !== "audio") return;
+                if (message.state !== "active" && message.state !== "stopped" && message.state !== "failed") return;
+                const session = await getSession(db, message.sessionId);
+                if (!session || session.host_id !== host.id) return;
+                if (session.status !== "running" && session.status !== "disconnected") return;
+                const code = typeof message.code === "string" && /^[A-Za-z0-9_:.-]{1,120}$/.test(message.code) ? message.code : undefined;
+                hub.sendToSessionOwners(session.id, {
+                  type: "media.state",
+                  channel: message.channel,
+                  state: message.state,
+                  ...(typeof message.device === "string" ? { device: message.device.slice(0, 120) } : {}),
+                  ...(typeof message.width === "number" ? { width: message.width } : {}),
+                  ...(typeof message.height === "number" ? { height: message.height } : {}),
+                  ...(typeof message.sampleRate === "number" ? { sampleRate: message.sampleRate } : {}),
+                  ...(typeof message.channels === "number" ? { channels: message.channels } : {}),
+                  ...(code ? { code } : {}),
+                } satisfies ServerToClient);
+                if (message.state === "active") {
+                  await recordAudit(db, {
+                    orgId: session.org_id,
+                    category: "session",
+                    actorType: "agent",
+                    actorId: host.id,
+                    action: message.channel === "webcam" ? "session.webcam_started" : "session.audio_started",
+                    objectType: "session",
+                    objectId: session.id,
+                    detail: { channel: message.channel, device: typeof message.device === "string" ? message.device.slice(0, 120) : undefined },
+                  });
+                }
+                break;
+              }
+              case "session.mic.result": {
+                if (message.state !== "active" && message.state !== "stopped" && message.state !== "failed") return;
+                const session = await getSession(db, message.sessionId);
+                if (!session || session.host_id !== host.id) return;
+                if (session.status !== "running" && session.status !== "disconnected") return;
+                const code = typeof message.code === "string" && /^[A-Za-z0-9_:.-]{1,120}$/.test(message.code) ? message.code : undefined;
+                hub.sendToSessionOwners(session.id, {
+                  type: "mic.state",
+                  state: message.state,
+                  ...(code ? { code } : {}),
+                } satisfies ServerToClient);
+                break;
+              }
               case "session.file.result": {
                 if (typeof message.transferId !== "string" || typeof message.ok !== "boolean") return;
                 if (message.error !== undefined && (typeof message.error !== "string" || message.error.length > 200)) return;
@@ -905,6 +984,12 @@ export async function registerGateway(
         width: metadata.width ?? 1280,
         height: metadata.height ?? 720,
         transport: "websocket-frames",
+        policy: {
+          printing: Boolean(policy?.printing),
+          audio: Boolean(policy?.audio),
+          microphone: Boolean(policy?.microphone),
+          webcam: Boolean(policy?.webcam),
+        },
       } satisfies ServerToClient);
       sendJson(socket, { type: "status", status: session.status } satisfies ServerToClient);
       let inputBudget = 0;
@@ -912,6 +997,8 @@ export async function registerGateway(
       let windowControlBudget = 0;
       let clipboardBudget = 0;
       let displayBudget = 0;
+      let mediaBudget = 0;
+      let micBudget = 0;
       let clipboardFileBudget = 0;
       let clipboardFileWindowStart = Date.now();
       const allowClipboardFileRequest = (): boolean => {
@@ -930,6 +1017,8 @@ export async function registerGateway(
         windowControlBudget = 0;
         clipboardBudget = 0;
         displayBudget = 0;
+        mediaBudget = 0;
+        micBudget = 0;
       }, 1000);
       budgetTimer.unref();
       // Re-check the HTTP auth session while the socket is open. Logout and
@@ -995,6 +1084,78 @@ export async function registerGateway(
                 type: "session.window",
                 sessionId: session.id,
                 action,
+              });
+            } else if (message.type === "media.start") {
+              if (message.channel !== "webcam" && message.channel !== "audio") return;
+              mediaBudget++;
+              if (mediaBudget > 5) return;
+              const allowed = message.channel === "webcam" ? Boolean(policy?.webcam) : Boolean(policy?.audio);
+              if (!allowed) {
+                sendJson(socket, {
+                  type: "error",
+                  code: message.channel === "webcam" ? "WEBCAM_DENIED" : "AUDIO_DENIED",
+                  message: message.channel === "webcam" ? "دوربین میزبان برای این برنامه مجاز نیست" : "صدای میزبان برای این برنامه مجاز نیست",
+                } satisfies ServerToClient);
+                return;
+              }
+              const maxFps = typeof message.maxFps === "number" && Number.isFinite(message.maxFps)
+                ? Math.max(1, Math.min(15, Math.round(message.maxFps)))
+                : undefined;
+              const sent = hub.sendToAgent(session.host_id, {
+                type: "session.media",
+                sessionId: session.id,
+                channel: message.channel,
+                action: "start",
+                ...(maxFps !== undefined ? { maxFps } : {}),
+              });
+              if (!sent) {
+                sendJson(socket, { type: "error", code: "HOST_OFFLINE", message: "میزبان این نشست آفلاین است" } satisfies ServerToClient);
+                return;
+              }
+              sendJson(socket, { type: "media.state", channel: message.channel, state: "starting" } satisfies ServerToClient);
+            } else if (message.type === "media.stop") {
+              if (message.channel !== "webcam" && message.channel !== "audio") return;
+              mediaBudget++;
+              if (mediaBudget > 5) return;
+              hub.sendToAgent(session.host_id, {
+                type: "session.media",
+                sessionId: session.id,
+                channel: message.channel,
+                action: "stop",
+              });
+              sendJson(socket, { type: "media.state", channel: message.channel, state: "stopped" } satisfies ServerToClient);
+            } else if (message.type === "mic.start") {
+              mediaBudget++;
+              if (mediaBudget > 5) return;
+              if (!policy?.microphone) {
+                sendJson(socket, { type: "error", code: "MIC_DENIED", message: "میکروفون برای این برنامه مجاز نیست" } satisfies ServerToClient);
+                return;
+              }
+              const sent = hub.sendToAgent(session.host_id, { type: "session.mic", sessionId: session.id, action: "start" });
+              if (!sent) {
+                sendJson(socket, { type: "error", code: "HOST_OFFLINE", message: "میزبان این نشست آفلاین است" } satisfies ServerToClient);
+                return;
+              }
+              sendJson(socket, { type: "mic.state", state: "starting" } satisfies ServerToClient);
+            } else if (message.type === "mic.stop") {
+              mediaBudget++;
+              if (mediaBudget > 5) return;
+              hub.sendToAgent(session.host_id, { type: "session.mic", sessionId: session.id, action: "stop" });
+              sendJson(socket, { type: "mic.state", state: "stopped" } satisfies ServerToClient);
+            } else if (message.type === "mic.chunk") {
+              if (!policy?.microphone) return;
+              if (!Number.isInteger(message.seq) || message.seq < 0) return;
+              if (message.sampleRate !== 48_000 || (message.channels !== 1 && message.channels !== 2)) return;
+              if (typeof message.data !== "string" || message.data.length === 0 || message.data.length > 64 * 1024) return;
+              micBudget++;
+              if (micBudget > 30) return;
+              hub.sendToAgent(session.host_id, {
+                type: "session.mic.chunk",
+                sessionId: session.id,
+                seq: message.seq,
+                sampleRate: 48_000,
+                channels: message.channels,
+                data: message.data,
               });
             } else if (message.type === "clipboard.set") {
               if (typeof message.text !== "string") return;
