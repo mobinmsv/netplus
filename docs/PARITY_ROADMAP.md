@@ -17,7 +17,7 @@
 ## 0. Reader contract
 
 - **E0** — implementable on this single Windows 11 host now (code + automated or local real-host evidence; no external service).
-- **E1** — **lab-conditional**, now available. `NP-LAB-BASE` runs Windows Server 2022 Evaluation (Desktop Experience, index 2) with `RDS-RD-Server` installed, WinRM up and a `clean-os` checkpoint taken 2026-12-07. Two concurrent independent RDP sessions were demonstrated (`labuser1`, `labuser2`, both Active) in RDS grace. Lab work is limited by the evaluation licence (≈180 days, no CALs) and by 2 GB startup memory (dynamic 1.5–3 GB) on a 7.9 GB host, so run one VM at a time. Docker is not running; a real guacd sidecar still needs setup.
+- **E1** — **lab-conditional**, now available. `NP-LAB-BASE` runs Windows Server 2022 Evaluation (Desktop Experience, index 2) with `RDS-RD-Server` installed, WinRM up and a `clean-os` checkpoint taken 2026-12-07. Two concurrent independent RDP sessions were demonstrated (`labuser1`, `labuser2`, both Active) in RDS grace; **do not re-run them or restore `clean-os`** (that restore already reset RDS grace once). Lab work is limited by the evaluation licence (≈180 days, no CALs), a 1.5 GB startup / 1 GiB currently assigned guest, and a 7.9 GB host, so run one VM at a time. Docker is not running; a real guacd sidecar still needs setup.
 - **E2** — needs a certificate, signing key, physical device or licensed media/driver. Authenticode needs a **CA-issued** certificate; a self-signed certificate is lab-only and is not a release signature.
 - **E3** — needs an external service, tenant, feed, licence or attribution (IdP/AD, EDR, SMTP credentials or a local sink, DB-IP Lite/MaxMind data, Office, RDS CALs for production).
 - **Effort:** S ≤ 1 day, M ≈ 2–5 days, L ≈ 1–3 weeks, XL > 3 weeks for one focused engineer. These are engineering estimates, not commitments.
@@ -346,12 +346,12 @@ Each block gives: current state, exact missing artifact, approach, dependencies/
 - **Effort:** L. **Environment:** E0 code; E1 acceptance.
 
 #### ENF-009 — Multi-user independent Windows sessions with RDS licensing — BLOCKED
-- **Current:** single interactive user; no RDS host, no per-user session worker, no CALs.
-- **Missing:** RDS host, RD Session Host role, CALs/licence server, session worker, per-user agent, multi-session capture/input, licence state recording.
-- **Approach:** `NP-LAB-BASE` already exists (Gen2, 2 vCPU, 3 GB, Off, Server 2022 Eval ISO attached). Install Server 2022 Desktop Experience, snapshot `clean-os`, add the RD Session Host role, install the agent service + worker (P-041), and use RDS per-user sessions. The 3 GB guest on a 7.9 GB host is the constraint; do not run a second VM concurrently. The 120-day eval grace is lab-only; production needs a Windows Server licence + RDS CALs. No `termsrv.dll` patch, no activation bypass. Record grace/CAL state. Test two concurrent users with independent desktops and reconnect.
+- **Current:** Server 2022 Eval + `RDS-RD-Server` in grace; two concurrent RDP sessions observed 2026-12-07 03:44. No CALs, no broker/deployment, no per-user session worker; the NetPlus agent has not run on Server. The `clean-os` restore already reset RDS grace once; do not repeat it.
+- **Missing:** production RDS deployment, CALs/licence server, session worker, per-user agent, multi-session capture/input, licence state recording.
+- **Approach:** use the existing `NP-LAB-BASE` (Server 2022 Desktop Experience, RDS installed). Do **not** restore `clean-os` or re-run RDP sessions to re-prove two sessions. Install the agent service + worker (P-041) and test the console/agent path; per-user RDS sessions require the worker and CALs. Production needs a Windows Server licence + RDS CALs. No `termsrv.dll` patch, no activation bypass. Record grace/CAL state.
 - **Deps/licence:** Windows Server 2022 Eval (lab) + production Server licence/RDS CALs (E3); P-041.
 - **Ownership:** P-020: lab scripts, installer, worker integration; no production code bypass.
-- **Acceptance/evidence:** 2 concurrent users, independent sessions, each launches only assigned apps, disconnect/reconnect, CAL state recorded. Matrix stays BLOCKED until the lab OS/RDS install and the production CAL statement exist.
+- **Acceptance/evidence:** 2 concurrent users, independent sessions, each launches only assigned apps, disconnect/reconnect, CAL state recorded. Matrix stays BLOCKED until the per-user worker and production CAL statement exist; the historical two-session RDP evidence is lab-only.
 - **Effort:** XL. **Environment:** E1 lab (OS+RDS); E3 production CALs.
 
 #### ENF-010 — VM isolation for high-risk apps — DISCOVERED

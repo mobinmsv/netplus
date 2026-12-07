@@ -74,9 +74,9 @@ Parallel quick win: P-032 touches only CI/release docs and can run alongside the
 | P-037 | Adjacent, not in the 43: backup encryption/retention/scheduling/restore drill (OPS-005 limitation) | `backup` implementer | backlog | encrypted dump; retention; scheduled task; restore drill |
 | P-038 | Adjacent, not in the 43: multi-monitor parity hardening: topology change, window placement, per-monitor geometry; RDP multi-monitor remains blocked (TR-008 limitation) | `display` implementer | backlog | hot-plug/`display.set` revalidation; per-monitor geometry tests; real multi-display E2; no RDP multi-monitor claim |
 
-## Lab-conditional lane (possible after installing Server Eval into NP-LAB-BASE and snapshotting)
+## Lab-conditional lane (environment exists; agent not tested)
 
-`NP-LAB-BASE` exists (Gen2, 2 vCPU, 3 GB, Off, 50 GB dynamic VHDX, ~4 MB allocated), Server 2022 Eval ISO attached, no OS installed, no `clean-os` snapshot. Host: 7.9 GB RAM, ~0.8 GB free at inspection, D: ~45 GB free. Install + snapshot is the next step; 3 GB guest and no second concurrent VM are the constraints. Matrix rows stay BLOCKED until evidence.
+`NP-LAB-BASE` is a Gen2, 2 vCPU Server 2022 Evaluation VM with 1.5 GB startup / 1.0–3.0 GB dynamic (currently 1 GiB assigned), 50 GB dynamic VHDX, RDS-RD-Server in grace and `clean-os` present. Host: 7.9 GB RAM, ~1–2.5 GB free; D: ~10.5–12 GB free. Do **not** restore `clean-os` (it reset RDS grace once) and do not re-run RDP proof sessions. The guest needs 2 GB for agent/capture work; MSI lifecycle runs at 1 GiB. Matrix rows stay BLOCKED until agent/multi-user evidence exists.
 
 | Card | Scope | Lab constraint | Evidence gate |
 |---|---|---|---|
