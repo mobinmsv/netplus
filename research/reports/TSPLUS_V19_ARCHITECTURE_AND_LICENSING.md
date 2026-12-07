@@ -21,10 +21,12 @@ TSplus is a **non-RDS** multi-session product, not an RDS-role deployment.
    RDS CALs for RDS and Windows Server CALs for server access. Because TSplus
    avoids the RDS role, whether its model avoids RDS CALs is unresolved publicly.
    Treat it as a licensing/legal question, not a technical fact.
-3. NetPlus is an **RDS + CAL** architecture. TSplus documentation cannot validate
-   NetPlus's RDS path, and "matching TSplus" is not the acceptance criterion for
-   COMP-004 or REF-016. Compare two separate matrices:
-   - TSplus non-RDS multi-session vs NetPlus RDS/CAL.
+3. NetPlus's **intended licensed multi-user path** is RDS + CALs. Its shipping
+   WebSocket agent path is not RDS, and browser RDP is not implemented (B-02).
+   TSplus documentation cannot validate NetPlus's RDS path, and "matching TSplus"
+   is not the acceptance criterion for COMP-004 or REF-016. Compare two separate
+   matrices:
+   - TSplus non-RDS multi-session vs the intended NetPlus RDS/CAL deployment.
    - NetPlus agent behaviour on Server 2019/2022/2025 with and without RDS.
 4. Farm/gateway is proprietary (Farm Controller + Gateway, API port 19955,
    weighted load balancing, sticky sessions), not Microsoft RD Connection Broker.
@@ -130,20 +132,22 @@ TSplus is a **non-RDS** multi-session product, not an RDS-role deployment.
   limit; acknowledge that a two-server farm is capacity-blocked.
 - `TSPLUS_PERFORMANCE_BASELINE.md`: replace "no VM" with "VM exists; trial not
   installed/authorized; CAL/perf comparison blocked".
-- `docs/FEATURE_MATRIX.md`: REF-004 evidence says "No VM available"; stale.
-  Replace with the VM/policy block.
+- `docs/FEATURE_MATRIX.md`: REF-004's evidence now names the VM/policy block;
+  keep it BLOCKED for runtime and do not reintroduce "No VM available".
 - `docs/PARITY_ROADMAP.md`: COMP-004/REF-016 currently treat RDS as the parity
-  path. Add the architecture mismatch and CAL cost; keep BLOCKED.
+  path. Add the architecture mismatch and CAL cost; keep **runtime parity**
+  BLOCKED (the lab-environment/installer row may be IN_PROGRESS).
 
 ## 6. Smallest lawful runtime plan (only if a trial is later authorized)
 
 1. Written authorization, isolated host/VM, no production data, trial terms
    accepted, no activation bypass, no clock rollback, no snapshot/grace
    manipulation, record trial start/end, delete artifacts after.
-2. Use the existing `NP-LAB-BASE` Server 2022 Eval checkpoint only if doing so
-   does not reset evaluation timers; per the current lab incident, a fresh
-   disposable VM is preferred. Raise memory to 4 GB if possible; host-only/NAT
-   network with an allowlist; no inbound exposure.
+2. **Do not use `NP-LAB-BASE`.** It has `RDS-RD-Server` installed, which violates
+   TSplus's documented prerequisite, and restoring its `clean-os` checkpoint
+   resets evaluation state. Use a fresh disposable VM with the RDS roles absent.
+   Raise memory to 4 GB if possible; host-only/NAT network with an allowlist; no
+   inbound exposure.
 3. Preflight: SHA-256 + Authenticode, no execution.
 4. Install with Advanced Security **not** selected; verify RDS roles remain
    absent; reboot; record services, ports, drivers, firewall rules and registry

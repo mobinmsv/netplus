@@ -13,7 +13,7 @@
 | Server editions/media inventory | **VERIFIED** (Server 2022 Eval ISO; index 2 installed) |
 | OS + RDS role capability | **TESTED (evaluation grace, historical)** — two RDP sessions on 2026-12-07 03:44 |
 | NetPlus agent on Windows Server | **NOT RUN** — guest 1 GiB/139 MB free, Node absent, API loopback-only |
-| MSI install → reboot → upgrade → repair → uninstall | **RUN 2026-12-07** on the eval VM with real x64 0.1.0/0.1.1 MSIs; result in §5 |
+| MSI install → reboot → upgrade → repair → uninstall | **IN PROGRESS / PARTIAL** — dirty-VM 0.1.0 install **1603** was a pre-existing newer build, not a clean-install result; 0.1.1 upgrade passed; clean rerun in progress |
 | Concurrent NetPlus users | **BLOCKED_PRODUCT** — no per-user session worker (HOST-009) |
 | Production RDS (CALs, broker, deployment) | **BLOCKED_EXTERNAL_COST** |
 | VM-per-app isolation | **BLOCKED_RESOURCE/POLICY** — 8 GB host, nested disabled, snapshot reset forbidden |
@@ -22,7 +22,9 @@
 | Input-to-display benchmark | **DESIGNED, NOT RUN** — honest software-display boundary; no comparative baseline |
 
 No paid certificate, CAL, Windows Server licence, cloud VM or TSplus licence was
-purchased or activated. No evaluation grace was extended or bypassed.
+purchased or activated. No **deliberate** evaluation grace reset, extension or
+bypass was used. One snapshot restore inadvertently removed the RDS grace key
+once (disclosed in §4); do not repeat it.
 
 ## 2. Environment inventory (verified)
 
@@ -56,9 +58,9 @@ purchased or activated. No evaluation grace was extended or bypassed.
 
 | ID | Scenario | Procedure | Expected evidence | Status |
 |---|---|---|---|---|
-| C-01 | Agent launch/capture/input on Server console | VMConnect as standard user; install Node/agent; enroll; publish `charmap.exe`; launch; click/key | agent log, session row, real JPEG, input sentinel | **NOT RUN** |
+| C-01 | Agent launch/capture/input on Server console | Install the per-machine MSI **elevated as Administrator**; run a dev agent in the `labuser1` console session; publish `charmap.exe`; launch; click/key | agent log, session row, real JPEG, input sentinel | **NOT RUN** |
 | C-02 | Reconnect/backoff/revocation | Restart API/agent; revoke session; replay ticket | reconnect log, session state, 401/404, audit | **NOT RUN** |
-| C-03 | MSI lifecycle | install 0.1.0 → reboot → upgrade 0.1.1 → repair → uninstall | MSI exit codes, service state, ARP version, file/XML retention | **RUN 2026-12-07** |
+| C-03 | MSI lifecycle | install 0.1.0 → reboot → upgrade 0.1.1 → repair → uninstall | MSI exit codes, service state, ARP version, file/XML retention | **IN PROGRESS** — dirty-VM 1603 explained; clean rerun running |
 | C-04 | Resource/stability, one user | 30–60 min session; sample CPU/RAM/disk/FPS | CSV/JSON counters, process cleanup | **BLOCKED_RESOURCE** |
 | C-05 | Standard-user permissions | AppLocker allow/deny; cross-profile read/write/delete; System32 write | Event 8004, denials, file effects | **PARTIAL (Phase 2)** |
 | C-06 | Two RDP sessions in eval grace | Two users via RDP; `qwinsta`; licence state | session list | **TESTED (historical 03:44; do not re-run)** |
@@ -76,8 +78,11 @@ purchased or activated. No evaluation grace was extended or bypassed.
 3. No `termsrv.dll` patch, session-limit bypass, CAL/activation bypass, clock
    rollback or `GracePeriod` deletion.
 4. **`clean-os` must not be restored again.** It predates the first RDP logon;
-   the post-Phase-2 restore removed the RDS grace key and reset grace once. A
-   second restore would repeat it. Clean in place or use a fresh licensed lab.
+   the post-Phase-2 restore reverted the guest to that state, so the RDS
+   `GracePeriod` key is absent. The next RDP logon would start a fresh 120-day
+   grace; do not do that. The 180-day Windows evaluation is date-based and was
+   not extended by the restore. No separate restore log was retained. Clean in
+   place or use a fresh licensed lab.
 5. Do not open new RDP sessions solely to re-prove two-session capability; the
    03:44 evidence is historical lab evidence.
 6. Do not run snapshot-reset malware/high-risk isolation tests on an eval VM.
@@ -86,17 +91,28 @@ purchased or activated. No evaluation grace was extended or bypassed.
 
 ## 5. MSI lifecycle matrix (2026-12-07)
 
-Script: `.data/phase4/run-vm-matrix.ps1` (git-ignored, reproducible).
+Script: `scripts/windows/run-host-agent-msi-matrix.ps1` (committed, parameterized;
+`-Clean` uninstalls a prior lab product, the default refuses a dirty VM).
 Inputs: x64 0.1.0 SHA-256 `48474e79…43af3e`; x64 0.1.1
-`ba885ec4…c5c9cd`. Steps: install 0.1.0 → service/ARP/signature/files check →
-write a generated service-XML sentinel → reboot → verify survival → upgrade to
-0.1.1 → verify service/XML/no x86 root → delete `node.exe` and repair → uninstall
-→ verify service/file/Start-Menu/ProgramData residue. Raw output:
-`.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07.json`.
+`ba885ec4…c5c9cd`. Steps: preflight clean state → install 0.1.0 → service/ARP/
+signature/files check → write a generated service-XML sentinel → reboot → verify
+survival → upgrade to 0.1.1 → verify exact version/XML/no x86 root → delete
+`node.exe` and repair → uninstall → verify service/product-file removal and the
+documented XML residue. Raw output:
+`.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07-clean.json` (clean run)
+and the earlier dirty-VM attempt `phase4-msi-matrix-2026-12-07.json`.
 
-**Status:** RUN; interpret only from the JSON. Passing this matrix would prove
-installer lifecycle on Server 2022, not agent capture, multi-user isolation or
-trusted signing. Any failure remains a finding, not a reason to weaken the test.
+**Pass criteria:** install exit 0 with service, x64 root and node/dist present;
+upgrade exit 0 with `DisplayVersion=0.1.1`; repair restores `node.exe`; uninstall
+exit 0 with no service and no product files (only the generated
+`service\NetPlusHostAgent.xml` may remain, as documented); JSON `ok=true` and
+process exit 0.
+
+**Dirty-VM finding (first attempt):** install-010 exited **1603**. The log says
+"A newer version of NetPlus Host Agent is already installed" at
+`LaunchConditions` — an earlier partial run had left a newer build on the VM.
+That is a test-environment contamination, not a clean-install result. The clean
+run starts from a verified no-product state and is the evidence to cite.
 
 ## 6. Benchmark methodology (honest boundary)
 
@@ -115,7 +131,10 @@ toggling high-contrast marker and QPC receipt/paint log; Playwright Chrome with
 an injected init script wrapping WebSocket, `createImageBitmap` and
 `drawImage`. Warmup 20 trials, then 3×60 s runs, nearest-rank P50/P95/P99, raw
 JSON with absolute timestamps and component splits. It must refuse non-`_test`
-databases, record `captureSource` and free RAM, and invalidate mixed captures.
+databases, record `captureSource` and free RAM, invalidate mixed captures, use a
+same-host clock (or measure the offset), use trusted Playwright input rather
+than synthetic `dispatchEvent`, record input cadence, and report P99 as
+descriptive unless n≥300.
 
 **Not measurable here:** photon latency, compositor vsync, physical input path,
 WAN, multi-user load, exact WGC helper capture timestamp (the helper does not
@@ -131,10 +150,12 @@ The cited delta is `research/reports/TSPLUS_V19_ARCHITECTURE_AND_LICENSING.md`.
 Key findings:
 
 - TSplus requires the Microsoft RDS roles to be **absent**; it is not an RDS
-  deployment and its multi-session mechanism is proprietary (kernel compatibility
-  updater).
+  deployment and its multi-session mechanism is proprietary (documented
+  `/updatekernel`; exact mechanism not publicly specified).
 - Vendor “no CALs” marketing is not a legal conclusion; Microsoft requires RDS
   CALs for RDS and Server CALs for server access. Do not repeat it as fact.
+- The TSplus installer bootstrappers were downloaded and statically verified
+  earlier; they were **not installed, activated or authorized in this pass**.
 - Farm/gateway is proprietary (API 19955, weighted load, sticky sessions), not
   RD Connection Broker; no live migration documented.
 - Secure Sessions is UI-only by vendor admission; Permissions edits ACLs; there
@@ -153,7 +174,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\lab\preflight.ps1 `
   -MinimumFreeDiskGB 8 -MinimumFreeMemoryGB 2.5
 
 # MSI lifecycle matrix (VM must be Running; writes evidence JSON)
-powershell -NoProfile -ExecutionPolicy Bypass -File .data\phase4\run-vm-matrix.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows\run-host-agent-msi-matrix.ps1 `
+  -Clean -EvidencePath .data\windows-lab\evidence\phase4-msi-matrix-YYYYMMDD.json
 
 # Future agent-on-Server run (requires ≥2 GB guest, API reachable, Node):
 # use vmconnect.exe for the console session, not RDP, to avoid a new RDS grace.

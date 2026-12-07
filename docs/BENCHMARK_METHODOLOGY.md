@@ -44,7 +44,7 @@ LAN; RTT 20/50/100/150 ms; loss 1%/3%; bandwidth 5/10/20 Mbps; variable; interru
 1. Snapshot/reset environment; record versions and hashes. **Never snapshot-reset an
    evaluation VM to rewind/extend licensing or grace; reset-based isolation needs a
    licensed disposable environment.**
-2. Warm up 60s; run each workload 3× ≥60s; randomize order if possible.
+2. Warm up 20 trials or 60s, whichever is longer; run each workload 3× ≥60s; randomize order if possible.
 3. Capture logs and raw CSV/JSON; include packet captures only where allowed.
 4. Compute distributions and confidence intervals; do not cherry-pick.
 5. Store raw data under `docs/benchmarks/` with environment and script version.
@@ -63,7 +63,7 @@ LAN; RTT 20/50/100/150 ms; loss 1%/3%; bandwidth 5/10/20 Mbps; variable; interru
 - Record the capture source (`wgc`/`composited-screen`) and invalidate mixed runs.
 
 ## Current status
-Only a local WebSocket frame-delivery measurement exists (`docs/benchmarks/websocket-local.json`).
+Only a local WebSocket frame-delivery measurement exists (`docs/benchmarks/websocket-local-static.json`; `websocket-local.json` is an identical copy).
 The full matrix and RDP/TSplus baselines are **BLOCKED** by environment (no authorized
 TSplus runtime; no CALs) and missing transports. A NetPlus-only
 input-to-software-display harness is designed in

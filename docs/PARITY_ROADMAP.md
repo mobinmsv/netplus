@@ -17,7 +17,7 @@
 ## 0. Reader contract
 
 - **E0** — implementable on this single Windows 11 host now (code + automated or local real-host evidence; no external service).
-- **E1** — **lab-conditional**, now available. `NP-LAB-BASE` runs Windows Server 2022 Evaluation (Desktop Experience, index 2) with `RDS-RD-Server` installed, WinRM up and a `clean-os` checkpoint taken 2026-12-07. Two concurrent independent RDP sessions were demonstrated (`labuser1`, `labuser2`, both Active) in RDS grace; **do not re-run them or restore `clean-os`** (that restore already reset RDS grace once). Lab work is limited by the evaluation licence (≈180 days, no CALs), a 1.5 GB startup / 1 GiB currently assigned guest, and a 7.9 GB host, so run one VM at a time. Docker is not running; a real guacd sidecar still needs setup.
+- **E1** — **lab-conditional**, now available. `NP-LAB-BASE` runs Windows Server 2022 Evaluation (Desktop Experience, index 2) with `RDS-RD-Server` installed, WinRM up and a `clean-os` checkpoint taken 2026-12-07. Two concurrent independent RDP sessions were demonstrated (`labuser1`, `labuser2`, both Active) in RDS grace; **do not re-run them or restore `clean-os`** (that restore left the grace key absent; the next RDP logon would start a fresh grace). Lab work is limited by the evaluation licence (≈180 days, no CALs), a 1.5 GB startup / 1 GiB currently assigned guest, and a 7.9 GB host, so run one VM at a time. Docker is not running; a real guacd sidecar still needs setup.
 - **E2** — needs a certificate, signing key, physical device or licensed media/driver. Authenticode needs a **CA-issued** certificate; a self-signed certificate is lab-only and is not a release signature.
 - **E3** — needs an external service, tenant, feed, licence or attribution (IdP/AD, EDR, SMTP credentials or a local sink, DB-IP Lite/MaxMind data, Office, RDS CALs for production).
 - **Effort:** S ≤ 1 day, M ≈ 2–5 days, L ≈ 1–3 weeks, XL > 3 weeks for one focused engineer. These are engineering estimates, not commitments.
@@ -45,7 +45,7 @@ A card can be **partly E0 and partly E1/E2/E3**. The implementation is split so 
 | 13 | ENF-005 | BLOCKED | P-014 | lab lane | E1 lab (OS install) | L |
 | 14 | ENF-006 | BLOCKED | P-040, P-042 | 2 + 5 | E0 code + E1 acceptance | L |
 | 15 | ENF-009 | BLOCKED | P-020 | lab lane | E1 lab (OS+RDS) + E3 CALs | XL |
-| 16 | ENF-010 | DISCOVERED | P-021 | lab lane | E1 lab (RAM-constrained) | XL |
+| 16 | ENF-010 | BLOCKED | P-021 | lab lane | E1 lab (RAM/disk/policy blocked) | XL |
 | 17 | HOST-009 | BLOCKED | P-041 | 3 | E0 partial + E1 full | XL |
 | 18 | HOST-010 | BLOCKED | P-022, P-023 | lab/external lane | E2 CA cert + E1 lab | M |
 | 19 | REF-016 | BLOCKED | P-020 | lab lane | E1 lab + E3 CALs | XL |
@@ -346,7 +346,7 @@ Each block gives: current state, exact missing artifact, approach, dependencies/
 - **Effort:** L. **Environment:** E0 code; E1 acceptance.
 
 #### ENF-009 — Multi-user independent Windows sessions with RDS licensing — BLOCKED
-- **Current:** Server 2022 Eval + `RDS-RD-Server` in grace; two concurrent RDP sessions observed 2026-12-07 03:44. No CALs, no broker/deployment, no per-user session worker; the NetPlus agent has not run on Server. The `clean-os` restore already reset RDS grace once; do not repeat it.
+- **Current:** Server 2022 Eval + `RDS-RD-Server` in grace; two concurrent RDP sessions observed 2026-12-07 03:44. No CALs, no broker/deployment, no per-user session worker; the NetPlus agent has not run on Server. The `clean-os` restore left the RDS grace key absent; the next RDP logon would start a fresh grace. Do not repeat it.
 - **Missing:** production RDS deployment, CALs/licence server, session worker, per-user agent, multi-session capture/input, licence state recording.
 - **Approach:** use the existing `NP-LAB-BASE` (Server 2022 Desktop Experience, RDS installed). Do **not** restore `clean-os` or re-run RDP sessions to re-prove two sessions. Install the agent service + worker (P-041) and test the console/agent path; per-user RDS sessions require the worker and CALs. Production needs a Windows Server licence + RDS CALs. No `termsrv.dll` patch, no activation bypass. Record grace/CAL state.
 - **Deps/licence:** Windows Server 2022 Eval (lab) + production Server licence/RDS CALs (E3); P-041.
@@ -354,14 +354,14 @@ Each block gives: current state, exact missing artifact, approach, dependencies/
 - **Acceptance/evidence:** 2 concurrent users, independent sessions, each launches only assigned apps, disconnect/reconnect, CAL state recorded. Matrix stays BLOCKED until the per-user worker and production CAL statement exist; the historical two-session RDP evidence is lab-only.
 - **Effort:** XL. **Environment:** E1 lab (OS+RDS); E3 production CALs.
 
-#### ENF-010 — VM isolation for high-risk apps — DISCOVERED
-- **Current:** no design or implementation.
-- **Missing:** VM pool adapter, image lifecycle, network policy, broker integration, streaming from VM, snapshot reset, resource limits.
-- **Approach:** design first: a `VmExecutionProvider` interface behind the existing launch gate; each high-risk app runs in a disposable Hyper-V VM with a restricted network and a snapshot reset. Reuse the agent transport inside the VM. `NP-LAB-BASE` can host the base Server Eval for design validation, but full VM isolation (a second/nested guest alongside it) likely needs more than the current 7.9 GB host RAM or a dedicated machine. Do not implement the runtime adapter until that capacity exists; document the security and licensing boundaries.
-- **Deps/licence:** Hyper-V, Windows images, RAM (E1, RAM-constrained); no new npm dependency.
+#### ENF-010 — VM isolation for high-risk apps — BLOCKED
+- **Current:** no design or implementation. Phase 4 assessed the lab: 8 GB host, ~10.5–12 GB free disk, nested virtualization disabled, and snapshot reset on the evaluation VM is prohibited (it rewinds evaluation/RDS state). A licensed disposable VM is external cost.
+- **Missing:** VM pool adapter, image lifecycle, network policy, broker integration, streaming from VM, snapshot reset on a licensed disposable VM, resource limits.
+- **Approach:** design first: a `VmExecutionProvider` interface behind the existing launch gate; each high-risk app runs in a disposable Hyper-V VM with a restricted network and a licensed snapshot-reset lifecycle. Reuse the agent transport inside the VM. Do **not** implement the runtime adapter until a licensed, adequately sized lab exists; never use the evaluation VM for snapshot-reset isolation.
+- **Deps/licence:** Hyper-V, Windows images, RAM/disk (E1 blocked); licensed disposable VM (E3); no new npm dependency.
 - **Ownership:** P-021: `docs/VM_ISOLATION_DESIGN.md` (new), `apps/api/src/services/execution/vm-provider.ts` (new, interface only), lab scripts.
-- **Acceptance/evidence:** high-risk app isolated; network denied by default; snapshot reset; no host file access. Matrix stays DISCOVERED/BLOCKED until the lab has capacity for a second/nested guest.
-- **Effort:** XL. **Environment:** E1 lab (RAM-constrained).
+- **Acceptance/evidence:** high-risk app isolated; network denied by default; snapshot reset on a licensed disposable VM; no host file access. Matrix stays BLOCKED until that environment exists.
+- **Effort:** XL. **Environment:** E1 blocked (RAM/disk/policy); E3 licensed VM.
 
 #### HOST-009 — Windows service + per-user session worker — BLOCKED
 - **Current:** WinSW MSI/service registration exists and the installer can register the agent, but the agent is started in the signed-in interactive session; no Session 0 service, no worker per user, no reboot/worker-crash acceptance.
@@ -382,7 +382,7 @@ Each block gives: current state, exact missing artifact, approach, dependencies/
 - **Effort:** M once cert. **Environment:** E2 CA cert + E1 lab.
 
 #### REF-016 — Multi-user concurrent Windows sessions / RDS licensing parity — BLOCKED
-- **Current:** Server 2022 Evaluation + `RDS-RD-Server` in grace; two concurrent RDP sessions observed on 2026-12-07 03:44. No CALs, no broker/deployment, no per-user NetPlus worker. The `clean-os` restore already reset RDS grace once; do not re-run sessions or restore it again.
+- **Current:** Server 2022 Evaluation + `RDS-RD-Server` in grace; two concurrent RDP sessions observed on 2026-12-07 03:44. No CALs, no broker/deployment, no per-user NetPlus worker. The `clean-os` restore left the RDS grace key absent; the next RDP logon would start a fresh grace. Do not re-run sessions or restore it again.
 - **Missing:** RDS deployment, CALs, per-user worker, concurrent NetPlus acceptance, licensing documentation.
 - **Approach:** same as P-020; merge the row with ENF-009 evidence to avoid duplicate claims. No licensing bypass. Use the historical two-session evidence; do not open new RDP sessions to re-prove it.
 - **Deps/licence:** E3.
@@ -514,7 +514,7 @@ Each block gives: current state, exact missing artifact, approach, dependencies/
 #### REF-004 — Authorized runtime behavioural analysis in isolated Windows VM — BLOCKED
 - **Current:** signed TSplus bootstrappers/hashes verified; public-documentation delta written (`research/reports/TSPLUS_V19_ARCHITECTURE_AND_LICENSING.md`); static REA evidence only. `NP-LAB-BASE` runs Windows Server 2022 Evaluation with a `clean-os` checkpoint (2026-12-07), but **no TSplus trial was downloaded, installed or activated in this pass** (policy). No runtime screenshots/workflows/perf.
 - **Missing:** authorized TSplus trial install under its terms, isolated network, workflow capture, performance baseline. The trial/activation decision and any CAL-dependent comparison remain external.
-- **Approach:** Server 2022 Desktop Experience exists; a fresh disposable VM is preferred over restoring `clean-os` (that reset RDS grace once). Install the trial only with written authorization; capture documented workflows, settings and perf; do not bypass activation/trial limits; remove the VM/artifacts after analysis. One VM at a time on the 8 GB host.
+- **Approach:** Server 2022 Desktop Experience exists; a fresh disposable VM is preferred over restoring `clean-os` (that left the RDS grace key absent; the next RDP logon would start a fresh grace). Install the trial only with written authorization; capture documented workflows, settings and perf; do not bypass activation/trial limits; remove the VM/artifacts after analysis. One VM at a time on the 8 GB host.
 - **Deps/licence:** Hyper-V, Windows Server eval ISO (already verified), TSplus trial terms.
 - **Ownership:** P-024: `scripts/lab/*`, `research/behavioral-analysis/*`, `research/reports/TSPLUS_RUNTIME_BEHAVIOR.md`.
 - **Acceptance/evidence:** workflow screenshots/video; version/settings recorded; perf numbers; no activation bypass. Matrix moves to VERIFIED for runtime analysis only after this.

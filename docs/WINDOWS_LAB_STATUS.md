@@ -21,14 +21,16 @@ Related: `.project-state/BLOCKERS.md` (B-01, B-05, B-06), `docs/PHASE4_COMPATIBI
   Two concurrent RDP sessions were demonstrated in evaluation grace on
   2026-12-07 03:44. That is lab evidence only, never licensed multi-user parity.
 - **Evaluation-integrity incident:** restoring `clean-os` after the 03:44 RDP
-  evidence removed the RDS `GracePeriod` key because the checkpoint predates the
-  first RDP logon. Restoring it again would start a fresh 120-day RDS grace and
-  rewind the evaluation clock. **Do not restore `clean-os` again.** See §4.
+  evidence reverted the guest to a state before the first RDP logon, so the RDS
+  `GracePeriod` key is absent. The next RDP logon would start a fresh 120-day
+  RDS grace; do not do that. The 180-day Windows evaluation is date-based and was
+  not extended by the restore; no separate restore log was retained. **Do not
+  restore `clean-os` again.** See §4.
 - Lawful media present: only the official **Server 2022 Evaluation** ISO.
   Server 2025 evaluation is not downloaded; licensed Server editions are absent.
-- No activation bypass, grace reset tool, `termsrv.dll` patch, session-limit
-  bypass, CAL bypass, clock rollback or snapshot-based evaluation extension is
-  used or permitted.
+- No activation bypass, `termsrv.dll` patch, session-limit bypass, CAL bypass,
+  clock rollback or **deliberate** grace reset/extension is used or permitted.
+  The single inadvertent snapshot restore above is disclosed, not hidden.
 
 ## 1. Host facts (verified)
 
@@ -84,9 +86,11 @@ Related: `.project-state/BLOCKERS.md` (B-01, B-05, B-06), `docs/PHASE4_COMPATIBI
    `termsrv.dll` patch; no KMS/AVMA/CAL bypass.
 4. **`clean-os` must not be restored again.** It was created at 03:35, before the
    first RDP logon at 03:44. The 03:44 evidence had `graceKeyPresent=True`; the
-   current boot has it absent, so the post-Phase-2 restore already reset the RDS
-   grace once. Another restore would repeat that. Clean the lab in place or use
-   a fresh licensed environment.
+   current boot has it absent, consistent with the post-Phase-2 restore reverting
+   the guest to the checkpoint. The key's absence means the next RDP logon would
+   start a fresh 120-day grace. The 180-day Windows evaluation is date-based and
+   was not extended; no separate restore log was retained. Clean the lab in place
+   or use a fresh licensed environment.
 5. Do **not** open new RDP sessions just to re-prove two-session capability on
    this VM; that would start a new grace. The 03:44 evidence stands as
    historical lab evidence.
@@ -102,9 +106,9 @@ Related: `.project-state/BLOCKERS.md` (B-01, B-05, B-06), `docs/PHASE4_COMPATIBI
 | ID | Test | Status | Evidence / blocker |
 |---|---|---|---|
 | T4.0 | Media/edition inventory and hash check | **VERIFIED** | Server 2022 Eval ISO 5,044,094,976 B, SHA-256 `3E4FA6D8…25325`; WIM 4 images, index 2 installed |
-| T4.1-A | NetPlus agent on Server console, launch/capture/input | **NOT RUN** | Guest 1 GiB/139 MB free; Node absent; API loopback-only; host RAM low |
+| T4.1-A | NetPlus agent on Server console, launch/capture/input | **NOT RUN** | Guest ~1–1.5 GiB dynamic with too little free memory at inspection; Node absent; API loopback-only; host RAM low |
 | T4.1-B | Agent reconnect/backoff/revocation | **NOT RUN** | Depends on T4.1-A |
-| T4.1-C | MSI install → reboot → upgrade → repair → uninstall | **RUNNING (2026-12-07)** | `.data/phase4/run-vm-matrix.ps1` on Server 2022 Eval; real x64 0.1.0/0.1.1 MSIs |
+| T4.1-C | MSI install → reboot → upgrade → repair → uninstall | **IN PROGRESS / PARTIAL** | Dirty-VM 0.1.0 install 1603 was a pre-existing newer build, not a clean-install result; clean rerun in progress; 0.1.1 upgrade passed on the dirty state |
 | T4.1-D | 30–60 min one-user resource/stability | **BLOCKED_RESOURCE** | Guest needs ≥2 GB; host needs ≥2.5 GB free |
 | T4.1-E | Standard-user permissions/AppLocker/cross-profile | **PARTIAL (tested Phase 2)** | Event 8004 denial; profile separation; not product launch-as-user |
 | T4.2-A | Two concurrent RDP sessions in eval grace | **TESTED (historical 03:44)** | `rdp-tcp#0 labuser1`, `rdp-tcp#1 labuser2`; do not re-run (§4) |
@@ -113,8 +117,8 @@ Related: `.project-state/BLOCKERS.md` (B-01, B-05, B-06), `docs/PHASE4_COMPATIBI
 | T4.6-A | Nested Hyper-V / second VM | **BLOCKED_RESOURCE** | Nested disabled; 8 GB host; ~10.5 GB free disk |
 | T4.6-B | VM-per-app clone with isolated network | **BLOCKED_RESOURCE/COST** | 2–3 GB per VM, ≥15 GB disk, licensed disposable VM |
 | T4.6-C | Snapshot reset after high-risk app | **BLOCKED_POLICY** | Resets eval/RDS timers; forbidden |
-| T4.6-D | In-VM AppLocker/AppContainer/standard user | **PARTIAL (Phase 2)** | Not VM isolation; ENF-010 stays DISCOVERED |
-| T4.3 | TSplus runtime comparison | **BLOCKED_POLICY** | Trial not installed/downloaded/activated; public-doc analysis only |
+| T4.6-D | In-VM AppLocker/AppContainer/standard user | **PARTIAL (Phase 2)** | Not VM isolation; ENF-010 BLOCKED |
+| T4.3 | TSplus runtime comparison | **BLOCKED_POLICY** | Bootstrappers downloaded/static verified; not installed/activated/authorized in this pass |
 | T4.4 | NetPlus input→software-display benchmark | **DESIGNED, NOT RUN** | Honest harness design in `docs/PHASE4_COMPATIBILITY_BENCHMARK.md`; comparative baseline blocked |
 | T4.5 | Server 2025 / Datacenter / licensed editions | **BLOCKED_MEDIA/COST** | No 2025 media; Datacenter image available but no second VM capacity |
 
@@ -144,8 +148,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\lab\preflight.ps1 `
 
 - `.data/windows-lab/evidence/rds-ready-2026-12-07.txt` — RDS/WinRM/ready state.
 - `.data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt` — historical two-session `qwinsta`.
-- `.data/phase4/run-vm-matrix.ps1` — MSI install/reboot/upgrade/repair/uninstall matrix.
-- `.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07.json` — matrix output (git-ignored).
+- `docs/evidence/rds-two-sessions-2026-12-07.txt` — committed copy (no secrets).
+- `scripts/windows/run-host-agent-msi-matrix.ps1` — committed, parameterized MSI matrix.
+- `.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07-clean.json` — clean matrix output (pending).
+- `.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07.json` — dirty-VM attempt (1603 due to pre-existing newer build).
 
 ## 8. Explicit non-claims
 
@@ -159,5 +165,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\lab\preflight.ps1 `
 - No VM-per-app isolation exists; AppContainer/AppLocker in one VM is not a VM
   boundary.
 - No production RDS configuration exists; CAL-dependent work is external cost.
-- The `clean-os` restore already reset RDS grace once; this is disclosed, not
-  hidden, and must not be repeated.
+- The `clean-os` restore left the RDS grace key absent; the next RDP logon
+  would start a fresh grace. This is disclosed, not hidden, and must not be
+  repeated.

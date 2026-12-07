@@ -76,7 +76,7 @@ Parallel quick win: P-032 touches only CI/release docs and can run alongside the
 
 ## Lab-conditional lane (environment exists; agent not tested)
 
-`NP-LAB-BASE` is a Gen2, 2 vCPU Server 2022 Evaluation VM with 1.5 GB startup / 1.0–3.0 GB dynamic (currently 1 GiB assigned), 50 GB dynamic VHDX, RDS-RD-Server in grace and `clean-os` present. Host: 7.9 GB RAM, ~1–2.5 GB free; D: ~10.5–12 GB free. Do **not** restore `clean-os` (it reset RDS grace once) and do not re-run RDP proof sessions. The guest needs 2 GB for agent/capture work; MSI lifecycle runs at 1 GiB. Matrix rows stay BLOCKED until agent/multi-user evidence exists.
+`NP-LAB-BASE` is a Gen2, 2 vCPU Server 2022 Evaluation VM with 1.5 GB startup / 1.0–3.0 GB dynamic (currently 1 GiB assigned), 50 GB dynamic VHDX, RDS-RD-Server in grace and `clean-os` present. Host: 7.9 GB RAM, ~1–2.5 GB free; D: ~10.5–12 GB free. Do **not** restore `clean-os` (it left the RDS grace key absent; the next RDP logon would start a fresh grace) and do not re-run RDP proof sessions. The guest needs 2 GB for agent/capture work; MSI lifecycle runs at 1 GiB. Matrix rows stay BLOCKED until agent/multi-user evidence exists.
 
 | Card | Scope | Lab constraint | Evidence gate |
 |---|---|---|---|

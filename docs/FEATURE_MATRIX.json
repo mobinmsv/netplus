@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T09:46:29+03:30",
+  "generatedAt": "2026-12-07T10:25:42+03:30",
   "referenceProduct": "TSplus Remote Access",
   "referenceVersion": "19.50.0.0 (docs v19)",
   "securityReference": "TSplus Advanced Security 7.5.0.0",
@@ -8,9 +8,9 @@
     "total": 128,
     "byStatus": {
       "VERIFIED": 20,
-      "BLOCKED": 19,
+      "BLOCKED": 20,
       "TESTED": 44,
-      "DISCOVERED": 2,
+      "DISCOVERED": 1,
       "IN_PROGRESS": 15,
       "IMPLEMENTED": 27,
       "NOT_APPLICABLE": 1
@@ -18,7 +18,7 @@
     "verified": 20,
     "tested": 44,
     "implemented": 27,
-    "blocked": 19,
+    "blocked": 20,
     "verifiedOrTestedPercent": 50.0
   },
   "features": [
@@ -787,7 +787,7 @@
       "referenceProduct": "TSplus Remote Access",
       "referenceEdition": "Trial/Enterprise (documented)",
       "referenceVersion": "19.50.0.0 (docs v19)",
-      "evidence": "docs/WINDOWS_LAB_STATUS.md; .data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt (git-ignored)",
+      "evidence": "docs/WINDOWS_LAB_STATUS.md; docs/evidence/rds-two-sessions-2026-12-07.txt; .data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt (git-ignored)",
       "feature": "Multi-user independent Windows sessions with RDS licensing",
       "priority": "P1",
       "spec": "005-application-isolation",
@@ -800,7 +800,7 @@
       "acceptance": "2026-12-07: Windows Server 2022 Evaluation VM booted at 2 GB, RDS-RD-Server installed and produced READY.txt/lab-state.json; two concurrent independent RDP sessions (rdp-tcp#0 labuser1, rdp-tcp#1 labuser2, both Active) captured with qwinsta; clean-os checkpoint created. Evaluation grace only, no CALs.",
       "limitations": "No RDS CALs or production licensing; single standalone session host with no RDS deployment/connection broker; two users only; no per-user application isolation; not VERIFIED multi-user parity",
       "blocker": "B-06",
-      "parity": "Lab-verified in eval grace"
+      "parity": "Lab-observed (eval grace), not licensed parity"
     },
     {
       "id": "ENF-010",
@@ -812,7 +812,7 @@
       "priority": "P1",
       "spec": "005-application-isolation",
       "module": "",
-      "status": "DISCOVERED",
+      "status": "BLOCKED",
       "unitTest": "",
       "integrationTest": "",
       "e2eTest": "",
@@ -997,8 +997,8 @@
       "integrationTest": "",
       "e2eTest": "",
       "securityTest": "",
-      "acceptance": "2026-12-07 real-host acceptance (elevated harness): the 53,249,806-byte MSI installed, registered a demand-start LocalSystem WinSW service, enrolled through the service with a one-time token, reached the control plane (connected_at/last_seen_at recorded), switched to automatic start, stopped and started, and uninstalled leaving no service; the per-user session-worker split is still not implemented",
-      "limitations": "One Windows 11 host, not a clean VM or reboot; the Session-0 service cannot capture or drive an interactive desktop and no per-user worker exists (design: docs/SESSION_WORKER_ARCHITECTURE.md); the checked-in delivery MSI is still 32-bit/stale, while a current-payload x64 0.1.0/0.1.1 build was statically verified in .data/installer-build; the generated service XML is intentionally retained across upgrades and the config ACL is restricted after elevation; clean install remains BLOCKED by host RAM; a second agent on a machine whose hosts row survived fails with 409 HOSTNAME_EXISTS",
+      "acceptance": "2026-12-07 real-host acceptance (elevated harness) **used the old 32-bit 53,249,806-byte delivery MSI, not the current x64 build**: it installed, registered a demand-start LocalSystem WinSW service, enrolled through the service with a one-time token, reached the control plane (connected_at/last_seen_at recorded), switched to automatic start, stopped and started, and uninstalled leaving no service; the per-user session-worker split is still not implemented",
+      "limitations": "One Windows 11 host, not a clean VM or reboot; the Session-0 service cannot capture or drive an interactive desktop and no per-user worker exists (design: docs/SESSION_WORKER_ARCHITECTURE.md); the checked-in delivery MSI is still 32-bit/stale, while current-payload x64 0.1.0/0.1.1 builds (54,333,857 B) are only statically verified and the Server 2022 eval VM matrix is partial (0.1.0 install 1603; 0.1.1 upgrade passed); the generated service XML is intentionally retained across upgrades and the config ACL is restricted after elevation; a second agent on a machine whose hosts row survived fails with 409 HOSTNAME_EXISTS",
       "blocker": "B-07",
       "parity": "Partial packaging"
     },
@@ -1018,7 +1018,7 @@
       "e2eTest": "",
       "securityTest": "",
       "acceptance": "2026-12-07: untrusted lab Authenticode pipeline revalidated on an unsigned dummy (SIGNED_UNTRUSTED_LAB, Get-AuthenticodeSignature UnknownError; optional free DigiCert RFC3161 timestamp); current-payload x64 0.1.0/0.1.1 MSIs built and statically verified (x64;1033, ProgramFiles64Folder; generated service XML intentionally retained across upgrades); delivery artifacts remain NotSigned (MSI 379d0096...)",
-      "limitations": "No CA certificate/trusted chain, so no trusted signature; no clean-VM install/upgrade/repair/uninstall or service start/stop acceptance; delivery artifacts remain NotSigned",
+      "limitations": "No CA certificate/trusted chain, so no trusted signature; the Server 2022 eval VM MSI matrix is partial (0.1.0 install 1603; 0.1.1 upgrade passed; repair/uninstall pending) and is not a clean-VM or trusted-signing acceptance; delivery artifacts remain NotSigned",
       "blocker": "B-07",
       "parity": "Unsigned build only"
     },
@@ -2160,7 +2160,7 @@
       "securityTest": "",
       "acceptance": "",
       "limitations": "2026-12-07: honest input-to-software-display harness designed (disposable API, real agent, C# probe, Playwright) but not implemented/run; no instrumented RDP/TSplus baseline; no photon/WAN/multi-user measurement",
-      "blocker": "B-01",
+      "blocker": "B-01; P4-PERF",
       "parity": "Missing"
     },
     {
@@ -2248,7 +2248,7 @@
       "referenceProduct": "TSplus Remote Access",
       "referenceEdition": "Trial/Enterprise (documented)",
       "referenceVersion": "19.50.0.0 (docs v19)",
-      "evidence": "docs/WINDOWS_LAB_STATUS.md; docs/PHASE4_COMPATIBILITY_BENCHMARK.md; docs/COMPATIBILITY_MATRIX.md; .data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt (git-ignored)",
+      "evidence": "docs/WINDOWS_LAB_STATUS.md; docs/PHASE4_COMPATIBILITY_BENCHMARK.md; docs/COMPATIBILITY_MATRIX.md; docs/evidence/rds-two-sessions-2026-12-07.txt; .data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt (git-ignored)",
       "feature": "Windows Server/RDS compatibility",
       "priority": "P1",
       "spec": "023-compatibility",
@@ -2258,8 +2258,8 @@
       "integrationTest": "",
       "e2eTest": "",
       "securityTest": "",
-      "acceptance": "2026-12-07: Windows Server 2022 Evaluation Desktop installed; RDS-RD-Server in evaluation grace; two concurrent RDP sessions observed with qwinsta; current-payload x64 0.1.0/0.1.1 MSI install/reboot/upgrade/repair/uninstall matrix run on the VM. NetPlus agent launch/capture/input on Server is not yet tested.",
-      "limitations": "Agent/reconnect/service-capture/resource evidence on Server absent; guest 1 GiB and host 8 GB; no CALs, broker or production RDS; Datacenter/2025 not run",
+      "acceptance": "2026-12-07: Windows Server 2022 Evaluation Desktop installed; RDS-RD-Server in evaluation grace; two concurrent RDP sessions observed with qwinsta; x64 MSI matrix is IN PROGRESS: a dirty-VM 0.1.0 install exited 1603 because a newer build was already present (not a clean-install result); the clean rerun is pending; 0.1.1 upgrade passed on the dirty state. NetPlus agent launch/capture/input on Server is NOT TESTED.",
+      "limitations": "Agent/reconnect/service-capture/resource evidence on Server absent; guest ~1-1.5 GiB and host 8 GB; no CALs, broker or production RDS; Datacenter/2025 not run; the matrix is not a pass",
       "blocker": "B-01; B-06",
       "parity": "Partial lab environment"
     },
@@ -2508,7 +2508,7 @@
       "referenceProduct": "TSplus Remote Access",
       "referenceEdition": "Trial/Enterprise (documented)",
       "referenceVersion": "19.50.0.0 (docs v19)",
-      "evidence": "docs/WINDOWS_LAB_STATUS.md; .data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt (git-ignored)",
+      "evidence": "docs/WINDOWS_LAB_STATUS.md; docs/evidence/rds-two-sessions-2026-12-07.txt; .data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt (git-ignored)",
       "feature": "Multi-user concurrent Windows sessions / RDS licensing parity",
       "priority": "P1",
       "spec": "005-application-isolation",

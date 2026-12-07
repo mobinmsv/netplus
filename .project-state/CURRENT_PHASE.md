@@ -9,12 +9,12 @@ Updated: 2026-12-07 (Asia/Tehran)
 
 - **Environment inventory VERIFIED:** only the official Server 2022 Evaluation ISO is available (Standard/Datacenter, Core/Desktop Experience; index 2 installed in `NP-LAB-BASE`); no Server 2025 or licensed media. Host 8 GB, VM 1.5/1.0/3.0 GB dynamic, guest currently 1 GiB and not test-ready.
 - **OS/RDS capability TESTED (eval grace only):** `RDS-RD-Server` installed; two concurrent RDP sessions observed 2026-12-07 03:44. No CALs/broker/deployment; ENF-009/REF-016 stay BLOCKED.
-- **Evaluation-integrity incident:** restoring `clean-os` removed the RDS grace key and reset grace once (checkpoint predates first RDP logon). **Do not restore `clean-os` again or open new RDP sessions to re-prove two sessions.**
+- **Evaluation-integrity incident:** restoring `clean-os` left the RDS grace key absent (the checkpoint predates the first RDP logon); the next RDP logon would start a fresh grace. **Do not restore `clean-os` again or open new RDP sessions to re-prove two sessions.**
 - **MSI lifecycle matrix RUN on Server 2022 Eval:** x64 0.1.0 install → reboot → 0.1.1 upgrade → repair → uninstall; result in `.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07.json` and `docs/PHASE4_COMPATIBILITY_BENCHMARK.md`. Not agent/capture acceptance.
 - **Agent on Server NOT RUN:** guest RAM, no Node, API loopback-only; reconnect/service/resource tests blocked.
 - **TSplus lawful research COMPLETE (public docs/static):** `research/reports/TSPLUS_V19_ARCHITECTURE_AND_LICENSING.md`; runtime BLOCKED_POLICY (no trial download/install/activation). CAL-dependent/production RDS BLOCKED_EXTERNAL_COST.
 - **Benchmark:** honest input-to-software-display methodology designed; no harness run, no photon/WAN/load/RDP-TSplus comparison. PERF-002 stays BLOCKED.
-- **VM isolation:** BLOCKED_RESOURCE/POLICY (8 GB host, nested disabled, ~10.5–12 GB disk, no snapshot-reset on eval). ENF-010 stays DISCOVERED.
+- **VM isolation:** BLOCKED_RESOURCE/POLICY (8 GB host, nested disabled, ~10.5–12 GB disk, no snapshot-reset on eval). ENF-010 is BLOCKED.
 - Matrix: COMP-004 BLOCKED → IN_PROGRESS (environment exists, agent not tested); no other status inflated.
 
 ## Phase 2 — isolation lab (2026-12-07): TESTED (lab), not parity
@@ -22,7 +22,7 @@ Updated: 2026-12-07 (Asia/Tehran)
 - AppContainer adversarial suite **5/5** on Windows 11: only `SeChangeNotifyPrivilege`, low integrity, parent process/named pipe/SCM/clipboard/junction/network/desktop denied. The Job active-process limit (production default 4), not AppContainer alone, is the child-process boundary. Evidence: `docs/PHASE2_ISOLATION_ACCEPTANCE.md`, commit `da0765d`.
 - AppLocker in `NP-LAB-BASE`: path-rule policy Enforced; as standard user `labuser1` the allowed binary ran and the denied copy was blocked (event 8004); empty policy restored and the denied binary ran after reboot. In-place rollback needs a reboot; the built-in Administrator is exempt.
 - Local-account separation: `labuser1`/`labuser2` non-admin, medium integrity, no dangerous privileges; cross-profile read/write/delete and System32 write denied (`LOCAL_ACCOUNT_PASS`).
-- The post-pass `Restore-VMSnapshot clean-os` removed the RDS grace key and reset grace once. Do not repeat it. **Not done:** private desktop/per-user worker, production AppLocker/WDAC, product launch-as-user/credential vault (AUTH-008), AppContainer-in-RDS-VM, COM/Open-Save escape tests, LocalSystem service ACL audit.
+- The post-pass `Restore-VMSnapshot clean-os` left the RDS grace key absent; the next RDP logon would start a fresh grace. Do not repeat it. **Not done:** private desktop/per-user worker, production AppLocker/WDAC, product launch-as-user/credential vault (AUTH-008), AppContainer-in-RDS-VM, COM/Open-Save escape tests, LocalSystem service ACL audit.
 
 ## Phase 3 — service/install/update (2026-12-07): PARTIAL / BLOCKED
 
@@ -30,7 +30,7 @@ Updated: 2026-12-07 (Asia/Tehran)
 - **T3.5 Authenticode:** self-signed lab pipeline revalidated (`SIGNED_UNTRUSTED_LAB`, untrusted chain; optional free DigiCert timestamp). Trusted production signing remains **BLOCKED** on a CA-issued certificate; delivery artifacts stay NotSigned.
 - **T3.1 worker:** Session-0 supervisor + per-user worker design and security gates recorded in `docs/SESSION_WORKER_ARCHITECTURE.md`; service config/XML ACLs hardened. No worker implementation was merged; HOST-009 remains BLOCKED.
 - **T3.2 update apply/rollback:** verified staged-update loader + executor core with fake installer/service ports and unit tests; real MSI apply/rollback remains **BLOCKED** on clean VM/x64 install and trusted signing.
-- **T3.3 clean VM matrix:** the x64 MSI matrix ran on the Server 2022 eval VM on 2026-12-07; interpret from the evidence JSON. Do not restore `clean-os` again (it reset RDS grace once).
+- **T3.3 clean VM matrix:** the x64 MSI matrix ran on the Server 2022 eval VM on 2026-12-07; interpret from the evidence JSON. Do not restore `clean-os` again (it left the RDS grace key absent).
 
 
 

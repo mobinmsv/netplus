@@ -1,14 +1,14 @@
 # Compatibility matrix
 
-Status meanings: VERIFIED (real evidence), PARTIAL (some evidence/limits), BLOCKED (no environment), NOT TESTED.
+Status meanings: VERIFIED (real evidence), PARTIAL (some evidence/limits), BLOCKED (no environment), NOT TESTED. Suffixed statuses: `BLOCKED_EXTERNAL_COST` (needs a purchase/licence), `BLOCKED_RESOURCE` (RAM/disk/nested capacity), `BLOCKED_POLICY` (evaluation/licence/authorization rule), `BLOCKED_MEDIA` (no legal media).
 
 ## Host operating systems
 | OS | App launch/capture/input | Multi-user sessions | Status |
 |---|---|---|---|
 | Windows 11 Pro build 22000 (21H2) | Yes, real Character Map + input | Single interactive session only | VERIFIED (single user) |
 | Windows 10 21H2/22H2 | Not tested | Not tested | NOT TESTED |
-| Windows Server 2022 Standard Eval, Desktop Experience (index 2) | NetPlus agent **not tested** on Server | RDS role installed; **two concurrent RDP sessions** in eval grace, no CALs | **PARTIAL (OS/RDS only)** |
-| Windows Server 2022 Datacenter Eval (index 4) | Available on the same ISO; not installed/tested | Requires RDS/CALs for production | NOT TESTED / BLOCKED_EXTERNAL_COST |
+| Windows Server 2022 Standard Eval, Desktop Experience (index 2) | NetPlus agent **not tested** on Server | RDS role installed; **two concurrent RDP sessions** in eval grace, no CALs | **NOT TESTED (NetPlus agent); OS/RDS lab only** |
+| Windows Server 2022 Datacenter Eval (index 4) | Available on the same ISO; not installed/tested | Requires RDS/CALs for production | NOT TESTED / BLOCKED_RESOURCE; production CALs external cost |
 | Windows Server 2019/2025 | No legal media on this host | Requires RDS/CALs | BLOCKED (media/licence) |
 | Windows Home | Not tested | Not supported for multi-user | BLOCKED |
 | Linux/macOS host | Agent not built | N/A | NOT APPLICABLE |
@@ -62,16 +62,19 @@ remains blocked.
   session capability only, **not NetPlus agent compatibility** and not licensed
   production RDS.
 - **BLOCKED_EXTERNAL_COST:** production RDS requires Windows Server licensing,
-  RDS CALs and a deployment/connection broker where needed. No CAL, activation,
-  grace reset, termsrv patch or snapshot-based grace extension is used.
+  RDS CALs and a deployment/connection broker where needed. No CAL/activation or
+  `termsrv.dll` bypass is used. No **deliberate** grace reset is used; one
+  snapshot restore inadvertently removed the RDS grace key once (below).
 - VM capacity: 2 vCPU, dynamic memory. On 2026-12-07 a 1.5 GB start succeeded
-  after earlier `0x8007000E` failures; the guest was assigned 1 GiB with ~139 MB
-  free, which is not test-ready. The host has ~1.1–2.5 GB free depending on
-  browsers/builds.
+  after earlier `0x8007000E` failures; the guest was assigned ~1–1.5 GiB with
+  little free memory, which is not test-ready for a live agent/browser session.
+  The host has ~1.1–2.5 GB free depending on browsers/builds.
 - **Evaluation-integrity warning:** `clean-os` was created before the first RDP
-  logon. Restoring it removed the RDS grace key and reset the 120-day grace once.
-  Do not restore `clean-os` again and do not open new RDP sessions to re-prove
-  two-session capability. See `docs/WINDOWS_LAB_STATUS.md` §4.
-- NetPlus agent on Windows Server, service lifecycle, reconnect and resource
-  consumption remain **NOT TESTED**; the MSI lifecycle matrix was run on
-  2026-12-07 but agent/capture evidence is still missing.
+  logon. Restoring it reverted the guest to that state, so the RDS `GracePeriod`
+  key is absent; the next RDP logon would start a fresh 120-day grace. Do not
+  restore `clean-os` again or open new RDP sessions to re-prove two-session
+  capability. The 180-day Windows evaluation is date-based and was not extended.
+  See `docs/WINDOWS_LAB_STATUS.md` §4.
+- NetPlus agent on Windows Server, reconnect and resource/stability remain
+  **NOT TESTED**. The x64 MSI lifecycle matrix is **IN PROGRESS / PARTIAL**:
+  0.1.0 install exited 1603; 0.1.1 upgrade passed; repair/uninstall pending.

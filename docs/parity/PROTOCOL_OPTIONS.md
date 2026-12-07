@@ -33,7 +33,7 @@
 | Printing | Absent. `print_jobs` table exists but is unused; no virtual printer or PDF delivery. | `REF-005` BLOCKED; `docs/PHASE6_RDP_DEVICE_REDIRECTION.md` |
 | Webcam / USB | Absent. No camera capture, virtual camera, USB or smart-card redirection. | `REF-008` BLOCKED |
 | Multi-user Windows | Single interactive session. The agent launches apps in the signed-in session; it does not create Windows user sessions. | `ENF-009`, `REF-016` BLOCKED; `HOST-009` BLOCKED |
-| VM isolation | Design not implemented. | `ENF-010` DISCOVERED |
+| VM isolation | Design not implemented; blocked by 8 GB host, disk, nested virtualization and the no-snapshot-reset rule on the eval VM. | `ENF-010` BLOCKED |
 | Signing / updates | Installers and the WGC helper are unsigned; no Authenticode, no signed update manifest, no rollback. | `HOST-010`, `SEC-012` BLOCKED |
 
 Existing primitives that can be reused instead of rebuilt:
@@ -752,7 +752,7 @@ Effort assumes one senior engineer, existing repo, no procurement/legal time, ±
 | Virtual printer (`REF-005`) | BLOCKED | PSA v4 MSIX + queue; Guacamole+Ghostscript for RDP | `print_jobs` API/UI/spool/cleanup/audit | Windows 11 24H2+, SDK/MSIX signing, real apps, WPP test | 6–10 wks PSA; 3–5 wks RDP |
 | Webcam (`REF-008`) | BLOCKED | Windows 11 virtual camera + WebRTC track | Consent/UI/protocol/preview | MSVC/SDK, camera, Teams/Zoom/Chrome, signing | 6–10 wks; 1–2 wks preview only |
 | Multi-user/RDS (`ENF-009`, `REF-016`) | BLOCKED | Windows Server RDS + CALs | Docs/policy/session model only | Server, CALs, AD, broker/licensing, RAM | 4–8 wks + procurement |
-| VM isolation (`ENF-010`) | DISCOVERED | Hyper-V VM-per-user/session + VDA | Docs/design only | Hyper-V host/images, VDA, GPU, storage | 8–12 wks |
+| VM isolation (`ENF-010`) | BLOCKED | Hyper-V VM-per-user/session + VDA | Docs/design only | Hyper-V host/images, VDA, GPU, storage; licensed disposable VM for reset | 8–12 wks |
 | Signing/updates (`HOST-010`, `SEC-012`) | BLOCKED | Artifact Signing + Ed25519 manifest/TUF + staged rollback | Manifest/sign/verify/anti-rollback/tests | Cert/Artifact Signing, SDK, clean VM, CI secrets | 4–8 wks + validation |
 
 ### Recommended sequence
@@ -883,6 +883,6 @@ All URLs were accessed on **2026-12-05**. Page dates are the publisher's `ms.dat
 
 ## 14. Document boundaries
 
-This is a research/decision document. It does not add a transport, media path, printer, camera, RDS integration, VM isolation, signature or updater. The only authoritative completion evidence is a real implementation plus the acceptance evidence listed above, with the feature matrix and limitations updated. Until then, `TR-003`, `TR-005`, `TR-006`, `TR-007`, `REF-005`, `REF-008`, `ENF-009`, `REF-016`, `HOST-010` and `SEC-012` remain **BLOCKED**; `ENF-010` remains **DISCOVERED**.
+This is a research/decision document. It does not add a transport, media path, printer, camera, RDS integration, VM isolation, signature or updater. The only authoritative completion evidence is a real implementation plus the acceptance evidence listed above, with the feature matrix and limitations updated. Until then, `TR-003`, `TR-005`, `TR-006`, `TR-007`, `REF-005`, `REF-008`, `ENF-009`, `REF-016`, `ENF-010`, `HOST-010` and `SEC-012` remain **BLOCKED**.
 
 No secrets, credentials, PFX passwords, TURN shared secrets or API keys are included in this document. Commands use placeholders; keep real values in the deployment's secret store.

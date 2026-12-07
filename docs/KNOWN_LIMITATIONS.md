@@ -105,8 +105,9 @@ TSplus trial/runtime behavior, exact UI, lockout defaults, printing internals, f
 - The guest is currently 1 GiB (~139 MB free) on an 8 GB host. The MSI lifecycle
   matrix runs, but a live browser/agent session does not. Agent-on-Server needs
   2 GB guest and ≥2.5 GB free host RAM; Datacenter/2025 editions are not run.
-- **Evaluation integrity:** restoring `clean-os` removed the RDS grace key and
-  reset the 120-day grace once. Do not restore it again, do not open new RDP
+- **Evaluation integrity:** restoring `clean-os` reverted the guest to before the first
+  RDP logon, so the RDS grace key is absent; the next RDP logon would start a
+  fresh 120-day grace. Do not restore it again, do not open new RDP
   sessions to re-prove two-session capability, and never reset/extend/rearm the
   evaluation.
 - Production RDS (Server licence, RDS CALs, connection broker/deployment) is

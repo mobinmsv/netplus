@@ -1,0 +1,84 @@
+Committed copy of the git-ignored lab evidence. No passwords, tokens or API keys
+are present. This is Windows Server 2022 Evaluation + RDS in grace, no CALs.
+The `clean-os` checkpoint was created before this first RDP logon; do not restore
+it again (see docs/WINDOWS_LAB_STATUS.md section 4).
+
+=== READY / stage 2 ===
+NetPlus lab is RDS-ready (evaluation/lab only).
+Computer: WIN-VQDUKBI26SM
+OS: Microsoft Windows Server 2022 Standard Evaluation 10.0.20348 build 20348
+RDS-RD-Server: Installed
+RDS-Connection-Broker: intentionally not installed (single host).
+No activation, product key, RDS CAL installation, grace reset or termsrv patch.
+Recorded: 2026-12-06T23:55:57.2179165+00:00
+
+lab-state.json:
+{
+    "stage": "stage2",
+    "startedAt": "2026-12-06T23:55:23.0304584+00:00",
+    "computerName": "WIN-VQDUKBI26SM",
+    "ok": true,
+    "errors": [],
+    "os": {
+        "caption": "Microsoft Windows Server 2022 Standard Evaluation",
+        "version": "10.0.20348",
+        "build": "20348",
+        "arch": "64-bit"
+    },
+    "winrmService": "Running",
+    "winrmListeners": ["Address=*", "Transport=HTTP"],
+    "rdsFeature": "Installed",
+    "rdsInstalled": true,
+    "rdsConnectionBroker": "Available",
+    "pendingReboot": false,
+    "network": [
+        {
+            "interface": "Ethernet",
+            "addresses": ["172.27.40.44"],
+            "gateway": ["172.27.32.1"]
+        }
+    ],
+    "windowsLicense": {
+        "name": "Windows(R), ServerStandardEval edition",
+        "status": 1,
+        "graceMinutes": 259194
+    },
+    "rdsGraceKeyPresent": false,
+    "completedAt": "2026-12-06T23:55:57.2179165+00:00"
+}
+
+guest IPs: Ethernet=172.27.40.44
+RDSFeature=Installed
+TermService=Running
+graceKeyPresent=False
+license=Windows(R), ServerStandardEval edition status=1 graceMin=259190
+sessionsNow=11
+users=Administrator,DefaultAccount,Guest,WDAGUtilityAccount
+
+=== two concurrent RDP sessions ===
+CapturedAt=2026-12-07T00:14:46
+Computer=WIN-VQDUKBI26SM
+OS=Microsoft Windows Server 2022 Standard Evaluation
+RDS=Installed
+
+qwinsta (full):
+ SESSIONNAME       USERNAME                 ID  STATE   TYPE        DEVICE
+>services                                    0  Disc
+ console                                     1  Conn
+ rdp-tcp#0         labuser1                  2  Active
+ rdp-tcp#1         labuser2                  3  Active
+ 31c5ce94259d4...                        65536  Listen
+ rdp-tcp                                 65537  Listen
+
+active rdp sessions:
+rdpCount=2
+SESS rdp-tcp#0 labuser1 2 Active
+SESS rdp-tcp#1 labuser2 3 Active
+graceKeyPresent=True
+license=Windows(R), ServerStandardEval edition status=1 graceMin=259175
+rdUsers=WIN-VQDUKBI26SM\labuser1,WIN-VQDUKBI26SM\labuser2
+
+Note: the RDS grace key was absent before the first RDP logon and appeared on the
+first session. A later `clean-os` restore (checkpoint predating the first logon)
+left the key absent again; the next RDP logon would start a fresh grace. Do not
+restore that checkpoint or open new RDP sessions to re-prove this.

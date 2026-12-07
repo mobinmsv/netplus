@@ -13,7 +13,7 @@
   the lab switch (or in-guest), and use VMConnect/console — **not RDP** — to
   avoid starting a new RDS grace.
 - **Do not restore `clean-os`.** It predates the first RDP logon; the earlier
-  restore removed the RDS grace key and reset grace once. Clean in place or use
+  restore left the RDS grace key absent; the next RDP logon would start a fresh grace. Clean in place or use
   a fresh licensed lab. Do not open new RDP sessions just to re-prove two-session
   capability. See `docs/WINDOWS_LAB_STATUS.md` §4.
 - **TSplus runtime remains BLOCKED_POLICY:** no trial was downloaded, installed
