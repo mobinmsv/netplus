@@ -75,6 +75,12 @@ path to broader compatibility.
    A failure terminates the child, deletes the profile and throws
    `APPCONTAINER_BOUNDARY_UNVERIFIED`, `APPCONTAINER_SID_MISMATCH` or
    `APPCONTAINER_CAPABILITY_NOT_APPLIED`. No process object is returned.
+
+   The adapter does **not** enumerate the child's privileges or integrity
+   level. The "only `SeChangeNotifyPrivilege`, low integrity" result is from
+   the adversarial probe under the interactive user; a P-041 service/session
+   worker must repeat it under the real service identity before extending the
+   claim to that path.
 6. **Lifecycle.** The child is assigned to a Job Object with kill-on-close,
    active-process, memory and optional UI limits, then resumed. On exit or
    termination the adapter deletes the profile. Cleanup failure is reported in
@@ -272,17 +278,22 @@ Measured in the AppContainer process (all raw results are in the test output):
 The last row is the important honest limit: **AppContainer alone does not
 prevent a sandboxed process from spawning another sandboxed process.** The
 child-process boundary is the Job Object's active-process limit. The adapter
-already applies that limit; do not describe AppContainer as a process-count
-boundary.
+already applies that limit (production default **4**), so an authorized app can
+still spawn up to three children inside the same AppContainer token. Those
+children inherit the file/network boundary, but process creation is not
+allowlisted; AppLocker (lab-tested, not deployed) is the intended executable
+control. Do not describe AppContainer as a process-count boundary.
 
 A junction to `C:\Windows` was initially readable, but the AppContainer can
 read those system files directly; that is not an escape. The asserted escape
 case is a junction to a parent directory whose DACL does not grant the package
 SID, which is denied.
 
-`PostMessage` to the shell window and `OpenInputDesktop` were recorded as
-allowed; they are not asserted and are **not** claimed as desktop isolation.
-The AppContainer still runs on the interactive desktop.
+`PostMessage` to the shell window was initially recorded as allowed; after adding
+`JOB_OBJECT_UILIMIT_HANDLES` to the Job UI mask it returns `false`
+(`ERROR_INVALID_WINDOW_HANDLE`). `OpenInputDesktop` still returns a handle; it
+is recorded and is **not** claimed as desktop isolation. The AppContainer still
+runs on the interactive desktop.
 
 ## Remaining lab blockers
 

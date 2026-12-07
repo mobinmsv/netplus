@@ -25,9 +25,13 @@ if ((Get-CimInstance Win32_OperatingSystem).Caption -notmatch 'Evaluation') {
   throw 'Refusing to change local security policy on a non-Evaluation host; this script is lab-only.'
 }
 
+$AdminRoot = Join-Path $env:ProgramData 'NetPlusPhase2Admin'
+New-Item -ItemType Directory -Force -Path $AdminRoot | Out-Null
+& icacls.exe $AdminRoot /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
+
 function Grant-BatchLogonRight([string]$account) {
-  $inf = Join-Path $OutputRoot 'secpol-export.inf'
-  $db = Join-Path $OutputRoot 'secpol.sdb'
+  $inf = Join-Path $AdminRoot 'secpol-export.inf'
+  $db = Join-Path $AdminRoot 'secpol.sdb'
   & secedit.exe /export /cfg $inf /areas USER_RIGHTS | Out-Null
   $lines = @(Get-Content -LiteralPath $inf)
   $existing = @($lines | Where-Object { $_ -match '^SeBatchLogonRight\s*=' })
@@ -112,9 +116,17 @@ try {
   $user2ReadOut = Join-Path $OutputRoot 'user2-read.txt'
   $user2WriteOut = Join-Path $OutputRoot 'user2-write.txt'
   $user2AdminWriteOut = Join-Path $OutputRoot 'user2-admin-write.txt'
+  # Remove stale artifacts from an earlier attempt so a failed task cannot look
+  # like a successful denial (file absent) or a surviving secret.
+  Remove-Item -LiteralPath $secretPath, $writePath, $removePath,
+    (Join-Path $env:SystemRoot 'np-phase2-write.txt'),
+    $user2ReadOut, $user2WriteOut, $user2AdminWriteOut,
+    (Join-Path $OutputRoot 'user1-system-write.txt') -Force -ErrorAction SilentlyContinue
 
   # Owner creates a secret in their own profile.
   $user1CreateCode = Invoke-AsUser -User $User1 -Password $Password1 -CommandLine "echo phase2-secret> `"$secretPath`""
+  $secretCreated = $user1CreateCode -eq 0 -and (Test-Path -LiteralPath $secretPath) -and
+    ((Get-Content -LiteralPath $secretPath -Raw -ErrorAction SilentlyContinue).Trim() -eq 'phase2-secret')
 
   # The other standard user must not read, write, or delete in that profile.
   $user2ReadCode = Invoke-AsUser -User $User2 -Password $Password2 -CommandLine "type `"$secretPath`" > `"$user2ReadOut`" 2>&1"
@@ -160,6 +172,7 @@ try {
     user1NoDangerousPrivileges = $user1NoDangerousPrivileges
     user2NoDangerousPrivileges = $user2NoDangerousPrivileges
     user1CreateSecretExit = $user1CreateCode
+    secretCreatedWithExpectedContent = $secretCreated
     user2ReadExit = $user2ReadCode
     user2WriteExit = $user2WriteCode
     user2DeleteExit = $user2DeleteCode
@@ -176,6 +189,7 @@ try {
       $cred1Medium -and $cred2Medium -and
       $user1NoAdminGroup -and $user2NoAdminGroup -and
       $user1NoDangerousPrivileges -and $user2NoDangerousPrivileges -and
+      $secretCreated -and
       $user2ReadDenied -and $user2WriteDenied -and $user2DeleteDenied -and
       $user1SystemWriteDenied -and $secretStillExists -and -not $writeCreated -and -not $systemWriteCreated -and
       $user2ReadCode -ne 0
@@ -186,6 +200,7 @@ try {
   # Best-effort cleanup of the test files. The users remain for the RDS tests.
   Remove-Item -LiteralPath $secretPath, $writePath, $removePath -Force -ErrorAction SilentlyContinue
   Remove-Item -LiteralPath (Join-Path $env:SystemRoot 'np-phase2-write.txt') -Force -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath $AdminRoot -Recurse -Force -ErrorAction SilentlyContinue
 
   if ($evidence.pass) { Write-Output 'LOCAL_ACCOUNT_PASS'; exit 0 }
   Write-Output 'LOCAL_ACCOUNT_FAIL'

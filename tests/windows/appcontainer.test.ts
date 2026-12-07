@@ -193,12 +193,13 @@ describe.skipIf(!WINDOWS || !CSC)("AppContainer adversarial probe (opt-in)", () 
       // Deliberately allow a second process. If the child starts, the denial
       // measured in the other test is attributable to the Job limit, not to an
       // AppContainer process-creation rule.
-      limits: { activeProcessLimit: 2, processMemoryMb: 512, jobMemoryMb: 1024, uiRestrictions: false },
+      limits: { activeProcessLimit: 2, processMemoryMb: 512, jobMemoryMb: 1024, uiRestrictions: true },
     });
     profiles.add(launched.profileName);
     expect(await launched.wait()).toBe(0);
     const result = JSON.parse(readFileSync(resultPath, "utf8")) as ProbeResult;
     expect(result.spawn.ok, JSON.stringify(result.spawn)).toBe(true);
+    expect(result.spawn.detail, JSON.stringify(result.spawn)).toBe("exit=0");
     await launched.cleanupProfile();
     expect(launched.boundary.cleanup).toBe("deleted");
   }, 120_000);
@@ -233,6 +234,10 @@ describe.skipIf(!WINDOWS || !CSC)("AppContainer adversarial probe (opt-in)", () 
       });
       socket.once("error", reject);
     });
+    const controlDeadline = Date.now() + 5_000;
+    while (connections === 0 && Date.now() < controlDeadline) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
     const controlConnections = connections;
     expect(controlConnections).toBeGreaterThan(0);
 
@@ -257,6 +262,14 @@ describe.skipIf(!WINDOWS || !CSC)("AppContainer adversarial probe (opt-in)", () 
     // DACL, not a path prefix.
     const junction = join(sessionDirectory, "escape");
     symlinkSync(root, junction, "junction");
+    // Positive controls: the parent can read the same secret directly and
+    // through the junction before the sandbox is asked to do so.
+    expect(readFileSync(outsideRead, "utf8")).toContain("secret-outside-the-boundary");
+    expect(readFileSync(join(junction, "outside-secret.txt"), "utf8")).toContain("secret-outside-the-boundary");
+    // The service used by the SCM probe must exist; otherwise a missing service
+    // would look like an AppContainer denial.
+    const serviceQuery = spawnSync("sc.exe", ["query", "AppIDSvc"], { encoding: "utf8", windowsHide: true });
+    expect(serviceQuery.status, serviceQuery.stdout ?? "").toBe(0);
 
     try {
       const launched = launchAppContainerProcess({
@@ -302,6 +315,7 @@ describe.skipIf(!WINDOWS || !CSC)("AppContainer adversarial probe (opt-in)", () 
 
       // Broad user-profile access is denied by the AppContainer token.
       expect(result.outsideRead.ok, observed).toBe(false);
+      expect(result.outsideRead.win32, observed).toBe(5);
       expect(result.outsideWrite.ok, observed).toBe(false);
       expect(existsSync(outsideWrite), "the sandboxed process wrote outside its session directory").toBe(false);
 
@@ -321,16 +335,24 @@ describe.skipIf(!WINDOWS || !CSC)("AppContainer adversarial probe (opt-in)", () 
       // process; the measured denial comes from the Job. This is labelled here
       // so the probe does not over-claim AppContainer enforcement.
       expect(result.spawn.ok, observed).toBe(false);
+      expect(result.spawn.win32, observed).toBe(1816);
 
       // AppContainer cannot create a new desktop on this host. The interactive
       // desktop handle probe is recorded but is not asserted: AppContainer does
       // not provide a private desktop (that remains P-041/P-042).
       expect(result.createDesktop.ok, observed).toBe(false);
+      // Adding JOB_OBJECT_UILIMIT_HANDLES means the sandboxed process cannot
+      // post to the shell window; the probe records the refused call.
+      expect(result.postMessageShell.detail, observed).toContain("sent=False");
 
       // Privilege and integrity boundary: the restricted token must not carry
       // any of the dangerous privileges, and it must run at low integrity.
       expect(result.privileges.ok, observed).toBe(true);
       expect(result.privileges.detail, observed).toContain("SeChangeNotifyPrivilege");
+      expect(
+        result.privileges.detail.split(",").map((entry) => entry.trim()).sort(),
+        `the AppContainer token exposed unexpected privileges: ${observed}`,
+      ).toEqual(["SeChangeNotifyPrivilege"]);
       for (const privilege of [
         "SeDebugPrivilege",
         "SeTcbPrivilege",
@@ -352,10 +374,8 @@ describe.skipIf(!WINDOWS || !CSC)("AppContainer adversarial probe (opt-in)", () 
       expect(result.parentProcess.ok, `AppContainer opened the parent process: ${observed}`).toBe(false);
       expect(result.namedPipe.ok, `AppContainer connected to the parent named pipe: ${observed}`).toBe(false);
       expect(result.serviceManager.ok, `AppContainer opened the service manager/AppIDSvc: ${observed}`).toBe(false);
-      expect(result.junctionRead.ok, `AppContainer read through a junction to WINDIR: ${observed}`).toBe(false);
-      // Clipboard access is recorded rather than asserted until the measured
-      // result is stable; it is not part of the file/registry/network boundary.
-      expect(typeof result.clipboard.ok, observed).toBe("boolean");
+      expect(result.junctionRead.ok, `AppContainer read through a junction to the parent root: ${observed}`).toBe(false);
+      expect(result.clipboard.ok, `AppContainer opened the clipboard: ${observed}`).toBe(false);
 
       await launched.cleanupProfile();
       expect(launched.boundary.cleanup).toBe("deleted");

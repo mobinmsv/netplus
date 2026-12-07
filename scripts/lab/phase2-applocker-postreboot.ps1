@@ -33,7 +33,8 @@ function Invoke-AsTestUser([string]$exe) {
     } while ($state -eq 'Running' -and (Get-Date) -lt $deadline)
     $result.exitCode = $info.LastTaskResult
     if (Test-Path -LiteralPath $outFile) { $result.output = (Get-Content -LiteralPath $outFile -Raw).Trim() }
-    $result.ran = ($result.exitCode -eq 0 -and $result.output -match '\\')
+    $identityPattern = '\\' + [regex]::Escape($TestUser) + '$'
+    $result.ran = ($result.exitCode -eq 0 -and $result.output -match $identityPattern)
   } catch {
     $result.error = $_.Exception.Message
   } finally {

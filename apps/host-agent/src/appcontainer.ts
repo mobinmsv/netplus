@@ -806,7 +806,10 @@ function createJob(api: NativeApi, limits: AppContainerLimits): unknown {
   }
   if (limits.uiRestrictions) {
     const ui = Buffer.alloc(4);
-    ui.writeUInt32LE(0x00000002 | 0x00000004 | 0x00000008 | 0x00000010 | 0x00000020 | 0x00000040 | 0x00000080, 0);
+    // Include JOB_OBJECT_UILIMIT_HANDLES (0x1): the sandboxed process must not
+    // use user handles to modify other processes' windows. The remaining flags
+    // restrict clipboard, exit, atoms, desktop switching and display settings.
+    ui.writeUInt32LE(0x00000001 | 0x00000002 | 0x00000004 | 0x00000008 | 0x00000010 | 0x00000020 | 0x00000040 | 0x00000080, 0);
     if (!api.fn.SetInformationJobObject!(job, 4, ui, ui.length)) {
       closeHandle(api, job);
       throw new AppContainerError("APPCONTAINER_JOB_UI_FAILED", "SetInformationJobObject(UI restrictions) failed", lastError(api));

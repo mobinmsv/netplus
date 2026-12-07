@@ -40,7 +40,9 @@ Result: **5/5 passed** (2026-12-07). Measured inside a real AppContainer token:
 | Child process with Job `activeProcessLimit=1` | DENIED |
 | Child process with Job `activeProcessLimit=2` | **ALLOWED (`exit=0`)** |
 
-**Honest finding:** AppContainer alone is not a process-count boundary. The Job Object active-process limit is what blocks the child. The adapter applies it; the probe labels the mechanism. A junction to `C:\Windows` was readable because the AppContainer can read those system files directly; that is not an escape. `PostMessage` to the shell window and `OpenInputDesktop` were recorded as allowed and are not claimed as desktop isolation.
+**Honest finding:** AppContainer alone is not a process-count boundary. The Job Object active-process limit is what blocks the child. The adapter applies it; the probe labels the mechanism. The production default is **4** concurrent processes, so an authorized app can still spawn up to three children inside the same sandbox token; those children inherit the AppContainer file/network boundary but process creation is not allowlisted. AppLocker deployment is the intended child-executable control and is **lab-only** today. A junction to `C:\Windows` was readable because the AppContainer can read those system files directly; that is not an escape. `PostMessage` to the shell window was initially allowed; after adding `JOB_OBJECT_UILIMIT_HANDLES` it returns `false` (`ERROR_INVALID_WINDOW_HANDLE`). `OpenInputDesktop` still returns a handle; it is recorded and not claimed as desktop isolation.
+
+The **production adapter** measures `TokenIsAppContainer`, the profile SID and the required capability SIDs before resuming the child. It does **not** independently enumerate the privilege set or integrity level; the "only `SeChangeNotifyPrivilege`, low integrity" result is from the adversarial probe running as the interactive user. A future P-041 service/session worker must repeat that measurement under the real service identity before the claim is extended to the service path.
 
 ## T2.2 — AppLocker enforcement and rollback in the VM
 
@@ -85,6 +87,25 @@ Exit codes from Windows commands were not reliable for write/delete denials (the
 **Honest scope:** this is OS-level local-account separation on the RDS VM, not NetPlus portal-to-Windows identity linkage. AUTH-008 remains `DISCOVERED`: there is no product credential vault, admin UI, launch-as-user wiring or offboarding flow.
 
 Evidence (git-ignored): `.data/windows-lab/evidence/phase2-local-account-2026-12-07.json` and `phase2-local-account-files/`.
+
+## Independent review hardening (post-`da0765d`)
+
+Two independent read-only reviews (security and code) found no Critical issue in the product paths. The following were acted on:
+
+- Lab scripts now keep `secedit` INF/DB, previous-policy and policy XML under `%ProgramData%\NetPlusPhase2Admin` with SYSTEM/Administrators-only ACLs; the policy XML attributes are escaped.
+- The AppLocker script now hashes the allowed/denied binaries, requires task result **1260**, requires a current-run 8004 event for the denied path, restores the previous policy in a `finally`, and records `rollbackRequiresReboot` separately. It grants the test user's batch-logon right itself.
+- The local-account script removes stale artifacts first, requires the secret to exist with the expected content, and cleans up; its policy INF/DB are admin-only.
+- The AppContainer test now asserts the exact privilege set, clipboard denial, outside-read Win32 5, parent-side junction/service controls, a time-bounded TCP control, and identical UI restrictions in the Job-limit comparison.
+- Handoff: redeem now also requires `org_id`; both responses are `Cache-Control: no-store`; generating a new QR revokes the previous unused token; production mint refuses a non-HTTPS `PUBLIC_ORIGIN`; the private-mode storage failure is shown explicitly instead of a false login redirect.
+- Electron: tray handlers no longer pass the event object to `openPortal`, `will-redirect` is origin-checked, and cold-start `netplus://` argv is honored (new E2E, 3/3 passed).
+
+**Re-run limitation:** the VM could not be started for a repeat of the hardened lab scripts because the host had only ~1.47 GB free and the 2 GB (or even 1.2 GB) startup failed with `0x8007000E` while the user's browser/agent applications were running. The earlier AppLocker/local-account evidence remains the measured run; the hardened scripts are syntax-checked but not re-executed. Also note the stored post-reboot JSON (`02:48:59Z`) predates the final main run (`02:50:19Z`); it proves the same policy cycle's post-reboot behavior, not the final run's. A rerun on a free host is required to make those two artifacts strictly ordered. This does not change the observed enforcement/denial result; it is an evidence-ordering limitation.
+
+## Service permissions (static review only)
+
+- `installer/windows/scripts/configure-host-agent.ps1` restricts the WinSW service XML to `SYSTEM` and `Administrators` full control (line 98), and the service runs as LocalSystem via WinSW.
+- The `C:\ProgramData\NetPlusHostAgent` config/log directory is not given an explicit ACL by the installer; it inherits the ProgramData ACL. The LocalSystem service reads `agent.json` from that directory, so a user-writable inherited ACE would be a privilege-escalation path. This was **not** runtime-audited because the service was uninstalled after the earlier lifecycle acceptance; it is a required follow-up, not a passed check.
+- No SCM DACL customization was applied. The effective service DACL was **not measured** because no service was installed at test time; verify on a clean install with `sc.exe sdshow NetPlusHostAgent` and `icacls` before claiming hardening.
 
 ## Matrix impact
 
