@@ -150,8 +150,10 @@ export async function encodeRawFrame(
     // only if someone reports soft text on a downscaled preset.
     pipeline = pipeline.resize({ width: targetWidth, height: targetHeight, fit: "fill", kernel: "cubic" });
   }
+  // optimiseCoding costs CPU on every frame and buys little at the frame
+  // sizes this transport uses. Latency wins over a few saved bytes.
   const jpeg = await pipeline
-    .jpeg({ quality: Math.min(95, Math.max(30, quality)), chromaSubsampling: "4:2:0", mozjpeg: false })
+    .jpeg({ quality: Math.min(95, Math.max(30, quality)), chromaSubsampling: "4:2:0", mozjpeg: false, optimiseCoding: false })
     .toBuffer();
   return { jpeg, width: targetWidth, height: targetHeight, sourceRect, source };
 }
