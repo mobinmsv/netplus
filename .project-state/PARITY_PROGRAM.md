@@ -81,10 +81,10 @@ Parallel quick win: P-032 touches only CI/release docs and can run alongside the
 | Card | Scope | Lab constraint | Evidence gate |
 |---|---|---|---|
 | P-014 | AppLocker/WDAC deployment + effective-policy readback (ENF-005) | OS install + snapshot; WDAC self-signed lab-only | audit mode; deploy; revert; `Get-AppLockerPolicy -Effective` |
-| P-020 | RDS multi-user sessions + CALs (ENF-009/REF-016/COMP-004) | OS install + RD Session Host; 3 GB guest; eval grace lab-only; production CALs E3 | 2 concurrent users; CAL state; no termsrv patch |
-| P-021 | VM isolation for high-risk apps (ENF-010) | base OS install possible; second/nested guest likely needs more RAM or dedicated host | app isolated; network policy; snapshot reset |
-| P-023 | Clean-VM install/upgrade/uninstall matrix (HOST-010/REF-018) | OS install + clean snapshot; 3 GB guest; time | install/reboot/upgrade/repair/uninstall |
-| P-024 | Runtime TSplus behavioral analysis (REF-004) | OS install + snapshot; TSplus trial under its terms; 3 GB guest | workflows/screenshots; perf; no activation bypass |
+| P-020 | RDS multi-user sessions + CALs (ENF-009/REF-016/COMP-004) | existing Server 2022 Eval VM with RDS in grace; do not re-run RDP proof sessions or restore clean-os; production CALs E3 | 2 concurrent users (historical); agent-on-Server; CAL state; no termsrv patch |
+| P-021 | VM isolation for high-risk apps (ENF-010) | 8 GB host; nested disabled; licensed disposable VM needed for reset-based isolation | app isolated; network policy; no snapshot reset on eval |
+| P-023 | Clean-VM install/upgrade/uninstall matrix (HOST-010/REF-018) | existing Server 2022 Eval VM; x64 0.1.0/0.1.1 MSIs; no snapshot reset | install/reboot/upgrade/repair/uninstall JSON |
+| P-024 | Runtime TSplus behavioral analysis (REF-004) | existing Eval VM; trial not authorized in this pass; fresh VM preferred | workflows/screenshots; perf; no activation bypass |
 
 ## External / certificate / hardware lane (matrix rows stay BLOCKED until evidence)
 

@@ -142,10 +142,10 @@ P-001, P-002, P-003, P-004, P-005. The existing `.project-state/PARITY_PROGRAM.m
 | Card | Scope | Lab constraint | Unlock action | Evidence required |
 |---|---|---|---|---|
 | **P-014** | AppLocker/WDAC deployment + effective-policy readback (`ENF-005`) | OS install + snapshot; WDAC self-signed lab-only | Install Server Eval; snapshot; audit mode; deploy; revert | Test app blocked; signed/approved app allowed; `Get-AppLockerPolicy -Effective`; rollback |
-| **P-020** | RDS multi-user sessions + CALs (`ENF-009`, `REF-016`, `COMP-004`) | OS install + RD Session Host; 3 GB guest; eval grace lab-only; production CALs E3 | Install Server Eval; snapshot; add RDS; record grace/CAL state | 2 concurrent users, independent desktops, reconnect, CAL state |
-| **P-021** | VM isolation for high-risk apps (`ENF-010`) | base OS install possible; second/nested guest likely needs more RAM or dedicated host | Design adapter; assess nested-VM capacity; provision VM pool only if RAM allows | App isolated; network policy; snapshot reset |
-| **P-023** | Clean-VM install/upgrade/uninstall matrix (`HOST-010`, `REF-018`) | OS install + clean snapshot; 3 GB guest; time | Snapshot; install; reboot; upgrade; uninstall | Install log, service state, data retention, uninstall residue |
-| **P-024** | TSplus runtime behavioural analysis (`REF-004`) | OS install + snapshot; TSplus trial under its terms; 3 GB guest | Install Server Eval; snapshot; install trial in isolated VM | Workflow screenshots; perf baseline; no activation bypass |
+| **P-020** | RDS multi-user sessions + CALs (`ENF-009`, `REF-016`, `COMP-004`) | existing Server 2022 Eval VM with RDS in grace; do not re-run RDP proof sessions or restore clean-os; production CALs E3 | use the existing Eval/RDS lab; record grace/CAL state; agent-on-Server console test | 2 concurrent users (historical), agent launch/capture, CAL state |
+| **P-021** | VM isolation for high-risk apps (`ENF-010`) | 8 GB host, ~10.5–12 GB disk, nested disabled; reset-based isolation needs a licensed disposable VM (E3) | design adapter; assess capacity; provision only with a licensed environment | app isolated; network policy; **no snapshot reset on the eval VM** |
+| **P-023** | Clean-VM install/upgrade/uninstall matrix (`HOST-010`, `REF-018`) | existing Server 2022 Eval VM; x64 0.1.0/0.1.1 MSIs; no snapshot reset | install; reboot; upgrade; repair; uninstall; record JSON | Install log, service state, data retention, uninstall residue |
+| **P-024** | TSplus runtime behavioural analysis (`REF-004`) | existing Eval VM; TSplus trial **not authorized** in this pass; a fresh disposable VM is preferred over restoring clean-os | install trial only with written authorization; record workflows/perf; no activation bypass | Workflow screenshots; perf baseline; no activation bypass |
 
 ### External / certificate / hardware lane — matrix rows stay BLOCKED until evidence
 
