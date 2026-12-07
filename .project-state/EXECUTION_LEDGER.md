@@ -18,8 +18,8 @@ Rule: a task is complete only with a command output or a committed evidence file
 |---|---|---|
 | T0.1 repair E2E drift | **complete** | commit `0e5a9f7`; desktop-shell 9/9; accessibility 5 passed + 1 gated skip (0 serious/critical axe); portal 1/1 |
 | T0.2 correct stale docs | **complete** | roadmap/lab status/BLOCKERS reconciled 2026-12-07; AGENTS.md counts/claims updated (`512a277`); ACCESSIBILITY_AUDIT session/supplemental evidence updated |
-| T0.3 regenerate and reconcile matrix | **complete** | UI-011 → TESTED with 2026-12-07 evidence; SEC-013 evidence refreshed (stays IN_PROGRESS pending a green scheduled CI run); matrix regenerated: 128 rows, 20 VERIFIED / 43 TESTED / 27 IMPLEMENTED / 14 IN_PROGRESS / 21 BLOCKED / 2 DISCOVERED / 1 N/A, 49.2% verified-or-tested |
-| T0.4 green baseline | **complete** | `pnpm typecheck` exit 0; `pnpm test` exit 0: 77 passed + 1 skipped files, **589 passed + 2 skipped tests** (999.79 s, `.data/phase0-test.log`) |
+| T0.3 regenerate and reconcile matrix | **complete** | UI-011 → TESTED with 2026-12-07 evidence; SEC-013 evidence refreshed (stays IN_PROGRESS pending a green scheduled CI run); ENF-005 → TESTED (lab); matrix regenerated: 128 rows, 20 VERIFIED / 44 TESTED / 27 IMPLEMENTED / 14 IN_PROGRESS / 20 BLOCKED / 2 DISCOVERED / 1 N/A, 50.0% verified-or-tested |
+| T0.4 green baseline | **complete** | `pnpm typecheck` exit 0; `pnpm test` exit 0: 77 passed + 1 skipped files, **589 passed + 2 skipped tests** (999.79 s, `.data/phase0-test.log`). After Phase 2 + QR/Electron changes: **607 passed + 2 skipped** across 81 files (80 passed + 1 skipped; 290.97 s, `.data/final-full-test.log`), typecheck green |
 
 ### Root causes repaired in T0.1 (real regressions, not weakened tests)
 
@@ -41,16 +41,16 @@ Rule: a task is complete only with a command output or a committed evidence file
 | T1.1 file transfer | **scan hook implemented** | quota/retention/cancel/resume/preview already existed; added fail-closed external malware/DLP scan hook (`FILE_TRANSFER_SCAN_*`), unit 6/6, no shell, no stdout leak. Route integration + full regression pending |
 | T1.2 clipboard image/HTML | **not affordable in this slice** | Windows clipboard bridge is explicitly text/CF_HDROP only; image/HTML needs new native formats, protocol fields, size/type policy and a real Windows acceptance test |
 | T1.4 HA | **not affordable in this slice** | no coordination service; two-instance routing/failover is a multi-day change touching gateway hot files |
-| T1.6 QR handoff | **delegated (security core + UI)** | design: opaque 256-bit token, hash-only DB, fragment URL, 120 s TTL, atomic single-use, CSRF, audit, `reconnectSession` policy reuse, no auth bypass; implementer working |
+| T1.6 QR handoff | **implemented and tested (simulated mobile)** | migration 014; hash-only 256-bit token in URL fragment; 120 s TTL; atomic single-use; cross-user 404 without burning; CSRF/rate limit; reconnectSession policy reuse; no cookie/auth session; audit without token. Integration 7 + unit 3 + mobile E2E 3 passed. Physical phone remains blocked |
 | T1.7 SAML | **not affordable in this slice** | no SAML SP, signed assertion/audience/replay checks; security-sensitive and larger than one session; real IdP remains E3 |
 | T1.9 Server/RDS compatibility | **blocked by lab capacity this slice** | VM is Off; needs a packaged agent + Node on Server 2022 and a 2 GB guest run |
-| T1.10 Electron | **delegated (bounded slice)** | admin/tray/print/updater already exist; implementer is adding portal print bridge, explicit admin/portal entry, allowlisted deep links and a sandboxed second window |
+| T1.10 Electron | **bounded slice implemented, source-tested** | portal print-only preload, setup/portal bridge split, explicit admin/portal menu, anchored `netplus://` allowlist, sandboxed window.open child; Electron E2E 2/2. Signing/auto-update apply/tray/packaged protocol acceptance remain BLOCKED |
 
 ## Phase 2 — isolation (2026-12-07)
 
 | Task | State | Evidence |
 |---|---|---|
-| T2.1 AppContainer hardening + adversarial | **complete for the measured boundary** | `tests/windows/appcontainer.test.ts` **5/5** opt-in: token/SID, capability, visible window, privileges (SeChangeNotify only), low integrity, parent-process/named-pipe/SCM/clipboard/junction/network/desktop denials, Job-limit distinction. Docs: `docs/APPCONTAINER_ISOLATION.md`, `docs/PHASE2_ISOLATION_ACCEPTANCE.md` |
+| T2.1 AppContainer hardening + adversarial | **measured boundary complete; broader T2.1 partial** | `tests/windows/appcontainer.test.ts` **5/5** opt-in: token/SID, capability, visible window, privileges (SeChangeNotify only), low integrity, parent-process/named-pipe/SCM/clipboard/junction/network/desktop denials, Job-limit distinction. Docs: `docs/APPCONTAINER_ISOLATION.md`, `docs/PHASE2_ISOLATION_ACCEPTANCE.md`. Still missing: Open/Save dialog, COM/handle duplication, compromised authorized app, private desktop, AppContainer-in-RDS-VM |
 | T2.2 AppLocker in the VM | **complete (lab, evaluation)** | path-rule policy Enforced; allowed `whoami.exe` ran as `labuser1`, denied copy blocked (1260, event 8004); previous policy restored; denied runs after reboot. Evidence: `.data/windows-lab/evidence/phase2-applocker-2026-12-07.json`, `phase2-applocker-postreboot-2026-12-07.json`; scripts committed |
 | T2.3 local-account separation | **lab evidence; product still absent** | `phase2-local-account.ps1`: both users non-admin, medium integrity, no dangerous privileges, cross-profile read/write/delete denied, System32 write denied → `LOCAL_ACCOUNT_PASS`. AUTH-008 stays DISCOVERED (no portal/vault/launch-as-user) |
 | T2.4 RDS VM adversarial acceptance | **partial** | local-account and AppLocker adversarial tests ran on the Server 2022 RDS VM; AppContainer-in-VM was not run because the VM has no packaged agent/Node runtime. The AppContainer tests ran on the Windows 11 host. No claim of RDS-session AppContainer isolation |

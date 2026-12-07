@@ -3,7 +3,14 @@
 Plan: the phased execution order for all 38 open matrix rows is
 `docs/PARITY_EXECUTION_PLAN_FA.md` (2026-12-07).
 
-Updated: 2026-12-06 (Asia/Tehran)
+Updated: 2026-12-07 (Asia/Tehran)
+
+## Phase 2 — isolation lab (2026-12-07): TESTED (lab), not parity
+
+- AppContainer adversarial suite **5/5** on Windows 11: only `SeChangeNotifyPrivilege`, low integrity, parent process/named pipe/SCM/clipboard/junction/network/desktop denied. The Job active-process limit (production default 4), not AppContainer alone, is the child-process boundary. Evidence: `docs/PHASE2_ISOLATION_ACCEPTANCE.md`, commit `da0765d`.
+- AppLocker in `NP-LAB-BASE`: path-rule policy Enforced; as standard user `labuser1` the allowed binary ran and the denied copy was blocked (event 8004); empty policy restored and the denied binary ran after reboot. In-place rollback needs a reboot; the built-in Administrator is exempt.
+- Local-account separation: `labuser1`/`labuser2` non-admin, medium integrity, no dangerous privileges; cross-profile read/write/delete and System32 write denied (`LOCAL_ACCOUNT_PASS`).
+- VM restored to `clean-os` and left Off; host free 3.32 GB. **Not done:** private desktop/per-user worker, production AppLocker/WDAC, product launch-as-user/credential vault (AUTH-008), AppContainer-in-RDS-VM, COM/Open-Save escape tests, LocalSystem service ACL audit.
 
 ## Phase S — Session shadowing (SES-007): TESTED (2026-12-06)
 

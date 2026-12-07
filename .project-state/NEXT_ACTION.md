@@ -1,5 +1,22 @@
 # Next executable action
 
+## Phase 2 isolation pass (2026-12-07)
+
+- AppContainer adversarial suite **5/5**: only SeChangeNotify, low integrity,
+  parent process/named pipe/SCM/clipboard/junction/network/desktop denied; the
+  Job active-process limit (not AppContainer alone) is the child-process
+  boundary. Evidence: `docs/APPCONTAINER_ISOLATION.md`,
+  `docs/PHASE2_ISOLATION_ACCEPTANCE.md`, commit `da0765d`.
+- AppLocker in `NP-LAB-BASE`: path-rule policy Enforced; as `labuser1` the
+  allowed binary ran and the denied copy was blocked (event 8004); empty policy
+  restored and the denied binary ran after reboot. Local-account separation:
+  both users non-admin/medium integrity/no dangerous privileges; cross-profile
+  read/write/delete and System32 write denied. VM restored to `clean-os`, Off.
+- Next executable: T3.1 per-user session worker (P-041); product AUTH-008
+  launch-as-user/credential vault remains BLOCKED (no UI/vault/worker);
+  AppContainer-in-RDS-VM needs a packaged agent; LocalSystem service config-ACL
+  audit remains. Do not move ENF-004/ENF-006 to VERIFIED.
+
 ## Program plan (2026-12-07)
 
 - Full phased plan for all 38 open matrix rows: `docs/PARITY_EXECUTION_PLAN_FA.md`
