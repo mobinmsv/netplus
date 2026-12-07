@@ -35,6 +35,25 @@ function envValue(key: string): string | undefined {
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? envValue("SEED_ADMIN_EMAIL") ?? "admin@netplus.local";
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? envValue("SEED_ADMIN_PASSWORD");
 
+const FRAME_JPEG = readFileSync(join(process.cwd(), "tests/e2e/fixtures/remoteapp-frame.jpg"));
+
+function frameBuffer(width: number, height: number): Buffer {
+  const header = Buffer.from(
+    JSON.stringify({
+      type: "frame",
+      seq: 1,
+      width,
+      height,
+      format: "jpeg",
+      capturedAt: Date.now(),
+      sessionId: "a11y-probe",
+    }),
+  );
+  const prefix = Buffer.alloc(4);
+  prefix.writeUInt32BE(header.length, 0);
+  return Buffer.concat([prefix, header, FRAME_JPEG]);
+}
+
 test.skip(!ADMIN_PASSWORD, "Set E2E_ADMIN_PASSWORD (or a local .env SEED_ADMIN_PASSWORD) to run the accessibility E2E against a seeded API.");
 // Axe scans are CPU-heavy and screenshots/JSON attachments already preserve
 // failure evidence; skip traces so the long route sweep does not race its own
@@ -243,9 +262,26 @@ test("session keyboard capture is limited to the focused canvas and Escape relea
   });
 
   // A syntactically valid but unknown session id renders the real SessionPage
-  // shell (RemoteApp desktop, focusable canvas, error overlay) without needing
-  // a live Windows host. Remote input delivery itself is manual evidence.
-  await page.goto("/session/00000000-0000-4000-8000-000000000000?title=A11y%20probe&kind=application");
+  // shell. The canvas stays hidden until a real frame arrives, so this probe
+  // supplies an authenticated mock WebSocket that emits a real 1x1 JPEG frame;
+  // all keyboard assertions below stay unchanged.
+  const sessionId = "00000000-0000-4000-8000-000000000000";
+  await page.context().route(`**/api/v1/portal/sessions/${sessionId}/reconnect`, (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ wsToken: "a11y-token" }) }),
+  );
+  await page.context().routeWebSocket(new RegExp(`/ws/session/${sessionId}$`), (socket) => {
+    socket.send(
+      JSON.stringify({
+        type: "ready",
+        sessionId,
+        width: 800,
+        height: 600,
+        transport: "websocket-frames",
+      }),
+    );
+    setTimeout(() => socket.send(frameBuffer(800, 600)), 80);
+  });
+  await page.goto(`/session/${sessionId}?title=A11y%20probe&kind=application`);
   const canvas = page.locator("canvas");
   await expect(canvas).toBeVisible();
   await expect(page.getByTestId("remoteapp-desktop")).toBeVisible();
@@ -271,9 +307,15 @@ test("session keyboard capture is limited to the focused canvas and Escape relea
     }
     if (current.name) reached.push(current.name);
   }
-  for (const name of ["نوار عنوان پنجره", "چیدمان پنجره", "کوچک کردن پنجره", "بزرگ کردن پنجره", "بستن برنامه و پایان نشست"]) {
+  for (const name of ["نوار عنوان پنجره", "چیدمان پنجره", "کوچک کردن پنجره", "بستن برنامه و پایان نشست"]) {
     expect(reached, `Window control «${name}» must be reachable by Tab`).toContain(name);
   }
+  // New sessions open edge-to-edge, so the same button is labelled "restore";
+  // it must still be reachable and expose the maximize/restore action.
+  expect(
+    reached.includes("بزرگ کردن پنجره") || reached.includes("بازگردانی اندازه‌ی پنجره"),
+    "The maximize/restore control must be reachable by Tab",
+  ).toBe(true);
   expect(canvasReachedByTab, "Tab eventually reaches the remote canvas").toBe(true);
   await expect(canvas).toBeFocused();
   await expectFocusVisible(page, canvas, "Remote canvas");

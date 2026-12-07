@@ -108,10 +108,11 @@ const MIN_HEIGHT = 300;
 const SNAP_EDGE = 22;
 const REMOTE_TOLERANCE = 8;
 const RESIZE_GRACE_MS = 2_500;
-// The shell must never fight a user-initiated resize. Automatic fit-to-frame is
-// disabled; a fixed-size app may letterbox, but the user's chosen window size
-// is preserved and pointer mapping still clamps to the remote frame.
-const AUTO_FIT_TO_FRAME = false;
+// Automatic fit-to-frame only runs on initial launch, before the user has
+// adjusted the window, and is skipped while a resize is in flight. This keeps
+// fixed-size applications free of letterboxing without ever fighting a
+// user-chosen window size.
+const AUTO_FIT_TO_FRAME = true;
 
 const COPY = {
   fa: {
@@ -425,6 +426,7 @@ export function RemoteAppDesktop({
   // user has touched the window.
   const userAdjustedRef = React.useRef(false);
   const initialFitDoneRef = React.useRef(false);
+  const autoFitDoneRef = React.useRef(false);
   const remoteWindowStateRef = React.useRef<RemoteWindowState | null>(null);
   const nativeMaximizedRef = React.useRef(false);
   remoteWindowStateRef.current = remoteWindowState;
@@ -472,7 +474,7 @@ export function RemoteAppDesktop({
             Math.round(frameHeight / (dpr * scale)) +
             TITLEBAR_HEIGHT +
             FRAME_BORDER * 2 +
-            CONTENT_FRAME,
+            CONTENT_FRAME * 2,
         },
         work,
       );
@@ -488,6 +490,7 @@ export function RemoteAppDesktop({
       setGeometry(fitted);
       setFixedSize(true);
       initialFitDoneRef.current = true;
+      autoFitDoneRef.current = true;
       announce(copy.adaptedLive);
     },
     [announce, copy.adaptedLive, workArea],
@@ -508,7 +511,7 @@ export function RemoteAppDesktop({
       const stored = readStored(storageKey);
       // New sessions open edge-to-edge. Users can still restore to the saved
       // normal rectangle; this avoids a small floating window on first launch.
-      const storedMode = parseMode(stored?.mode) ?? "normal";
+      const storedMode = parseMode(stored?.mode) ?? "maximized";
       const storedRectCandidate = isFiniteRect(stored?.rect) ? clampRect(stored.rect, work) : null;
       const storedNormal = isFiniteRect(stored?.normalRect)
         ? clampRect(stored.normalRect, work)
@@ -731,7 +734,7 @@ export function RemoteAppDesktop({
   React.useEffect(() => {
     if (!connected || !ready || minimized) return;
     if (!AUTO_FIT_TO_FRAME) return;
-    if (userAdjustedRef.current || initialFitDoneRef.current) return;
+    if (userAdjustedRef.current || autoFitDoneRef.current) return;
     if (frame.width < 32 || frame.height < 32) return;
     const content = contentRef.current;
     if (!content) return;
@@ -1255,6 +1258,128 @@ export function RemoteAppDesktop({
           <h2 id="remoteapp-window-title" className="sr-only">{appName}</h2>
           <div id="remoteapp-window-help" className="sr-only">
             {copy.titlebarHint}
+          </div>
+          <div
+            className="remoteapp-titlebar"
+            data-testid="remoteapp-titlebar"
+            role="group"
+            aria-label={copy.titlebar}
+            tabIndex={0}
+            onPointerDown={startDrag}
+            onPointerMove={moveDrag}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            onDoubleClick={(event) => {
+              if (event.target instanceof Element && event.target.closest("button")) return;
+              if (modeRef.current === "maximized") restoreWindow();
+              else maximizeWindow();
+            }}
+            onKeyDown={moveWithKeyboard}
+          >
+            <AppIcon
+              icon={appIcon}
+              name={appName}
+              category={appCategory}
+              size="sm"
+              className="size-4 rounded-[4px] border-0 text-[9px]"
+            />
+            <span className="truncate text-xs font-medium">{appName}</span>
+            {titlebarBadge && (
+              <span className="rounded-full bg-accent px-2 py-0.5 text-[10px] text-muted-foreground">
+                {titlebarBadge}
+              </span>
+            )}
+            <div className="remoteapp-titlebar-controls ms-auto flex items-center gap-1">
+              <div className="relative">
+                <button
+                  ref={snapButtonRef}
+                  type="button"
+                  data-window-control
+                  className="remoteapp-titlebar-button"
+                  aria-label={copy.snapMenu}
+                  aria-haspopup="menu"
+                  aria-expanded={snapOpen}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setSnapOpen((open) => !open);
+                    setStartOpen(false);
+                  }}
+                >
+                  <Grid2X2 className="size-3.5" aria-hidden="true" />
+                </button>
+                {snapOpen && (
+                  <div
+                    ref={snapPanelRef}
+                    role="menu"
+                    aria-label={copy.snapMenu}
+                    className="remoteapp-popover end-0 top-8 w-44"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="remoteapp-popover-item"
+                      onClick={() => applySnap("snapped-left")}
+                    >
+                      <PanelLeft className="size-4" aria-hidden="true" />
+                      {copy.snapLeft}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="remoteapp-popover-item"
+                      onClick={() => applySnap("snapped-right")}
+                    >
+                      <PanelRight className="size-4" aria-hidden="true" />
+                      {copy.snapRight}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="remoteapp-popover-item"
+                      onClick={() => applySnap("maximized")}
+                    >
+                      <Maximize2 className="size-4" aria-hidden="true" />
+                      {copy.snapMax}
+                    </button>
+                  </div>
+                )}
+              </div>
+              {!nativeWindowControls && (
+                <button
+                  type="button"
+                  data-window-control
+                  className="remoteapp-titlebar-button"
+                  aria-label={copy.minimize}
+                  onClick={minimizeWindow}
+                >
+                  <Minus className="size-3.5" aria-hidden="true" />
+                </button>
+              )}
+              <button
+                type="button"
+                data-window-control
+                className="remoteapp-titlebar-button"
+                aria-label={mode === "maximized" ? copy.restore : copy.maximize}
+                onClick={maximizeWindow}
+              >
+                {mode === "maximized" ? (
+                  <Minimize2 className="size-3.5" aria-hidden="true" />
+                ) : (
+                  <Maximize2 className="size-3.5" aria-hidden="true" />
+                )}
+              </button>
+              {!nativeWindowControls && (
+                <button
+                  type="button"
+                  data-window-control
+                  className="remoteapp-titlebar-button remoteapp-titlebar-button--close"
+                  aria-label={copy.close}
+                  onClick={onExit}
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
           </div>
           <div ref={contentRef} className="remoteapp-content" data-testid="remoteapp-content">
             {children}

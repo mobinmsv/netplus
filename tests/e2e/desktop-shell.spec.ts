@@ -350,11 +350,15 @@ test("application session renders an accessible RemoteApp desktop with working w
   // Placement is remembered per published application.
   await page.waitForTimeout(350);
   const stored = await page.evaluate(() => {
-    const raw = localStorage.getItem("np.remoteapp.window.v2.app1");
-    return raw ? (JSON.parse(raw) as { mode?: string; rect?: { width: number; height: number } }) : null;
+    const key = Object.keys(localStorage).find(
+      (entry) => entry.startsWith("np.remoteapp.window.") && entry.endsWith(".app1"),
+    );
+    const raw = key ? localStorage.getItem(key) : null;
+    return { key, value: raw ? (JSON.parse(raw) as { mode?: string; rect?: { width: number; height: number } }) : null };
   });
-  expect(stored?.mode).toBe("normal");
-  expect(stored?.rect?.width).toBeGreaterThan(300);
+  expect(stored.key, "window placement is stored under an app-scoped key").toBeTruthy();
+  expect(stored.value?.mode).toBe("normal");
+  expect(stored.value?.rect?.width).toBeGreaterThan(300);
   const storedBox = await window.boundingBox();
 
   await page.reload();
@@ -368,7 +372,11 @@ test("application session renders an accessible RemoteApp desktop with working w
   expect(await page.evaluate(() => document.documentElement.dir)).toBe("ltr");
 
   // Reset to the first-use placement for clean evidence screenshots.
-  await page.evaluate(() => localStorage.removeItem("np.remoteapp.window.v2.app1"));
+  await page.evaluate(() => {
+    for (const entry of Object.keys(localStorage)) {
+      if (entry.startsWith("np.remoteapp.window.") && entry.endsWith(".app1")) localStorage.removeItem(entry);
+    }
+  });
   await page.reload();
   await expect(page.getByTestId("remoteapp-window")).toBeVisible();
   await expect(page.getByTestId("remoteapp-titlebar")).toContainText("Demo App");
@@ -415,7 +423,8 @@ test("fixed-size application fits the shell to the real frame instead of leaving
 
   const windowBox = await window.boundingBox();
   expect(Math.abs((windowBox?.width ?? 0) - 640 - 18)).toBeLessThanOrEqual(2);
-  expect(Math.abs((windowBox?.height ?? 0) - 480 - 46)).toBeLessThanOrEqual(2);
+  // 36 px titlebar + 1 px borders + 8 px clear frame on all four sides.
+  expect(Math.abs((windowBox?.height ?? 0) - 480 - 54)).toBeLessThanOrEqual(2);
   expect(windowBox?.height ?? 0).toBeLessThan(752);
   await page.screenshot({ path: "test-results/remoteapp-fixed-size.png", fullPage: false });
 });
@@ -471,7 +480,7 @@ test("a frame that settles at a different aspect ratio is fitted instead of lett
   });
   await page.addInitScript(() => {
     localStorage.setItem(
-      "np.remoteapp.window.v2.app1",
+      "np.remoteapp.window.v3.app1",
       JSON.stringify({
         mode: "normal",
         rect: { x: 20, y: 20, width: 420, height: 360 },
