@@ -1,12 +1,23 @@
 # Next executable action
 
+## Phase 5 — media/devices (2026-12-07, partial)
+
+- Delivered: WebRTC LAN VP8 bridge (real Chromium 5 frames/15,794 bytes), host webcam preview (3 distinct 640×480 frames), host audio loopback (non-silent), print-to-PDF (6,238-byte real PDF), secure shared folders (10 integration + 8 policy tests), media/print policy hardening.
+- Evidence: `docs/PHASE5_MEDIA_DEVICES.md`, `docs/WEBRTC_TRANSPORT.md`, `docs/HOST_MEDIA.md`, `docs/PRINT_TO_PDF.md`, `docs/SHARED_FOLDERS.md`, `docs/evidence/phase5-media-2026-12-07/`.
+- Next executable:
+  1. Browser E2E of the full SessionPage webcam/audio/print UI and microphone capture (the current Chromium proof uses the probe page).
+  2. TURN/coturn free lab (WSL/pion) + relay candidate/selected-pair evidence; no paid TURN.
+  3. Signed virtual camera/microphone driver (E2) and arbitrary app print driver (E2) remain external/blocked.
+  4. Full `pnpm test` regression and, if needed, WebRTC multi-session/codec benchmark (PERF-003).
+- Do not claim WAN/multi-user media, app-level device redirection, drive mapping or RDP/TSplus parity.
+
 ## Phase 4 — compatibility / RDS / benchmark (2026-12-07, partial)
 
-- **MSI lifecycle matrix:** ran on the Server 2022 eval VM (`NP-LAB-BASE`) with
-  x64 0.1.0/0.1.1. Read the result from
-  `.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07.json` and record it
-  in `docs/PHASE4_COMPATIBILITY_BENCHMARK.md`. A pass proves installer lifecycle
-  on Server 2022, not agent capture or multi-user isolation.
+- **MSI lifecycle matrix:** PASS on the Server 2022 eval VM (`NP-LAB-BASE`) with
+  x64 0.1.0/0.1.1; green JSON `ok=true` at
+  `.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07-green.json` (committed
+  `docs/evidence/phase4-msi-matrix-2026-12-07-green.json`). The VM is cleanly Off.
+  The earlier bullet below is historical.
 - **Agent on Server:** NOT RUN. The guest has 1 GiB (~139 MB free) and no Node;
   the API is loopback-only. To proceed: stop the VM, raise it to 2 GB startup
   (min 1.5, max 3), ensure host free RAM ≥2.5 GB, run the agent/API reachable on

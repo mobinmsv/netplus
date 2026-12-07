@@ -31,6 +31,7 @@ import { registerAdminSessionRoutes } from "./routes/admin-sessions.js";
 import { registerFileTransferRoutes } from "./routes/file-transfers.js";
 import { registerSharedFolderRoutes } from "./routes/shared-folders.js";
 import { registerPrintRoutes } from "./routes/print-jobs.js";
+import { stopAllWebRtc } from "./transport/webrtc/registry.js";
 import { registerAuditRoutes } from "./routes/audit.js";
 import { registerNotificationRoutes } from "./routes/notifications.js";
 import type { NotificationTransport } from "./services/notifications.js";
@@ -296,6 +297,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
     clearInterval(sweeper);
     clearInterval(transferSweeper);
     clearInterval(sharedSweeper);
+    stopAllWebRtc();
     hub.shutdown();
     if (ownsDb) await db.end();
   });

@@ -174,6 +174,28 @@ export type CaptureSource = "wgc" | "window" | "desktop" | "composited-screen";
 /** Host media channels delivered over the authenticated session socket. */
 export type MediaChannel = "webcam" | "audio";
 
+/** ICE configuration is produced server-side; no static TURN secret in the browser. */
+export interface WebRtcIceServer {
+  urls: string | string[];
+  username?: string;
+  credential?: string;
+}
+
+export interface WebRtcAvailability {
+  available: boolean;
+  iceServers: WebRtcIceServer[];
+  codec: "VP8";
+  maxWidth: number;
+  maxHeight: number;
+  maxFps: number;
+}
+
+export interface WebRtcCandidate {
+  candidate: string;
+  sdpMid?: string | null;
+  sdpMLineIndex?: number | null;
+}
+
 /** Effective session policy exposed to the owner UI (deny-by-default server). */
 export interface SessionMediaPolicy {
   printing: boolean;
@@ -323,6 +345,9 @@ export type ClientToServer =
   | { type: "mic.start" }
   | { type: "mic.stop" }
   | { type: "mic.chunk"; seq: number; sampleRate: number; channels: number; data: string }
+  | { type: "webrtc.offer"; sdp: string }
+  | { type: "webrtc.ice"; candidate: WebRtcCandidate }
+  | { type: "webrtc.stop" }
   | { type: "clipboard.set"; text: string }
   | { type: "clipboard.read" }
   | { type: "clipboard.files.paste"; transferIds: string[] }
@@ -346,7 +371,12 @@ export type ServerToClient =
       expiresAt?: string;
       /** Effective media policy for the owner UI; the server still enforces it. */
       policy?: SessionMediaPolicy;
+      /** Present only when the product media bridge is enabled and available. */
+      webrtc?: WebRtcAvailability;
     }
+  | { type: "webrtc.answer"; sdp: string }
+  | { type: "webrtc.ice"; candidate: WebRtcCandidate }
+  | { type: "webrtc.state"; state: "connecting" | "connected" | "failed" | "closed"; reason?: string }
   | { type: "media.state"; channel: MediaChannel; state: "starting" | "active" | "stopped" | "failed"; device?: string; width?: number; height?: number; sampleRate?: number; channels?: number; code?: string }
   | { type: "mic.state"; state: "starting" | "active" | "stopped" | "failed"; code?: string }
   | { type: "status"; status: string; reason?: string }

@@ -1,7 +1,11 @@
 /**
- * WebRTC transport placeholder.
+ * WebRTC transport descriptor facade.
  *
- * Verified reality (2026-12-02, `tools/webrtc-poc`):
+ * The product media path is the session-gateway bridge in this directory
+ * (`bridge.ts` / `registry.ts`); this class is retained for the transport
+ * registry and intentionally refuses direct start. It is not the media path.
+ *
+ * Verified reality (2026-12-02/07):
  *   - a real RTCPeerConnection works between Chromium and Node on this host
  *   - ICE + STUN + DTLS connect, a 640x360 video track is decoded by Chromium
  *     at 12-15 fps with 46-61 ms p50 glass-to-glass latency, and a data channel
@@ -52,8 +56,8 @@ export class WebRtcTransport implements SessionTransport {
   async start(_context: TransportContext): Promise<void> {
     this.#state = "failed";
     throw new TransportUnavailableError(
-      "webrtc_not_integrated",
-      "WebRTC is proven only in tools/webrtc-poc (Chromium <-> Node). The host agent has no video encoder/RTP path and no media bridge exists in the API. See research/transports/WEBRTC_POC_RESULTS.md.",
+      "webrtc_requires_session_gateway",
+      "WebRTC is served by the authenticated session WS bridge (WEBRTC_ENABLED=1), not by this transport facade. See docs/WEBRTC_TRANSPORT.md.",
     );
   }
 

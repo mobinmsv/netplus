@@ -27,7 +27,7 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 
 ### B-03 — Native WebRTC transport
 - Requires native media stack (encoder/packetizer, ICE/STUN/TURN, codec compatibility), a test network matrix and Windows host capacity.
-- **2026-12-07:** the earlier POC is still the only WebRTC evidence; a product API media-bridge design exists (real agent frames -> I420/VP8, authenticated signaling on the session socket, default-off, WS fallback) but is **not implemented**. No TURN/coturn or WAN path; no benchmark claim against RDP or TSplus.
+- **2026-12-07 product slice:** the API bridge is implemented and default-off (`WEBRTC_ENABLED=1`): real host screen JPEGs -> I420 -> VP8 via `@roamhq/wrtc`, signaling on the owner-only authenticated session WS, WS canvas fallback. A real Chromium probe decoded 4 frames/14,250 bytes from a real app; Node/libwebrtc decoded 11 frames. **Still BLOCKED:** TURN/coturn/TLS, WAN NAT traversal, >2 bridges, 960×540/15fps software VP8, audio/mic/webcam over WebRTC, recording/observer media, data-channel input, cross-browser matrix and a codec benchmark (PERF-003). No parity claim.
 
 ### B-04 — Remote printing / virtual printer
 - Requires a signed virtual printer driver or a validated PDF pipeline plus a real application print test.

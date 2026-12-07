@@ -5,6 +5,19 @@ Plan: the phased execution order for all 38 open matrix rows is
 
 Updated: 2026-12-07 (Asia/Tehran)
 
+## Phase 5 — media and devices (2026-12-07): PARTIAL, lab-verified
+
+- **WebRTC LAN bridge:** owner-only session WS signaling; real agent screen JPEG → I420 → VP8 (`@roamhq/wrtc`) in the API; Chromium `<video>` overlay + WS canvas fallback; default off (`WEBRTC_ENABLED=1`). Real Chromium probe decoded **5 VP8 frames/15,794 bytes/412px**; Node libwebrtc decoded 11 frames/14,562 bytes. No TURN/WAN, >2 bridges, audio/webcam over WebRTC, data-channel input or cross-browser matrix.
+- **Host webcam preview:** in-box DirectShow/AVICap32 helper; real HP camera delivered **3 distinct 640×480 frames**; owner-only, no recording. Preview only, no virtual camera.
+- **Host audio output:** WASAPI loopback via vendored MIT NAudio 2.2.1; real host WAV captured and delivered owner-only (combined run 5 non-silent chunks/122,880 bytes; earlier 86 chunks/2.15 MB). Whole-system mix, not per-app; browser AudioWorklet typechecked.
+- **Microphone monitor:** browser getUserMedia → PCM16 → agent render helper → host speakers; not an application microphone (signed driver blocked).
+- **Print to PDF:** session-view JPEG → Microsoft Print to PDF via real Windows spooler → existing one-time transfer → inline PDF; combined run **6,238-byte PDF**, producer Microsoft: Print To PDF. Not an app print dialog/virtual printer.
+- **Secure shared folders:** persistent org-scoped blob store with ACL/grants/admin override, transactional quota, chunked upload/resume, preview/rename/soft delete/audit; 10 integration + 8 policy tests; browser dialog built/typechecked.
+- **Policy fix:** empty assignment overrides no longer inject false defaults and silently deny allowed webcam/audio/mic (regression tests). All media/printing default false and are server-enforced.
+- **Verification:** combined real smoke PASS (API+agent+Chromium: webcam/audio/print/WebRTC/screen/input/cleanup); `pnpm typecheck` green; web build green; targeted 45 tests pass. Full suite not yet rerun.
+- **Still blocked:** TURN/coturn/WAN, virtual camera/mic drivers, arbitrary application print, drive-letter/WebDAV shared folders, browser E2E of the full media UI/microphone, multi-session media/codec benchmark.
+
+
 ## Phase 4 — compatibility / RDS / benchmark (2026-12-07): PARTIAL / BLOCKED
 
 - **Environment inventory VERIFIED:** only the official Server 2022 Evaluation ISO is available (Standard/Datacenter, Core/Desktop Experience; index 2 installed in `NP-LAB-BASE`); no Server 2025 or licensed media. Host 8 GB, VM 1.5/1.0/3.0 GB dynamic, guest ~1–1.5 GiB during the matrix; the VM is now Off.

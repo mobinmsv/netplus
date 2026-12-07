@@ -34,6 +34,8 @@ export interface TestServer {
 export interface TestServerOptions {
   /** Runs before app.listen so integration tests can add route plugins. */
   beforeListen?: (deps: { app: FastifyInstance; db: Db; config: RuntimeConfig; hub: AgentHub }) => Promise<void>;
+  /** Fixed port (and matching PUBLIC_ORIGIN) for browser/WebSocket E2E. */
+  listenPort?: number;
   /** Inject a fake notification transport instead of SMTP/webhook. */
   notificationTransport?: NotificationTransport;
   notificationStartMonitor?: boolean;
@@ -71,7 +73,7 @@ export async function createTestServer(extraEnv: NodeJS.ProcessEnv = {}, options
     NODE_ENV: "test",
     PORT: "8080",
     HOST: "127.0.0.1",
-    PUBLIC_ORIGIN: "http://127.0.0.1:5173",
+    PUBLIC_ORIGIN: options.listenPort ? `http://127.0.0.1:${options.listenPort}` : "http://127.0.0.1:5173",
     DATABASE_URL: TEST_DB,
     SESSION_TTL_HOURS: "12",
     SESSION_SECRET: `test-session-secret-${randomUUID()}`,
@@ -109,7 +111,7 @@ export async function createTestServer(extraEnv: NodeJS.ProcessEnv = {}, options
     directoryAdapterFactory: options.directoryAdapterFactory,
   });
   if (options.beforeListen) await options.beforeListen({ app, db, config, hub });
-  await app.listen({ port: 0, host: "127.0.0.1" });
+  await app.listen({ port: options.listenPort ?? 0, host: "127.0.0.1" });
   const address = app.server.address();
   if (!address || typeof address === "string") throw new Error("Test server did not expose a TCP address");
   const baseUrl = `http://127.0.0.1:${address.port}`;

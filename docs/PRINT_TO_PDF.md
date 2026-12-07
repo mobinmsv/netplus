@@ -24,7 +24,7 @@ dialog.
 `docs/evidence/phase5-media-2026-12-07/result.json` records a real disposable
 API + real Windows agent + real session:
 
-- print request completed; PDF **6,223 bytes**;
+- print request completed; PDF **6,238 bytes**;
 - magic `%PDF-`;
 - `pdfinfo`: Title `NetPlus smoke print`, Producer
   `Microsoft: Print To PDF`;

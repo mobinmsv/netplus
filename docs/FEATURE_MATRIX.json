@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T12:50:59+03:30",
+  "generatedAt": "2026-12-07T13:47:22+03:30",
   "referenceProduct": "TSplus Remote Access",
   "referenceVersion": "19.50.0.0 (docs v19)",
   "securityReference": "TSplus Advanced Security 7.5.0.0",
@@ -8,18 +8,18 @@
     "total": 129,
     "byStatus": {
       "VERIFIED": 20,
-      "BLOCKED": 16,
-      "TESTED": 48,
+      "BLOCKED": 15,
+      "TESTED": 49,
       "DISCOVERED": 1,
       "IN_PROGRESS": 16,
       "IMPLEMENTED": 27,
       "NOT_APPLICABLE": 1
     },
     "verified": 20,
-    "tested": 48,
+    "tested": 49,
     "implemented": 27,
-    "blocked": 16,
-    "verifiedOrTestedPercent": 52.7
+    "blocked": 15,
+    "verifiedOrTestedPercent": 53.5
   },
   "features": [
     {
@@ -1327,20 +1327,20 @@
       "referenceProduct": "TSplus Remote Access",
       "referenceEdition": "Trial/Enterprise (documented)",
       "referenceVersion": "19.50.0.0 (docs v19)",
-      "evidence": "",
+      "evidence": "docs/WEBRTC_TRANSPORT.md; docs/evidence/phase5-media-2026-12-07/result.json; webrtc-browser.png",
       "feature": "Native WebRTC media/input transport",
       "priority": "P1",
       "spec": "009-webrtc-transport",
-      "module": "",
-      "status": "BLOCKED",
+      "module": "apps/api/src/transport/webrtc/i420.ts; bridge.ts; registry.ts; wrtc-peer.ts; apps/api/src/ws/gateway.ts; apps/web/src/lib/webrtc.ts; apps/web/src/pages/SessionPage.tsx",
+      "status": "TESTED",
       "unitTest": "",
-      "integrationTest": "",
+      "integrationTest": "tests/windows/real-agent-smoke.test.ts (opt-in, WEBRTC_ENABLED=1, NETPLUS_REAL_WEBRTC_BROWSER=1)",
       "e2eTest": "",
       "securityTest": "",
-      "acceptance": "",
-      "limitations": "Not implemented",
+      "acceptance": "2026-12-07: a real Chromium probe on the owner-only authenticated session socket negotiated VP8 with the API bridge and decoded real host-app frames (5 frames, 15,794 bytes, videoWidth=412); the Node libwebrtc peer also decoded 11 frames/14,562 bytes. SDP/ICE stay on the existing WS; the canvas fallback remains.",
+      "limitations": "LAN/same-host only; no coturn/TURN/TLS or WAN NAT traversal; max 2 bridges, 960x540/15 fps software VP8; no audio/mic/webcam over WebRTC, no recording/observer media, no data-channel input, no Chromium/Firefox/Safari matrix; JPEG is still sent over WS for fallback so bandwidth is not reduced",
       "blocker": "B-03",
-      "parity": "Missing"
+      "parity": "LAN media path; WAN/multi-session blocked"
     },
     {
       "id": "TR-006",
@@ -2298,7 +2298,7 @@
       "integrationTest": "tests/windows/real-agent-smoke.test.ts (opt-in, NETPLUS_REAL_PRINT=1)",
       "e2eTest": "",
       "securityTest": "",
-      "acceptance": "2026-12-07 real disposable API+agent+session: the browser-view JPEG was rendered by Microsoft Print to PDF, delivered through the one-time transfer, and served inline as a 6,223-byte %PDF file (pdfinfo producer Microsoft: Print To PDF).",
+      "acceptance": "2026-12-07 real disposable API+agent+session: the browser-view JPEG was rendered by Microsoft Print to PDF, delivered through the one-time transfer, and served inline as a 6,238-byte %PDF file (pdfinfo producer Microsoft: Print To PDF).",
       "limitations": "Prints the session view screenshot, not an arbitrary application print dialog; no virtual printer/port monitor, queue, preview, cancel, copies/page range, Persian document layout, RDP printing or Ghostscript; helper unsigned",
       "blocker": "B-04",
       "parity": "Local screenshot PDF only"

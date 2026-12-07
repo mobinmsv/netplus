@@ -12,7 +12,7 @@ remains BLOCKED (E2).
 | Channel | Path | Evidence |
 |---|---|---|
 | **Host webcam preview** | `NetPlusWebcamCapture.exe` (in-box DirectShow/AVICap32) → length-prefixed JPEG on stdout → agent `WebcamSession` → owner-only binary frame (`channel:"webcam"`) → browser dialog canvas | `docs/evidence/phase5-media-2026-12-07/result.json` (`webcam.frames=3`, `distinct=3`, 640×480); `webcam-frame.jpg` |
-| **Host audio output** | `NetPlusAudioClient.exe --mode loopback` (WASAPI loopback, NAudio 2.2.1 MIT) → float32 PCM frames → agent `AudioCaptureSession` → owner-only `audio` binary header → browser `PcmPlayer` AudioWorklet | Same result: `audio.chunks=86`, `bytes=2,146,560`, `peakRms=0.115` while a real host WAV played |
+| **Host audio output** | `NetPlusAudioClient.exe --mode loopback` (WASAPI loopback, NAudio 2.2.1 MIT) → float32 PCM frames → agent `AudioCaptureSession` → owner-only `audio` binary header → browser `PcmPlayer` AudioWorklet | Same result: `audio.chunks` are non-silent (combined run: 5 chunks, 122,880 bytes, peak RMS 0.018; earlier run: 86 chunks, 2,146,560 bytes, peak RMS 0.115) while a real host WAV played |
 | **Browser microphone monitor** | `getUserMedia` → inline AudioWorklet chunker → PCM16 48 kHz mono → `mic.chunk` → agent `AudioRenderSession` → host speakers | Code + typecheck only; **not browser-E2E or audibly verified**. It is a monitor, not an app microphone. |
 | **Policy / consent** | `ApplicationPolicySchema.webcam|audio|microphone` default false, assignment overrides may only tighten, gateway and agent both enforce; owner-only binary delivery, observers never receive media; no recording | `tests/unit/access.test.ts`, real smoke, gateway code |
 

@@ -12,7 +12,7 @@
  * Usage: pnpm test:windows:disposable
  */
 import { spawn, spawnSync } from "node:child_process";
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createTestServer } from "../../tests/helpers/server.js";
 
@@ -22,7 +22,18 @@ const configPath = join(smokeRoot, "agent.json");
 const vitest = join(root, "node_modules", "vitest", "vitest.mjs");
 
 rmSync(smokeRoot, { recursive: true, force: true });
-const server = await createTestServer();
+const WEBRTC_BROWSER = process.env.NETPLUS_REAL_WEBRTC_BROWSER === "1";
+const browserPort = Number(process.env.NETPLUS_WEBRTC_BROWSER_PORT ?? "34123");
+const probePath = join(root, "scripts", "windows", "webrtc-probe.html");
+const server = await createTestServer({}, WEBRTC_BROWSER ? {
+  listenPort: browserPort,
+  beforeListen: async ({ app }) => {
+    app.get("/webrtc-probe", async (_req, reply) => {
+      reply.header("content-security-policy", "default-src 'none'; script-src 'unsafe-inline'; connect-src ws: wss:; media-src blob:; style-src 'unsafe-inline'");
+      return reply.type("text/html").send(readFileSync(probePath, "utf8"));
+    });
+  },
+} : {});
 console.log(`[disposable-smoke] disposable API ${server.baseUrl}`);
 let exitCode = 1;
 try {
@@ -75,4 +86,4 @@ try {
   rmSync(smokeRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   console.log("[disposable-smoke] disposable API closed and smoke agent config removed");
 }
-process.exitCode = exitCode;
+process.exit(exitCode);

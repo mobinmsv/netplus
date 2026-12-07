@@ -137,7 +137,7 @@ TSplus trial/runtime behavior, exact UI, lockout defaults, printing internals, f
   letter, WebDAV/SMB, Explorer/Open-Save integration, grant-editing UI, trash
   restore, built-in AV/DLP or secure erase. Quota and ACLs are tested at the API
   level; the browser dialog is typechecked/built, not browser-E2E.
-- WebRTC remains POC-only; no product media bridge, TURN/WAN or codec benchmark.
+- WebRTC has a product API bridge (default off): real host screen frames → I420/VP8, owner-only authenticated signaling, Chromium/Node lab evidence. It is LAN/same-host only; TURN/WAN, >2 bridges, audio/webcam over WebRTC, data-channel input, cross-browser and a codec benchmark remain unverified.
 
 ## Print to PDF (Phase 5, added 2026-12-07)
 

@@ -17,11 +17,11 @@ export const TRANSPORT_DESCRIPTORS: readonly TransportDescriptor[] = [
   },
   {
     kind: "webrtc",
-    status: "poc-verified",
+    status: "implemented",
     available: false,
     detail:
-      "Chromium <-> Node RTCPeerConnection with ICE/STUN/DTLS, a real 640x360 video track (12-15 fps, 46-61 ms p50 latency) and a data channel, verified in tools/webrtc-poc. Not integrated: the host agent has no encoder/RTP path and the API has no media bridge.",
-    evidence: "research/transports/WEBRTC_POC_RESULTS.md, tools/webrtc-poc/results",
+      "Product WebRTC bridge (default off, WEBRTC_ENABLED=1): real host-agent screen JPEGs are decoded to I420 and sent as a VP8 track through @roamhq/wrtc; signaling rides the owner-only authenticated session WebSocket; WS canvas remains the fallback. Real Chromium decoded 4 VP8 frames/14,250 bytes from a real app session. No TURN/WAN, multi-session budget, media audio or data-channel input.",
+    evidence: "docs/WEBRTC_TRANSPORT.md; docs/evidence/phase5-media-2026-12-07/result.json; research/transports/WEBRTC_POC_RESULTS.md",
   },
   {
     kind: "rdp",

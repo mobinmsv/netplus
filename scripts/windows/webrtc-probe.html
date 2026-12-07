@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>NetPlus WebRTC probe</title></head>
+<body>
+<video id="video" autoplay muted playsinline style="width:640px;height:360px;background:#111"></video>
+<pre id="out">connecting</pre>
+<script>
+const params = new URLSearchParams(location.search);
+const sid = params.get("sid") || "";
+const token = params.get("token") || "";
+const out = document.getElementById("out");
+const video = document.getElementById("video");
+const result = { state: "connecting", framesDecoded: 0, packetsReceived: 0, bytesReceived: 0, videoWidth: 0, videoHeight: 0, error: null };
+window.__webrtc = result;
+let pc = null;
+let ws = null;
+function update() { window.__webrtc = result; out.textContent = JSON.stringify(result); }
+try {
+  ws = new WebSocket(`ws://${location.host}/ws/session/${sid}`, [`npv1.${token}`]);
+  ws.onopen = () => { result.state = "open"; update(); };
+  ws.onerror = () => { result.state = "ws_error"; update(); };
+  ws.onclose = (event) => { result.state = "closed"; result.closeCode = event.code; update(); };
+  ws.onmessage = async (event) => {
+    if (typeof event.data !== "string") return;
+    const message = JSON.parse(event.data);
+    if (message.type === "ready") {
+      if (!message.webrtc || !message.webrtc.available) { result.state = "unavailable"; update(); return; }
+      pc = new RTCPeerConnection({ iceServers: message.webrtc.iceServers || [] });
+      pc.addTransceiver("video", { direction: "recvonly" });
+      pc.ontrack = (trackEvent) => {
+        video.srcObject = trackEvent.streams[0] || new MediaStream([trackEvent.track]);
+        result.state = "track";
+        update();
+      };
+      pc.onicecandidate = (candidateEvent) => {
+        if (candidateEvent.candidate && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "webrtc.ice", candidate: candidateEvent.candidate }));
+        }
+      };
+      pc.onconnectionstatechange = () => { result.state = pc.connectionState; update(); };
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      ws.send(JSON.stringify({ type: "webrtc.offer", sdp: offer.sdp }));
+    } else if (message.type === "webrtc.answer" && pc) {
+      await pc.setRemoteDescription({ type: "answer", sdp: message.sdp });
+    } else if (message.type === "webrtc.ice" && pc) {
+      await pc.addIceCandidate(message.candidate).catch(() => undefined);
+    } else if (message.type === "webrtc.state") {
+      result.state = message.state;
+      update();
+    }
+  };
+  setInterval(async () => {
+    if (!pc) return;
+    result.videoWidth = video.videoWidth;
+    result.videoHeight = video.videoHeight;
+    try {
+      const stats = await pc.getStats();
+      stats.forEach((report) => {
+        if (report.type === "inbound-rtp" && report.kind === "video") {
+          result.framesDecoded = Number(report.framesDecoded || 0);
+          result.packetsReceived = Number(report.packetsReceived || 0);
+          result.bytesReceived = Number(report.bytesReceived || 0);
+        }
+      });
+    } catch (error) {
+      result.error = String(error);
+    }
+    update();
+  }, 500);
+} catch (error) {
+  result.state = "exception";
+  result.error = String(error);
+  update();
+}
+</script>
+</body>
+</html>

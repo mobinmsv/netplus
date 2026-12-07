@@ -54,6 +54,7 @@ import {
 import { useI18n } from "../lib/i18n";
 import { fitFrame, mapPointerToRemote } from "../lib/remote-pointer";
 import { PcmPlayer, startMicCapture, type MicCapture } from "../lib/pcm-audio";
+import { startWebRtc, type WebRtcClient } from "../lib/webrtc";
 import { SessionFilesDialog } from "../components/SessionFilesDialog";
 import { RemoteAppDesktop } from "../components/RemoteAppDesktop";
 import type { PortalApplication } from "../lib/types";
@@ -277,6 +278,10 @@ export function SessionPage() {
   const [monitorBusy, setMonitorBusy] = React.useState(false);
   const [transport, setTransport] = React.useState("websocket-frames");
   const [mediaPolicy, setMediaPolicy] = React.useState<SessionMediaPolicy | null>(null);
+  const [webrtcState, setWebrtcState] = React.useState<"idle" | "connecting" | "connected" | "failed" | "closed">("idle");
+  const [webrtcActive, setWebrtcActive] = React.useState(false);
+  const webrtcVideoRef = React.useRef<HTMLVideoElement>(null);
+  const webrtcClientRef = React.useRef<WebRtcClient | null>(null);
   const [webcamOpen, setWebcamOpen] = React.useState(false);
   const [webcamState, setWebcamState] = React.useState<"idle" | "starting" | "active" | "stopped" | "failed">("idle");
   const [webcamError, setWebcamError] = React.useState<string | null>(null);
@@ -438,6 +443,30 @@ export function SessionPage() {
             endedRef.current = false;
             setTransport(message.transport);
             setMediaPolicy(message.policy ?? null);
+            webrtcClientRef.current?.stop();
+            webrtcClientRef.current = null;
+            setWebrtcActive(false);
+            setWebrtcState(message.webrtc?.available ? "connecting" : "idle");
+            if (message.webrtc?.available && webrtcVideoRef.current && socketRef.current) {
+              void startWebRtc({
+                socket: socketRef.current,
+                availability: message.webrtc,
+                video: webrtcVideoRef.current,
+                onState: (state) => {
+                  setWebrtcState(state);
+                  if (state === "connected") {
+                    setWebrtcActive(true);
+                    setTransport("webrtc");
+                  } else if (state === "failed" || state === "closed") {
+                    setWebrtcActive(false);
+                    setTransport("websocket-frames");
+                  }
+                },
+              }).then((client) => {
+                if (client) webrtcClientRef.current = client;
+                else setWebrtcState("failed");
+              }).catch(() => setWebrtcState("failed"));
+            }
             setStatus("connected");
             setError(null);
             setCursorVisible(false);
@@ -473,6 +502,19 @@ export function SessionPage() {
             setMicState(message.state);
             if (message.state === "failed") setMicError(message.code ?? "MIC_FAILED");
             if (message.state === "active") setMicError(null);
+          } else if (message.type === "webrtc.answer") {
+            webrtcClientRef.current?.handleAnswer(message.sdp);
+          } else if (message.type === "webrtc.ice") {
+            webrtcClientRef.current?.handleIce(message.candidate);
+          } else if (message.type === "webrtc.state") {
+            setWebrtcState(message.state);
+            if (message.state === "connected") {
+              setWebrtcActive(true);
+              setTransport("webrtc");
+            } else if (message.state === "failed" || message.state === "closed") {
+              setWebrtcActive(false);
+              setTransport("websocket-frames");
+            }
           } else if (message.type === "metrics") {
             setFps(Math.round(message.fps));
             setBandwidth(message.bandwidthBps);
@@ -580,6 +622,10 @@ export function SessionPage() {
     };
     socket.onclose = () => {
       window.clearInterval(pingTimer);
+      webrtcClientRef.current?.stop();
+      webrtcClientRef.current = null;
+      setWebrtcActive(false);
+      setWebrtcState("closed");
       if (stoppedRef.current || endedRef.current) return;
       const attempts = reconnectAttempts.current + 1;
       reconnectAttempts.current = attempts;
@@ -601,6 +647,8 @@ export function SessionPage() {
     void connect();
     return () => {
       stoppedRef.current = true;
+      webrtcClientRef.current?.stop();
+      webrtcClientRef.current = null;
       socketRef.current?.close(1000, "page_unmounted");
       const waiter = pasteWaiterRef.current;
       if (waiter) {
@@ -1283,11 +1331,19 @@ export function SessionPage() {
         className="relative max-h-full max-w-full"
         style={fit ? { width: `${fit.width}px`, height: `${fit.height}px` } : { width: "100%", height: "100%" }}
       >
+        <video
+          ref={webrtcVideoRef}
+          muted
+          playsInline
+          autoPlay
+          data-testid="webrtc-video"
+          className={`pointer-events-none absolute inset-0 z-10 h-full w-full object-contain transition-opacity ${webrtcActive ? "opacity-100" : "opacity-0"}`}
+        />
         <canvas
           ref={canvasRef}
           className={`remote-canvas h-full w-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand${
             status === "connected" && remoteWindowState !== "minimized" ? " remote-canvas--connected" : ""
-          }`}
+          }${webrtcActive ? " opacity-0" : ""}`}
           tabIndex={0}
           aria-label="سطح دسکتاپ یا برنامه‌ی ریموت"
           aria-describedby="remote-canvas-help"

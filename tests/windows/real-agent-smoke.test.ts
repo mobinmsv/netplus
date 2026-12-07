@@ -53,6 +53,8 @@ const EXPECT_INPUT_EFFECT = process.env.NETPLUS_REAL_EXPECT_INPUT_EFFECT === "1"
 const KEEP_EVIDENCE = process.env.NETPLUS_REAL_SMOKE_KEEP === "1";
 const MEDIA = process.env.NETPLUS_REAL_MEDIA === "1";
 const PRINT = process.env.NETPLUS_REAL_PRINT === "1";
+const WEBRTC = process.env.NETPLUS_REAL_WEBRTC === "1";
+const WEBRTC_BROWSER = process.env.NETPLUS_REAL_WEBRTC_BROWSER === "1";
 const ADMIN_MODE = Boolean(ADMIN_EMAIL && ADMIN_PASSWORD);
 const USER_MODE = Boolean(USER_EMAIL && USER_PASSWORD && EXISTING_APP_ID);
 
@@ -89,6 +91,11 @@ interface SmokeState {
   audioChunks: { bytes: number; rms: number }[];
   mediaPolicy: { webcam?: boolean; audio?: boolean; microphone?: boolean } | null;
   mediaStates: string[];
+  webrtcAvailable: boolean;
+  webrtcAnswer: string | null;
+  webrtcCandidates: { candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null }[];
+  webrtcStates: string[];
+  webrtcResult: { framesDecoded: number; packetsReceived: number; bytesReceived: number } | null;
   endedReason: string | null;
   checks: string[];
 }
@@ -368,6 +375,13 @@ function watchSocket(state: SmokeState, ws: WebSocket): void {
         const message = JSON.parse(data.toString()) as ServerToClient;
         if (message.type === "ready") {
           state.mediaPolicy = message.policy ?? null;
+          state.webrtcAvailable = Boolean(message.webrtc?.available);
+        } else if (message.type === "webrtc.answer") {
+          state.webrtcAnswer = message.sdp;
+        } else if (message.type === "webrtc.ice") {
+          state.webrtcCandidates.push(message.candidate);
+        } else if (message.type === "webrtc.state") {
+          state.webrtcStates.push(message.state);
         } else if (message.type === "media.state") {
           state.mediaStates.push(`${message.channel}:${message.state}${message.code ? `:${message.code}` : ""}`);
         } else if (message.type === "status" && (message.status === "ended" || message.status === "failed")) {
@@ -557,6 +571,11 @@ describe("real Windows host-agent smoke (opt-in)", () => {
       audioChunks: [],
       mediaPolicy: null,
       mediaStates: [],
+      webrtcAvailable: false,
+      webrtcAnswer: null,
+      webrtcCandidates: [],
+      webrtcStates: [],
+      webrtcResult: null,
       endedReason: null,
       checks: [],
     };
@@ -686,6 +705,81 @@ describe("real Windows host-agent smoke (opt-in)", () => {
         writeFileSync(join(state.smokeDir, "print.pdf"), pdf.bytes);
         logStep(state, `print PDF bytes=${pdf.bytes.length}`);
       }
+      if (WEBRTC) {
+        expect(state.webrtcAvailable, "API advertises WebRTC").toBe(true);
+        const wrtc = (await import("@roamhq/wrtc")).default as {
+          RTCPeerConnection: new (config: { iceServers: unknown[] }) => {
+            addTransceiver: (kind: string, init: { direction: "recvonly" }) => void;
+            createOffer: () => Promise<{ sdp: string }>;
+            setLocalDescription: (description: { type: string; sdp: string }) => Promise<void>;
+            setRemoteDescription: (description: { type: string; sdp: string }) => Promise<void>;
+            addIceCandidate: (candidate: unknown) => Promise<void>;
+            onicecandidate: ((event: { candidate?: { candidate: string; sdpMid?: string | null; sdpMLineIndex?: number | null } }) => void) | null;
+            getStats: () => Promise<{ forEach: (callback: (report: Record<string, unknown>) => void) => void }>;
+            close: () => void;
+          };
+        };
+        const pc = new wrtc.RTCPeerConnection({ iceServers: [] });
+        pc.addTransceiver("video", { direction: "recvonly" });
+        pc.onicecandidate = (event) => {
+          if (event.candidate) ws.send(JSON.stringify({ type: "webrtc.ice", candidate: event.candidate }));
+        };
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        ws.send(JSON.stringify({ type: "webrtc.offer", sdp: offer.sdp }));
+        const answer = await waitFor(() => state.webrtcAnswer, 15_000, 200, "WebRTC answer");
+        await pc.setRemoteDescription({ type: "answer", sdp: answer });
+        for (const candidate of state.webrtcCandidates.splice(0)) {
+          await pc.addIceCandidate(candidate).catch(() => undefined);
+        }
+        await waitFor(() => (state.webrtcStates.includes("connected") ? true : null), 20_000, 250, "WebRTC connected");
+        await sleep(3_000);
+        const stats = await pc.getStats();
+        let result = { framesDecoded: 0, packetsReceived: 0, bytesReceived: 0 };
+        stats.forEach((report) => {
+          if (report.type === "inbound-rtp" && report.kind === "video") {
+            result = {
+              framesDecoded: Number(report.framesDecoded ?? 0),
+              packetsReceived: Number(report.packetsReceived ?? 0),
+              bytesReceived: Number(report.bytesReceived ?? 0),
+            };
+          }
+        });
+        expect(result.framesDecoded, "real VP8 frames decoded").toBeGreaterThan(0);
+        expect(result.bytesReceived, "real RTP bytes").toBeGreaterThan(1000);
+        state.webrtcResult = result;
+        pc.close();
+        logStep(state, `WebRTC VP8 frames=${result.framesDecoded} bytes=${result.bytesReceived}`);
+      }
+
+      if (WEBRTC_BROWSER) {
+        const reconnect = await state.user!.post<{ wsToken: string }>(`/api/v1/portal/sessions/${state.sessionId}/reconnect`, {});
+        if (reconnect.status !== 200) throw new Error(`reconnect token failed (${reconnect.status})`);
+        const { chromium } = await import("@playwright/test");
+        const browser = await chromium.launch({ headless: true });
+        try {
+          const page = await browser.newPage();
+          await page.goto(`${API_URL}/webrtc-probe?sid=${encodeURIComponent(state.sessionId!)}&token=${encodeURIComponent(reconnect.data.wsToken)}`);
+          await page.waitForFunction(
+            () => Boolean((window as unknown as { __webrtc?: { framesDecoded?: number } }).__webrtc?.framesDecoded && (window as unknown as { __webrtc?: { framesDecoded?: number } }).__webrtc!.framesDecoded! > 0),
+            undefined,
+            { timeout: 30_000 },
+          );
+          const probe = await page.evaluate(() => (window as unknown as { __webrtc?: Record<string, unknown> }).__webrtc ?? {});
+          const framesDecoded = Number(probe.framesDecoded ?? 0);
+          const bytesReceived = Number(probe.bytesReceived ?? 0);
+          const videoWidth = Number(probe.videoWidth ?? 0);
+          expect(framesDecoded, "Chromium decoded real VP8 frames").toBeGreaterThan(0);
+          expect(bytesReceived, "Chromium received real RTP bytes").toBeGreaterThan(1000);
+          expect(videoWidth, "Chromium video element has real width").toBeGreaterThan(10);
+          await page.screenshot({ path: join(state.smokeDir, "webrtc-browser.png") });
+          state.webrtcResult = { framesDecoded, packetsReceived: Number(probe.packetsReceived ?? 0), bytesReceived };
+          logStep(state, `WebRTC Chromium VP8 frames=${framesDecoded} bytes=${bytesReceived} video=${videoWidth}`);
+        } finally {
+          await browser.close();
+        }
+      }
+
       const afterProcesses = await listProcesses();
       const newMatches = afterProcesses.filter(
         (process) => process.name.toLowerCase() === expectedExeName && !beforeMatches.has(process.pid),
@@ -810,6 +904,7 @@ describe("real Windows host-agent smoke (opt-in)", () => {
         postInputFrame: { seq: newer.seq, sha256: newer.sha256 },
         input: { kind: "click+key", x: INPUT_X, y: INPUT_Y, key: keyCode, sentinel: Boolean(state.harnessPath), effectAsserted: EXPECT_INPUT_EFFECT },
         ...(PRINT ? { print: { pdf: "print.pdf" } } : {}),
+        ...(state.webrtcResult ? { webrtc: state.webrtcResult } : {}),
         ...(state.audioChunks.length > 0
           ? {
               audio: {

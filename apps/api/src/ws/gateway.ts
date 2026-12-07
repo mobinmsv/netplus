@@ -40,6 +40,7 @@ import { recordFrame } from "../services/recording.js";
 import { recordAudit, recordSessionEvent } from "../lib/audit.js";
 import { verifyCompactToken } from "../lib/crypto.js";
 import { registerSessionSocket } from "./session-sockets.js";
+import { addWebRtcIce, ingestWebRtcFrame, startWebRtc, stopWebRtc, webRtcAvailability } from "../transport/webrtc/registry.js";
 import { nextRung, rungQuality } from "../services/adaptive-quality.js";
 import { clientIp, userAgent } from "../auth/context.js";
 import {
@@ -274,6 +275,7 @@ export async function registerGateway(
                   });
                 }
                 hub.sendBinaryToSessionClients(frame.header.sessionId, bytes);
+              ingestWebRtcFrame(frame.header.sessionId, frame.image);
                 // Heartbeat at most every five seconds per session.
                 if (Date.now() - cached.checkedAt > 5_000) {
                   cached.checkedAt = Date.now();
@@ -990,6 +992,7 @@ export async function registerGateway(
           microphone: Boolean(policy?.microphone),
           webcam: Boolean(policy?.webcam),
         },
+        ...(webRtcAvailability() ? { webrtc: webRtcAvailability() } : {}),
       } satisfies ServerToClient);
       sendJson(socket, { type: "status", status: session.status } satisfies ServerToClient);
       let inputBudget = 0;
@@ -1157,6 +1160,22 @@ export async function registerGateway(
                 channels: message.channels,
                 data: message.data,
               });
+            } else if (message.type === "webrtc.offer") {
+              if (typeof message.sdp !== "string" || message.sdp.length < 10 || message.sdp.length > 32_768) return;
+              mediaBudget++;
+              if (mediaBudget > 5) return;
+              const sent = await startWebRtc(session.id, message.sdp, (payload) => {
+                sendJson(socket, payload as ServerToClient);
+              });
+              if (!sent) {
+                sendJson(socket, { type: "webrtc.state", state: "failed", reason: "WEBRTC_UNAVAILABLE" } satisfies ServerToClient);
+              }
+            } else if (message.type === "webrtc.ice") {
+              if (!message.candidate || typeof message.candidate.candidate !== "string" || message.candidate.candidate.length > 1024) return;
+              addWebRtcIce(session.id, message.candidate);
+            } else if (message.type === "webrtc.stop") {
+              stopWebRtc(session.id);
+              sendJson(socket, { type: "webrtc.state", state: "closed" } satisfies ServerToClient);
             } else if (message.type === "clipboard.set") {
               if (typeof message.text !== "string") return;
               clipboardBudget++;
@@ -1387,6 +1406,7 @@ export async function registerGateway(
         clearInterval(budgetTimer);
         clearInterval(authTimer);
         hub.detachSessionClient(session.id, socket);
+        stopWebRtc(session.id);
         if (hub.ownerClientCount(session.id) === 0) {
           adaptive.delete(session.id);
           // No hidden monitoring: nobody may keep watching an unattended session.

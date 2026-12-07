@@ -4,7 +4,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 
 > **Important:** runtime TSplus analysis is blocked by the absence of an isolated VM. `VERIFIED`/`TESTED` below describe **our** evidence. `verifiedOrTestedPercent` is not a claim of runtime parity with TSplus.
 
-Generated at: **2026-12-07T12:50:59+03:30**.
+Generated at: **2026-12-07T13:47:22+03:30**.
 
 ## Status legend
 
@@ -18,15 +18,15 @@ Generated at: **2026-12-07T12:50:59+03:30**.
 
 ## Summary
 
-- BLOCKED: **16**
+- BLOCKED: **15**
 - DISCOVERED: **1**
 - IMPLEMENTED: **27**
 - IN_PROGRESS: **16**
 - NOT_APPLICABLE: **1**
-- TESTED: **48**
+- TESTED: **49**
 - VERIFIED: **20**
 - Total tracked features: **129**
-- Verified or tested: **68** (52.7% of tracked scope)
+- Verified or tested: **69** (53.5% of tracked scope)
 
 ## Matrix
 
@@ -97,7 +97,7 @@ Generated at: **2026-12-07T12:50:59+03:30**.
 | TR-002 | Adaptive quality/FPS/scale and backpressure | TSplus Remote Access | P1 | **TESTED** | 009-webrtc-transport | tests/unit/adaptive-quality.test.ts; tests/unit/agent-hub-backpressure.test.ts; real agent session: congested client stepped 30/65 -> 23/55 -> 15/50 -> 15/45/x0.75<br>⚠ Signal is send-side socket backlog only: no RTT/loss/fairness feedback, JPEG only, and no P95 input-to-photon benchmark |
 | TR-003 | HTML5 RDP-compatible browser client | TSplus Remote Access | P1 | **IN_PROGRESS** | 008-rdp-transport | docs.tsplus.net/tsplus (HTML5 client)<br>⚠ Unproven against a live guacd/RDP host; the default portal transport remains the native captured-frame WebSocket |
 | TR-004 | Browser session resolution/DPI scaling | TSplus Remote Access | P1 | **IMPLEMENTED** | 010-web-client | docs.tsplus.net/tsplus/html5-client-mobile-devices-resolution<br>⚠ No explicit server-side DPI negotiation yet |
-| TR-005 | Native WebRTC media/input transport | TSplus Remote Access | P1 | **BLOCKED** | 009-webrtc-transport | —<br>⚠ Not implemented |
+| TR-005 | Native WebRTC media/input transport | TSplus Remote Access | P1 | **TESTED** | 009-webrtc-transport | docs/WEBRTC_TRANSPORT.md; docs/evidence/phase5-media-2026-12-07/result.json; webrtc-browser.png<br>⚠ LAN/same-host only; no coturn/TURN/TLS or WAN NAT traversal; max 2 bridges, 960x540/15 fps software VP8; no audio/mic/webcam over WebRTC, no recording/observer media, no data-channel input, no Chromium/Firefox/Safari matrix; JPEG is still sent over WS for fallback so bandwidth is not reduced |
 | TR-006 | Audio output redirection | TSplus Remote Access | P1 | **TESTED** | 013-file-redirection | docs/HOST_MEDIA.md; docs/evidence/phase5-media-2026-12-07/result.json<br>⚠ Whole-system mix, not per-application; no per-process loopback; browser playback is not browser-E2E/audible-verified; PCM f32 ~1.5 Mbps at 48 kHz stereo; no Opus; no recording |
 | TR-007 | Microphone redirection | TSplus Remote Access | P1 | **IN_PROGRESS** | 013-file-redirection | docs/HOST_MEDIA.md<br>⚠ Monitor only: browser mic plays on host speakers; a published application cannot see it. App-level microphone needs a signed virtual audio driver (E2); browser capture/consent/mute E2E remains |
 | TR-008 | Multi-monitor support | TSplus Remote Access | P1 | **TESTED** | 010-web-client | Host reports all displays; desktop launch targets a chosen monitor; running session switches monitor without relaunch; malformed/unknown ids and application sessions are refused<br>⚠ Physical multi-head and per-monitor DPI acceptance not run; guacd/RDP path still denies multiMonitor |
