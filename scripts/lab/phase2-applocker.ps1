@@ -37,6 +37,31 @@ function New-PathRule([string]$pathValue, [string]$name) {
 "@
 }
 
+function Grant-BatchLogonRight([string]$account) {
+  $inf = Join-Path $root 'secpol-export.inf'
+  $db = Join-Path $root 'secpol.sdb'
+  & secedit.exe /export /cfg $inf /areas USER_RIGHTS | Out-Null
+  $lines = @(Get-Content -LiteralPath $inf)
+  $existing = @($lines | Where-Object { $_ -match '^SeBatchLogonRight\s*=' })
+  if ($existing.Count -gt 0) {
+    $value = ($existing[0] -replace '^SeBatchLogonRight\s*=\s*', '').Trim()
+    if ($value -notmatch "(^|,)$([regex]::Escape($account))(,|$)") { $value = $value.TrimEnd(',') + ',' + $account }
+    $lines = @($lines | ForEach-Object { if ($_ -match '^SeBatchLogonRight\s*=') { "SeBatchLogonRight = $value" } else { $_ } })
+  } else {
+    $index = [Array]::IndexOf($lines, '[Privilege Rights]')
+    if ($index -lt 0) { throw 'Security policy has no [Privilege Rights] section' }
+    if ($index -lt $lines.Length - 1) {
+      $lines = @($lines[0..$index]) + @("SeBatchLogonRight = $account") + @($lines[($index + 1)..($lines.Length - 1)])
+    } else {
+      $lines = @($lines[0..$index]) + @("SeBatchLogonRight = $account")
+    }
+  }
+  Set-Content -LiteralPath $inf -Value $lines -Encoding Unicode
+  & secedit.exe /configure /db $db /cfg $inf /areas USER_RIGHTS | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "secedit failed with exit $LASTEXITCODE" }
+  Remove-Item -LiteralPath $inf, $db -Force -ErrorAction SilentlyContinue
+}
+
 function Invoke-AsTestUser([string]$exe) {
   $taskName = 'NetPlusAppLocker-' + [guid]::NewGuid().ToString('N')
   $outFile = Join-Path $root ($taskName + '.out.txt')
@@ -71,6 +96,7 @@ $previousXml = ''
 try {
   New-Item -ItemType Directory -Force -Path $root | Out-Null
   & icacls.exe $root /grant '*S-1-5-32-545:(OI)(CI)M' /T /C | Out-Null
+  Grant-BatchLogonRight $TestUser
   $previousXml = (Get-AppLockerPolicy -Effective -Xml -ErrorAction Stop) | Out-String
   if (-not $previousXml.Trim()) { $previousXml = '<AppLockerPolicy Version="1" />' }
   Set-Content -LiteralPath $previousPath -Value $previousXml -Encoding UTF8
