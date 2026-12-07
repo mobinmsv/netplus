@@ -37,7 +37,7 @@
   `.data/installer-build` and statically verified (`x64;1033`,
   `ProgramFiles64Folder`, extracted hashes match current source). The checked-in
   delivery MSI is still the old 32-bit artifact. The 2026-12-07 MSI lifecycle
-  matrix ran on the Server 2022 eval VM; see the Phase 4 section.
+  clean lifecycle passed every step on the Server 2022 eval VM; see Phase 4.
 - **Clean VM matrix:** do not restore `clean-os` again (grace reset); use the
   running eval VM and clean in place. Install → reboot → upgrade to 0.1.1 →
   repair → uninstall was executed on 2026-12-07; result in

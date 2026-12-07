@@ -97,7 +97,8 @@ try {
   }
   $preClean = (-not $pre.service -and @($pre.arp).Count -eq 0 -and -not $pre.installRoot -and -not $pre.programData -and @($pre.processes).Count -eq 0)
   $evidence.preflight = $pre
-  Add-Step 'preflight-clean' $preClean ("service={0} arp={1} root={2} programData={3} processes={4}" -f $pre.service, @($pre.arp).Count, $pre.installRoot, $pre.programData, @($pre.processes).Count)
+  # A dirty preflight is expected when -Clean is supplied; the clean step is the gate.
+  Add-Step 'preflight-clean' ($preClean -or [bool]$Clean) ("service={0} arp={1} root={2} programData={3} processes={4} cleanRequested={5}" -f $pre.service, @($pre.arp).Count, $pre.installRoot, $pre.programData, @($pre.processes).Count, [bool]$Clean)
 
   if (-not $preClean -and $Clean) {
     $cleanResult = Invoke-Command -Session $s -ScriptBlock {

@@ -10,7 +10,7 @@ Updated: 2026-12-07 (Asia/Tehran)
 - **Environment inventory VERIFIED:** only the official Server 2022 Evaluation ISO is available (Standard/Datacenter, Core/Desktop Experience; index 2 installed in `NP-LAB-BASE`); no Server 2025 or licensed media. Host 8 GB, VM 1.5/1.0/3.0 GB dynamic, guest currently 1 GiB and not test-ready.
 - **OS/RDS capability TESTED (eval grace only):** `RDS-RD-Server` installed; two concurrent RDP sessions observed 2026-12-07 03:44. No CALs/broker/deployment; ENF-009/REF-016 stay BLOCKED.
 - **Evaluation-integrity incident:** restoring `clean-os` left the RDS grace key absent (the checkpoint predates the first RDP logon); the next RDP logon would start a fresh grace. **Do not restore `clean-os` again or open new RDP sessions to re-prove two sessions.**
-- **MSI lifecycle matrix RUN on Server 2022 Eval:** x64 0.1.0 install → reboot → 0.1.1 upgrade → repair → uninstall; result in `.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07.json` and `docs/PHASE4_COMPATIBILITY_BENCHMARK.md`. Not agent/capture acceptance.
+- **MSI lifecycle PASS (clean) on Server 2022 Eval:** x64 0.1.0 install exit 0 → reboot survival → 0.1.1 upgrade exit 0 (version 0.1.1) → repair → uninstall exit 0; only the documented generated XML remains. First clean JSON `ok=false` only from old preflight scoring; green confirmation pending. Evidence: `.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07-clean.json`, `docs/PHASE4_COMPATIBILITY_BENCHMARK.md`. Not agent/capture acceptance.
 - **Agent on Server NOT RUN:** guest RAM, no Node, API loopback-only; reconnect/service/resource tests blocked.
 - **TSplus lawful research COMPLETE (public docs/static):** `research/reports/TSPLUS_V19_ARCHITECTURE_AND_LICENSING.md`; runtime BLOCKED_POLICY (no trial download/install/activation). CAL-dependent/production RDS BLOCKED_EXTERNAL_COST.
 - **Benchmark:** honest input-to-software-display methodology designed; no harness run, no photon/WAN/load/RDP-TSplus comparison. PERF-002 stays BLOCKED.
@@ -26,11 +26,11 @@ Updated: 2026-12-07 (Asia/Tehran)
 
 ## Phase 3 — service/install/update (2026-12-07): PARTIAL / BLOCKED
 
-- **T3.4 MSI:** build script now passes WiX `-arch x64`; WXS takes `ProductVersion` and intentionally retains the generated `service\NetPlusHostAgent.xml` across upgrades (the earlier RemoveFile rule broke MajorUpgrade); config directory restricted after elevation. Current-payload x64 0.1.0/0.1.1 MSIs built in `.data/installer-build` and statically verified (`x64;1033`, ProgramFiles64Folder, extracted hashes match current source). Checked-in delivery MSI is still the old 32-bit artifact; the 2026-12-07 MSI lifecycle matrix ran on the Server 2022 eval VM (see Phase 4).
+- **T3.4 MSI:** build script now passes WiX `-arch x64`; WXS takes `ProductVersion` and intentionally retains the generated `service\NetPlusHostAgent.xml` across upgrades (the earlier RemoveFile rule broke MajorUpgrade); config directory restricted after elevation. Current-payload x64 0.1.0/0.1.1 MSIs built in `.data/installer-build` and statically verified (`x64;1033`, ProgramFiles64Folder, extracted hashes match current source). Checked-in delivery MSI is still the old 32-bit artifact; the 2026-12-07 clean MSI lifecycle passed every step on the Server 2022 eval VM (see Phase 4).
 - **T3.5 Authenticode:** self-signed lab pipeline revalidated (`SIGNED_UNTRUSTED_LAB`, untrusted chain; optional free DigiCert timestamp). Trusted production signing remains **BLOCKED** on a CA-issued certificate; delivery artifacts stay NotSigned.
 - **T3.1 worker:** Session-0 supervisor + per-user worker design and security gates recorded in `docs/SESSION_WORKER_ARCHITECTURE.md`; service config/XML ACLs hardened. No worker implementation was merged; HOST-009 remains BLOCKED.
 - **T3.2 update apply/rollback:** verified staged-update loader + executor core with fake installer/service ports and unit tests; real MSI apply/rollback remains **BLOCKED** on clean VM/x64 install and trusted signing.
-- **T3.3 clean VM matrix:** the x64 MSI matrix ran on the Server 2022 eval VM on 2026-12-07; interpret from the evidence JSON. Do not restore `clean-os` again (it left the RDS grace key absent).
+- **T3.3 clean VM matrix:** the x64 MSI clean lifecycle passed every step on the Server 2022 eval VM on 2026-12-07 (install, reboot, upgrade 0.1.1, repair, uninstall); green `ok=true` confirmation pending. Do not restore `clean-os` again (it left the RDS grace key absent).
 
 
 

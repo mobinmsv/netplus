@@ -207,10 +207,21 @@ The delivery artifact `installer\windows\NetPlus-Host-Agent-x64.msi` is still th
 old 32-bit (`Intel;1033`) 2026-12-03 build (`379d0096…`) and must not be used as
 clean-install evidence.
 
-Not done: elevated install/reboot/upgrade/repair/uninstall on a clean VM; API
-reachability from the guest; enrollment. The host could not start `NP-LAB-BASE`
-for this pass (free RAM ~1.8 GB vs 2 GB startup). The MSIs are unsigned
-(`Authenticode NotSigned`); the lab self-signed pipeline is separate and
+**Server 2022 Eval clean lifecycle (2026-12-07):** from a verified no-product
+state, the x64 0.1.0 install exited 0 (demand-start service, x64 root,
+`node.exe`/`dist` present), reboot survival passed, 0.1.1 upgrade exited 0 with
+`DisplayVersion=0.1.1`, repair restored a deleted `node.exe`, and uninstall
+exited 0 with the service removed and no product-file residue. Only the
+documented generated `service\NetPlusHostAgent.xml` (37 B + directory) remains.
+A dirty-VM first attempt exited 1603 because a newer build was already present;
+that was contamination, not a clean-install failure. The first clean JSON has
+`ok=false` only from the old preflight scoring; a green `ok=true` confirmation is
+pending. Evidence: `.data\windows-lab\evidence\phase4-msi-matrix-2026-12-07-clean.json`
+and the committed script `scripts\windows\run-host-agent-msi-matrix.ps1`.
+
+Not done: clean-VM-image acceptance (the VM has RDS/lab state), API reachability
+from the guest, enrollment, service capture, or trusted signing. The MSIs are
+unsigned (`Authenticode NotSigned`); the lab self-signed pipeline is separate and
 untrusted.
 
 Administrative extraction of the 0.1.0 x64 MSI (`msiexec /a … /qn

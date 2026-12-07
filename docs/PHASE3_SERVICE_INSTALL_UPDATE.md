@@ -31,20 +31,27 @@ untrusted Authenticode lab are implemented/tested.
   Applied and previous packages are SHA-256-pinned in state and re-hashed right
   before every installer operation.
 - No real `msiexec`/service adapter is shipped and `index.ts` is not wired:
-  real apply/rollback remains **BLOCKED** on the clean-VM matrix and trusted
-  signing.
+  real apply/rollback remains **BLOCKED** on trusted signing and a real runner.
+  The clean MSI install/upgrade/repair/uninstall lifecycle now passes on Server
+  2022 Eval (green confirmation pending).
 
-## T3.3 clean-VM matrix — BLOCKED
+## T3.3 Server 2022 Eval MSI lifecycle — PASS (clean lifecycle); green confirmation pending
 
-Blocked by host memory: `NP-LAB-BASE` is Off at 2 GB startup; the host had
-~1.8 GB free and both 2 GB and 1.5 GB starts failed with `0x8007000E`. The
-`clean-os` checkpoint is intact and the VM is Off. A clone also needs more D:
-free space than available.
-
-When memory is available: install 0.1.0 x64 MSI → reboot → upgrade 0.1.1 →
-repair → uninstall; verify `C:\Program Files`, service registration, generated
-`service\NetPlusHostAgent.xml` removal, Start Menu/registry cleanup, and
-`ProgramData\NetPlusHostAgent` retention.
+- 2026-12-07: the VM was booted at 1.5 GB. From a verified no-product state, the
+  x64 0.1.0 install exited 0 (demand-start service, x64 root, `node.exe`/`dist`
+  present), reboot survival passed, 0.1.1 upgrade exited 0 with
+  `DisplayVersion=0.1.1`, repair restored a deleted `node.exe`, and uninstall
+  exited 0 with the service removed and no product-file residue. Only the
+  documented generated `service\NetPlusHostAgent.xml` (37 B + directory) remains.
+- The first dirty-VM attempt exited 1603 with "a newer version ... already
+  installed"; that was a pre-existing newer build from a partial run, not a
+  clean-install failure.
+- The first clean JSON has `ok=false` only because the initial dirty preflight
+  was scored as a failure; the script has been corrected and a green `ok=true`
+  confirmation is pending. Cite the green JSON when it exists.
+- This is **not** a clean-VM-image acceptance, not trusted signing, and not
+  agent service capture. Clean in place; never restore `clean-os` (it left the
+  RDS grace key absent).
 
 ## T3.4 MSI rebuild — build done, not accepted
 
@@ -62,7 +69,7 @@ repair → uninstall; verify `C:\Program Files`, service registration, generated
   - extracted `dist/index.js` SHA-256
     `43401b57658b88ff641b66f15db373e0e072fdf10527b08ec316a9727ab60de2`
     and `configure-host-agent.ps1` SHA-256
-    `36492a69fa2e7e800ce03766c8f3228ea3b13c37781e6a0f8444e768e3d25cd8`
+    `35a23998a5112f3aa79baf798b0a006bb88bc9971f0d6edc7b3a4c71bae4ee51`
     match current source;
   - no `RemoveFile` for the generated service XML (upgrade safety; residue
     documented).

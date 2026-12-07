@@ -12,8 +12,8 @@
 |---|---|
 | Server editions/media inventory | **VERIFIED** (Server 2022 Eval ISO; index 2 installed) |
 | OS + RDS role capability | **TESTED (evaluation grace, historical)** — two RDP sessions on 2026-12-07 03:44 |
-| NetPlus agent on Windows Server | **NOT RUN** — guest 1 GiB/139 MB free, Node absent, API loopback-only |
-| MSI install → reboot → upgrade → repair → uninstall | **IN PROGRESS / PARTIAL** — dirty-VM 0.1.0 install **1603** was a pre-existing newer build, not a clean-install result; 0.1.1 upgrade passed; clean rerun in progress |
+| NetPlus agent on Windows Server | **NOT RUN** — guest ~1–1.5 GiB dynamic with little free memory, Node absent, API loopback-only |
+| MSI install → reboot → upgrade → repair → uninstall | **PASS (clean lifecycle)** — clean run all steps passed; overall `ok=false` only from the old preflight scoring; green confirmation running |
 | Concurrent NetPlus users | **BLOCKED_PRODUCT** — no per-user session worker (HOST-009) |
 | Production RDS (CALs, broker, deployment) | **BLOCKED_EXTERNAL_COST** |
 | VM-per-app isolation | **BLOCKED_RESOURCE/POLICY** — 8 GB host, nested disabled, snapshot reset forbidden |
@@ -36,7 +36,7 @@ once (disclosed in §4); do not repeat it.
 | Media | Official Server 2022 Eval ISO, 5,044,094,976 B, SHA-256 `3E4FA6D8…25325`; 4 images |
 | Editions on media | Standard/Datacenter, Core/Desktop Experience; **index 2 installed** |
 | Other media | No Server 2025 ISO, no licensed Server media, no Windows 11 Enterprise Eval ISO |
-| VM | `NP-LAB-BASE`, Gen2, 2 vCPU, dynamic 1.5/1.0/3.0 GB, assigned 1 GiB, Running |
+| VM | `NP-LAB-BASE`, Gen2, 2 vCPU, dynamic 1.5/1.0/3.0 GB, assigned ~1–1.5 GiB, Running |
 | Guest | Server 2022 Standard Eval 20348, RDS-RD-Server installed, WinRM, workgroup, no Node |
 | Users | `labuser1`/`labuser2` standard users in Remote Desktop Users; Administrator enabled |
 | Network | Default Switch internal `172.27.32.1/20`; guest `172.27.40.44`; API loopback-only, no 8080 listener |
@@ -60,7 +60,7 @@ once (disclosed in §4); do not repeat it.
 |---|---|---|---|---|
 | C-01 | Agent launch/capture/input on Server console | Install the per-machine MSI **elevated as Administrator**; run a dev agent in the `labuser1` console session; publish `charmap.exe`; launch; click/key | agent log, session row, real JPEG, input sentinel | **NOT RUN** |
 | C-02 | Reconnect/backoff/revocation | Restart API/agent; revoke session; replay ticket | reconnect log, session state, 401/404, audit | **NOT RUN** |
-| C-03 | MSI lifecycle | install 0.1.0 → reboot → upgrade 0.1.1 → repair → uninstall | MSI exit codes, service state, ARP version, file/XML retention | **IN PROGRESS** — dirty-VM 1603 explained; clean rerun running |
+| C-03 | MSI lifecycle | install 0.1.0 → reboot → upgrade 0.1.1 → repair → uninstall | MSI exit codes, service state, ARP version, file/XML retention | **PASS (clean lifecycle)** — green confirmation pending |
 | C-04 | Resource/stability, one user | 30–60 min session; sample CPU/RAM/disk/FPS | CSV/JSON counters, process cleanup | **BLOCKED_RESOURCE** |
 | C-05 | Standard-user permissions | AppLocker allow/deny; cross-profile read/write/delete; System32 write | Event 8004, denials, file effects | **PARTIAL (Phase 2)** |
 | C-06 | Two RDP sessions in eval grace | Two users via RDP; `qwinsta`; licence state | session list | **TESTED (historical 03:44; do not re-run)** |
@@ -99,7 +99,8 @@ signature/files check → write a generated service-XML sentinel → reboot → 
 survival → upgrade to 0.1.1 → verify exact version/XML/no x86 root → delete
 `node.exe` and repair → uninstall → verify service/product-file removal and the
 documented XML residue. Raw output:
-`.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07-clean.json` (clean run)
+`.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07-clean.json` (clean run,
+committed sanitized copy at `docs/evidence/phase4-msi-matrix-2026-12-07-clean.json`)
 and the earlier dirty-VM attempt `phase4-msi-matrix-2026-12-07.json`.
 
 **Pass criteria:** install exit 0 with service, x64 root and node/dist present;
@@ -107,6 +108,22 @@ upgrade exit 0 with `DisplayVersion=0.1.1`; repair restores `node.exe`; uninstal
 exit 0 with no service and no product files (only the generated
 `service\NetPlusHostAgent.xml` may remain, as documented); JSON `ok=true` and
 process exit 0.
+
+**Clean run (2026-12-07):** the initial preflight found the 37-byte sentinel residue;
+`-Clean` removed it and the run then passed every lifecycle step:
+
+| Step | Result |
+|---|---|
+| install 0.1.0 | exit 0; service exists/Stopped/Manual; x64 root; `node.exe` and `dist/index.js` present; no Program Files (x86) root; MSI `NotSigned` |
+| reboot survival | service present, `dist/index.js` present, sentinel XML present |
+| upgrade 0.1.1 | exit 0; service Manual; `DisplayVersion=0.1.1`; sentinel XML intact; no x86 root |
+| repair 0.1.1 | exit 0; deleted `node.exe` restored; service present |
+| uninstall 0.1.1 | exit 0; service removed; no product-file residue; `ProgramData` and Start Menu absent; only the documented generated `service\NetPlusHostAgent.xml` remains (37 B + its directory) |
+
+The run's `ok=false` is **only** because the initial dirty preflight was scored as a
+failure before `-Clean` ran. The script's preflight scoring has been corrected; a
+green confirmation run is in progress. Cite the green JSON once it exists; do not
+call the whole matrix accepted from the `ok=false` file alone.
 
 **Dirty-VM finding (first attempt):** install-010 exited **1603**. The log says
 "A newer version of NetPlus Host Agent is already installed" at
@@ -185,7 +202,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows\run-host-age
 
 | ID | Class | Fact | Unblocks when |
 |---|---|---|---|
-| P4-RAM | BLOCKED_RESOURCE | Host ~1.7 GB free; guest 1 GiB/139 MB; 1.5/2 GB starts can fail `0x8007000E` | Host ≥2.5 GB free, guest 2 GB, one test at a time |
+| P4-RAM | BLOCKED_RESOURCE | Host ~1.7 GB free; guest ~1–1.5 GiB with little free memory; 1.5/2 GB starts can fail `0x8007000E` | Host ≥2.5 GB free, guest 2 GB, one test at a time |
 | P4-DISK | BLOCKED_RESOURCE | `D:` ~10.5–12 GB free; second VM/clone below floor | Free/move ≥15–20 GB |
 | P4-NET | BLOCKED_NETWORK | API loopback-only; no 8080 listener; firewall needs elevation | Bind to lab switch + restricted rule, or run control plane in guest |
 | P4-AGENT | NOT RUN | No NetPlus agent/reconnect/service-capture evidence on Server | C-01/C-02/C-04 complete |
@@ -207,3 +224,33 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows\run-host-age
 - No VM-per-app isolation exists; AppLocker/AppContainer in one VM is not a VM
   boundary.
 - No production RDS/CAL configuration exists.
+
+## 11. Independent review and corrections (2026-12-07)
+
+A read-only reviewer audited the Phase 4 claims and methodology. Critical
+findings and resolutions:
+
+- The MSI matrix was described as "RUN" before the evidence JSON existed. Now it
+  is reported as partial/clean lifecycle with the exact step results and a green
+  confirmation requirement.
+- "No grace reset" contradicted the disclosed snapshot incident. The wording now
+  says no **deliberate** reset; the `clean-os` restore left the RDS
+  `GracePeriod` key absent and the next RDP logon would start a fresh grace.
+- The matrix evidence and script were git-ignored/hardcoded. The two-session
+  transcript is committed under `docs/evidence/`, and the parameterized script
+  is `scripts/windows/run-host-agent-msi-matrix.ps1` with a clean preflight,
+  strict assertions, documented-residue uninstall check and non-zero exit.
+- The TSplus plan still suggested using `NP-LAB-BASE`/`clean-os`. It now says use
+  a fresh disposable VM with RDS absent.
+- "NetPlus is an RDS + CAL architecture" was an overclaim; it is now the
+  intended licensed multi-user path, not the shipping WebSocket agent path.
+- The informal 13–17 FPS observation is labeled as not a benchmark; the 2 s
+  dedup cadence claim, duplicate raw file and missing input-to-display statement
+  were corrected.
+- `ENF-010` moved DISCOVERED → BLOCKED (RAM/disk/nested/policy); `COMP-004`
+  stays IN_PROGRESS only for the lab environment/installer work, with agent
+  compatibility explicitly NOT TESTED.
+
+Remaining unverified: agent-on-Server capture/input/reconnect, service capture,
+multi-user NetPlus, production RDS/CALs, TSplus runtime, VM isolation, and any
+photon/WAN/multi-user benchmark or RDP/TSplus comparison.

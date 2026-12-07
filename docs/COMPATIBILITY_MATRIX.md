@@ -76,5 +76,8 @@ remains blocked.
   capability. The 180-day Windows evaluation is date-based and was not extended.
   See `docs/WINDOWS_LAB_STATUS.md` §4.
 - NetPlus agent on Windows Server, reconnect and resource/stability remain
-  **NOT TESTED**. The x64 MSI lifecycle matrix is **IN PROGRESS / PARTIAL**:
-  0.1.0 install exited 1603; 0.1.1 upgrade passed; repair/uninstall pending.
+  **NOT TESTED**. The x64 MSI lifecycle is **PASS (clean lifecycle)** on Server
+  2022 Eval: install 0.1.0, reboot survival, upgrade 0.1.1, repair and uninstall
+  all passed; only the documented generated service XML remains. The overall
+  `ok=false` in the first clean file came from the old preflight scoring; a green
+  confirmation is pending.

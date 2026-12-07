@@ -1,0 +1,87 @@
+{
+  "startedAt": "2026-12-07T06:08:41.8303264Z",
+  "host": "MOBIN",
+  "msi010": "48474e7909d577326e0e9047ebba570e27bdcb85a0628a5b1ade810bda43af3e",
+  "msi011": "ba885ec4089dbaa681c7da7a6f8778ed627812294f391df4d980aa7d09c5c9cd",
+  "steps": [
+    {
+      "name": "install-010",
+      "ok": false,
+      "detail": "exit=1603 service=True/Stopped binary=\"C:\\Program Files\\NetPlus Host Agent\\service\\NetPlusHostAgent.exe\" root=True x86=False sig=NotSigned",
+      "at": "2026-12-07T06:18:48.9080319Z"
+    },
+    {
+      "name": "create-generated-service-xml",
+      "ok": true,
+      "detail": "sentinel written before upgrade",
+      "at": "2026-12-07T06:18:49.2390353Z"
+    },
+    {
+      "name": "reboot-survival",
+      "ok": true,
+      "detail": "service=True/Stopped file=True xml=True",
+      "at": "2026-12-07T06:22:18.9596756Z"
+    },
+    {
+      "name": "upgrade-011",
+      "ok": true,
+      "detail": "exit=0 service=True/Manual versions=0.1.1 xml=True x86=False",
+      "at": "2026-12-07T06:23:24.9236653Z"
+    },
+    {
+      "name": "repair-011",
+      "ok": true,
+      "detail": "exit=0 node=True service=True",
+      "at": "2026-12-07T06:30:47.7798944Z"
+    },
+    {
+      "name": "uninstall-011",
+      "ok": true,
+      "detail": "exit=0 service=False root=True xml=True programData=False startMenu=False",
+      "at": "2026-12-07T06:34:02.7703369Z"
+    }
+  ],
+  "completedAt": "2026-12-07T06:34:02.7713374Z",
+  "install": {
+    "exit": 1603,
+    "distExists": true,
+    "msiSignature": "NotSigned",
+    "serviceStatus": "Stopped",
+    "programFilesX86": false,
+    "serviceBinary": "\"C:\\Program Files\\NetPlus Host Agent\\service\\NetPlusHostAgent.exe\"",
+    "nodeExists": true,
+    "serviceExists": true,
+    "serviceStartType": "Manual",
+    "installRootExists": true
+  },
+  "afterReboot": {
+    "serviceStatus": "Stopped",
+    "fileExists": true,
+    "serviceExists": true,
+    "xmlSentinel": true
+  },
+  "upgrade": {
+    "exit": 0,
+    "xmlSentinel": true,
+    "serviceStartType": "Manual",
+    "serviceExists": true,
+    "x86Root": false,
+    "versions": [
+      "0.1.1"
+    ]
+  },
+  "repair": {
+    "nodeRestored": true,
+    "serviceExists": true,
+    "exit": 0
+  },
+  "uninstall": {
+    "exit": 0,
+    "installRoot": true,
+    "xmlSentinel": true,
+    "programData": false,
+    "serviceExists": false,
+    "startMenu": false
+  },
+  "evidenceNote": "Committed copy of the first dirty-VM attempt. install-010 exited 1603 because a newer NetPlus Host Agent build was already installed (see the guest install-010.log excerpt in the Phase 4 doc). Not the primary acceptance evidence. Only PowerShell remoting metadata was removed; no secrets."
+}

@@ -1,0 +1,56 @@
+{
+  "residueSample": [
+    {
+      "FullName": "C:\\Program Files\\NetPlus Host Agent\\service",
+      "Length": null
+    },
+    {
+      "FullName": "C:\\Program Files\\NetPlus Host Agent\\service\\NetPlusHostAgent.xml",
+      "Length": 37
+    }
+  ],
+  "logMatches": [
+    "           ******* Product: C:\\NetPlusLab\\phase4\\agent-0.1.0.msi",
+    "           ******* Product: C:\\NetPlusLab\\phase4\\agent-0.1.0.msi",
+    "MSI (s) (4C:44) [06:18:17:677]: Note: 1: 2203 2: C:\\Windows\\Installer\\inprogressinstallinfo.ipi 3: -2147287038 ",
+    "MSI (s) (4C:44) [06:18:18:107]: Note: 1: 1402 2: HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer 3: 2 ",
+    "MSI (s) (4C:44) [06:18:19:138]: Note: 1: 2262 2: \u0005DigitalSignature 3: -2147287038 ",
+    "MSI (s) (4C:44) [06:18:20:828]: Note: 1: 2205 2:  3: Error ",
+    "MSI (s) (4C:44) [06:18:20:844]: Note: 1: 2262 2: AdminProperties 3: -2147287038 ",
+    "MSI (s) (4C:44) [06:18:21:262]: Note: 1: 2898 2: MS Sans Serif 3: MS Sans Serif 4: 0 5: 16 ",
+    "MSI (s) (4C:44) [06:18:21:277]: Note: 1: 1402 2: HKEY_CURRENT_USER\\Software\\Microsoft\\MS Setup (ACME)\\User Info 3: 2 ",
+    "MSI (s) (4C:44) [06:18:21:277]: Note: 1: 1402 2: HKEY_CURRENT_USER\\Software\\Microsoft\\MS Setup (ACME)\\User Info 3: 2 ",
+    "MSI (s) (4C:44) [06:18:21:277]: Note: 1: 2205 2:  3: PatchPackage ",
+    "MSI (s) (4C:44) [06:18:21:277]: Note: 1: 2203 2: C:\\Windows\\Installer\\inprogressinstallinfo.ipi 3: -2147287038 ",
+    "MSI (s) (4C:44) [06:18:21:277]: Note: 1: 2205 2:  3: ActionText ",
+    "MSI (s) (4C:44) [06:18:21:277]: Note: 1: 2205 2:  3: ActionText ",
+    "MSI (s) (4C:44) [06:18:21:311]: Note: 1: 2205 2:  3: ActionText ",
+    "MSI (s) (4C:44) [06:18:21:311]: Note: 1: 2205 2:  3: Error ",
+    "MSI (s) (4C:44) [06:18:21:311]: Note: 1: 2228 2:  3: Error 4: SELECT `Message` FROM `Error` WHERE `Error` = 1709 ",
+    "MSI (s) (4C:44) [06:18:21:311]: Product: NetPlus Host Agent (BUILD ONLY) -- A newer version of NetPlus Host Agent is already installed.",
+    "Action ended 6:18:21: LaunchConditions. Return value 3.",
+    "Action ended 6:18:21: INSTALL. Return value 3.",
+    "MSI (s) (4C:44) [06:18:21:405]: Note: 1: 1708 ",
+    "MSI (s) (4C:44) [06:18:21:405]: Note: 1: 2205 2:  3: Error ",
+    "MSI (s) (4C:44) [06:18:21:405]: Note: 1: 2228 2:  3: Error 4: SELECT `Message` FROM `Error` WHERE `Error` = 1708 ",
+    "MSI (s) (4C:44) [06:18:21:405]: Note: 1: 2205 2:  3: Error ",
+    "MSI (s) (4C:44) [06:18:21:405]: Note: 1: 2228 2:  3: Error 4: SELECT `Message` FROM `Error` WHERE `Error` = 1709 ",
+    "MSI (s) (4C:44) [06:18:21:405]: Product: NetPlus Host Agent (BUILD ONLY) -- Installation failed.",
+    "MSI (s) (4C:68) [06:18:21:483]: Note: 1: 1402 2: HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Installer\\Rollback\\Scripts 3: 2 ",
+    "MSI (s) (4C:68) [06:18:21:483]: Note: 1: 1402 2: HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Installer\\Rollback\\Scripts 3: 2 "
+  ],
+  "serviceStatus": "absent",
+  "graceKeyPresent": false,
+  "arp": [],
+  "license": [
+    {
+      "Name": "Windows(R), ServerStandardEval edition",
+      "LicenseStatus": 1,
+      "GracePeriodRemaining": 258795
+    }
+  ],
+  "serviceExists": false,
+  "residueBytes": 37,
+  "residueCount": 2,
+  "evidenceNote": "Committed copy of the post-matrix read-only guest inspection: no NetPlus service/ARP entry, only the 37-byte sentinel XML residue, RDS GracePeriod key absent, and Windows Server Eval license remaining ~258,795 minutes. Only PowerShell remoting metadata was removed; no secrets."
+}

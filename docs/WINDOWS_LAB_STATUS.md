@@ -98,7 +98,7 @@ Related: `.project-state/BLOCKERS.md` (B-01, B-05, B-06), `docs/PHASE4_COMPATIBI
    testing. That needs a licensed disposable VM or fresh host (external cost).
 7. More than two concurrent sessions, RD Licensing, a connection broker and a
    production deployment are **BLOCKED_EXTERNAL_COST**.
-8. The 1 GiB guest is unstable under load (it reset at 09:23). Do not treat a
+8. The ~1–1.5 GiB dynamic guest is unstable under load (it reset at 09:23). Do not treat a
    crash under memory pressure as a product result.
 
 ## 5. Compatibility matrix — what is legal and affordable now
@@ -108,7 +108,7 @@ Related: `.project-state/BLOCKERS.md` (B-01, B-05, B-06), `docs/PHASE4_COMPATIBI
 | T4.0 | Media/edition inventory and hash check | **VERIFIED** | Server 2022 Eval ISO 5,044,094,976 B, SHA-256 `3E4FA6D8…25325`; WIM 4 images, index 2 installed |
 | T4.1-A | NetPlus agent on Server console, launch/capture/input | **NOT RUN** | Guest ~1–1.5 GiB dynamic with too little free memory at inspection; Node absent; API loopback-only; host RAM low |
 | T4.1-B | Agent reconnect/backoff/revocation | **NOT RUN** | Depends on T4.1-A |
-| T4.1-C | MSI install → reboot → upgrade → repair → uninstall | **IN PROGRESS / PARTIAL** | Dirty-VM 0.1.0 install 1603 was a pre-existing newer build, not a clean-install result; clean rerun in progress; 0.1.1 upgrade passed on the dirty state |
+| T4.1-C | MSI install → reboot → upgrade → repair → uninstall | **PASS (clean lifecycle); green confirmation pending** | Install 0.1.0 exit 0, reboot survival, upgrade 0.1.1 (version 0.1.1), repair, uninstall all passed; only the documented generated XML remains. Dirty-VM 1603 was a pre-existing newer build |
 | T4.1-D | 30–60 min one-user resource/stability | **BLOCKED_RESOURCE** | Guest needs ≥2 GB; host needs ≥2.5 GB free |
 | T4.1-E | Standard-user permissions/AppLocker/cross-profile | **PARTIAL (tested Phase 2)** | Event 8004 denial; profile separation; not product launch-as-user |
 | T4.2-A | Two concurrent RDP sessions in eval grace | **TESTED (historical 03:44)** | `rdp-tcp#0 labuser1`, `rdp-tcp#1 labuser2`; do not re-run (§4) |
@@ -150,7 +150,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\lab\preflight.ps1 `
 - `.data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt` — historical two-session `qwinsta`.
 - `docs/evidence/rds-two-sessions-2026-12-07.txt` — committed copy (no secrets).
 - `scripts/windows/run-host-agent-msi-matrix.ps1` — committed, parameterized MSI matrix.
-- `.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07-clean.json` — clean matrix output (pending).
+- `.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07-clean.json` — clean lifecycle run (all steps pass; `ok=false` only from the old preflight scoring).
+- `.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07-green.json` — green confirmation run (pending).
 - `.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07.json` — dirty-VM attempt (1603 due to pre-existing newer build).
 
 ## 8. Explicit non-claims
