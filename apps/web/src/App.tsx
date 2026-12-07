@@ -10,6 +10,7 @@ import { PortalPage } from "./pages/PortalPage";
 import { MySessionsPage } from "./pages/MySessionsPage";
 import { SessionPage } from "./pages/SessionPage";
 import { SessionObserverPage } from "./pages/SessionObserverPage";
+import { SessionHandoffPage } from "./pages/SessionHandoffPage";
 import { RdpSessionPage } from "./pages/RdpSessionPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { OverviewPage } from "./pages/admin/OverviewPage";
@@ -50,6 +51,7 @@ function DocumentTitle() {
       ["/admin/users", t("nav.users")],
       ["/admin", t("nav.overview")],
       ["/session/", "نشست ریموت"],
+      ["/handoff", t("handoff.title")],
       ["/sessions", t("nav.sessions")],
       ["/profile", t("nav.profile")],
       ["/login", t("login.title")],
@@ -91,6 +93,7 @@ export function App() {
       <DocumentTitle />
       <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/handoff" element={<SessionHandoffPage />} />
       <Route
         element={
           <RequireAuth>

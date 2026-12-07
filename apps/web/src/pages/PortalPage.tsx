@@ -9,6 +9,7 @@ import {
   Loader2,
   Pin,
   Power,
+  QrCode,
   RefreshCw,
   Search,
   Star,
@@ -23,6 +24,7 @@ import type { MonitorInfo } from "@netplus/shared";
 import type { ActiveSession, PortalApplication } from "../lib/types";
 import { EmptyPanel, StatusBadge } from "../components/common";
 import { AppIcon } from "../components/AppIcon";
+import { SessionHandoffDialog } from "../components/SessionHandoffDialog";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -56,6 +58,7 @@ export function PortalPage() {
   const [launching, setLaunching] = React.useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = React.useState<BeforeInstallPromptEvent | null>(null);
   const [displayPicker, setDisplayPicker] = React.useState<{ application: PortalApplication; monitors: MonitorInfo[]; monitorId: number } | null>(null);
+  const [handoff, setHandoff] = React.useState<ActiveSession | null>(null);
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -322,6 +325,9 @@ export function PortalPage() {
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5">
+                      <Button variant="ghost" size="sm" onClick={() => setHandoff(session)} aria-label={t("handoff.open")} title={t("handoff.open")}>
+                        <QrCode className="size-4" />
+                      </Button>
                       <Button variant="outline" size="sm" onClick={() => void reconnect(session)}>
                         <RefreshCw className="size-4" /> {t("portal.reconnect")}
                       </Button>
@@ -417,6 +423,14 @@ export function PortalPage() {
           </div>
         )}
       </Dialog>
+
+      <SessionHandoffDialog
+        session={handoff}
+        open={handoff !== null}
+        onOpenChange={(open) => {
+          if (!open) setHandoff(null);
+        }}
+      />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
-import { MonitorPlay, Power, RefreshCw } from "lucide-react";
+import { MonitorPlay, Power, QrCode, RefreshCw } from "lucide-react";
 import { Badge, Button, Card, useToast } from "@netplus/ui";
 import { del, post } from "../lib/api";
 import { useApi } from "../lib/useApi";
@@ -8,6 +8,7 @@ import { useI18n } from "../lib/i18n";
 import { formatDate, formatDuration } from "../lib/format";
 import type { ActiveSession } from "../lib/types";
 import { EmptyPanel, LoadingPanel, PageHeader, StatusBadge } from "../components/common";
+import { SessionHandoffDialog } from "../components/SessionHandoffDialog";
 
 export function MySessionsPage() {
   const { t, locale, digits } = useI18n();
@@ -15,6 +16,7 @@ export function MySessionsPage() {
   const navigate = useNavigate();
   const { data, loading, error, reload } = useApi<{ sessions: ActiveSession[] }>("/portal/sessions");
   const [busy, setBusy] = React.useState<string | null>(null);
+  const [handoff, setHandoff] = React.useState<ActiveSession | null>(null);
 
   const reconnect = async (session: ActiveSession) => {
     setBusy(session.id);
@@ -93,6 +95,9 @@ export function MySessionsPage() {
                 </p>
               </div>
               <div className="flex gap-2">
+                <Button variant="ghost" size="sm" onClick={() => setHandoff(session)} aria-label={t("handoff.open")} title={t("handoff.open")}>
+                  <QrCode /> {t("handoff.open")}
+                </Button>
                 <Button variant="outline" size="sm" disabled={busy === session.id} onClick={() => void reconnect(session)}>
                   <RefreshCw /> {t("portal.reconnect")}
                 </Button>
@@ -105,6 +110,13 @@ export function MySessionsPage() {
         </div>
       )}
       <p className="mt-4 text-[11px] text-muted-foreground">تعداد نشست‌های فعال: {digits(data?.sessions.length ?? 0)}</p>
+      <SessionHandoffDialog
+        session={handoff}
+        open={handoff !== null}
+        onOpenChange={(open) => {
+          if (!open) setHandoff(null);
+        }}
+      />
     </div>
   );
 }

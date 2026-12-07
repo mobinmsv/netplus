@@ -10,6 +10,7 @@ import { badRequest, notFound, parseBody, forbidden, serviceUnavailable } from "
 import { recordAudit } from "../lib/audit.js";
 import { defaultMonitor, monitorsFromCapabilities } from "../services/display.js";
 import { resolveApplicationIcon } from "../services/app-icon.js";
+import { mintSessionHandoff, redeemSessionHandoff } from "../services/session-handoff.js";
 
 const PreferencesSchema = z
   .object({
@@ -23,6 +24,12 @@ const LaunchSchema = z
   .object({
     /** Desktop sessions only; validated against the selected host's hello. */
     monitorId: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+  })
+  .strict();
+
+const HandoffRedeemSchema = z
+  .object({
+    token: z.string().trim().min(1).max(200),
   })
   .strict();
 
@@ -208,6 +215,47 @@ export async function registerPortalRoutes(
       wsToken: result.token,
       expiresAt: result.expiresAt.toISOString(),
       status: result.session.status,
+    });
+  });
+
+  // REF-013: hand a running session to the user's phone. The token is not a
+  // credential; the phone signs in normally and only then redeems it.
+  app.post("/api/v1/portal/sessions/:id/handoff", {
+    config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+  }, async (req, reply) => {
+    const auth = requirePasswordCurrent(req);
+    assertCsrf(req);
+    const params = req.params as { id: string };
+    const result = await mintSessionHandoff(db, config, {
+      orgId: auth.user.orgId,
+      userId: auth.user.id,
+      userLabel: auth.user.email,
+      sessionId: params.id,
+      ip: clientIp(req),
+      userAgent: userAgent(req),
+    });
+    return reply.header("cache-control", "no-store").send({ url: result.url, expiresAt: result.expiresAt.toISOString() });
+  });
+
+  app.post("/api/v1/portal/handoffs/redeem", {
+    config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+  }, async (req, reply) => {
+    const auth = requirePasswordCurrent(req);
+    assertCsrf(req);
+    const body = parseBody(HandoffRedeemSchema, req.body ?? {});
+    const result = await redeemSessionHandoff(db, config, hub, {
+      orgId: auth.user.orgId,
+      userId: auth.user.id,
+      userLabel: auth.user.email,
+      token: body.token,
+      authSessionId: auth.sessionId,
+      ip: clientIp(req),
+      userAgent: userAgent(req),
+    });
+    return reply.header("cache-control", "no-store").send({
+      sessionId: result.sessionId,
+      wsToken: result.wsToken,
+      expiresAt: result.expiresAt.toISOString(),
     });
   });
 

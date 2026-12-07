@@ -74,8 +74,8 @@ export function LoginPage() {
   }
 
   const finishLogin = (loggedIn: { mustChangePassword: boolean; permissions: string[] }) => {
-    if (loggedIn.permissions.length) navigate((location.state as { from?: string } | null)?.from ?? "/admin", { replace: true });
-    else navigate("/", { replace: true });
+    const from = (location.state as { from?: string } | null)?.from;
+    navigate(from ?? (loggedIn.permissions.length ? "/admin" : "/"), { replace: true });
   };
 
   const submit = async (event: React.FormEvent) => {
