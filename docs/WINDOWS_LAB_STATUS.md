@@ -21,6 +21,7 @@ This **supersedes the "never booted / not usable" verdict in §0 below.**
 - A `clean-os` checkpoint was created 2026-12-07 03:35 with the RDS role, WinRM and two lab users.
 - **This is evaluation-grade only.** Windows Server 2022 Eval (`status=1`, ~180-day grace, no product key), RDS in grace, **no CALs**. Per `AGENTS.md` this must never be reported as VERIFIED multi-user parity; it is lab `TESTED (eval grace)`.
 - Still missing for parity: RDS CALs / production licensing, an RDS deployment (connection broker) rather than a single standalone host, and per-user application isolation.
+- **Phase 2 lab pass (2026-12-07):** AppLocker was enforced in the VM with a path-rule policy; as standard user `labuser1` the allowed binary ran and the denied binary was blocked (task result 1260, event 8004); the previous policy was restored and the denied binary ran after reboot. Standard-user separation was also measured: `labuser1`/`labuser2` are non-admin, medium integrity, lack dangerous privileges, and cannot read/write/delete each other's profile or write to System32. Full details and honest limits: `docs/PHASE2_ISOLATION_ACCEPTANCE.md`. The VM was restored to `clean-os` and left **Off**; the batch-right/AppLocker changes were discarded. Still evaluation-grade, no CALs.
 
 ## 0. Current verdict
 

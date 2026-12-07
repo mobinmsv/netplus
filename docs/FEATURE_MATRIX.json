@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T05:33:31+03:30",
+  "generatedAt": "2026-12-07T06:25:49+03:30",
   "referenceProduct": "TSplus Remote Access",
   "referenceVersion": "19.50.0.0 (docs v19)",
   "securityReference": "TSplus Advanced Security 7.5.0.0",
@@ -8,18 +8,18 @@
     "total": 128,
     "byStatus": {
       "VERIFIED": 20,
-      "BLOCKED": 21,
-      "TESTED": 43,
+      "BLOCKED": 20,
+      "TESTED": 44,
       "DISCOVERED": 2,
       "IN_PROGRESS": 14,
       "IMPLEMENTED": 27,
       "NOT_APPLICABLE": 1
     },
     "verified": 20,
-    "tested": 43,
+    "tested": 44,
     "implemented": 27,
-    "blocked": 21,
-    "verifiedOrTestedPercent": 49.2
+    "blocked": 20,
+    "verifiedOrTestedPercent": 50.0
   },
   "features": [
     {
@@ -247,7 +247,7 @@
       "referenceProduct": "TSplus Remote Access",
       "referenceEdition": "Trial/Enterprise (documented)",
       "referenceVersion": "19.50.0.0 (docs v19)",
-      "evidence": "docs.tsplus.net/tsplus (TSplus creates local users)",
+      "evidence": "docs/PHASE2_ISOLATION_ACCEPTANCE.md; docs.tsplus.net/tsplus (TSplus creates local users)",
       "feature": "Windows local account integration",
       "priority": "P1",
       "spec": "002-identity-authentication",
@@ -258,9 +258,9 @@
       "e2eTest": "",
       "securityTest": "",
       "acceptance": "",
-      "limitations": "Portal identities are separate from Windows execution identities",
+      "limitations": "Portal identities are separate from Windows execution identities. 2026-12-07 lab evidence: two standard local users on the RDS VM are non-admin, medium integrity, lack dangerous privileges, and cannot read/write/delete each other's profile or write to System32 (LOCAL_ACCOUNT_PASS). No product credential vault, admin UI, launch-as-user wiring or offboarding exists",
       "blocker": "",
-      "parity": "Not implemented"
+      "parity": "Not implemented; lab OS separation only"
     },
     {
       "id": "AUTH-009",
@@ -687,7 +687,7 @@
       "referenceProduct": "TSplus Remote Access",
       "referenceEdition": "Trial/Enterprise (documented)",
       "referenceVersion": "19.50.0.0 (docs v19)",
-      "evidence": "docs/APPCONTAINER_ISOLATION.md (end-to-end section); tests/windows/appcontainer.test.ts (4 passed, opt-in: token, capability, visible window, adversarial probe); tests/unit/agent-appcontainer-cleanup.test.ts (2 passed); tests/unit/appcontainer-policy.test.ts; tests/windows/isolation.test.ts (6 passed)",
+      "evidence": "docs/APPCONTAINER_ISOLATION.md; docs/PHASE2_ISOLATION_ACCEPTANCE.md; tests/windows/appcontainer.test.ts (5 passed opt-in: token, capability, visible window, privilege/integrity/parent/pipe/SCM/clipboard/junction boundary, Job-limit distinction); tests/unit/agent-appcontainer-cleanup.test.ts (2 passed); tests/unit/appcontainer-policy.test.ts; tests/windows/isolation.test.ts (6 passed)",
       "feature": "OS-level restricted session/desktop/shell isolation",
       "priority": "P1",
       "spec": "005-application-isolation",
@@ -697,37 +697,37 @@
       "integrationTest": "",
       "e2eTest": "",
       "securityTest": "tests/windows/appcontainer.test.ts (opt-in, Windows host); fail-closed API/agent gate",
-      "acceptance": "Restricted application launches run inside the measured AppContainer boundary when health reports it, fail closed otherwise, and delete the per-launch profile; a real portal launch captured a frame. Full OS desktop/shell isolation, per-desktop worker and restricted-user/RDS adversarial acceptance are NOT met",
-      "limitations": "AppContainer runs on the interactive desktop and only for compatible executables (winver/mmc work; charmap/notepad/mspaint/regedit do not); no per-desktop session worker; app-only capture is not isolation",
+      "acceptance": "Restricted application launches run inside the measured AppContainer boundary when health reports it, fail closed otherwise, and delete the per-launch profile; a real portal launch captured a frame. Adversarial 2026-12-07: only SeChangeNotify, low integrity, parent process/named pipe/SCM/clipboard/junction/network denied; AppContainer alone does not block child processes, the Job active-process limit does. Full OS desktop/shell isolation, per-desktop worker and AppContainer-in-RDS-VM acceptance are NOT met",
+      "limitations": "AppContainer runs on the interactive desktop and only for compatible executables (winver/mmc work; charmap/notepad/mspaint/regedit do not); no per-desktop session worker; app-only capture is not isolation; PostMessage to the shell window and OpenInputDesktop were recorded as allowed",
       "blocker": "B-05",
-      "parity": "Partial: enforced file boundary for compatible apps"
+      "parity": "Partial: enforced token/file/privilege boundary for compatible apps"
     },
     {
       "id": "ENF-005",
       "referenceProduct": "TSplus Remote Access",
       "referenceEdition": "Trial/Enterprise (documented)",
       "referenceVersion": "19.50.0.0 (docs v19)",
-      "evidence": "docs/WINDOWS_ISOLATION_IMPLEMENTATION.md; tests/unit/isolation-policy-generation.test.ts (13 passed); tests/unit/isolation-effective-policy.test.ts (7 passed)",
+      "evidence": "docs/PHASE2_ISOLATION_ACCEPTANCE.md; docs/WINDOWS_ISOLATION_IMPLEMENTATION.md; tests/unit/isolation-policy-generation.test.ts (13 passed); tests/unit/isolation-effective-policy.test.ts (7 passed); lab evidence (git-ignored) .data/windows-lab/evidence/phase2-applocker-2026-12-07.json, phase2-applocker-policy-2026-12-07.xml, phase2-applocker-postreboot-2026-12-07.json",
       "feature": "AppLocker/WDAC child-process and executable control",
       "priority": "P1",
       "spec": "005-application-isolation",
-      "module": "apps/host-agent/src/isolation-policy.ts; apps/host-agent/src/isolation.ts",
-      "status": "BLOCKED",
+      "module": "apps/host-agent/src/isolation-policy.ts; apps/host-agent/src/isolation.ts; scripts/lab/phase2-applocker.ps1; scripts/lab/phase2-applocker-postreboot.ps1",
+      "status": "TESTED",
       "unitTest": "tests/unit/isolation-policy-generation.test.ts (13), isolation-effective-policy.test.ts (7)",
       "integrationTest": "",
       "e2eTest": "",
       "securityTest": "",
-      "acceptance": "AppLocker XML/WDAC intent documents are generated and validated; the machine effective AppLocker policy is read back through Get-AppLockerPolicy -Effective and compared (empty -> not-configured, partial or AuditOnly -> invalid, exact Enforced -> validated). Readback returned not-configured on this host. No policy is applied or deployed",
-      "limitations": "Readback only; no machine enforcement, policy deployment or signing. Child-process control is not active until an administrator deploys a policy in an isolated lab; WDAC readback needs elevation and is not probed",
-      "blocker": "B-05",
-      "parity": "Source only"
+      "acceptance": "2026-12-07 lab: a path-rule AppLocker policy on Windows Server 2022 Evaluation was Enforced and read back; as standard user labuser1 the allowed copy ran (exit 0, identity labuser1) and the denied copy was blocked (task result 1260, event 8004); Set-AppLockerPolicy restored the empty policy and the denied binary ran after reboot. In-place rollback alone did not clear the filter cache",
+      "limitations": "Single path-rule lab policy only; no WDAC, publisher/hash rules, production policy distribution or signing; the built-in Administrator is exempt from AppLocker; in-place rollback needs a reboot/checkpoint; EVALUATION VM only",
+      "blocker": "",
+      "parity": "Lab-tested path rules; production deployment missing"
     },
     {
       "id": "ENF-006",
       "referenceProduct": "TSplus Remote Access",
       "referenceEdition": "Trial/Enterprise (documented)",
       "referenceVersion": "19.50.0.0 (docs v19)",
-      "evidence": "docs/APPCONTAINER_ISOLATION.md; tests/windows/appcontainer.test.ts (outside read/write denied); tests/windows/isolation.test.ts (6 passed)",
+      "evidence": "docs/APPCONTAINER_ISOLATION.md; docs/PHASE2_ISOLATION_ACCEPTANCE.md; tests/windows/appcontainer.test.ts (outside read/write and junction-to-protected-parent denied, opt-in); tests/windows/isolation.test.ts (6 passed); lab cross-user evidence .data/windows-lab/evidence/phase2-local-account-2026-12-07.json",
       "feature": "NTFS ACL / filesystem restrictions and Open/Save dialog safety",
       "priority": "P1",
       "spec": "005-application-isolation",
@@ -737,8 +737,8 @@
       "integrationTest": "",
       "e2eTest": "",
       "securityTest": "",
-      "acceptance": "Restricted launches use a real AppContainer file boundary with a runtime-verified protected DACL on the session directory; the ACL-only fallback does not isolate the same Windows user; Open/Save dialog authorization is not separately verified",
-      "limitations": "Only AppContainer launches provide a per-session file boundary; the lab ACL-only fallback shares the user SID; Open/Save dialogs and same-user access outside the directory remain unverified",
+      "acceptance": "Restricted launches use a real AppContainer file boundary with a runtime-verified protected DACL on the session directory; a junction inside the granted directory pointing at an ACL-protected parent secret is denied; the ACL-only fallback does not isolate the same Windows user; Open/Save dialog authorization is not separately verified. The RDS VM lab separately proved labuser2 cannot read/write/delete labuser1's profile",
+      "limitations": "Only AppContainer launches provide a per-session file boundary; the lab ACL-only fallback shares the user SID; Open/Save dialogs and same-user access outside the directory remain unverified; cross-user acceptance is OS-level, not NetPlus-owned",
       "blocker": "B-05",
       "parity": "Partial"
     },

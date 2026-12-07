@@ -4,7 +4,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 
 > **Important:** runtime TSplus analysis is blocked by the absence of an isolated VM. `VERIFIED`/`TESTED` below describe **our** evidence. `verifiedOrTestedPercent` is not a claim of runtime parity with TSplus.
 
-Generated at: **2026-12-07T05:33:31+03:30**.
+Generated at: **2026-12-07T06:25:49+03:30**.
 
 ## Status legend
 
@@ -18,15 +18,15 @@ Generated at: **2026-12-07T05:33:31+03:30**.
 
 ## Summary
 
-- BLOCKED: **21**
+- BLOCKED: **20**
 - DISCOVERED: **2**
 - IMPLEMENTED: **27**
 - IN_PROGRESS: **14**
 - NOT_APPLICABLE: **1**
-- TESTED: **43**
+- TESTED: **44**
 - VERIFIED: **20**
 - Total tracked features: **128**
-- Verified or tested: **63** (49.2% of tracked scope)
+- Verified or tested: **64** (50.0% of tracked scope)
 
 ## Matrix
 
@@ -43,7 +43,7 @@ Generated at: **2026-12-07T05:33:31+03:30**.
 | AUTH-005 | Recovery codes for MFA | TSplus Remote Access | P1 | **TESTED** | 002-identity-authentication | Ten codes generated once and stored hashed; login accepts a normalised (case/separator-insensitive) code exactly once, rejects replay, audits auth.recovery_code_used and counts wrong codes toward lockout<br>⚠ No recovery-code regeneration UI test in the browser |
 | AUTH-006 | CSRF protection for cookie sessions | TSplus Remote Access | P1 | **TESTED** | 002-identity-authentication | Missing CSRF header rejected |
 | AUTH-007 | Immediate session revocation | TSplus Remote Access | P1 | **TESTED** | 002-identity-authentication | Suspended user's cookie becomes invalid; password reset revokes |
-| AUTH-008 | Windows local account integration | TSplus Remote Access | P1 | **DISCOVERED** | 002-identity-authentication | docs.tsplus.net/tsplus (TSplus creates local users)<br>⚠ Portal identities are separate from Windows execution identities |
+| AUTH-008 | Windows local account integration | TSplus Remote Access | P1 | **DISCOVERED** | 002-identity-authentication | docs/PHASE2_ISOLATION_ACCEPTANCE.md; docs.tsplus.net/tsplus (TSplus creates local users)<br>⚠ Portal identities are separate from Windows execution identities. 2026-12-07 lab evidence: two standard local users on the RDS VM are non-admin, medium integrity, lack dangerous privileges, and cannot read/write/delete each other's profile or write to System32 (LOCAL_ACCOUNT_PASS). No product credential vault, admin UI, launch-as-user wiring or offboarding exists |
 | AUTH-009 | Active Directory / LDAP / Entra ID / SAML / OIDC SSO | TSplus Remote Access | P1 | **IN_PROGRESS** | 002-identity-authentication | docs.tsplus.net/tsplus/enable-windows-integrated-auth; web-portal-with-sso; docs/OIDC_SSO.md; docs/LDAP_AD.md<br>⚠ No SAML, Entra-specific claims, Kerberos/WIA, nested or primary AD groups, directory MFA step-up or real AD/Entra acceptance; single-org resolution |
 | AUTH-010 | WebAuthn / passkeys | TSplus Advanced Security | P1 | **TESTED** | 002-identity-authentication;015-advanced-security | 9 integration + 5 unit with real ES256 soft authenticator + 1 CDP virtual-authenticator E2E; docs/WEBAUTHN.md<br>⚠ Physical authenticator/platform passkey, attestation/MDS trust policy, conditional UI and admin revocation of other users' passkeys not tested |
 | AUTH-011 | Helpdesk/security/auditor roles | TSplus Remote Access | P1 | **IMPLEMENTED** | 003-users-groups-rbac | Seeded roles and permission checks exist; delegated administrators cannot grant permissions beyond their own<br>⚠ Custom role management UI limited |
@@ -65,9 +65,9 @@ Generated at: **2026-12-07T05:33:31+03:30**.
 | ENF-001 | Server-side launch authorization (defense in depth) | TSplus Remote Access | P1 | **TESTED** | 005-application-isolation | Direct API and modified client cannot bypass assignment; launch uses the tightened effective decision policy (assignment overrides), not the base app policy |
 | ENF-002 | Signed short-lived one-time launch authorization | TSplus Remote Access | P1 | **TESTED** | 005-application-isolation | Ticket bound to user/session/app/host and expiry; JTI replay rejected; replay store has pruning tests<br>⚠ In-memory/process-local replay state; no cross-instance shared store claimed |
 | ENF-003 | Host agent verifies ticket and pinned control key | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Real host launched only after valid signed ticket<br>⚠ No formal key rotation flow |
-| ENF-004 | OS-level restricted session/desktop/shell isolation | TSplus Remote Access | P1 | **IN_PROGRESS** | 005-application-isolation | docs/APPCONTAINER_ISOLATION.md (end-to-end section); tests/windows/appcontainer.test.ts (4 passed, opt-in: token, capability, visible window, adversarial probe); tests/unit/agent-appcontainer-cleanup.test.ts (2 passed); tests/unit/appcontainer-policy.test.ts; tests/windows/isolation.test.ts (6 passed)<br>⚠ AppContainer runs on the interactive desktop and only for compatible executables (winver/mmc work; charmap/notepad/mspaint/regedit do not); no per-desktop session worker; app-only capture is not isolation |
-| ENF-005 | AppLocker/WDAC child-process and executable control | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | docs/WINDOWS_ISOLATION_IMPLEMENTATION.md; tests/unit/isolation-policy-generation.test.ts (13 passed); tests/unit/isolation-effective-policy.test.ts (7 passed)<br>⚠ Readback only; no machine enforcement, policy deployment or signing. Child-process control is not active until an administrator deploys a policy in an isolated lab; WDAC readback needs elevation and is not probed |
-| ENF-006 | NTFS ACL / filesystem restrictions and Open/Save dialog safety | TSplus Remote Access | P1 | **IN_PROGRESS** | 005-application-isolation | docs/APPCONTAINER_ISOLATION.md; tests/windows/appcontainer.test.ts (outside read/write denied); tests/windows/isolation.test.ts (6 passed)<br>⚠ Only AppContainer launches provide a per-session file boundary; the lab ACL-only fallback shares the user SID; Open/Save dialogs and same-user access outside the directory remain unverified |
+| ENF-004 | OS-level restricted session/desktop/shell isolation | TSplus Remote Access | P1 | **IN_PROGRESS** | 005-application-isolation | docs/APPCONTAINER_ISOLATION.md; docs/PHASE2_ISOLATION_ACCEPTANCE.md; tests/windows/appcontainer.test.ts (5 passed opt-in: token, capability, visible window, privilege/integrity/parent/pipe/SCM/clipboard/junction boundary, Job-limit distinction); tests/unit/agent-appcontainer-cleanup.test.ts (2 passed); tests/unit/appcontainer-policy.test.ts; tests/windows/isolation.test.ts (6 passed)<br>⚠ AppContainer runs on the interactive desktop and only for compatible executables (winver/mmc work; charmap/notepad/mspaint/regedit do not); no per-desktop session worker; app-only capture is not isolation; PostMessage to the shell window and OpenInputDesktop were recorded as allowed |
+| ENF-005 | AppLocker/WDAC child-process and executable control | TSplus Remote Access | P1 | **TESTED** | 005-application-isolation | docs/PHASE2_ISOLATION_ACCEPTANCE.md; docs/WINDOWS_ISOLATION_IMPLEMENTATION.md; tests/unit/isolation-policy-generation.test.ts (13 passed); tests/unit/isolation-effective-policy.test.ts (7 passed); lab evidence (git-ignored) .data/windows-lab/evidence/phase2-applocker-2026-12-07.json, phase2-applocker-policy-2026-12-07.xml, phase2-applocker-postreboot-2026-12-07.json<br>⚠ Single path-rule lab policy only; no WDAC, publisher/hash rules, production policy distribution or signing; the built-in Administrator is exempt from AppLocker; in-place rollback needs a reboot/checkpoint; EVALUATION VM only |
+| ENF-006 | NTFS ACL / filesystem restrictions and Open/Save dialog safety | TSplus Remote Access | P1 | **IN_PROGRESS** | 005-application-isolation | docs/APPCONTAINER_ISOLATION.md; docs/PHASE2_ISOLATION_ACCEPTANCE.md; tests/windows/appcontainer.test.ts (outside read/write and junction-to-protected-parent denied, opt-in); tests/windows/isolation.test.ts (6 passed); lab cross-user evidence .data/windows-lab/evidence/phase2-local-account-2026-12-07.json<br>⚠ Only AppContainer launches provide a per-session file boundary; the lab ACL-only fallback shares the user SID; Open/Save dialogs and same-user access outside the directory remain unverified; cross-user acceptance is OS-level, not NetPlus-owned |
 | ENF-007 | Job Object process-tree lifecycle cleanup | TSplus Remote Access | P1 | **IMPLEMENTED** | 006-windows-host-agent | Job Object kill-on-close plus taskkill fallback<br>⚠ Job object is not a security boundary; real forced-exit test pending |
 | ENF-008 | Application-only capture does not show unrelated windows | TSplus Remote Access | P1 | **VERIFIED** | 006-windows-host-agent | Real capture filtered to launched PID window<br>⚠ A child process with its own window is not included; complex apps may be incompatible |
 | ENF-009 | Multi-user independent Windows sessions with RDS licensing | TSplus Remote Access | P1 | **BLOCKED** | 005-application-isolation | docs/WINDOWS_LAB_STATUS.md; .data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt (git-ignored)<br>⚠ No RDS CALs or production licensing; single standalone session host with no RDS deployment/connection broker; two users only; no per-user application isolation; not VERIFIED multi-user parity |

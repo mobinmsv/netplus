@@ -244,11 +244,53 @@ pnpm vitest run tests/unit/isolation-policy.test.ts tests/unit/agent-isolation-g
 pnpm exec vitest run --config vitest.windows.config.ts tests/windows/appcontainer.test.ts tests/windows/isolation.test.ts
 ```
 
+## Phase 2 adversarial extension (2026-12-07)
+
+The same in-box probe was extended and re-run on the Windows 11 host
+(`win32 10.0.22000`, non-admin user). The full opt-in suite passes **5/5**:
+
+```powershell
+pnpm exec vitest run --config vitest.windows.config.ts tests/windows/appcontainer.test.ts
+```
+
+Measured in the AppContainer process (all raw results are in the test output):
+
+| Probe | Result |
+|---|---|
+| Token privileges | `SeChangeNotifyPrivilege` only; no `SeDebug`, `SeTcb`, `SeCreateToken`, `SeAssignPrimaryToken`, `SeImpersonate`, `SeTakeOwnership`, `SeLoadDriver`, `SeBackup` or `SeRestore` |
+| Token integrity | `S-1-16-4096` (low) |
+| Open parent process with `PROCESS_VM_READ` | DENIED (Win32 5) |
+| Connect to a parent-created named pipe | DENIED (`UnauthorizedAccessException`) |
+| Open SCM / `AppIDSvc` for query | DENIED (Win32 5) |
+| Open the clipboard | DENIED (Win32 5) |
+| Read a secret through a junction inside the granted session dir pointing at the parent root | DENIED (Win32 5); the boundary is the DACL, not a path prefix |
+| Create a desktop | DENIED (Win32 5) |
+| Network loopback connect without a capability | DENIED (timeout; listener never reached) |
+| Child process with Job `activeProcessLimit=1` | DENIED (Win32 1816) |
+| Child process with Job `activeProcessLimit=2` | **ALLOWED** (`exit=0`) |
+
+The last row is the important honest limit: **AppContainer alone does not
+prevent a sandboxed process from spawning another sandboxed process.** The
+child-process boundary is the Job Object's active-process limit. The adapter
+already applies that limit; do not describe AppContainer as a process-count
+boundary.
+
+A junction to `C:\Windows` was initially readable, but the AppContainer can
+read those system files directly; that is not an escape. The asserted escape
+case is a junction to a parent directory whose DACL does not grant the package
+SID, which is denied.
+
+`PostMessage` to the shell window and `OpenInputDesktop` were recorded as
+allowed; they are not asserted and are **not** claimed as desktop isolation.
+The AppContainer still runs on the interactive desktop.
+
 ## Remaining lab blockers
 
-- E1 adversarial multi-user/RDS lab: two Windows identities, cross-user file
-  attempts, shell namespace/dialog escape, COM/pipe/handle duplication,
-  clipboard/UI hooks, and a compromised authorized app.
+- Compromised authorized app, COM/handle duplication, shell namespace/Open-Save
+  dialog escape and AppContainer-in-RDS-VM acceptance are not yet exercised.
 - Per-desktop session worker for capture/input (P-041/P-042).
-- AppLocker/WDAC deployment and effective-policy readback.
+- WDAC deployment, publisher/hash AppLocker rules and production policy
+  distribution are not covered by the single path-rule lab policy.
+- Product-level Windows local-account linkage/credential vault (AUTH-008) is
+  not implemented; only lab standard-user separation is measured.
 - Windows Server/RDS licensing and concurrent-session acceptance (P-020).

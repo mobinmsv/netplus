@@ -16,10 +16,10 @@ Rule: a task is complete only with a command output or a committed evidence file
 
 | Task | State | Evidence |
 |---|---|---|
-| T0.1 repair E2E drift | **complete** | commit `0e5a9f7`; desktop-shell 9/9 passed; accessibility 5 passed + 1 gated skip (0 serious/critical axe) |
-| T0.2 correct stale docs | in progress | roadmap/lab status/BLOCKERS already reconciled 2026-12-07; AGENTS.md and ACCESSIBILITY_AUDIT still need the new counts |
-| T0.3 regenerate and reconcile matrix | in progress | matrix regenerated in `1c40bb5`; UI-011/SEC-013 evidence still to reconcile after Phase 1 runs |
-| T0.4 green baseline | in progress | `pnpm typecheck` green; full `pnpm test` running, log `.data/phase0-test.log` |
+| T0.1 repair E2E drift | **complete** | commit `0e5a9f7`; desktop-shell 9/9; accessibility 5 passed + 1 gated skip (0 serious/critical axe); portal 1/1 |
+| T0.2 correct stale docs | **complete** | roadmap/lab status/BLOCKERS reconciled 2026-12-07; AGENTS.md counts/claims updated (`512a277`); ACCESSIBILITY_AUDIT session/supplemental evidence updated |
+| T0.3 regenerate and reconcile matrix | **complete** | UI-011 → TESTED with 2026-12-07 evidence; SEC-013 evidence refreshed (stays IN_PROGRESS pending a green scheduled CI run); matrix regenerated: 128 rows, 20 VERIFIED / 43 TESTED / 27 IMPLEMENTED / 14 IN_PROGRESS / 21 BLOCKED / 2 DISCOVERED / 1 N/A, 49.2% verified-or-tested |
+| T0.4 green baseline | **complete** | `pnpm typecheck` exit 0; `pnpm test` exit 0: 77 passed + 1 skipped files, **589 passed + 2 skipped tests** (999.79 s, `.data/phase0-test.log`) |
 
 ### Root causes repaired in T0.1 (real regressions, not weakened tests)
 
@@ -46,12 +46,30 @@ Rule: a task is complete only with a command output or a committed evidence file
 | T1.9 Server/RDS compatibility | **blocked by lab capacity this slice** | VM is Off; needs a packaged agent + Node on Server 2022 and a 2 GB guest run |
 | T1.10 Electron | **delegated (bounded slice)** | admin/tray/print/updater already exist; implementer is adding portal print bridge, explicit admin/portal entry, allowlisted deep links and a sandboxed second window |
 
-## Rulings
+## Phase 2 — isolation (2026-12-07)
+
+| Task | State | Evidence |
+|---|---|---|
+| T2.1 AppContainer hardening + adversarial | **complete for the measured boundary** | `tests/windows/appcontainer.test.ts` **5/5** opt-in: token/SID, capability, visible window, privileges (SeChangeNotify only), low integrity, parent-process/named-pipe/SCM/clipboard/junction/network/desktop denials, Job-limit distinction. Docs: `docs/APPCONTAINER_ISOLATION.md`, `docs/PHASE2_ISOLATION_ACCEPTANCE.md` |
+| T2.2 AppLocker in the VM | **complete (lab, evaluation)** | path-rule policy Enforced; allowed `whoami.exe` ran as `labuser1`, denied copy blocked (1260, event 8004); previous policy restored; denied runs after reboot. Evidence: `.data/windows-lab/evidence/phase2-applocker-2026-12-07.json`, `phase2-applocker-postreboot-2026-12-07.json`; scripts committed |
+| T2.3 local-account separation | **lab evidence; product still absent** | `phase2-local-account.ps1`: both users non-admin, medium integrity, no dangerous privileges, cross-profile read/write/delete denied, System32 write denied → `LOCAL_ACCOUNT_PASS`. AUTH-008 stays DISCOVERED (no portal/vault/launch-as-user) |
+| T2.4 RDS VM adversarial acceptance | **partial** | local-account and AppLocker adversarial tests ran on the Server 2022 RDS VM; AppContainer-in-VM was not run because the VM has no packaged agent/Node runtime. The AppContainer tests ran on the Windows 11 host. No claim of RDS-session AppContainer isolation |
+| Resource/rollback safety | **complete** | pre-check 1.31 GB free (stopped preview/WSL → 3.23 GB); VM 2 GB dynamic; `clean-os` checkpoint used; AppLocker/batch-right changes discarded; VM **Off**, host free 3.32 GB |
+
+Findings: AppContainer alone does not block child processes (Job active-process limit does); a junction to a broadly-readable system file is not an escape (DACL, not path); in-place AppLocker rollback needs a reboot; AppLocker does not govern the built-in Administrator, so standard-user tests are required; Windows exit codes for denied file writes/deletes are unreliable, so acceptance uses filesystem effects.
+
 
 - Ruling: use the disposable `netplus_e2e_test` server instead of resetting the user's dev admin password — avoids destroying user data; cost if wrong: the a11y E2E does not exercise the dev DB, which it never needed.
 - Ruling: restore documented window chrome instead of rewriting the acceptance tests — tests encode the product contract; cost if wrong: extra UI that the product later decides to remove.
 - Ruling: enable auto-fit only before user adjustment — preserves the existing "never fight the user's resize" rule; cost if wrong: a late frame may resize a window the user has not touched.
 - Ruling: install guacd from the Ubuntu archive in WSL (free) — no paid licence; cost if wrong: WSL/guacd is a lab dependency, not a supported production host, and must not be reported as production deployment.
+
+## Guacd lab evidence (T1.3)
+
+- Installed from the free Ubuntu 22.04 archive in WSL: `guacd 1.3.0-1.1`, `libguac-client-rdp0`, RDP plugin. Ghostscript is an Ubuntu dependency of guacd; it is **not** bundled or licensed by NetPlus.
+- Real protocol handshake against `127.0.0.1:4822` (`probeGuacdRdpArguments`) PASS: 75 advertised arguments, printing/audio/microphone/drive true, multi-monitor false, `certificateFingerprints` false.
+- `NETPLUS_GUACD_LIVE=1 pnpm exec vitest run tests/transport/rdp-gateway-guacd-live.test.ts` **fails at `cert-fingerprints`**: guacd 1.3.0 does not implement the certificate-pinning parameter that the gateway requires (the repo targets 1.6.x). Do not weaken the gateway to `ignore-cert`; TR-003 stays BLOCKED until a guacd 1.6.x host exists and a real RDP render/input is captured.
+- No RDP password, token or self-signed trust bypass was added.
 
 ## Commands of record
 

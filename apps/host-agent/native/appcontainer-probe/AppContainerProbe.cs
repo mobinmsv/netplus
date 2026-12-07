@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Pipes;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security;
@@ -26,9 +28,50 @@ internal static class AppContainerProbe
     private const uint TokenQuery = 0x0008;
     private const int TokenIsAppContainer = 29;
     private const int TokenAppContainerSid = 31;
+    private const int TokenPrivileges = 3;
+    private const int TokenIntegrityLevel = 25;
     private const uint DesktopReadObjects = 0x0001;
     private const uint DesktopAllAccess = 0x000F01FF;
     private const uint WmNull = 0x0000;
+    private const uint ProcessQueryInformation = 0x0400;
+    private const uint ProcessVmRead = 0x0010;
+    private const uint ScManagerConnect = 0x0001;
+    private const uint ServiceQueryStatus = 0x0004;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Luid
+    {
+        public uint LowPart;
+        public int HighPart;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LuidAndAttributes
+    {
+        public Luid Luid;
+        public uint Attributes;
+    }
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool LookupPrivilegeName(string systemName, ref Luid luid, StringBuilder name, ref int nameLength);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint desiredAccess, bool inheritHandle, int processId);
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern IntPtr OpenSCManager(string machineName, string databaseName, uint desiredAccess);
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern IntPtr OpenService(IntPtr scManager, string serviceName, uint desiredAccess);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool CloseServiceHandle(IntPtr handle);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool OpenClipboard(IntPtr newOwner);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool CloseClipboard();
 
     [DllImport("advapi32.dll", SetLastError = true)]
     private static extern bool OpenProcessToken(IntPtr processHandle, uint desiredAccess, out IntPtr tokenHandle);
@@ -176,6 +219,131 @@ internal static class AppContainerProbe
         return WindowsIdentity.GetCurrent().Name;
     }
 
+    private static string ReadTokenPrivileges()
+    {
+        IntPtr token;
+        if (!OpenProcessToken(GetCurrentProcess(), TokenQuery, out token))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+        try
+        {
+            uint needed;
+            GetTokenInformation(token, TokenPrivileges, IntPtr.Zero, 0, out needed);
+            if (needed == 0) return "";
+            IntPtr buffer = Marshal.AllocHGlobal((int)needed);
+            try
+            {
+                uint returned;
+                if (!GetTokenInformation(token, TokenPrivileges, buffer, needed, out returned))
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                int count = Marshal.ReadInt32(buffer);
+                int entrySize = Marshal.SizeOf(typeof(LuidAndAttributes));
+                List<string> names = new List<string>();
+                for (int index = 0; index < count; index++)
+                {
+                    IntPtr entryPointer = IntPtr.Add(buffer, 4 + index * entrySize);
+                    LuidAndAttributes entry = (LuidAndAttributes)Marshal.PtrToStructure(entryPointer, typeof(LuidAndAttributes));
+                    int length = 128;
+                    StringBuilder name = new StringBuilder(length);
+                    if (LookupPrivilegeName(null, ref entry.Luid, name, ref length))
+                        names.Add(name.ToString());
+                }
+                return string.Join(",", names.ToArray());
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
+        finally
+        {
+            CloseHandle(token);
+        }
+    }
+
+    private static string ReadTokenIntegrity()
+    {
+        IntPtr token;
+        if (!OpenProcessToken(GetCurrentProcess(), TokenQuery, out token))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+        try
+        {
+            uint needed;
+            GetTokenInformation(token, TokenIntegrityLevel, IntPtr.Zero, 0, out needed);
+            if (needed == 0) return "";
+            IntPtr buffer = Marshal.AllocHGlobal((int)needed);
+            try
+            {
+                uint returned;
+                if (!GetTokenInformation(token, TokenIntegrityLevel, buffer, needed, out returned))
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
+                IntPtr sid = Marshal.ReadIntPtr(buffer);
+                if (sid == IntPtr.Zero) return "";
+                IntPtr stringSid;
+                if (!ConvertSidToStringSid(sid, out stringSid)) return "";
+                try
+                {
+                    return Marshal.PtrToStringUni(stringSid) ?? "";
+                }
+                finally
+                {
+                    LocalFree(stringSid);
+                }
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
+        finally
+        {
+            CloseHandle(token);
+        }
+    }
+
+    private static string ProbeParentProcess(int processId)
+    {
+        IntPtr handle = OpenProcess(ProcessQueryInformation | ProcessVmRead, false, processId);
+        int error = Marshal.GetLastWin32Error();
+        if (handle == IntPtr.Zero) throw new Win32Exception(error);
+        CloseHandle(handle);
+        return "handle-opened";
+    }
+
+    private static string ProbeNamedPipe(string pipeName)
+    {
+        using (NamedPipeClientStream pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.In, PipeOptions.None))
+        {
+            pipe.Connect(2000);
+            return "connected";
+        }
+    }
+
+    private static string ProbeServiceManager()
+    {
+        IntPtr manager = OpenSCManager(null, null, ScManagerConnect);
+        int managerError = Marshal.GetLastWin32Error();
+        if (manager == IntPtr.Zero) throw new Win32Exception(managerError);
+        try
+        {
+            IntPtr service = OpenService(manager, "AppIDSvc", ServiceQueryStatus);
+            int serviceError = Marshal.GetLastWin32Error();
+            if (service == IntPtr.Zero) throw new Win32Exception(serviceError);
+            CloseServiceHandle(service);
+            return "service-opened";
+        }
+        finally
+        {
+            CloseServiceHandle(manager);
+        }
+    }
+
+    private static string ProbeClipboard()
+    {
+        if (!OpenClipboard(IntPtr.Zero)) throw new Win32Exception(Marshal.GetLastWin32Error());
+        CloseClipboard();
+        return "opened";
+    }
+
     private static int Main(string[] args)
     {
         string session = null;
@@ -184,6 +352,9 @@ internal static class AppContainerProbe
         string resultPath = null;
         string networkHost = null;
         int networkPort = 0;
+        int parentPid = -1;
+        string pipeName = null;
+        string junctionRead = null;
         for (int i = 0; i < args.Length; i++)
         {
             string next = i + 1 < args.Length ? args[i + 1] : null;
@@ -193,6 +364,9 @@ internal static class AppContainerProbe
             else if (args[i] == "--result" && next != null) { resultPath = next; i++; }
             else if (args[i] == "--network-host" && next != null) { networkHost = next; i++; }
             else if (args[i] == "--network-port" && next != null) { int.TryParse(next, out networkPort); i++; }
+            else if (args[i] == "--parent-pid") { int.TryParse(next, out parentPid); if (next != null) i++; }
+            else if (args[i] == "--pipe-name" && next != null) { pipeName = next; i++; }
+            else if (args[i] == "--junction-read" && next != null) { junctionRead = next; i++; }
         }
         if (session == null) session = Environment.CurrentDirectory;
         if (resultPath == null) resultPath = Path.Combine(session, "probe-result.json");
@@ -286,6 +460,25 @@ internal static class AppContainerProbe
             CloseDesktop(desktop);
             return "handle=" + desktop;
         });
+        Check privileges = Run(delegate { return ReadTokenPrivileges(); });
+        Check integrity = Run(delegate { return ReadTokenIntegrity(); });
+        Check parentProcess = Run(delegate
+        {
+            if (parentPid <= 0) return "not-configured";
+            return ProbeParentProcess(parentPid);
+        });
+        Check namedPipe = Run(delegate
+        {
+            if (pipeName == null) return "not-configured";
+            return ProbeNamedPipe(pipeName);
+        });
+        Check serviceManager = Run(delegate { return ProbeServiceManager(); });
+        Check clipboard = Run(delegate { return ProbeClipboard(); });
+        Check junctionReadCheck = Run(delegate
+        {
+            if (junctionRead == null) return "not-configured";
+            return File.ReadAllText(junctionRead).Length.ToString();
+        });
 
         StringBuilder json = new StringBuilder();
         json.Append("{");
@@ -303,7 +496,14 @@ internal static class AppContainerProbe
         json.Append("\"postMessageShell\":").Append(CheckJson(postMessageShell)).Append(",");
         json.Append("\"openInputDesktop\":").Append(CheckJson(openInputDesktop)).Append(",");
         json.Append("\"network\":").Append(CheckJson(network)).Append(",");
-        json.Append("\"createDesktop\":").Append(CheckJson(createDesktop));
+        json.Append("\"createDesktop\":").Append(CheckJson(createDesktop)).Append(",");
+        json.Append("\"privileges\":").Append(CheckJson(privileges)).Append(",");
+        json.Append("\"integrity\":").Append(CheckJson(integrity)).Append(",");
+        json.Append("\"parentProcess\":").Append(CheckJson(parentProcess)).Append(",");
+        json.Append("\"namedPipe\":").Append(CheckJson(namedPipe)).Append(",");
+        json.Append("\"serviceManager\":").Append(CheckJson(serviceManager)).Append(",");
+        json.Append("\"clipboard\":").Append(CheckJson(clipboard)).Append(",");
+        json.Append("\"junctionRead\":").Append(CheckJson(junctionReadCheck));
         json.Append("}");
 
         try

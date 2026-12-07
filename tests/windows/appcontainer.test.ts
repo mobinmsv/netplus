@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, connect, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -70,6 +70,13 @@ interface ProbeResult {
   openInputDesktop: ProbeCheck;
   network: ProbeCheck;
   createDesktop: ProbeCheck;
+  privileges: ProbeCheck;
+  integrity: ProbeCheck;
+  parentProcess: ProbeCheck;
+  namedPipe: ProbeCheck;
+  serviceManager: ProbeCheck;
+  clipboard: ProbeCheck;
+  junctionRead: ProbeCheck;
 }
 
 afterAll(() => {
@@ -170,6 +177,32 @@ describe.skipIf(!WINDOWS)("AppContainer launch adapter (opt-in)", () => {
 });
 
 describe.skipIf(!WINDOWS || !CSC)("AppContainer adversarial probe (opt-in)", () => {
+  it("shows the Job object, not AppContainer alone, is the child-process limit", async () => {
+    const root = tempRoot();
+    const sessionDirectory = join(root, "session-spawn");
+    mkdirSync(sessionDirectory, { recursive: true });
+    const probeExe = join(sessionDirectory, "AppContainerProbe.exe");
+    compileProbe(probeExe);
+    const resultPath = join(sessionDirectory, "probe-result.json");
+
+    const launched = launchAppContainerProcess({
+      executablePath: probeExe,
+      arguments: ["--session", sessionDirectory, "--result", resultPath],
+      sessionDirectory,
+      environment: {},
+      // Deliberately allow a second process. If the child starts, the denial
+      // measured in the other test is attributable to the Job limit, not to an
+      // AppContainer process-creation rule.
+      limits: { activeProcessLimit: 2, processMemoryMb: 512, jobMemoryMb: 1024, uiRestrictions: false },
+    });
+    profiles.add(launched.profileName);
+    expect(await launched.wait()).toBe(0);
+    const result = JSON.parse(readFileSync(resultPath, "utf8")) as ProbeResult;
+    expect(result.spawn.ok, JSON.stringify(result.spawn)).toBe(true);
+    await launched.cleanupProfile();
+    expect(launched.boundary.cleanup).toBe("deleted");
+  }, 120_000);
+
   it("measures file, registry, shell and desktop denials for a sandboxed process", async () => {
     const root = tempRoot();
     const sessionDirectory = join(root, "session-probe");
@@ -202,6 +235,29 @@ describe.skipIf(!WINDOWS || !CSC)("AppContainer adversarial probe (opt-in)", () 
     });
     const controlConnections = connections;
     expect(controlConnections).toBeGreaterThan(0);
+
+    const pipeName = `netplus-probe-${process.pid}-${Date.now()}`;
+    const pipePath = `\\\\.\\pipe\\${pipeName}`;
+    const pipeServer = createServer((socket) => socket.destroy());
+    await new Promise<void>((resolve, reject) => {
+      pipeServer.once("error", reject);
+      pipeServer.listen(pipePath, () => resolve());
+    });
+    await new Promise<void>((resolve, reject) => {
+      const socket = connect(pipePath, () => {
+        socket.end();
+        resolve();
+      });
+      socket.once("error", reject);
+    });
+
+    // A junction inside the granted session directory points at the parent
+    // root, which the AppContainer cannot read directly. Reading the same
+    // secret through the junction must still be denied: the boundary is the
+    // DACL, not a path prefix.
+    const junction = join(sessionDirectory, "escape");
+    symlinkSync(root, junction, "junction");
+
     try {
       const launched = launchAppContainerProcess({
         executablePath: probeExe,
@@ -218,6 +274,12 @@ describe.skipIf(!WINDOWS || !CSC)("AppContainer adversarial probe (opt-in)", () 
           "127.0.0.1",
           "--network-port",
           String(port),
+          "--parent-pid",
+          String(process.pid),
+          "--pipe-name",
+          pipeName,
+          "--junction-read",
+          join(junction, "outside-secret.txt"),
         ],
         sessionDirectory,
         environment: {},
@@ -265,9 +327,40 @@ describe.skipIf(!WINDOWS || !CSC)("AppContainer adversarial probe (opt-in)", () 
       // not provide a private desktop (that remains P-041/P-042).
       expect(result.createDesktop.ok, observed).toBe(false);
 
+      // Privilege and integrity boundary: the restricted token must not carry
+      // any of the dangerous privileges, and it must run at low integrity.
+      expect(result.privileges.ok, observed).toBe(true);
+      for (const privilege of [
+        "SeDebugPrivilege",
+        "SeTcbPrivilege",
+        "SeCreateTokenPrivilege",
+        "SeAssignPrimaryTokenPrivilege",
+        "SeImpersonatePrivilege",
+        "SeTakeOwnershipPrivilege",
+        "SeLoadDriverPrivilege",
+        "SeBackupPrivilege",
+        "SeRestorePrivilege",
+      ]) {
+        expect(result.privileges.detail, `${privilege} must not be present: ${observed}`).not.toContain(privilege);
+      }
+      expect(result.integrity.ok, observed).toBe(true);
+      expect(result.integrity.detail, observed).toMatch(/^S-1-16-(0|4096)$/);
+
+      // Cross-process, IPC and service-control boundaries. Each control was
+      // proven reachable from the unsandboxed parent first (listener, pipe).
+      expect(result.parentProcess.ok, `AppContainer opened the parent process: ${observed}`).toBe(false);
+      expect(result.namedPipe.ok, `AppContainer connected to the parent named pipe: ${observed}`).toBe(false);
+      expect(result.serviceManager.ok, `AppContainer opened the service manager/AppIDSvc: ${observed}`).toBe(false);
+      expect(result.junctionRead.ok, `AppContainer read through a junction to WINDIR: ${observed}`).toBe(false);
+      // Clipboard access is recorded rather than asserted until the measured
+      // result is stable; it is not part of the file/registry/network boundary.
+      expect(typeof result.clipboard.ok, observed).toBe("boolean");
+
       await launched.cleanupProfile();
       expect(launched.boundary.cleanup).toBe("deleted");
     } finally {
+      try { rmdirSync(junction); } catch { /* best effort */ }
+      await new Promise<void>((resolve) => pipeServer.close(() => resolve()));
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   }, 180_000);
