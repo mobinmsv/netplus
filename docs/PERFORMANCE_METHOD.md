@@ -7,7 +7,9 @@
 
 The default session transport is **JPEG frames over the authenticated WebSocket**.
 The API also has an optional LAN WebRTC VP8 bridge (`WEBRTC_ENABLED=1`,
-960×540/15 fps, max 2 bridges) with WS fallback. The bridge is not enabled by
+960×540/30 fps, max 2 bridges, 4 Mbps, browser playout delay target 0) with WS
+fallback. It is enabled by default only when `NODE_ENV=development`; production
+remains opt-in. The bridge is not enabled by
 default because the browser/firewall matrix and TURN/WAN path are incomplete.
 
 ## What was optimized
@@ -18,6 +20,7 @@ default because the browser/firewall matrix and TURN/WAN path are incomplete.
 - Agent JPEG encoding disables `optimiseCoding`; it costs CPU on every frame and
   saves few bytes at these frame sizes. Latency is favored over small file-size
   gains.
+- WebRTC now targets 30 fps (was 15) with a zero playout-delay hint and a 4 Mbps cap; the browser hides the JPEG canvas only after the video track is live.
 - V1 static-frame deduplication and the adaptive quality ladder remain active:
   a backed-up browser queue steps FPS/quality/scale down and recovers after two
   clean windows.

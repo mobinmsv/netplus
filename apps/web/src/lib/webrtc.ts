@@ -35,6 +35,11 @@ export async function startWebRtc(options: StartWebRtcOptions): Promise<WebRtcCl
   options.video.playsInline = true;
   pc.ontrack = (event) => {
     options.video.srcObject = event.streams[0] ?? new MediaStream([event.track]);
+    // Prefer the smallest playout buffer for interactive remote control. These
+    // fields are browser extensions; ignore old browsers that lack them.
+    const receiver = event.receiver as RTCRtpReceiver & { jitterBufferTarget?: number; playoutDelayHint?: number };
+    if ("jitterBufferTarget" in receiver) receiver.jitterBufferTarget = 0;
+    if ("playoutDelayHint" in receiver) receiver.playoutDelayHint = 0;
     void options.video.play().catch(() => undefined);
     options.onState("connected");
   };

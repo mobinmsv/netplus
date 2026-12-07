@@ -61,7 +61,7 @@ export async function createWrtcPeer(
     const sender = pc.getSenders().find((candidate) => candidate.track === track);
     if (sender) {
       const params = sender.getParameters();
-      params.encodings = [{ maxBitrate: 2_500_000, maxFramerate: 15 }];
+      params.encodings = [{ maxBitrate: 4_000_000, maxFramerate: 30 }];
       await sender.setParameters(params).catch(() => undefined);
     }
   } catch {

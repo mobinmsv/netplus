@@ -41,11 +41,11 @@ export class WebRtcBridge {
       bridge.ticker = setInterval(() => {
         if (bridge.closed || !bridge.lastFrame) return;
         const now = Date.now();
-        if (now - bridge.lastSentAt < 66) return;
+        if (now - bridge.lastSentAt < 33) return;
         bridge.peer.sendFrame(bridge.lastFrame);
         bridge.lastSentAt = now;
         bridge.frames++;
-      }, 66);
+      }, 33);
       bridge.ticker.unref();
       return bridge;
     } catch {
@@ -61,7 +61,7 @@ export class WebRtcBridge {
   ingest(jpeg: Uint8Array): void {
     if (this.closed || this.busy) return;
     const now = Date.now();
-    if (now - this.lastFrameAt < 66) return; // 15 fps ceiling
+    if (now - this.lastFrameAt < 33) return; // 30 fps ceiling
     this.busy = true;
     this.lastFrameAt = now;
     void jpegToI420(jpeg)

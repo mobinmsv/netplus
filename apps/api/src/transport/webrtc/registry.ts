@@ -5,7 +5,10 @@ const bridges = new Map<string, WebRtcBridge>();
 const MAX_BRIDGES = 2;
 
 export function webRtcEnabled(): boolean {
-  return process.env.WEBRTC_ENABLED === "1";
+  // Opt-in in production; enabled by default in the local development demo so
+  // the faster path is actually exercised. WEBRTC_ENABLED=0 still forces WS.
+  if (process.env.WEBRTC_ENABLED === "0") return false;
+  return process.env.WEBRTC_ENABLED === "1" || process.env.NODE_ENV === "development";
 }
 
 export function webRtcIceServers(): WebRtcIceServer[] {
@@ -35,7 +38,7 @@ export function webRtcAvailability(): WebRtcAvailability | undefined {
     codec: "VP8",
     maxWidth: 960,
     maxHeight: 540,
-    maxFps: 15,
+    maxFps: 30,
   };
 }
 
