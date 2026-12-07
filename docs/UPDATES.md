@@ -1,8 +1,8 @@
 # Signed updates and staged host-agent downloads (P-016)
 
-**Status: verifier, publish/resolve/revoke API, and verified staging are
-implemented and tested. There is no update channel, no automatic apply, no
-service restart and no previous-version restore. Authenticode is still P-022.**
+**Status: verifier, publish/resolve/revoke API, verified staging, and a tested
+apply/rollback core are implemented. There is still no real MSI apply, service
+restart or previous-version restore on a host. Authenticode is still P-022.**
 
 This is the honest scope of P-016:
 
@@ -12,10 +12,31 @@ This is the honest scope of P-016:
 | Offline signing CLI (`scripts/release/sign-update.mjs`) | implemented, ephemeral/key-file keys, refuses overwrite by default |
 | Control-plane publish/list/revoke + public resolve (`apps/api/src/services/updates.ts`, `routes/updates.ts`) | implemented, migration `009_update_releases.sql` |
 | Host-agent verified staging (`apps/host-agent/src/updater.ts`) | implemented; writes a marker and stops |
+| Host-agent apply/rollback core (`apps/host-agent/src/update-apply.ts`) | implemented with injected installer/service ports; 51 unit tests including load/re-verify and rollback-integrity cases |
+| Real MSI apply, service restart, previous-version restore on a host | **not implemented / BLOCKED** (needs x64 clean install and trusted artifacts) |
 | Electron verifier helper (`apps/electron-client/src/updater.mjs`) | implemented, intentionally unused |
-| Automatic install, service-safe restart, rollback apply | **not implemented** (P-041) |
-| Windows Authenticode / publisher identity | **not implemented** (P-022) |
+| Windows Authenticode / publisher identity | **not implemented** (P-022); self-signed lab only |
 | Real release channel, CDN, key custody/rotation drill | **not implemented** |
+
+## Apply/rollback core
+
+`loadVerifiedStagedUpdate` re-verifies the signed manifest and re-hashes the
+artifact at apply time; it refuses marker/manifest version mismatch, an installed
+version different from the staging origin, a rollback target below the manifest
+floor, a missing/foreign artifact and revoked/expired keys. Rejected artifacts
+are quarantined with a reason file.
+
+`UpdateExecutor` is dependency-free and takes an `InstallerRunner` and
+`ServiceController`, so its state machine is tested without running `msiexec`.
+It takes an exclusive lock with stale detection, writes `apply-state.json`
+atomically (`prepared → installing → applied/failed/rolling_back`), stops the
+service, runs install, treats Windows Installer `3010`/`1641` as
+`reboot_required`, and on failure uninstalls the new package, installs the
+operator-supplied previous MSI, restarts the service and records `rolled_back`.
+`recover()` detects a crash during `installing` and never auto-runs an installer.
+A real Windows `InstallerRunner`/service adapter is deliberately **not** shipped:
+it must be wired only after the clean-VM matrix and trusted signing exist.
+
 
 ## Threat model covered
 

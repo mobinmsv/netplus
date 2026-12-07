@@ -109,11 +109,11 @@ function supportedArch(): UpdateArch {
   throw new UpdateStageError("unsupported_target", `Unsupported update architecture: ${process.arch}`);
 }
 
-function safeVersion(version: string): string {
+export function safeVersion(version: string): string {
   return version.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 64);
 }
 
-async function hashFile(path: string): Promise<{ size: number; sha256: string }> {
+export async function hashFile(path: string): Promise<{ size: number; sha256: string }> {
   const hash = createHash("sha256");
   let size = 0;
   for await (const chunk of createReadStream(path)) {
@@ -124,7 +124,7 @@ async function hashFile(path: string): Promise<{ size: number; sha256: string }>
   return { size, sha256: hash.digest("hex") };
 }
 
-function isMarker(value: unknown): value is StagedUpdateMarker {
+export function isMarker(value: unknown): value is StagedUpdateMarker {
   if (!value || typeof value !== "object") return false;
   const marker = value as Partial<StagedUpdateMarker>;
   return (
@@ -142,8 +142,31 @@ function isMarker(value: unknown): value is StagedUpdateMarker {
   );
 }
 
-function safeArtifactFile(name: string): boolean {
+export function safeArtifactFile(name: string): boolean {
   return basename(name) === name && /^artifact-[A-Za-z0-9._-]+\.bin$/.test(name);
+}
+
+export async function readStagedMarkers(
+  stageDir: string,
+): Promise<Array<{ marker: StagedUpdateMarker; markerPath: string }>> {
+  let names: string[];
+  try {
+    names = await readdir(stageDir);
+  } catch {
+    return [];
+  }
+  const markers: Array<{ marker: StagedUpdateMarker; markerPath: string }> = [];
+  for (const name of names) {
+    if (!name.startsWith("staged-") || !name.endsWith(".json")) continue;
+    const markerPath = join(stageDir, name);
+    try {
+      const parsed = JSON.parse(await readFile(markerPath, "utf8")) as unknown;
+      if (isMarker(parsed)) markers.push({ marker: parsed, markerPath });
+    } catch {
+      // A corrupt marker is ignored; it can never select an artifact.
+    }
+  }
+  return markers;
 }
 
 export class UpdateStager {
@@ -171,25 +194,8 @@ export class UpdateStager {
     this.downloadTimeoutMs = options.downloadTimeoutMs ?? 60_000;
   }
 
-  private async readMarkers(): Promise<Array<{ marker: StagedUpdateMarker; markerPath: string }>> {
-    let names: string[];
-    try {
-      names = await readdir(this.stageDir);
-    } catch {
-      return [];
-    }
-    const markers: Array<{ marker: StagedUpdateMarker; markerPath: string }> = [];
-    for (const name of names) {
-      if (!name.startsWith("staged-") || !name.endsWith(".json")) continue;
-      const markerPath = join(this.stageDir, name);
-      try {
-        const parsed = JSON.parse(await readFile(markerPath, "utf8")) as unknown;
-        if (isMarker(parsed)) markers.push({ marker: parsed, markerPath });
-      } catch {
-        // A corrupt marker is ignored; it can never select an artifact.
-      }
-    }
-    return markers;
+  private readMarkers(): Promise<Array<{ marker: StagedUpdateMarker; markerPath: string }>> {
+    return readStagedMarkers(this.stageDir);
   }
 
   private async removeStaged(markerPath: string, marker: StagedUpdateMarker): Promise<void> {

@@ -1,11 +1,12 @@
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { UpdateStageError, UpdateStager } from "../../apps/host-agent/src/updater.js";
+import { loadVerifiedStagedUpdate } from "../../apps/host-agent/src/update-apply.js";
 import {
   signUpdateManifest,
   type UpdateManifestArtifact,
@@ -220,6 +221,78 @@ describe("host-agent staged update download", () => {
     await expect(stager(dir, { allowHttp: false }).stage({ manifest: remote, currentVersion: "0.1.0" })).rejects.toMatchObject({
       code: "unsupported_transport",
     });
+  });
+
+  it("re-loads a staged update by re-verifying the manifest and artifact", async () => {
+    const dir = await stageDir();
+    const url = await artifactServer();
+    await stager(dir).stage({ manifest: manifest(url, { version: "0.1.1" }), currentVersion: "0.1.0" });
+    await stager(dir).stage({ manifest: manifest(url, { version: "0.1.2" }), currentVersion: "0.1.0" });
+
+    const loaded = await loadVerifiedStagedUpdate(
+      { stageDir: dir, keyRing: { keys: { [KEY_ID]: PUBLIC_PEM } }, platform: "win32", arch: "x64", channel: "stable" },
+      { installedVersion: "0.1.0", now: NOW },
+    );
+
+    expect(loaded.manifest.version).toBe("0.1.2");
+    expect(loaded.stagedFromVersion).toBe("0.1.0");
+    expect(await readFile(loaded.artifactPath)).toEqual(ARTIFACT);
+  });
+
+  it("quarantines an artifact mutated after staging", async () => {
+    const dir = await stageDir();
+    const url = await artifactServer();
+    const staged = await stager(dir).stage({ manifest: manifest(url), currentVersion: "0.1.0" });
+    const bytes = Buffer.from(await readFile(staged.artifactPath));
+    bytes[0] = bytes[0]! ^ 0xff;
+    await writeFile(staged.artifactPath, bytes);
+
+    await expect(
+      loadVerifiedStagedUpdate(
+        { stageDir: dir, keyRing: { keys: { [KEY_ID]: PUBLIC_PEM } }, platform: "win32", arch: "x64", channel: "stable" },
+        { installedVersion: "0.1.0", now: NOW },
+      ),
+    ).rejects.toMatchObject({ code: "artifact_hash_mismatch" });
+
+    const quarantined = await readdir(join(dir, "quarantine"));
+    expect(quarantined).toHaveLength(1);
+    const reason = await readFile(join(dir, "quarantine", quarantined[0]!, "reason.txt"), "utf8");
+    expect(reason).toContain("artifact_hash_mismatch");
+  });
+
+  it("rejects a revoked update key at load time", async () => {
+    const dir = await stageDir();
+    const url = await artifactServer();
+    await stager(dir).stage({ manifest: manifest(url), currentVersion: "0.1.0" });
+
+    await expect(
+      loadVerifiedStagedUpdate(
+        {
+          stageDir: dir,
+          keyRing: { keys: { [KEY_ID]: PUBLIC_PEM }, revoked: [KEY_ID] },
+          platform: "win32",
+          arch: "x64",
+          channel: "stable",
+        },
+        { installedVersion: "0.1.0", now: NOW },
+      ),
+    ).rejects.toMatchObject({ code: "revoked_key" });
+  });
+
+  it("rejects a rollback target below the manifest floor at load time", async () => {
+    const dir = await stageDir();
+    const url = await artifactServer();
+    await stager(dir).stage({
+      manifest: manifest(url, { version: "0.1.2", rollbackFloor: "0.1.1" }),
+      currentVersion: "0.1.0",
+    });
+
+    await expect(
+      loadVerifiedStagedUpdate(
+        { stageDir: dir, keyRing: { keys: { [KEY_ID]: PUBLIC_PEM } }, platform: "win32", arch: "x64", channel: "stable" },
+        { installedVersion: "0.1.0", now: NOW },
+      ),
+    ).rejects.toMatchObject({ code: "rollback_target_below_floor" });
   });
 
   it("does not leave a partial artifact when the download is interrupted", async () => {
