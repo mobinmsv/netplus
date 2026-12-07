@@ -1156,3 +1156,17 @@ Release blocking: no, but reconcile before publishing a security dossier.
 - The audit table is mutable, not WORM/SIEM; some failure paths are not audited. Dependency/SBOM results are point-in-time, not a maintained CVE programme.
 
 
+
+## Phase 7 final reconciliation (2026-12-07, after the audits above)
+
+The findings above were captured before the Phase 7 fixes. The current state:
+
+- `auth_sessions.reauth_at` (migration 018) and `POST /api/v1/auth/reauth` now exist. Password/passkey/trusted-device logins set it; OIDC/LDAP sessions must step up. MFA setup/enable require recent auth; admin reset clears TOTP, passkeys, unused recovery codes, devices and sessions; MFA disable revokes other sessions and is rate-limited.
+- A fresh MFA session is still treated as a recent-auth proof; the residual stolen-fresh-session risk remains and F-018 is **PARTIALLY MITIGATED**, not closed.
+- `revokeAllTrustedDevices` now revokes all device-bound sessions for the user even when no active device rows remain.
+- `/auth/devices/assert` is included in the network-access org resolution.
+- Firewall expected port follows `NETPLUS_FIREWALL_PORT` or `PORT` (default 8080), not a hardcoded 18020.
+- Defender requires a blocking ASR rule and known tamper state; posture reads dedupe in-flight PowerShell.
+- Backup encryption/retention and restore were executed; see `docs/BACKUP_RESTORE_GUIDE.md`.
+- SBOM/audit/OSV numbers are 185/253/185, not the older figures above.
+- The final release verdict remains **NOT PRODUCTION READY**: F-001 isolation, TLS/signing, stale shipped MSI, no independent pentest and LGPL/WebRTC notice work remain.
