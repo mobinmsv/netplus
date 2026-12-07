@@ -1285,6 +1285,7 @@ export function RemoteAppDesktop({
           <div id="remoteapp-window-help" className="sr-only">
             {copy.titlebarHint}
           </div>
+          {!nativeWindowControls && (
           <div
             className="remoteapp-titlebar"
             data-testid="remoteapp-titlebar"
@@ -1407,6 +1408,7 @@ export function RemoteAppDesktop({
               )}
             </div>
           </div>
+          )}
           <div ref={contentRef} className="remoteapp-content" data-testid="remoteapp-content">
             {children}
           </div>
