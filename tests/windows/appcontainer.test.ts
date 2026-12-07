@@ -330,6 +330,7 @@ describe.skipIf(!WINDOWS || !CSC)("AppContainer adversarial probe (opt-in)", () 
       // Privilege and integrity boundary: the restricted token must not carry
       // any of the dangerous privileges, and it must run at low integrity.
       expect(result.privileges.ok, observed).toBe(true);
+      expect(result.privileges.detail, observed).toContain("SeChangeNotifyPrivilege");
       for (const privilege of [
         "SeDebugPrivilege",
         "SeTcbPrivilege",
