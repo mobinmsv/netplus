@@ -3,9 +3,10 @@
  *
  * Security model:
  * - renderers are sandboxed with contextIsolation and no nodeIntegration
- * - the only preload API is a small, validated allowlist
+ * - setup.html gets the config bridge; portal windows get only print/getPrinters
  * - navigation is restricted to the configured portal origin
  * - new windows and external links are denied unless explicitly safe
+ * - netplus:// deep links map to local routes only, never to a raw URL
  * - no remote module, no arbitrary IPC, no credential storage in renderer
  * - the web portal remains fully usable in a normal browser without this app
  */
@@ -19,6 +20,9 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const APP_NAME = "NetPlus";
 const ADMIN_MODE = process.argv.includes("--admin");
 const ALLOWED_EXTERNAL = new Set(["https:"]);
+const PORTAL_PRELOAD = join(__dirname, "preload-portal.cjs");
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const STARTUP_ROUTE = process.argv.map((arg) => parseDeepLink(arg)).find(Boolean) ?? undefined;
 
 let mainWindow = null;
 let tray = null;
@@ -70,6 +74,31 @@ function isSetupFrame(event) {
   return localPagePath(raw) === join(__dirname, "setup.html");
 }
 
+/**
+ * Anchored deep-link parser: only netplus://admin and netplus://session/<uuid>.
+ * Returns a local route or null; the caller builds the URL from config.server.
+ */
+function parseDeepLink(raw) {
+  if (typeof raw !== "string") return null;
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "netplus:" || url.username || url.password || url.port || url.search || url.hash) return null;
+  if (url.hostname === "admin" && url.pathname === "") return "/admin";
+  if (url.hostname === "session" && url.pathname.startsWith("/") && UUID_RE.test(url.pathname.slice(1))) return "/session" + url.pathname;
+  return null;
+}
+
+/** Reject anything that is not one of the two known local routes. */
+function portalPath(route) {
+  if (route === "/" || route === "/admin") return route;
+  if (typeof route === "string" && route.startsWith("/session/") && UUID_RE.test(route.slice(9))) return route;
+  return null;
+}
+
 async function loadConfig() {
   try {
     const parsed = JSON.parse(await readFile(configPath(), "utf8"));
@@ -113,6 +142,7 @@ function hardenWebContents(contents) {
             contextIsolation: true,
             sandbox: true,
             nodeIntegration: false,
+            preload: PORTAL_PRELOAD,
           },
         },
       };
@@ -137,6 +167,12 @@ function hardenWebContents(contents) {
       }
     }
   });
+  // Server-side redirects must not escape the configured origin either. Do not
+  // auto-open an external redirect; a compromised trusted page could abuse it.
+  contents.on("will-redirect", (event, url) => {
+    if (isOwnLocalPage(url)) return;
+    if (!isTrustedOrigin(url)) event.preventDefault();
+  });
   contents.on("will-attach-webview", (event) => event.preventDefault());
 }
 
@@ -156,6 +192,7 @@ function createWindow(url, { width = 1280, height = 820, title = "NetPlus" } = {
       nodeIntegration: false,
       webSecurity: true,
       allowRunningInsecureContent: false,
+      preload: PORTAL_PRELOAD,
     },
   });
   hardenWebContents(win.webContents);
@@ -195,7 +232,8 @@ function buildMenu() {
     {
       label: "NetPlus",
       submenu: [
-        { label: "Open portal", click: () => openPortal() },
+        { id: "open-portal", label: "Open portal", click: () => openPortal("/") },
+        { id: "open-admin", label: "Open admin center", click: () => openPortal("/admin") },
         { label: "Server setup…", click: () => { if (mainWindow) mainWindow.close(); createSetupWindow(); } },
         { type: "separator" },
         { role: "quit" },
@@ -206,14 +244,16 @@ function buildMenu() {
   ]);
 }
 
-function openPortal() {
+function openPortal(route = (ADMIN_MODE || config?.admin) ? "/admin" : "/") {
   if (!config?.server) {
     if (mainWindow) mainWindow.close();
     mainWindow = createSetupWindow();
     return;
   }
+  const path = portalPath(route);
+  if (!path) return;
   if (mainWindow) mainWindow.close();
-  mainWindow = createWindow(config.server + (ADMIN_MODE || config.admin ? "/admin" : "/"));
+  mainWindow = createWindow(config.server + path);
   mainWindow.on("closed", () => { mainWindow = null; });
 }
 
@@ -223,12 +263,12 @@ function createTray() {
     tray = new Tray(nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 }));
     tray.setToolTip("NetPlus");
     tray.setContextMenu(Menu.buildFromTemplate([
-      { label: "Open NetPlus", click: openPortal },
+      { label: "Open NetPlus", click: () => openPortal() },
       { label: "Server setup…", click: () => { if (mainWindow) mainWindow.close(); createSetupWindow(); } },
       { type: "separator" },
       { label: "Quit", click: () => app.quit() },
     ]));
-    tray.on("double-click", openPortal);
+    tray.on("double-click", () => openPortal());
   } catch {
     /* tray is optional; continue without it */
   }
@@ -268,19 +308,11 @@ if (!gotLock) {
   app.quit();
 } else {
   app.on("second-instance", (_event, argv) => {
-    // Deep links only bring the existing window forward. A link must never be
-    // able to repoint the client at an attacker-controlled server without an
-    // explicit, local Server setup confirmation.
-    const deep = argv.some((arg) => arg.startsWith("netplus://"));
-    if (deep) {
-      try {
-        const parsed = new URL(argv.find((arg) => arg.startsWith("netplus://")));
-        if (parsed.protocol !== "netplus:") return;
-      } catch {
-        /* ignore malformed deep link */
-      }
-    }
-    openPortal();
+    // A deep link may only select a local route on the configured server. It can
+    // never repoint the client at an attacker-controlled URL; anything else is
+    // ignored and the normal startup route is used.
+    const route = argv.map(parseDeepLink).find(Boolean) ?? undefined;
+    openPortal(route);
   });
 
   app.whenReady().then(async () => {
@@ -290,7 +322,7 @@ if (!gotLock) {
     registerIpc();
     Menu.setApplicationMenu(buildMenu());
     createTray();
-    openPortal();
+    openPortal(STARTUP_ROUTE);
     app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) openPortal(); });
   });
 

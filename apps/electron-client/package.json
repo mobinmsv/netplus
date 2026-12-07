@@ -9,7 +9,7 @@
   "scripts": {
     "start": "electron .",
     "start:admin": "electron . --admin",
-    "check": "node --check src/main.mjs && node --check src/preload.cjs && node --check src/setup.js",
+    "check": "node -e \"const {execFileSync}=require('node:child_process');for(const f of ['src/main.mjs','src/preload.cjs','src/preload-portal.cjs','src/setup.js'])execFileSync(process.execPath,['--check',f],{stdio:'inherit'})\"",
     "pack": "electron-builder --dir",
     "dist:win": "electron-builder --win nsis portable",
     "dist:linux": "electron-builder --linux AppImage deb",
@@ -23,6 +23,12 @@
     "appId": "ir.netplus.client",
     "productName": "NetPlus Client",
     "asar": true,
+    "protocols": [
+      {
+        "name": "NetPlus Deep Link",
+        "schemes": ["netplus"]
+      }
+    ],
     "directories": {
       "output": "release"
     },
