@@ -1,6 +1,6 @@
 {
-  "capturedAt": "2026-12-07T19:55:00+03:30",
-  "head": "1466a7d (working tree had Phase 7 fixes at test time)",
+  "capturedAt": "2026-12-07T20:25:00+03:30",
+  "head": "140fcba (Phase 7 fixes)",
   "tests": {
     "vitest": {
       "passed": 726,
