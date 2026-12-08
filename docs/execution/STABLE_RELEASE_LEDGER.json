@@ -117,7 +117,7 @@
       "name": "Near-done features and transport hardening",
       "status": "IN_PROGRESS",
       "tasks": [
-        { "id": "S1.1", "title": "H.264 raw + hardware encoder", "status": "NOT_STARTED" },
+        { "id": "S1.1", "title": "H.264 raw + hardware encoder", "status": "IN_PROGRESS", "scope": "Hardware encoder selection, encoder micro-benchmark and a real transport harness completed; raw-frame input remains.", "evidence": ["scripts/bench/h264-encoders.ts", "scripts/bench/codec-transport.mjs", "docs/H264_TRANSPORT.md", "tests/unit/h264-encoder.test.ts (7/7)", "real harness: 60 H.264 frames/233,566 B/8 s, 28.5 KB/s, first frame 10.5 s cold"], "limitations": ["libx264 remains default; h264_mf was slower on this host (4.9 fps in the micro-benchmark); hardware availability is compile-time and not runtime-validated; failed hardware falls back to JPEG; raw-frame pipeline not done."] },
         { "id": "S1.2", "title": "File transfer hardening", "status": "NOT_STARTED" },
         { "id": "S1.3", "title": "Clipboard image/HTML", "status": "NOT_STARTED" },
         { "id": "S1.4", "title": "RDP M3 real guacd", "status": "BLOCKED", "blocker": "guacd/RDS sidecar + licensed RDS (E1/E3)" },

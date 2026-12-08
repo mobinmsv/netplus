@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { splitAccessUnits, findFfmpeg, H264Encoder, type H264AccessUnit } from "../../apps/host-agent/src/h264.js";
+import {
+  H264_ENCODER_NAMES,
+  availableH264Encoders,
+  findFfmpeg,
+  h264EncoderArgs,
+  normalizeH264Encoder,
+  splitAccessUnits,
+  H264Encoder,
+  type H264AccessUnit,
+} from "../../apps/host-agent/src/h264.js";
 
 const AUD4 = [0, 0, 0, 1, 9, 0xf0];
 const AUD3 = [0, 0, 1, 9, 0xf0];
@@ -11,6 +20,31 @@ const DELTA = [0, 0, 0, 1, 0x41, 0x9a, 0x00];
 function annexB(parts: number[][]): Buffer {
   return Buffer.from(parts.flat());
 }
+
+describe("H.264 encoder selection", () => {
+  it("normalizes known encoders and rejects unknown values", () => {
+    expect(normalizeH264Encoder("h264_mf")).toBe("h264_mf");
+    expect(normalizeH264Encoder(" H264_NVENC ")).toBe("h264_nvenc");
+    expect(normalizeH264Encoder(undefined)).toBe("libx264");
+    expect(normalizeH264Encoder("av1_nvenc")).toBe("libx264");
+    expect(H264_ENCODER_NAMES).toContain("libx264");
+  });
+
+  it("builds codec-specific arguments without changing the shared input path", () => {
+    const x264 = h264EncoderArgs("libx264").join(" ");
+    expect(x264).toContain("-c:v libx264");
+    expect(x264).toContain("aud=1");
+    expect(x264).toContain("scale=trunc(iw/2)*2:trunc(ih/2)*2");
+    const mediaFoundation = h264EncoderArgs("h264_mf").join(" ");
+    expect(mediaFoundation).toContain("-c:v h264_mf");
+    expect(mediaFoundation).not.toContain("x264-params");
+  });
+
+  it("lists libx264 when ffmpeg is available", () => {
+    if (!findFfmpeg()) return;
+    expect(availableH264Encoders(findFfmpeg()!)).toContain("libx264");
+  });
+});
 
 describe("H.264 access unit splitting", () => {
   it("splits at access-unit delimiters and marks IDR units", () => {

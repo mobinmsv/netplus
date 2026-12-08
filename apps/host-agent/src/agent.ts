@@ -76,7 +76,7 @@ import {
 import { scanInstalledApplications } from "./inventory.js";
 import { JtiStore } from "./jti-store.js";
 import { clampQuality, parseServerToAgent } from "./control-validation.js";
-import { H264Encoder, findFfmpeg } from "./h264.js";
+import { H264Encoder, availableH264Encoders, findFfmpeg, normalizeH264Encoder, type H264EncoderName } from "./h264.js";
 import { evaluateAgentIsolationLaunch, evaluateApprovedExecutable } from "./isolation.js";
 import type { IsolationPolicyFile } from "./isolation-policy.js";
 import {
@@ -1599,9 +1599,18 @@ export class HostAgent {
         session.quality = { ...session.quality, preferredFormat: "jpeg" };
         return false;
       }
+      const available = availableH264Encoders(ffmpegPath);
+      const requested = process.env.NETPLUS_H264_ENCODER?.trim().toLowerCase();
+      let encoderName: H264EncoderName =
+        requested === "auto" ? (available[0] ?? "libx264") : normalizeH264Encoder(requested);
+      if (available.length > 0 && !available.includes(encoderName)) {
+        console.warn(`[agent] H.264 encoder ${encoderName} is not available; using ${available[0]}`);
+        encoderName = available[0]!;
+      }
       let encoder: H264Encoder | null = null;
       encoder = new H264Encoder({
         ffmpegPath,
+        encoder: encoderName,
         onAccessUnit: (unit) => {
           if (session.h264 !== encoder || session.stopped) return;
           const meta = session.h264Meta;
@@ -1626,7 +1635,7 @@ export class HostAgent {
       });
       session.h264 = encoder;
       session.h264Meta = { width, height, sourceRect: result.sourceRect };
-      console.info(`[agent] session ${session.id}: H.264 encoder active (${width}x${height})`);
+      console.info(`[agent] session ${session.id}: H.264 encoder active (${width}x${height}, ${encoderName})`);
     }
     if (!session.h264.usable) return false;
     session.h264Meta = { width, height, sourceRect: result.sourceRect };

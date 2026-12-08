@@ -20,7 +20,7 @@ import { chromium } from "@playwright/test";
 const baseUrl = process.env.NETPLUS_BASE_URL?.replace(/\/+$/, "");
 const user = process.env.NETPLUS_ADMIN_USER ?? "admin";
 const password = process.env.NETPLUS_ADMIN_PASSWORD;
-const seconds = Math.max(2, Number(process.env.NETPLUS_BENCH_SECONDS ?? "8"));
+const seconds = Math.max(2, Number(process.env.NETPLUS_BENCH_SECONDS ?? "12"));
 const appId = process.env.NETPLUS_BENCH_APP_ID;
 if (!baseUrl || !password) {
   console.error("NETPLUS_BASE_URL and NETPLUS_ADMIN_PASSWORD are required");
@@ -37,16 +37,21 @@ const page = await context.newPage();
 
 const frames = [];
 const startedAt = Date.now();
+const debug = process.env.NETPLUS_BENCH_DEBUG === "1";
 page.on("websocket", (socket) => {
+  if (debug) console.error("ws", socket.url());
   if (!socket.url().includes("/ws/session/")) return;
   socket.on("framereceived", (event) => {
+    if (debug) console.error("frame", typeof event.payload, event.payload?.byteLength ?? event.payload?.length);
     if (typeof event.payload === "string") return;
     const buffer = Buffer.from(event.payload);
     if (buffer.length < 8) return;
     const headerLength = buffer.readUInt32BE(0);
+    if (debug) console.error("bin", buffer.length, "headerLength", headerLength);
     if (headerLength < 2 || headerLength > 4096 || 4 + headerLength > buffer.length) return;
     try {
       const header = JSON.parse(buffer.subarray(4, 4 + headerLength).toString("utf8"));
+      if (debug) console.error("header", header.type, header.format, header.width, header.height);
       if (header.type !== "frame") return;
       frames.push({
         format: header.format,
@@ -86,17 +91,28 @@ try {
 
   await page.goto(`${baseUrl}/session/${launch.id}?title=${encodeURIComponent(launch.name)}&kind=application&app=${launch.appId}`);
   await page.getByTestId("remoteapp-desktop").waitFor({ timeout: 30_000 });
+  // WGC + the first H.264 AU can take several seconds on a cold app. Wait for
+  // the first real frame, then measure a clean window instead of reporting a
+  // startup zero.
+  const firstFrameDeadline = Date.now() + 20_000;
+  while (frames.length === 0 && Date.now() < firstFrameDeadline) {
+    await page.waitForTimeout(250);
+  }
+  const sampleStart = frames.length;
+  const sampleStartedAt = Date.now();
   await page.waitForTimeout(seconds * 1000);
+  const sample = frames.slice(sampleStart);
 
+  if (debug) console.error("page-url", page.url());
   const secureContext = await page.evaluate(() => window.isSecureContext);
   const codecBadge = await page.evaluate(() => document.querySelector('[data-testid="session-codec"]')?.textContent?.trim() ?? null);
-  const totalBytes = frames.reduce((sum, frame) => sum + frame.bytes, 0);
-  const byFormat = frames.reduce((counts, frame) => {
+  const totalBytes = sample.reduce((sum, frame) => sum + frame.bytes, 0);
+  const byFormat = sample.reduce((counts, frame) => {
     counts[frame.format] = (counts[frame.format] ?? 0) + 1;
     return counts;
   }, {});
-  const keyframes = frames.filter((frame) => frame.key).length;
-  const elapsedSeconds = Math.max(1, (frames.at(-1)?.at ?? seconds * 1000) / 1000);
+  const keyframes = sample.filter((frame) => frame.key).length;
+  const elapsedSeconds = Math.max(1, (Date.now() - sampleStartedAt) / 1000);
 
   console.log(JSON.stringify({
     baseUrl,
@@ -104,11 +120,12 @@ try {
     codecBadge,
     session: launch.id,
     app: launch.name,
-    frames: frames.length,
+    frames: sample.length,
     byFormat,
     keyframes,
+    firstFrameMs: sample.length ? sample[0].at : null,
     elapsedSeconds: Math.round(elapsedSeconds * 10) / 10,
-    fps: Math.round((frames.length / elapsedSeconds) * 10) / 10,
+    fps: Math.round((sample.length / elapsedSeconds) * 10) / 10,
     bytes: totalBytes,
     kbps: Math.round((totalBytes / elapsedSeconds / 1024) * 10) / 10,
     note: "Real WebSocket transport sample. Not input-to-photon and not an RDP/TSplus comparison.",

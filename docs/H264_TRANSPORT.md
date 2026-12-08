@@ -70,6 +70,39 @@ build's licence: a libx264 build is GPL; `h264_mf`/`h264_nvenc`/`h264_qsv`/
 `h264_amf` builds have different terms. NetPlus invokes the binary as a separate
 process and does not link or redistribute it.
 
+### Encoder selection
+
+`libx264` remains the default. Optional:
+
+```powershell
+$env:NETPLUS_H264_ENCODER = "libx264"   # default, measured fastest here
+$env:NETPLUS_H264_ENCODER = "h264_mf"   # Media Foundation, experimental
+$env:NETPLUS_H264_ENCODER = "auto"      # first compiled-in encoder, experimental
+```
+
+`ffmpeg -encoders` is a **compile-time** list: `h264_nvenc`/`h264_qsv`/`h264_amf`
+may be listed even when the host has no usable device. `auto` is therefore
+experimental; a runtime encoder failure falls back to JPEG. Use `h264_mf` or a
+hardware encoder only after a local benchmark and real-session test.
+
+### Encoder benchmark (2026-12-08)
+
+`scripts/bench/h264-encoders.ts`, 1280×752, 60 JPEG frames on this host:
+
+| Encoder | Frames emitted | First AU | Encode time | FPS | Bitrate |
+|---|---:|---:|---:|---:|---:|
+| libx264 ultrafast/zerolatency | 58 | 173 ms | 1.19 s | 48.7 | 22.2 KB/s |
+| h264_mf (Media Foundation) | 54 | 252 ms | ~11.1 s (timeout) | 4.9 | 2.3 KB/s |
+
+This is why `libx264` stays the default. The benchmark is encoder-only and not
+input-to-photon. Run it with:
+
+```powershell
+$env:NETPLUS_FFMPEG_PATH = "C:\path	ofmpeg.exe"
+$env:NETPLUS_BENCH_ENCODERS = "libx264,h264_mf"
+pnpm exec tsx scripts/bench/h264-encoders.ts
+```
+
 ## TLS / secure context
 
 `VideoDecoder` is only exposed in a secure context. On plain
@@ -116,18 +149,27 @@ Real Chromium over the HTTPS demo:
 - The H.264 sample includes static-screen keepalives and is not a
   responsiveness comparison.
 
+Reproducible transport harness (`scripts/bench/codec-transport.mjs`) over HTTPS,
+sampling a clean 8 s window after the first frame:
+
+- first frame: **10.5 s** on a cold Character Map launch (WGC + encoder startup)
+- 60 H.264 frames / **233,566 bytes** in 8 s (~**28.5 KB/s**), 2 keyframes
+- codec badge `H.264`; the sample starts after the cold-start frame, so the
+  10.5 s is not part of the 8 s rate.
+
 Automated tests:
 
 - `tests/unit/h264-encoder.test.ts` — access-unit splitting and a real
   ffmpeg/x264 keyframe encode (skipped when ffmpeg is absent).
 - `tests/unit/agent-control-validation.test.ts` — `preferredFormat: "h264"`
   accepted and clamped.
-- Full suite: 761 passed + 2 skipped across 93 files (2026-12-08, with ffmpeg).
+- Full suite: 761 passed + 2 skipped across 93 files (Phase 0, 2026-12-08, with ffmpeg); the S1.1 encoder-selection tests add 3 focused cases (7/7 in `tests/unit/h264-encoder.test.ts`).
 
 ## Known limits
 
-- Software x264 by default; hardware encoders are available in some builds but
-  have not been validated here.
+- Software x264 by default. Hardware encoders may be compiled into ffmpeg but
+  are not runtime-validated; `h264_mf` was slower than libx264 on this host and
+  `auto` is experimental. A failed hardware encoder falls back to JPEG.
 - Level 4.0 covers practical window sizes up to 1920×1080; larger sessions may
   fail and fall back to JPEG.
 - The source frame is a captured JPEG, so the host pays JPEG encode plus an

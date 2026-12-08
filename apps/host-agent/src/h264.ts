@@ -17,14 +17,85 @@ export interface H264AccessUnit {
   key: boolean;
 }
 
+export const H264_ENCODER_NAMES = ["libx264", "h264_mf", "h264_nvenc", "h264_qsv", "h264_amf"] as const;
+export type H264EncoderName = (typeof H264_ENCODER_NAMES)[number];
+
+/** Hardware encoders first for `auto`; the validated default stays libx264. */
+export const H264_ENCODER_PREFERENCE: H264EncoderName[] = ["h264_mf", "h264_nvenc", "h264_qsv", "h264_amf", "libx264"];
+
 export interface H264EncoderOptions {
   ffmpegPath: string;
+  /** Default libx264. Hardware encoders are opt-in until validated on the host. */
+  encoder?: H264EncoderName;
   onAccessUnit: (unit: H264AccessUnit) => void;
   onFailure: (reason: string) => void;
 }
 
 const STARTUP_TIMEOUT_MS = 10_000;
 const MAX_BUFFER_BYTES = 8 * 1024 * 1024;
+
+export function normalizeH264Encoder(value: string | undefined): H264EncoderName {
+  const candidate = value?.trim().toLowerCase();
+  return (H264_ENCODER_NAMES as readonly string[]).includes(candidate ?? "")
+    ? (candidate as H264EncoderName)
+    : "libx264";
+}
+
+/** Parses `ffmpeg -encoders`; returns the supported H.264 encoders in preference order. */
+export function availableH264Encoders(ffmpegPath: string): H264EncoderName[] {
+  const probe = spawnSync(ffmpegPath, ["-hide_banner", "-encoders"], {
+    windowsHide: true,
+    timeout: 5_000,
+    encoding: "utf8",
+  });
+  if (probe.status !== 0 || !probe.stdout) return [];
+  const tokens = new Set(probe.stdout.split(/\s+/));
+  return H264_ENCODER_PREFERENCE.filter((name) => tokens.has(name));
+}
+
+/** Output-side ffmpeg arguments for the selected encoder. Input args stay shared. */
+export function h264EncoderArgs(encoder: H264EncoderName): string[] {
+  const common = [
+    "-an",
+    "-vf",
+    "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+    "-pix_fmt",
+    "yuv420p",
+    "-g",
+    "30",
+    "-bf",
+    "0",
+  ];
+  if (encoder === "libx264") {
+    return [
+      ...common,
+      "-c:v",
+      "libx264",
+      "-preset",
+      "ultrafast",
+      "-tune",
+      "zerolatency",
+      "-profile:v",
+      "baseline",
+      "-level:v",
+      "4.0",
+      "-keyint_min",
+      "30",
+      "-sc_threshold",
+      "0",
+      "-x264-params",
+      "aud=1",
+    ];
+  }
+  if (encoder === "h264_mf") return [...common, "-c:v", "h264_mf"];
+  if (encoder === "h264_nvenc") {
+    return [...common, "-c:v", "h264_nvenc", "-preset", "p1", "-tune", "ll", "-profile:v", "baseline"];
+  }
+  if (encoder === "h264_qsv") {
+    return [...common, "-c:v", "h264_qsv", "-preset", "veryfast", "-profile:v", "baseline"];
+  }
+  return [...common, "-c:v", "h264_amf", "-quality", "speed", "-profile:v", "baseline"];
+}
 
 /** Finds a usable ffmpeg binary, honoring NETPLUS_FFMPEG_PATH first. */
 export function findFfmpeg(): string | null {
@@ -82,6 +153,7 @@ function containsIdr(annexB: Buffer): boolean {
 }
 
 export class H264Encoder {
+  readonly encoder: H264EncoderName;
   private readonly child: ChildProcessWithoutNullStreams;
   private buffer: Buffer = Buffer.alloc(0);
   private stderr = "";
@@ -92,6 +164,7 @@ export class H264Encoder {
   private receivedFirstUnit = false;
 
   constructor(private readonly options: H264EncoderOptions) {
+    this.encoder = options.encoder ?? "libx264";
     const args = [
       "-hide_banner",
       "-loglevel",
@@ -109,31 +182,7 @@ export class H264Encoder {
       "30",
       "-i",
       "pipe:0",
-      "-an",
-      "-vf",
-      "scale=trunc(iw/2)*2:trunc(ih/2)*2",
-      "-c:v",
-      "libx264",
-      "-preset",
-      "ultrafast",
-      "-tune",
-      "zerolatency",
-      "-profile:v",
-      "baseline",
-      "-level:v",
-      "4.0",
-      "-pix_fmt",
-      "yuv420p",
-      "-g",
-      "30",
-      "-keyint_min",
-      "30",
-      "-sc_threshold",
-      "0",
-      "-bf",
-      "0",
-      "-x264-params",
-      "aud=1",
+      ...h264EncoderArgs(this.encoder),
       "-fps_mode",
       "passthrough",
       "-flush_packets",
