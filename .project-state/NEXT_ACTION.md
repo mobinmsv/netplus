@@ -1,5 +1,11 @@
 # Next executable action
 
+## Next executable — Phase 1 Stable 1.0 (2026-12-08)
+
+- Phase 0 Gate A PASS at `adf394c`; ledger: `docs/execution/STABLE_RELEASE_LEDGER.json`; report: `docs/execution/PHASE_0_REPORT_FA.md`.
+- Start S1.1 (H.264 raw-frame + hardware encoder benchmark) first; parallel E0 tasks S1.2 file transfer, S1.3 clipboard, S1.5 single-host HA, S1.6 SAML/OIDC, S1.7 mobile/QR, S1.9 E0 compatibility, S1.10 Electron parity. S1.4 RDP remains BLOCKED on guacd/RDS + licensing.
+- Do not claim Stable/Parity: external gates (CALs, signing cert, signed drivers, real IdP, TSplus runtime, pentest) remain open; E2E is not yet in GitHub CI.
+
 ## Stable release master plan (2026-12-08)
 
 - `docs/superpowers/plans/2026-12-08-netplus-stable-release.md`

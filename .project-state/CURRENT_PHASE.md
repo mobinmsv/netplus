@@ -1,3 +1,10 @@
+## Phase 0 — Stable 1.0 baseline (2026-12-08): GATE A PASS
+
+- Commit `adf394c`: native application chrome + keyboard-only native window actions; desktop-shell E2E 9/9; H.264 transport docs/benchmark + recording guard; matrix/traceability and AGENTS counts updated.
+- Verification: full suite 761 passed + 2 skipped / 93 files; accessibility 5 passed + 1 gated skip; typecheck/build green; encrypted backup/restore row counts 1|4|262|21; pnpm audit and OSV 0 high/critical (1 moderate).
+- Evidence: `docs/execution/PHASE_0_REPORT_FA.md`, `docs/execution/STABLE_RELEASE_LEDGER.json`, `docs/STABLE_RELEASE_CHECKLIST.md`, `docs/H264_TRANSPORT.md`.
+- Limits: E2E is local not GitHub CI; GitHub-hosted CI was not executed; H.264 needs TLS + external ffmpeg and recording is JPEG-only; PERF-002 remains open.
+
 # Current phase
 
 ## Performance — H.264/WebCodecs transport (2026-12-08): LAB-VERIFIED SLICE
