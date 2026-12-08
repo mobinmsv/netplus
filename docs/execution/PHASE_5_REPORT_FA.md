@@ -118,6 +118,7 @@ redirection کامل، RDP/TSplus parity یا multi-user وجود ندارد.
 
 - Unit/integration جدید: 15 + 7 + 3 + 3 = **28 تست**.
 - Full suite: **796 passed + 3 skipped across 98 files, 0 failed** (`pnpm test`، 495.97 s، 2026-12-09).
+- Commits: `ed78082` (Phase 5) + `37a4ad7` (mic-stop-on-device-switch fix).
 - `pnpm typecheck`: green (api, host-agent, web).
 - `pnpm build`: green (API, host-agent + WGC helper, web).
 - Real smoke: `NETPLUS_AGENT_ISOLATION=off NETPLUS_REAL_PRINT=1
