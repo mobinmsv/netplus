@@ -66,6 +66,11 @@ describe("session shadowing is read-only, notified and org-scoped", () => {
       [`npv1.${launch.data.wsToken}`],
     );
     await waitForMessage(ownerSocket, (message) => message.type === "ready");
+    await delay(100);
+    expect(
+      agent.received.some((message) => message.type === "session.keyframe" && message.sessionId === sessionId),
+      "the control plane requests an immediate H.264 keyframe for a new owner socket",
+    ).toBe(true);
   });
 
   afterAll(async () => {

@@ -166,6 +166,8 @@ interface RunningSession {
   h264Meta: { width: number; height: number; sourceRect: { x: number; y: number; width: number; height: number } } | null;
   /** Set only when ffmpeg is missing or the encoder failed for good. */
   h264Unavailable: boolean;
+  /** After a hardware encoder failure, retry the proven software encoder once. */
+  h264EncoderOverride: H264EncoderName | null;
   /** Last JPEG fed to the encoder, kept for static-screen keepalive pushes. */
   h264LastJpeg: Buffer | null;
   lastH264PushAt: number;
@@ -666,12 +668,20 @@ export class HostAgent {
           session.quality = quality;
           session.lastFrameHash = null;
           session.lastFrameSentAt = 0;
-          if (quality.preferredFormat !== "h264") this.stopH264(session);
+          if (quality.preferredFormat !== "h264") {
+            session.h264EncoderOverride = null;
+            this.stopH264(session);
+          }
         } else {
           // The portal sends its quality preset right after `ready`, before the
           // launched process has a window. Keep the latest value for launch.
           this.pendingQuality.set(message.sessionId, quality);
         }
+        break;
+      }
+      case "session.keyframe": {
+        const session = this.sessions.get(message.sessionId);
+        if (session) this.requestH264Keyframe(session);
         break;
       }
       case "session.window": {
@@ -1212,6 +1222,7 @@ export class HostAgent {
         h264: null,
         h264Meta: null,
         h264Unavailable: false,
+        h264EncoderOverride: null,
         h264LastJpeg: null,
         lastH264PushAt: 0,
         codec: "jpeg",
@@ -1600,7 +1611,7 @@ export class HostAgent {
         return false;
       }
       const available = availableH264Encoders(ffmpegPath);
-      const requested = process.env.NETPLUS_H264_ENCODER?.trim().toLowerCase();
+      const requested = session.h264EncoderOverride ?? process.env.NETPLUS_H264_ENCODER?.trim().toLowerCase();
       let encoderName: H264EncoderName =
         requested === "auto" ? (available[0] ?? "libx264") : normalizeH264Encoder(requested);
       if (available.length > 0 && !available.includes(encoderName)) {
@@ -1628,9 +1639,19 @@ export class HostAgent {
           if (session.h264 !== encoder) return;
           session.h264 = null;
           session.h264Meta = null;
+          if (encoderName !== "libx264") {
+            // A compiled-in hardware encoder can still fail at runtime (no
+            // device, driver reset, unsupported profile). Retry the proven
+            // software encoder once instead of dropping straight to JPEG.
+            session.h264EncoderOverride = "libx264";
+            session.h264Unavailable = false;
+            console.warn(`[agent] session ${session.id}: H.264 encoder ${encoderName} failed (${reason}); retrying libx264`);
+            return;
+          }
           session.h264Unavailable = true;
+          session.h264EncoderOverride = null;
           session.quality = { ...session.quality, preferredFormat: "jpeg" };
-          console.warn(`[agent] session ${session.id}: H.264 encoder failed (${reason}); using JPEG`);
+          console.warn(`[agent] session ${session.id}: H.264 libx264 failed (${reason}); using JPEG`);
         },
       });
       session.h264 = encoder;
@@ -1669,6 +1690,30 @@ export class HostAgent {
     session.h264Meta = null;
     session.h264LastJpeg = null;
     if (encoder) encoder.close();
+  }
+
+  /**
+   * A new/reconnected owner should not wait for the next scheduled IDR. Restart
+   * the encoder from the last frame so its first access unit is a keyframe;
+   * the static-screen keepalive then flushes it immediately.
+   */
+  private requestH264Keyframe(session: RunningSession): void {
+    if (session.quality.preferredFormat !== "h264" || !session.h264) return;
+    const encoder = session.h264;
+    const meta = session.h264Meta;
+    const last = session.h264LastJpeg;
+    session.h264 = null;
+    encoder.close();
+    if (!meta || !last) return;
+    session.h264Meta = meta;
+    session.h264LastJpeg = last;
+    this.pushH264(session, {
+      jpeg: last,
+      width: meta.width,
+      height: meta.height,
+      sourceRect: meta.sourceRect,
+      source: session.captureSource,
+    });
   }
 
   private async stopSession(sessionId: string, reason: string, killProcess: boolean): Promise<void> {

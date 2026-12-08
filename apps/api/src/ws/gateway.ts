@@ -982,6 +982,9 @@ export async function registerGateway(
       const policy = await loadSessionPolicy(db, session.id);
       registerSessionSocket(authSessionId, userId, socket);
       hub.attachSessionClient(session.id, session.host_id, socket);
+      // A reconnecting/new owner needs a fresh IDR rather than waiting up to a
+      // full GOP. The agent restarts its H.264 encoder from the last frame.
+      hub.sendToAgent(session.host_id, { type: "session.keyframe", sessionId: session.id });
       const metadata = session.metadata as { width?: number; height?: number };
       sendJson(socket, {
         type: "ready",

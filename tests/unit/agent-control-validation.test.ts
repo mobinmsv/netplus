@@ -26,6 +26,7 @@ describe("host-agent control message runtime validation", () => {
     const messages = [
       { type: "session.quality", sessionId: "session-1", quality: validQuality },
       { type: "session.quality", sessionId: "session-1", quality: { ...validQuality, preferredFormat: "h264" } },
+      { type: "session.keyframe", sessionId: "session-1" },
       { type: "session.input", sessionId: "session-1", event: { kind: "mouse", action: "move", x: 0.5, y: 0.5 } },
       { type: "session.input", sessionId: "session-1", event: { kind: "mouse", action: "down", button: 0, x: 0, y: 1 } },
       { type: "session.input", sessionId: "session-1", event: { kind: "wheel", x: 0.2, y: 0.3, deltaX: -5, deltaY: 120 } },
