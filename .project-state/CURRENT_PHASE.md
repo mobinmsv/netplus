@@ -1,3 +1,11 @@
+## Phase 2 — Windows execution and isolation (2026-12-09): GATE NOT PASSED
+
+- Phase 1 is still IN_PROGRESS (raw H.264/NVENC/QSV/AMF, SAML, HA, clipboard image/HTML, Electron/device acceptance open). Phase 2 was started only for independent work.
+- S2.1 foundation: `apps/host-agent/src/worker-protocol.ts` + 5/5 tests (context/HMAC/framing). No WTS token, pipe, service, worker, routing or clean-VM acceptance.
+- S2.2 evidence: AppContainer 5/5 and isolation primitives 6/6; no WDAC, AppLocker is lab-only, OpenInputDesktop still allowed, child processes are bounded by Job not AppContainer.
+- S2.3/S2.4/S2.6: BLOCKED (credential vault, clean-VM MSI lifecycle, disposable VM). S2.5: Windows 11 client only; agent not run on Server/RDS.
+- Reports: `docs/execution/PHASE_2_REPORT_FA.md`, `docs/PHASE2_ISOLATION_REPORT_FA.md`, `docs/WORKER_IPC.md`, `docs/COMPATIBILITY_MATRIX.md`.
+
 ## Phase 0 — Stable 1.0 baseline (2026-12-08): GATE A PASS
 
 - Commit `adf394c`: native application chrome + keyboard-only native window actions; desktop-shell E2E 9/9; H.264 transport docs/benchmark + recording guard; matrix/traceability and AGENTS counts updated.

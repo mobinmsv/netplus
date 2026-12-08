@@ -1,7 +1,7 @@
 # Per-user session worker architecture (HOST-009 / P-041)
 
-**Status: design only, not implemented.** The shipped WinSW service still runs one
-`HostAgent` as LocalSystem in Session 0. HOST-009 remains `BLOCKED`.
+**Status: design + pure IPC/security foundation implemented (2026-12-09); Windows
+service/worker wiring is not implemented. HOST-009 remains `BLOCKED`.**
 
 This design avoids a control-plane redesign by keeping exactly one host WebSocket
 in Session 0 and moving capture/input into one worker per interactive Windows

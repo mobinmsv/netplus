@@ -1,5 +1,12 @@
 # Next executable action
 
+## Next executable — finish Phase 1, then close S2.1 (2026-12-09)
+
+- Phase 2 Gate is NOT PASSED. Do not start Phase 3 or claim service isolation/multi-user/clean install.
+- Finish Phase 1 first: S1.1 raw-frame + NVENC/QSV/AMF runtime validation, S1.3 clipboard image/HTML, S1.6 SAML, S1.10 Electron/device parity. S1.4 remains BLOCKED on guacd/RDS.
+- For S2.1: implement the native WTS/IPC adapter + `service.ts`/`worker.ts`, then run a clean-VM two-user/logoff/reboot acceptance. Pure protocol foundation is already tested 5/5.
+- S2.2 open items: WDAC, AppLocker production, OpenInputDesktop; S2.3/S2.4/S2.6 need Windows token/DPAPI, clean VM and signing.
+
 ## Next executable — Phase 1 Stable 1.0 (2026-12-08)
 
 - Phase 0 Gate A PASS at `adf394c`; ledger: `docs/execution/STABLE_RELEASE_LEDGER.json`; report: `docs/execution/PHASE_0_REPORT_FA.md`.

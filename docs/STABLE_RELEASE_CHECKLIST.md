@@ -8,7 +8,7 @@ compiling scaffold.
 ## Gate A — truth and baseline (end of Phase 0)
 
 - [x] `pnpm -r typecheck` green.
-- [x] Full `pnpm test` green (764 passed + 2 skipped / 93 files); failures documented, not skipped.
+- [x] Full `pnpm test` green (769 passed + 2 skipped / 94 files); failures documented, not skipped.
 - [x] `pnpm --filter @netplus/web build` green.
 - [x] Accessibility E2E: 0 serious/critical on 15 admin routes + session/mobile baseline; physical screen-reader remains E2.
 - [x] Desktop shell E2E green 9/9, including the Vite-preview CI flow.
@@ -64,7 +64,7 @@ compiling scaffold.
 | Check | Result | Evidence |
 |---|---|---|
 | Typecheck | PASS | `pnpm -r typecheck`, 2026-12-08 |
-| Full test suite | 764 passed + 2 skipped / 93 files (412 s) | `.data/phase7-demo/phase0-reverify-full-test.log` |
+| Full test suite | 769 passed + 2 skipped / 94 files (412 s) | `.data/phase7-demo/phase2-worker-full-test.log` |
 | Web build | PASS | `pnpm --filter @netplus/web build`, 2026-12-08 |
 | Accessibility | PASS 5 + 1 gated skip | `tests/e2e/accessibility.spec.ts`, 0 serious/critical |
 | Desktop shell | PASS 9/9 | `tests/e2e/desktop-shell.spec.ts` |

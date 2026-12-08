@@ -80,3 +80,23 @@ remains blocked.
   2022 Eval: install 0.1.0, reboot survival, upgrade 0.1.1, repair and uninstall
   all passed; only the documented generated service XML remains. The green confirmation (`ok=true`) is the primary evidence; the first clean
   file's `ok=false` came from the old preflight scoring.
+
+## Current verification run — 2026-12-09
+
+| Dimension | Actual evidence | Status |
+|---|---|---|
+| Windows 11 Pro client | Host agent, WGC/JPEG and H.264/WebCodecs session, input, Chromium | VERIFIED |
+| Windows Server 2022 Eval / RDS | OS and two RDP sessions exist in the lab; the NetPlus agent has **not** run on Server | BLOCKED (agent/licensing) |
+| Windows 10 / Server 2019/2025 | No test host/media | NOT TESTED |
+| Chrome (desktop) | Portal, live session, pointer/keyboard, accessibility E2E, H.264 and JPEG paths | VERIFIED |
+| Edge | Not run in this pass | NOT TESTED |
+| Firefox / Safari / iOS | Not run in this pass | NOT TESTED |
+| 1280×800 desktop | desktop-shell E2E 9/9 | VERIFIED |
+| 390×844 mobile | mobile/QR E2E 3/3 simulated; no physical phone | PARTIAL |
+| LAN HTTP | JPEG transport; H.264 unavailable (no WebCodecs) | VERIFIED fallback |
+| LAN HTTPS | H.264/WebCodecs real session; self-signed demo cert | VERIFIED |
+| Slow proxy (:8082) | Existing slow-proxy demo path; not re-benchmarked in this pass | PARTIAL |
+| WAN / TURN / RDP | No licensed RDS/guacd/TURN path | BLOCKED |
+
+No universal browser, OS, screen-size or WAN compatibility is claimed.
+

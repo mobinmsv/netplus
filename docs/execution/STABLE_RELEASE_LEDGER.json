@@ -3,9 +3,9 @@
   "target": "Stable 1.0",
   "plan": "docs/superpowers/plans/2026-12-08-netplus-stable-release.md",
   "planCommit": "69afe96",
-  "updatedAt": "2026-12-08T13:20:00+03:30",
+  "updatedAt": "2026-12-09T10:30:00+03:30",
   "branch": "main",
-  "currentPhase": "0",
+  "currentPhase": "2",
   "phaseGate": {
     "id": "A",
     "name": "Truth and baseline",
@@ -135,53 +135,69 @@
           "id": "S1.1",
           "title": "H.264 raw + hardware encoder",
           "status": "IN_PROGRESS",
-          "scope": "Hardware encoder selection, encoder micro-benchmark and a real transport harness completed; raw-frame input remains.",
+          "scope": "Encoder selection, benchmark, libx264 retry after hardware failure and keyframe-on-reconnect implemented; raw-frame path remains.",
           "evidence": [
             "scripts/bench/h264-encoders.ts",
             "scripts/bench/codec-transport.mjs",
-            "docs/H264_TRANSPORT.md",
             "tests/unit/h264-encoder.test.ts (7/7)",
-            "real harness: 60 H.264 frames/233,566 B/8 s, 28.5 KB/s, first frame 10.5 s cold"
+            "session.keyframe integration",
+            "docs/H264_TRANSPORT.md",
+            "full suite 769+2 / 94 files (2026-12-09)"
           ],
           "limitations": [
-            "libx264 remains default; h264_mf was slower on this host (4.9 fps in the micro-benchmark); hardware availability is compile-time and not runtime-validated; failed hardware falls back to JPEG; raw-frame pipeline not done."
+            "libx264 default; h264_mf slower here; NVENC/QSV/AMF only compile-time probes; raw-frame pipeline not implemented."
           ]
         },
         {
           "id": "S1.2",
           "title": "File transfer hardening",
           "status": "IN_PROGRESS",
-          "scope": "Existing resumable/cancel/quota/retention and fail-closed scan hook; added a metadata-only admin transfer browser and route.",
           "evidence": [
-            "apps/api/src/routes/admin-sessions.ts GET /admin/sessions/:id/transfers",
-            "apps/web/src/pages/admin/AdminSessionsPage.tsx transfer dialog",
-            "docs/FILE_TRANSFER.md",
-            "tests/integration/file-transfer.test.ts (11 passed)"
+            "tests/integration/file-transfer.test.ts (11/11)",
+            "admin metadata-only transfer browser",
+            "docs/FILE_TRANSFER.md"
           ],
           "limitations": [
-            "No per-org storage quota, no shared spool for multi-instance, no built-in AV/DLP; admin browser is metadata-only."
+            "No per-org storage quota, shared spool or built-in AV/DLP; admin browser is metadata-only."
           ]
         },
         {
           "id": "S1.3",
-          "title": "Clipboard image/HTML",
-          "status": "NOT_STARTED"
+          "title": "Clipboard HTML/image",
+          "status": "DEFERRED",
+          "limitations": [
+            "Only text + CF_HDROP; image/HTML formats are not implemented."
+          ]
         },
         {
           "id": "S1.4",
-          "title": "RDP M3 real guacd",
+          "title": "RDP real guacd/RDS",
           "status": "BLOCKED",
-          "blocker": "guacd/RDS sidecar + licensed RDS (E1/E3)"
+          "evidence": [
+            "tests/transport/rdp-gateway*.test.ts (64 passed, 1 live skipped)"
+          ],
+          "limitations": [
+            "Docker daemon not running; no guacd/RDS licensed host; fake-guacd only."
+          ]
         },
         {
           "id": "S1.5",
           "title": "Single-host HA/failover",
-          "status": "NOT_STARTED"
+          "status": "DEFERRED",
+          "limitations": [
+            "AgentHub/observer/shadow registries are process-local; no shared lease/failover."
+          ]
         },
         {
           "id": "S1.6",
           "title": "SAML + OIDC hardening",
-          "status": "NOT_STARTED"
+          "status": "IN_PROGRESS",
+          "evidence": [
+            "OIDC/LDAP 65 tests passed"
+          ],
+          "limitations": [
+            "SAML, real AD/Entra and commercial IdP acceptance absent."
+          ]
         },
         {
           "id": "S1.7",
@@ -191,38 +207,106 @@
             "tests/e2e/mobile-qr.spec.ts (3/3 simulated)"
           ],
           "limitations": [
-            "Physical phone acceptance remains E2."
+            "Physical phone acceptance E2."
           ]
         },
         {
           "id": "S1.8",
           "title": "Accessibility",
           "status": "IN_PROGRESS",
-          "note": "Full admin-route axe sweep (E2E_A11Y_FULL=1) passed 15 routes with 0 serious/critical; one observer color-contrast incomplete. Keyboard-only all routes and screen-reader acceptance remain."
+          "note": "Full 15-route axe sweep 0 serious/critical; keyboard/session/mobile tests pass; physical screen reader remains E2."
         },
         {
           "id": "S1.9",
           "title": "E0 compatibility matrix",
-          "status": "NOT_STARTED"
+          "status": "IN_PROGRESS",
+          "evidence": [
+            "docs/COMPATIBILITY_MATRIX.md 2026-12-09 section"
+          ],
+          "limitations": [
+            "Chrome/Windows 11 verified; Edge/Firefox/Windows Server/other sizes not run."
+          ]
         },
         {
           "id": "S1.10",
           "title": "Electron parity",
-          "status": "NOT_STARTED"
+          "status": "IN_PROGRESS",
+          "limitations": [
+            "Source E2E is gated/previous 3/3; packaged parity/signing/tray/auto-update incomplete."
+          ]
         }
       ]
     },
     {
       "id": "2",
       "name": "Windows execution and isolation",
-      "status": "NOT_STARTED",
+      "status": "IN_PROGRESS",
       "tasks": [
-        "S2.1",
-        "S2.2",
-        "S2.3",
-        "S2.4",
-        "S2.5",
-        "S2.6"
+        {
+          "id": "S2.1",
+          "title": "Session 0 service + per-user worker",
+          "status": "IN_PROGRESS",
+          "evidence": [
+            "apps/host-agent/src/worker-protocol.ts",
+            "tests/unit/worker-protocol.test.ts (5/5)",
+            "docs/WORKER_IPC.md",
+            "full suite 769+2 / 94 files includes worker-protocol 5/5"
+          ],
+          "limitations": [
+            "Only pure context/HMAC/framing foundation; no WTS token, pipe, service, worker, backoff or routing."
+          ]
+        },
+        {
+          "id": "S2.2",
+          "title": "AppContainer/WDAC/AppLocker",
+          "status": "IN_PROGRESS",
+          "evidence": [
+            "tests/windows/appcontainer.test.ts (5/5)",
+            "tests/windows/isolation.test.ts (6/6)",
+            "docs/PHASE2_ISOLATION_REPORT_FA.md"
+          ],
+          "limitations": [
+            "No WDAC; AppLocker lab path rules only; OpenInputDesktop allowed; child processes bounded by Job not AppContainer."
+          ]
+        },
+        {
+          "id": "S2.3",
+          "title": "Windows accounts/credential vault",
+          "status": "BLOCKED",
+          "limitations": [
+            "No account provisioning, DPAPI vault, launch-as-user, rotation or offboarding."
+          ]
+        },
+        {
+          "id": "S2.4",
+          "title": "MSI/service lifecycle",
+          "status": "BLOCKED",
+          "evidence": [
+            "Get-AuthenticodeSignature: NotSigned; 2026-12-03 artifact 53,249,806 bytes"
+          ],
+          "limitations": [
+            "Stale/unsigned artifact; no clean-VM fresh install/upgrade/repair/uninstall."
+          ]
+        },
+        {
+          "id": "S2.5",
+          "title": "Windows Server/RDS compatibility",
+          "status": "IN_PROGRESS",
+          "evidence": [
+            "docs/COMPATIBILITY_MATRIX.md"
+          ],
+          "limitations": [
+            "Windows 11 verified; agent not run on Server/RDS; CAL/licensing external."
+          ]
+        },
+        {
+          "id": "S2.6",
+          "title": "Clean VM isolation acceptance",
+          "status": "BLOCKED",
+          "limitations": [
+            "No disposable clean VM/adequate resources; no clean-VM install/isolation/rollback evidence."
+          ]
+        }
       ]
     },
     {
@@ -300,5 +384,13 @@
     "Docker/WSL guacd + TURN/public IP",
     "Disposable VM resources for ENF-010"
   ],
-  "nextAction": "Phase 1 S1.1 (H.264 raw/hardware encoder) is the first unblocked implementation task; S1.2/S1.3/S1.5/S1.6/S1.7/S1.9/S1.10 are also E0. S1.4 remains blocked on guacd/RDS."
+  "nextAction": "Finish Phase 1 S1.1 raw-frame/keyframe verification and S1.2/S1.6/S1.10; then S2.1 native WTS/IPC + service/worker on a clean VM. Phase 2 gate is NOT PASSED.",
+  "phase1Gate": {
+    "status": "NOT_PASSED",
+    "note": "Phase 1 remains IN_PROGRESS: raw-frame/NVENC/QSV/AMF untested, SAML/HA/clipboard missing, RDP blocked, Electron/device acceptance partial."
+  },
+  "phase2Gate": {
+    "status": "NOT_PASSED",
+    "note": "Only the worker IPC foundation and real AppContainer/Job evidence exist. No Session-0 service/worker, WDAC, credential vault, clean-VM install or multi-user acceptance."
+  }
 }
