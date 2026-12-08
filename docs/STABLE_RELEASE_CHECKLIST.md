@@ -7,17 +7,17 @@ compiling scaffold.
 
 ## Gate A — truth and baseline (end of Phase 0)
 
-- [ ] `pnpm -r typecheck` green.
-- [ ] Full `pnpm test` green; failures documented, not skipped.
-- [ ] `pnpm --filter @netplus/web build` green.
-- [ ] Accessibility E2E: 0 serious/critical, or explicit gated route list.
-- [ ] Desktop shell E2E green (native application chrome + pointer/cursor).
-- [ ] Matrix/traceability regenerated and consistent with code (including H.264).
-- [ ] H.264 HTTP→JPEG and HTTPS→H.264 evidence recorded; recording policy tested.
-- [ ] Encrypted backup + restore row-count drill recorded.
-- [ ] Dependency audit/OSV: no unapproved high/critical.
-- [ ] Secrets scan and untracked-file review recorded.
-- [ ] Release checklist and known limitations updated.
+- [x] `pnpm -r typecheck` green.
+- [x] Full `pnpm test` green (764 passed + 2 skipped / 93 files); failures documented, not skipped.
+- [x] `pnpm --filter @netplus/web build` green.
+- [x] Accessibility E2E: 0 serious/critical on 15 admin routes + session/mobile baseline; physical screen-reader remains E2.
+- [x] Desktop shell E2E green 9/9, including the Vite-preview CI flow.
+- [x] Matrix/traceability regenerated and consistent with code (including H.264 and admin transfer browser).
+- [x] H.264 HTTP→JPEG and HTTPS→H.264 evidence recorded; recording policy tested.
+- [x] Encrypted DB backup + restore row-count drill and encrypted config restore drill recorded (`docs/BACKUP_RESTORE.md`).
+- [x] Dependency audit/OSV: no unapproved high/critical (1 moderate each).
+- [x] Secrets scan, untracked-file review and license review recorded.
+- [x] Release checklist, architecture truth and known limitations updated.
 
 ## Gate B — Windows execution and packaging (end of Phase 3)
 
@@ -64,7 +64,7 @@ compiling scaffold.
 | Check | Result | Evidence |
 |---|---|---|
 | Typecheck | PASS | `pnpm -r typecheck`, 2026-12-08 |
-| Full test suite | see `.data/phase7-demo/phase0-full-test.log` | run 2026-12-08 |
+| Full test suite | 764 passed + 2 skipped / 93 files (412 s) | `.data/phase7-demo/phase0-reverify-full-test.log` |
 | Web build | PASS | `pnpm --filter @netplus/web build`, 2026-12-08 |
 | Accessibility | PASS 5 + 1 gated skip | `tests/e2e/accessibility.spec.ts`, 0 serious/critical |
 | Desktop shell | PASS 9/9 | `tests/e2e/desktop-shell.spec.ts` |

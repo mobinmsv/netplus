@@ -3,7 +3,7 @@
   "target": "Stable 1.0",
   "plan": "docs/superpowers/plans/2026-12-08-netplus-stable-release.md",
   "planCommit": "69afe96",
-  "updatedAt": "2026-12-08T11:55:00+03:30",
+  "updatedAt": "2026-12-08T13:20:00+03:30",
   "branch": "main",
   "currentPhase": "0",
   "phaseGate": {
@@ -11,7 +11,11 @@
     "name": "Truth and baseline",
     "status": "PASS",
     "commit": "adf394c",
-    "note": "Gate A passes for the available scope. Full CI-host execution is not claimed; local typecheck, tests, build, E2E, backup and supply-chain checks passed. External gates remain open."
+    "note": "Gate A passes for the available scope. Re-verified after S1.1/S1.2: CI desktop-shell job added and locally green; encrypted DB + config restore drills passed; architecture truth and license review recorded. GitHub-hosted CI and a new signed release bundle are not claimed.",
+    "reverifyCommits": [
+      "e4852ee",
+      "55dbf07"
+    ]
   },
   "definitionOfStable": "docs/superpowers/plans/2026-12-08-netplus-stable-release.md#definition-of-stable-10",
   "phases": [
@@ -31,7 +35,8 @@
             "docs/FEATURE_MATRIX.json",
             "docs/FEATURE_MATRIX.md",
             "docs/REQUIREMENTS_TRACEABILITY.csv",
-            "AGENTS.md"
+            "AGENTS.md",
+            "docs/ARCHITECTURE_TRUTH_2026-12-08.md"
           ],
           "dependencies": [],
           "limitations": []
@@ -61,13 +66,17 @@
           "title": "Green CI baseline and E2E drift",
           "status": "VERIFIED",
           "scope": "Typecheck, full suite, web build, fix desktop-shell drift, accessibility; verify existing CI/supply-chain workflows.",
-          "verification": "pnpm -r typecheck; pnpm test (761 passed + 2 skipped / 93 files); pnpm build; accessibility 5 passed + 1 gated skip; desktop-shell 9/9",
+          "verification": "pnpm -r typecheck; pnpm test (761 passed + 2 skipped / 93 files); pnpm build; accessibility 5 passed + 1 gated skip; desktop-shell 9/9; CI desktop-shell job (bundled Chromium) added and the same Vite-preview flow passed 9/9 locally",
           "evidence": [
             ".data/phase7-demo/phase0-full-test.log",
             "tests/e2e/accessibility.spec.ts",
             "tests/e2e/desktop-shell.spec.ts",
             ".github/workflows/ci.yml",
-            ".github/workflows/supply-chain.yml"
+            ".github/workflows/supply-chain.yml",
+            ".github/workflows/ci.yml e2e-desktop-shell job",
+            "playwright.config.ts PLAYWRIGHT_BUNDLED",
+            "local Vite preview desktop-shell 9/9",
+            ".data/phase7-demo/phase0-reverify-full-test.log (764+2, 412 s)"
           ],
           "dependencies": [],
           "limitations": [
@@ -80,12 +89,15 @@
           "title": "Backup/restore and release checklist",
           "status": "VERIFIED",
           "scope": "Encrypted PostgreSQL dump, authenticated restore row-count drill, release checklist.",
-          "verification": "scripts/backup/backup-db.ps1 -Encrypt; scripts/backup/restore-db.ps1; source and restored users|apps|audit|migrations = 1|4|262|21; SHA-256 recorded",
+          "verification": "scripts/backup/backup-db.ps1 -Encrypt; scripts/backup/restore-db.ps1; source and restored users|apps|audit|migrations = 1|4|262|21; SHA-256 recorded; encrypted config backup/restore drill hash matched; latest bundle checksums verified (stale/unsigned)",
           "evidence": [
             "docs/STABLE_RELEASE_CHECKLIST.md",
             ".data/backups/netplus_demo-20261208-114213.dump.gpg (local, gitignored)",
             "scripts/backup/backup-db.ps1",
-            "scripts/backup/restore-db.ps1"
+            "scripts/backup/restore-db.ps1",
+            "scripts/backup/backup-config.ps1",
+            "scripts/backup/restore-config.ps1",
+            "docs/BACKUP_RESTORE.md"
           ],
           "dependencies": [],
           "limitations": [
@@ -102,7 +114,8 @@
           "evidence": [
             "docs/UNTRACKED_REVIEW_2026-12-08.md",
             ".data/phase0-audit.json",
-            ".data/phase0-osv.json"
+            ".data/phase0-osv.json",
+            "docs/LICENSE_REVIEW_2026-12-08.md"
           ],
           "dependencies": [],
           "limitations": [
@@ -117,24 +130,163 @@
       "name": "Near-done features and transport hardening",
       "status": "IN_PROGRESS",
       "tasks": [
-        { "id": "S1.1", "title": "H.264 raw + hardware encoder", "status": "IN_PROGRESS", "scope": "Hardware encoder selection, encoder micro-benchmark and a real transport harness completed; raw-frame input remains.", "evidence": ["scripts/bench/h264-encoders.ts", "scripts/bench/codec-transport.mjs", "docs/H264_TRANSPORT.md", "tests/unit/h264-encoder.test.ts (7/7)", "real harness: 60 H.264 frames/233,566 B/8 s, 28.5 KB/s, first frame 10.5 s cold"], "limitations": ["libx264 remains default; h264_mf was slower on this host (4.9 fps in the micro-benchmark); hardware availability is compile-time and not runtime-validated; failed hardware falls back to JPEG; raw-frame pipeline not done."] },
-        { "id": "S1.2", "title": "File transfer hardening", "status": "IN_PROGRESS", "scope": "Existing resumable/cancel/quota/retention and fail-closed scan hook; added a metadata-only admin transfer browser and route.", "evidence": ["apps/api/src/routes/admin-sessions.ts GET /admin/sessions/:id/transfers", "apps/web/src/pages/admin/AdminSessionsPage.tsx transfer dialog", "docs/FILE_TRANSFER.md", "tests/integration/file-transfer.test.ts (11 passed)"], "limitations": ["No per-org storage quota, no shared spool for multi-instance, no built-in AV/DLP; admin browser is metadata-only."] },
-        { "id": "S1.3", "title": "Clipboard image/HTML", "status": "NOT_STARTED" },
-        { "id": "S1.4", "title": "RDP M3 real guacd", "status": "BLOCKED", "blocker": "guacd/RDS sidecar + licensed RDS (E1/E3)" },
-        { "id": "S1.5", "title": "Single-host HA/failover", "status": "NOT_STARTED" },
-        { "id": "S1.6", "title": "SAML + OIDC hardening", "status": "NOT_STARTED" },
-        { "id": "S1.7", "title": "Mobile/QR", "status": "IN_PROGRESS", "evidence": ["tests/e2e/mobile-qr.spec.ts (3/3 simulated)"], "limitations": ["Physical phone acceptance remains E2."] },
-        { "id": "S1.8", "title": "Accessibility", "status": "IN_PROGRESS", "note": "Full admin-route axe sweep (E2E_A11Y_FULL=1) passed 15 routes with 0 serious/critical; one observer color-contrast incomplete. Keyboard-only all routes and screen-reader acceptance remain." },
-        { "id": "S1.9", "title": "E0 compatibility matrix", "status": "NOT_STARTED" },
-        { "id": "S1.10", "title": "Electron parity", "status": "NOT_STARTED" }
+        {
+          "id": "S1.1",
+          "title": "H.264 raw + hardware encoder",
+          "status": "IN_PROGRESS",
+          "scope": "Hardware encoder selection, encoder micro-benchmark and a real transport harness completed; raw-frame input remains.",
+          "evidence": [
+            "scripts/bench/h264-encoders.ts",
+            "scripts/bench/codec-transport.mjs",
+            "docs/H264_TRANSPORT.md",
+            "tests/unit/h264-encoder.test.ts (7/7)",
+            "real harness: 60 H.264 frames/233,566 B/8 s, 28.5 KB/s, first frame 10.5 s cold"
+          ],
+          "limitations": [
+            "libx264 remains default; h264_mf was slower on this host (4.9 fps in the micro-benchmark); hardware availability is compile-time and not runtime-validated; failed hardware falls back to JPEG; raw-frame pipeline not done."
+          ]
+        },
+        {
+          "id": "S1.2",
+          "title": "File transfer hardening",
+          "status": "IN_PROGRESS",
+          "scope": "Existing resumable/cancel/quota/retention and fail-closed scan hook; added a metadata-only admin transfer browser and route.",
+          "evidence": [
+            "apps/api/src/routes/admin-sessions.ts GET /admin/sessions/:id/transfers",
+            "apps/web/src/pages/admin/AdminSessionsPage.tsx transfer dialog",
+            "docs/FILE_TRANSFER.md",
+            "tests/integration/file-transfer.test.ts (11 passed)"
+          ],
+          "limitations": [
+            "No per-org storage quota, no shared spool for multi-instance, no built-in AV/DLP; admin browser is metadata-only."
+          ]
+        },
+        {
+          "id": "S1.3",
+          "title": "Clipboard image/HTML",
+          "status": "NOT_STARTED"
+        },
+        {
+          "id": "S1.4",
+          "title": "RDP M3 real guacd",
+          "status": "BLOCKED",
+          "blocker": "guacd/RDS sidecar + licensed RDS (E1/E3)"
+        },
+        {
+          "id": "S1.5",
+          "title": "Single-host HA/failover",
+          "status": "NOT_STARTED"
+        },
+        {
+          "id": "S1.6",
+          "title": "SAML + OIDC hardening",
+          "status": "NOT_STARTED"
+        },
+        {
+          "id": "S1.7",
+          "title": "Mobile/QR",
+          "status": "IN_PROGRESS",
+          "evidence": [
+            "tests/e2e/mobile-qr.spec.ts (3/3 simulated)"
+          ],
+          "limitations": [
+            "Physical phone acceptance remains E2."
+          ]
+        },
+        {
+          "id": "S1.8",
+          "title": "Accessibility",
+          "status": "IN_PROGRESS",
+          "note": "Full admin-route axe sweep (E2E_A11Y_FULL=1) passed 15 routes with 0 serious/critical; one observer color-contrast incomplete. Keyboard-only all routes and screen-reader acceptance remain."
+        },
+        {
+          "id": "S1.9",
+          "title": "E0 compatibility matrix",
+          "status": "NOT_STARTED"
+        },
+        {
+          "id": "S1.10",
+          "title": "Electron parity",
+          "status": "NOT_STARTED"
+        }
       ]
     },
-    { "id": "2", "name": "Windows execution and isolation", "status": "NOT_STARTED", "tasks": ["S2.1", "S2.2", "S2.3", "S2.4", "S2.5", "S2.6"] },
-    { "id": "3", "name": "Service, packaging and staged update", "status": "NOT_STARTED", "tasks": ["S3.1", "S3.2", "S3.3", "S3.4"] },
-    { "id": "4", "name": "Multi-user, farm/HA, benchmarks, parity", "status": "NOT_STARTED", "tasks": ["S4.1", "S4.2", "S4.3", "S4.4", "S4.5", "S4.6", "S4.7"] },
-    { "id": "5", "name": "Media, devices, clients", "status": "NOT_STARTED", "tasks": ["S5.1", "S5.2", "S5.3", "S5.4", "S5.5", "S5.6", "S5.7"] },
-    { "id": "6", "name": "Enterprise security and identity parity", "status": "NOT_STARTED", "tasks": ["S6.1", "S6.2", "S6.3", "S6.4", "S6.5"] },
-    { "id": "7", "name": "Signing, release audit and GA", "status": "NOT_STARTED", "tasks": ["S7.1", "S7.2", "S7.3", "S7.4", "S7.5"] }
+    {
+      "id": "2",
+      "name": "Windows execution and isolation",
+      "status": "NOT_STARTED",
+      "tasks": [
+        "S2.1",
+        "S2.2",
+        "S2.3",
+        "S2.4",
+        "S2.5",
+        "S2.6"
+      ]
+    },
+    {
+      "id": "3",
+      "name": "Service, packaging and staged update",
+      "status": "NOT_STARTED",
+      "tasks": [
+        "S3.1",
+        "S3.2",
+        "S3.3",
+        "S3.4"
+      ]
+    },
+    {
+      "id": "4",
+      "name": "Multi-user, farm/HA, benchmarks, parity",
+      "status": "NOT_STARTED",
+      "tasks": [
+        "S4.1",
+        "S4.2",
+        "S4.3",
+        "S4.4",
+        "S4.5",
+        "S4.6",
+        "S4.7"
+      ]
+    },
+    {
+      "id": "5",
+      "name": "Media, devices, clients",
+      "status": "NOT_STARTED",
+      "tasks": [
+        "S5.1",
+        "S5.2",
+        "S5.3",
+        "S5.4",
+        "S5.5",
+        "S5.6",
+        "S5.7"
+      ]
+    },
+    {
+      "id": "6",
+      "name": "Enterprise security and identity parity",
+      "status": "NOT_STARTED",
+      "tasks": [
+        "S6.1",
+        "S6.2",
+        "S6.3",
+        "S6.4",
+        "S6.5"
+      ]
+    },
+    {
+      "id": "7",
+      "name": "Signing, release audit and GA",
+      "status": "NOT_STARTED",
+      "tasks": [
+        "S7.1",
+        "S7.2",
+        "S7.3",
+        "S7.4",
+        "S7.5"
+      ]
+    }
   ],
   "externalGates": [
     "RDS CALs + licensed Windows Server (ENF-009/REF-016)",

@@ -11,7 +11,7 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     baseURL,
-    channel: "chrome",
+    ...(process.env.PLAYWRIGHT_BUNDLED === "1" ? {} : { channel: "chrome" as const }),
     headless: true,
     deviceScaleFactor: 1,
     screenshot: "only-on-failure",

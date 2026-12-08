@@ -47,3 +47,50 @@ jobs:
             docs/benchmarks/
             coverage/
           if-no-files-found: ignore
+
+  e2e-desktop-shell:
+    name: E2E desktop shell (bundled Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 8.6.11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build web
+        run: pnpm --filter @netplus/web build
+      - name: Install bundled Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Run desktop shell E2E against the built SPA
+        env:
+          E2E_BASE_URL: http://127.0.0.1:4173
+          PLAYWRIGHT_BUNDLED: "1"
+        run: |
+          cd apps/web
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 > preview.log 2>&1 &
+          PREVIEW_PID=$!
+          trap 'kill $PREVIEW_PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4173/login >/dev/null; then break; fi
+            sleep 1
+          done
+          if ! curl -fsS http://127.0.0.1:4173/login >/dev/null; then
+            cat preview.log
+            exit 1
+          fi
+          cd "$GITHUB_WORKSPACE"
+          pnpm exec playwright test tests/e2e/desktop-shell.spec.ts --reporter=list
+      - name: Upload desktop-shell failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-desktop-shell
+          path: |
+            test-results/
+            apps/web/preview.log
+          if-no-files-found: ignore

@@ -136,3 +136,50 @@ guacd/RDS و لایسنس بیرونی BLOCKED است.
 - backup در `.data` محلی است؛ off-host/scheduling باقی است.
 - هیچ قابلیت خارجی (CAL/RDS، signing، driver، AD/Entra، TSplus runtime)
   در این فاز اضافه یا ادعا نشد.
+
+---
+
+## ۷. بازبینی مجدد Phase 0 — پس از S1.1/S1.2 (۲۰۲۶-۱۲-۰۸)
+
+Phase 0 ابتدا در `adf394c` بسته شد. این بازبینی شکاف‌های باقی‌ماندهٔ همان دامنه را
+بدون تغییر تاریخچه بست:
+
+- **CI:** یک job جدید `e2e-desktop-shell` به `.github/workflows/ci.yml` اضافه شد
+  که web build را با Vite preview سرو می‌کند و با Chromium bundled تست
+  desktop-shell را اجرا می‌کند. `playwright.config.ts` با
+  `PLAYWRIGHT_BUNDLED=1` سازگار شد. همین سناریو روی `http://127.0.0.1:4173`
+  لوکال اجرا و **۹/۹ سبز** شد. اجرای GitHub-hosted CI همچنان ادعا نمی‌شود.
+- **Configuration recovery:** `scripts/backup/backup-config.ps1` و
+  `scripts/backup/restore-config.ps1` اضافه شدند (archive + SHA-256 manifest +
+  GPG AES256 + retention + restore به پوشهٔ بازبینی بدون overwrite خودکار).
+  drill واقعی با یک فایل disposable: source/restored SHA-256 یکسان
+  (`66DA28...D6D8146`). `docs/BACKUP_RESTORE.md` شامل DB، config و checksum
+  artifact است.
+- **Release checksums:** آخرین bundle محلی
+  `netplus-0.1.0-pre-6e6293fde4c2-...-phase7-final` با
+  `sha256sum -c checksums.sha256` معتبر شد؛ صریحاً قدیمی و unsigned است و
+  artifact Stable 1.0 نیست.
+- **Truth/architecture:** `docs/ARCHITECTURE_TRUTH_2026-12-08.md` اضافه شد
+  (تناقض‌ها، فرض‌های مستندنشده، mocked/partial/broken، traceability).
+- **License/supply chain:** `docs/LICENSE_REVIEW_2026-12-08.md`؛ بدون dependency
+  جدید؛ ffmpeg خارجی/GPL، sharp/libvips و WebRTC noticeها به‌عنوان blocker
+  باقی‌مانده ثبت شدند.
+- **Traceability:** REF-006 با admin transfer browser به‌روزرسانی و ماتریس
+  بازتولید شد.
+- **شواهد جدید:** full suite **۷۶۴ passed + ۲ skipped / ۹۳ فایل** (۴۱۲ ثانیه، لاگ
+  `phase0-reverify-full-test.log`؛ S1.1 سه تست encoder اضافه کرد)، accessibility full admin sweep **۱۵ route، ۰
+  serious/critical**، mobile QR **۳/۳**، file-transfer **۱۱/۱۱**، و admin
+  transfer browser (metadata-only، بدون path/hash/token).
+
+### Gate A — بازبینی
+
+- Traceability: PASS
+- H.264 behavior/limits: PASS
+- Test/build/E2E: PASS (CI job جدید لوکال سبز؛ GitHub CI اجرا نشده)
+- Backup/restore DB + config: PASS
+- Security/dependency/license review: PASS با blockerهای مستند (unsigned،
+  ffmpeg/GPL، sharp/WebRTC notices)
+- **Gate A همچنان PASS برای دامنهٔ موجود**؛ Stable/Parity ادعا نمی‌شود.
+
+Commits بازبینی: `e4852ee` (S1.1 H.264 encoder selection/benchmark)،
+`55dbf07` (S1.2 admin transfer browser)، و commit مستندات بازبینی.
