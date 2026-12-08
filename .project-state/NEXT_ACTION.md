@@ -1,5 +1,12 @@
 # Next executable action
 
+## Next executable — Gate B prerequisites (2026-12-09)
+
+- Phase 3 Gate B is NOT PASSED. Do not ship the unsigned candidate as GA.
+- Required: trusted code-signing cert + timestamp, clean-VM MSI/updater matrix, real InstallerRunner/ServiceController for apply/rollback, and Phase 2 service/worker/isolation acceptance.
+- Independent next work: triage the 1 moderate advisory; rebuild Electron artifacts from current source; run the clean-VM matrix when a disposable VM is available.
+- Do not claim stable packaging/updates, WDAC, service isolation or multi-user until these gates pass.
+
 ## Next executable — finish Phase 1, then close S2.1 (2026-12-09)
 
 - Phase 2 Gate is NOT PASSED. Do not start Phase 3 or claim service isolation/multi-user/clean install.

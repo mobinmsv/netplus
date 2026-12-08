@@ -3,9 +3,9 @@
   "target": "Stable 1.0",
   "plan": "docs/superpowers/plans/2026-12-08-netplus-stable-release.md",
   "planCommit": "69afe96",
-  "updatedAt": "2026-12-09T10:30:00+03:30",
+  "updatedAt": "2026-12-09T11:30:00+03:30",
   "branch": "main",
-  "currentPhase": "2",
+  "currentPhase": "3",
   "phaseGate": {
     "id": "A",
     "name": "Truth and baseline",
@@ -312,12 +312,65 @@
     {
       "id": "3",
       "name": "Service, packaging and staged update",
-      "status": "NOT_STARTED",
+      "status": "IN_PROGRESS",
       "tasks": [
-        "S3.1",
-        "S3.2",
-        "S3.3",
-        "S3.4"
+        {
+          "id": "S3.1",
+          "title": "Secure staged updater",
+          "status": "IN_PROGRESS",
+          "evidence": [
+            "tests/unit/update-manifest.test.ts (26)",
+            "tests/unit/agent-updater.test.ts (13)",
+            "tests/unit/agent-update-apply.test.ts (38)",
+            "tests/integration/updates.test.ts (17)",
+            "docs/UPDATES.md"
+          ],
+          "limitations": [
+            "Real MSI apply/service restart/previous restore not wired; production Authenticode absent; test/ephemeral keys are not production identity."
+          ]
+        },
+        {
+          "id": "S3.2",
+          "title": "Release bundles/SBOM/checksums",
+          "status": "VERIFIED",
+          "evidence": [
+            "release/netplus-0.1.0-pre-219ce38cb72a-20261208T210919Z-phase3-2026-12-09",
+            "checksums 62 OK (exit 0)",
+            "docs/SBOM.json (193 components)",
+            "docs/DEPENDENCY_INVENTORY.md",
+            "docs/THIRD_PARTY_LICENSES.md"
+          ],
+          "limitations": [
+            "Unsigned, stale Electron artifacts, 1 moderate advisory triage open, not bit-for-bit reproducible, clean-VM matrix absent."
+          ]
+        },
+        {
+          "id": "S3.3",
+          "title": "Upgrade/repair/uninstall/rollback matrix",
+          "status": "BLOCKED",
+          "evidence": [
+            "docs/PHASE3_SERVICE_INSTALL_UPDATE.md (prior Server 2022 Eval lifecycle)",
+            "agent-update-apply 38 tests"
+          ],
+          "limitations": [
+            "No clean-VM/current-payload/trusted MSI fresh-upgrade-repair-uninstall-rollback matrix."
+          ]
+        },
+        {
+          "id": "S3.4",
+          "title": "Operations",
+          "status": "IN_PROGRESS",
+          "evidence": [
+            "docs/OPERATIONS_RUNBOOK.md",
+            "/health and /metrics verified",
+            "encrypted DB/config backup+restore",
+            "docs/NOTIFICATIONS.md",
+            "log secret scan clean"
+          ],
+          "limitations": [
+            "No real SMTP/webhook/clean-VM recovery/load-soak acceptance; single control-plane."
+          ]
+        }
       ]
     },
     {
@@ -384,7 +437,7 @@
     "Docker/WSL guacd + TURN/public IP",
     "Disposable VM resources for ENF-010"
   ],
-  "nextAction": "Finish Phase 1 S1.1 raw-frame/keyframe verification and S1.2/S1.6/S1.10; then S2.1 native WTS/IPC + service/worker on a clean VM. Phase 2 gate is NOT PASSED.",
+  "nextAction": "Trusted code signing + clean-VM MSI/updater matrix + real InstallerRunner/ServiceController; then re-run Gate B. Do not ship the unsigned candidate as GA.",
   "phase1Gate": {
     "status": "NOT_PASSED",
     "note": "Phase 1 remains IN_PROGRESS: raw-frame/NVENC/QSV/AMF untested, SAML/HA/clipboard missing, RDP blocked, Electron/device acceptance partial."
@@ -392,5 +445,9 @@
   "phase2Gate": {
     "status": "NOT_PASSED",
     "note": "Only the worker IPC foundation and real AppContainer/Job evidence exist. No Session-0 service/worker, WDAC, credential vault, clean-VM install or multi-user acceptance."
+  },
+  "phase3Gate": {
+    "status": "NOT_PASSED",
+    "note": "Updater verifier/staging/apply core and a fresh unsigned bundle exist; real MSI apply/service rollback, trusted signing and clean-VM lifecycle are blocked. Gate B cannot pass while Phase 2 is not passed."
   }
 }

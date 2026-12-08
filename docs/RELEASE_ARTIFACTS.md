@@ -96,3 +96,11 @@ Get-AuthenticodeSignature .\artifacts\installers\NetPlus-Server-Setup-x64.exe, `
   .\artifacts\installers\NetPlus-Host-Agent-x64.msi |
   Format-List Path, Status
 ```
+
+## 2026-12-09 candidate (Phase 3)
+
+- Release ID: `netplus-0.1.0-pre-219ce38cb72a-20261208T210919Z-phase3-2026-12-09`
+- 63 files, 353,124,729 bytes; `sha256sum -c checksums.sha256` exit 0, 62 OK.
+- SBOM 193 components; audit 1 moderate, 0 high/critical; **unsigned**.
+- Blockers: no Authenticode, stale Electron artifacts, clean-VM installer/upgrade matrix, real MSI apply/rollback.
+- This is an unsigned pre-release candidate, not Stable/Gate B.

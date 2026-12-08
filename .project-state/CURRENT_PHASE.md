@@ -1,3 +1,11 @@
+## Phase 3 — Packaging, updates & operations (2026-12-09): GATE B NOT PASSED
+
+- S3.1 updater verifier/staging/apply core: 105 focused tests passed; real MSI apply/service restart/previous restore remains BLOCKED (no InstallerRunner/ServiceController, trusted signing, clean VM).
+- S3.2 candidate bundle: `release/netplus-0.1.0-pre-219ce38cb72a-20261208T210919Z-phase3-2026-12-09`; 353,124,729 B, 63 files, checksums exit 0/62 OK, SBOM 193, unsigned, 1 moderate advisory.
+- S3.3 clean-VM upgrade/repair/uninstall/rollback matrix: BLOCKED.
+- S3.4 health/metrics/backup/restore/config recovery/alerts/log scan/runbook: VERIFIED for local scope; real SMTP/clean-VM recovery blocked.
+- Reports: `docs/execution/PHASE_3_REPORT_FA.md`, `docs/OPERATIONS_RUNBOOK.md`, `docs/UPDATES.md`, `docs/BACKUP_RESTORE.md`.
+
 ## Phase 2 — Windows execution and isolation (2026-12-09): GATE NOT PASSED
 
 - Phase 1 is still IN_PROGRESS (raw H.264/NVENC/QSV/AMF, SAML, HA, clipboard image/HTML, Electron/device acceptance open). Phase 2 was started only for independent work.
