@@ -1,5 +1,10 @@
 # Next executable action
 
+## Stable release master plan (2026-12-08)
+
+- `docs/superpowers/plans/2026-12-08-netplus-stable-release.md`
+- Start with Phase 0 (S0.1-S0.5). Start external procurement now (RDS CALs, code-signing cert, signed drivers, real IdP, pentest); no GA/parity claim before gates A-C.
+
 ## Performance slice — H.264/WebCodecs (2026-12-08)
 
 - Implemented H.264 over the authenticated session WebSocket. The browser asks
