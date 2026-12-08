@@ -176,6 +176,6 @@ Automated tests:
   ffmpeg JPEG decode. A raw-frame path is a follow-up (S1.1).
 - The WebSocket is TCP; H.264 reduces bytes but does not remove head-of-line
   blocking. WebRTC/TURN is a separate path and remains opt-in/unproven.
-- No input-to-photon or RDP/TSplus comparison is claimed.
+- No input-to-photon or RDP/TSplus comparison is claimed. A 2026-12-09 input-to-software-display sample found JPEG P50 106.6 ms/P95 136.6 ms vs H.264 P50 448.9 ms/P95 595.9 ms on this host: H.264 is bandwidth-optimized, not a latency win here. See `docs/PERFORMANCE_BENCHMARKS_2026-12-09.md`.
 - The demo TLS certificate is self-signed and local; production must use a
   trusted certificate and reverse proxy.

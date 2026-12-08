@@ -1,5 +1,12 @@
 # Next executable action
 
+## Next executable — close Gate B, then HA/RDS (2026-12-09)
+
+- Phase 4 gate is NOT PASSED; do not claim multi-user/HA/parity/performance superiority.
+- First close Gate B/Phase 2: native WTS/IPC service/worker, WDAC/AppLocker production, trusted signing, clean-VM MSI/updater matrix.
+- Then implement Postgres lease/fencing/routing + failure-injection for two-node HA; licensed RDS/CAL for S4.1; TURN/WebRTC or demote it.
+- Extend the input benchmark to shaped/WAN/multi-user if hardware/network is available. H.264 default is a bandwidth choice, not latency.
+
 ## Next executable — Gate B prerequisites (2026-12-09)
 
 - Phase 3 Gate B is NOT PASSED. Do not ship the unsigned candidate as GA.

@@ -4,7 +4,7 @@ Generated from `docs/FEATURE_MATRIX.json`. Reference product: TSplus Remote Acce
 
 > **Important:** runtime TSplus analysis is blocked by the absence of an isolated VM. `VERIFIED`/`TESTED` below describe **our** evidence. `verifiedOrTestedPercent` is not a claim of runtime parity with TSplus.
 
-Generated at: **2026-12-08T13:05:04+03:30**.
+Generated at: **2026-12-09T01:03:32+03:30**.
 
 ## Status legend
 
@@ -18,10 +18,10 @@ Generated at: **2026-12-08T13:05:04+03:30**.
 
 ## Summary
 
-- BLOCKED: **12**
+- BLOCKED: **10**
 - DISCOVERED: **1**
 - IMPLEMENTED: **27**
-- IN_PROGRESS: **21**
+- IN_PROGRESS: **23**
 - NOT_APPLICABLE: **1**
 - TESTED: **47**
 - VERIFIED: **20**
@@ -138,8 +138,8 @@ Generated at: **2026-12-08T13:05:04+03:30**.
 | OPS-007 | Alerts and notifications | TSplus Remote Access | P1 | **TESTED** | 018-monitoring | tests/integration/smtp-sink.test.ts; tests/integration/notifications.test.ts<br>⚠ Operator SMTP/webhook credentials are external; no retry/backoff queue or delivery receipts; no DKIM/SPF automation |
 | OPS-008 | Session audit CSV export | TSplus Remote Access | P1 | **IMPLEMENTED** | 018-monitoring | CSV export of session history<br>⚠ No scheduled daily export |
 | PERF-001 | Measured WebSocket transport FPS/bandwidth/latency | TSplus Remote Access | P1 | **VERIFIED** | 022-performance-optimization | 13–17 FPS observed on 2-core host for a small window; 2.0 MB/s<br>⚠ No RDP/WebRTC comparison; no controlled network matrix |
-| PERF-002 | P95 input-to-display latency benchmark | Product requirement | P1 | **BLOCKED** | 022-performance-optimization | docs/PHASE4_COMPATIBILITY_BENCHMARK.md; docs/BENCHMARK_METHODOLOGY.md; docs/PERFORMANCE_METHOD.md; docs/H264_TRANSPORT.md<br>⚠ 2026-12-08: transport sample only (H.264 42 frames/206,886 B vs JPEG 25/1,462,051 B; not input-to-photon). The honest input-to-software-display harness is still not implemented/run; no instrumented RDP/TSplus baseline; no photon/WAN/multi-user measurement |
-| PERF-003 | WebRTC/native codec benchmarks | TSplus Remote Access | P1 | **BLOCKED** | 022-performance-optimization | —<br>⚠ A real LAN VP8 bridge exists, but there is no codec/bitrate/CPU/network benchmark, H.264 licence decision or multi-session result |
+| PERF-002 | P95 input-to-display latency benchmark | Product requirement | P1 | **IN_PROGRESS** | 022-performance-optimization | docs/PERFORMANCE_BENCHMARKS_2026-12-09.md; docs/BENCHMARK_METHODOLOGY.md; docs/PERFORMANCE_METHOD.md; docs/H264_TRANSPORT.md<br>⚠ 2026-12-09 NetPlus-only input→software-display, 20 samples: JPEG P50 106.6 ms/P95 136.6 (0 failures); H.264 P50 448.9/P95 595.9 (1 failure). No camera/photon, RDP/TSplus, WAN, shaped network or multi-user baseline |
+| PERF-003 | WebRTC/native codec benchmarks | TSplus Remote Access | P1 | **IN_PROGRESS** | 022-performance-optimization | docs/PERFORMANCE_BENCHMARKS_2026-12-09.md; docs/H264_TRANSPORT.md<br>⚠ H.264/JPEG transport and encoder micro-benchmarks exist (H.264 lower bandwidth, JPEG lower input latency here). WebRTC VP8 product frame delivery, TURN/WAN, packet-loss recovery and a cross-browser codec matrix remain blocked |
 | COMP-001 | Windows 10/11 host process launch/capture/input | TSplus Remote Access | P1 | **VERIFIED** | 023-compatibility | Windows 11 Pro build 22000 test host<br>⚠ Windows Server/other builds not tested |
 | COMP-002 | Chrome browser session | TSplus Remote Access | P1 | **VERIFIED** | 023-compatibility | Chrome real session/frames/input<br>⚠ Edge/Firefox/Safari not tested |
 | COMP-003 | Win32 applications (.NET/WPF/Office/Electron apps) | TSplus Remote Access | P1 | **IN_PROGRESS** | 023-compatibility | docs/WINDOWS_ACCEPTANCE_EVIDENCE.md; docs/evidence/phase6-real-app-acceptance-2026-12-04.md; docs/COMPATIBILITY_MATRIX.md<br>⚠ Office/.NET/WPF/UWP/single-instance matrix incomplete |

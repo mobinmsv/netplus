@@ -1,3 +1,11 @@
+## Phase 4 — Multi-user, HA and performance (2026-12-09): GATE NOT PASSED
+
+- Gate B/Phase 2 remain incomplete; no multi-user RDS, two-node HA, WebRTC/TURN or TSplus parity claim.
+- NetPlus-only input-to-display benchmark: JPEG P50 106.6/P95 136.6 ms (20/0 failures) vs H.264 P50 448.9/P95 595.9 ms (19/1); H.264 lower bandwidth (~33 vs ~210 KB/s), not lower latency.
+- VM-per-app deferred (`docs/VM_PER_APP_DECISION.md`); HA split-brain decision (`docs/HA_DECISION.md`); TSplus runtime BLOCKED (`docs/TSPLUS_RUNTIME_STATUS_FA.md`).
+- Parity audit: 129 rows, 20 VERIFIED / 47 TESTED / 27 IMPLEMENTED / 23 IN_PROGRESS / 10 BLOCKED / 1 DISCOVERED / 1 N/A; 51.9% evidence coverage, not parity.
+- Reports: `docs/execution/PHASE_4_REPORT_FA.md`, `docs/PERFORMANCE_BENCHMARKS_2026-12-09.md`, `docs/PARITY_AUDIT_2026-12-09.md`.
+
 ## Phase 3 — Packaging, updates & operations (2026-12-09): GATE B NOT PASSED
 
 - S3.1 updater verifier/staging/apply core: 105 focused tests passed; real MSI apply/service restart/previous restore remains BLOCKED (no InstallerRunner/ServiceController, trusted signing, clean VM).

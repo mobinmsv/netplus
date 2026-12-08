@@ -112,3 +112,19 @@ single-clock localhost setup.
 - Session recording remains JPEG-only by design; the browser selects JPEG when
   recording is enabled.
 - No claim that NetPlus is faster than RDP/TSplus is supported.
+
+## NetPlus input-to-display sample (2026-12-09)
+
+A deterministic marker (F9) and real Chromium session measured keydown → canvas
+change, 20 samples, same host, no network shaping:
+
+| Codec | Samples/failures | P50 | P95 | P99 |
+|---|---:|---:|---:|---:|
+| JPEG (HTTP WS) | 20 / 0 | 106.6 ms | 136.6 ms | 137.6 ms |
+| H.264/WebCodecs (HTTPS WS) | 19 / 1 | 448.9 ms | 595.9 ms | 595.9 ms |
+
+H.264 uses much less bandwidth (~33 KB/s vs ~210 KB/s in the transport sample)
+but was slower for single input events on this host. This is input→software
+display, not photon, and not an RDP/TSplus comparison. Harness:
+`scripts/bench/input-latency.mjs` + `apps/host-agent/native/latency-marker/`.
+

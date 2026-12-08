@@ -3,9 +3,9 @@
   "target": "Stable 1.0",
   "plan": "docs/superpowers/plans/2026-12-08-netplus-stable-release.md",
   "planCommit": "69afe96",
-  "updatedAt": "2026-12-09T11:30:00+03:30",
+  "updatedAt": "2026-12-09T12:10:00+03:30",
   "branch": "main",
-  "currentPhase": "3",
+  "currentPhase": "4",
   "phaseGate": {
     "id": "A",
     "name": "Truth and baseline",
@@ -376,15 +376,87 @@
     {
       "id": "4",
       "name": "Multi-user, farm/HA, benchmarks, parity",
-      "status": "NOT_STARTED",
+      "status": "IN_PROGRESS",
       "tasks": [
-        "S4.1",
-        "S4.2",
-        "S4.3",
-        "S4.4",
-        "S4.5",
-        "S4.6",
-        "S4.7"
+        {
+          "id": "S4.1",
+          "title": "Multi-user RDS with CAL",
+          "status": "BLOCKED",
+          "limitations": [
+            "No licensed RDS/CAL; NetPlus agent not run on Server; eval two RDP sessions are OS lab only."
+          ]
+        },
+        {
+          "id": "S4.2",
+          "title": "Two-node farm/HA",
+          "status": "BLOCKED",
+          "evidence": [
+            "docs/HA_DECISION.md"
+          ],
+          "limitations": [
+            "Process-local AgentHub/session/observer/shadow registries; no lease/fencing/routing; split-brain unsafe."
+          ]
+        },
+        {
+          "id": "S4.3",
+          "title": "VM-per-app architecture",
+          "status": "DEFERRED",
+          "evidence": [
+            "docs/VM_PER_APP_DECISION.md"
+          ],
+          "limitations": [
+            "Deferred: 8GB host, no nested virt/licensed disposable VM; prioritize worker/WDAC/RDS."
+          ]
+        },
+        {
+          "id": "S4.4",
+          "title": "Input-to-photon benchmarks",
+          "status": "IN_PROGRESS",
+          "evidence": [
+            "docs/PERFORMANCE_BENCHMARKS_2026-12-09.md",
+            "scripts/bench/input-latency.mjs",
+            "JPEG P50 106.6/P95 136.6 (20/0); H.264 P50 448.9/P95 595.9 (19/1)"
+          ],
+          "limitations": [
+            "Input→software display only; no camera/photon, WAN/shaped/multi-user or RDP/TSplus baseline."
+          ]
+        },
+        {
+          "id": "S4.5",
+          "title": "WebRTC/codec benchmarks",
+          "status": "IN_PROGRESS",
+          "evidence": [
+            "docs/PERFORMANCE_BENCHMARKS_2026-12-09.md",
+            "scripts/bench/h264-encoders.ts"
+          ],
+          "limitations": [
+            "H.264/JPEG measured; WebRTC VP8 frame delivery/TURN/packet-loss/cross-browser blocked."
+          ]
+        },
+        {
+          "id": "S4.6",
+          "title": "TSplus runtime analysis",
+          "status": "BLOCKED",
+          "evidence": [
+            "docs/TSPLUS_RUNTIME_STATUS_FA.md",
+            "research/reports/TSPLUS_V19_ARCHITECTURE_AND_LICENSING.md"
+          ],
+          "limitations": [
+            "No authorized runtime; docs/static only; no parity claim."
+          ]
+        },
+        {
+          "id": "S4.7",
+          "title": "Parity audit",
+          "status": "VERIFIED",
+          "evidence": [
+            "docs/PARITY_AUDIT_2026-12-09.md",
+            "docs/FEATURE_MATRIX.json"
+          ],
+          "limitations": [
+            "Audit only; 51.9% evidence coverage is not parity; reference runtime blocked."
+          ]
+        }
       ]
     },
     {
@@ -437,7 +509,7 @@
     "Docker/WSL guacd + TURN/public IP",
     "Disposable VM resources for ENF-010"
   ],
-  "nextAction": "Trusted code signing + clean-VM MSI/updater matrix + real InstallerRunner/ServiceController; then re-run Gate B. Do not ship the unsigned candidate as GA.",
+  "nextAction": "Close Gate B/Phase 2 first (worker, clean VM, signing); then implement lease/fencing/routing HA and licensed RDS. Extend S4.4 to shaped/WAN/multi-user. Do not claim parity or performance superiority.",
   "phase1Gate": {
     "status": "NOT_PASSED",
     "note": "Phase 1 remains IN_PROGRESS: raw-frame/NVENC/QSV/AMF untested, SAML/HA/clipboard missing, RDP blocked, Electron/device acceptance partial."
@@ -449,5 +521,9 @@
   "phase3Gate": {
     "status": "NOT_PASSED",
     "note": "Updater verifier/staging/apply core and a fresh unsigned bundle exist; real MSI apply/service rollback, trusted signing and clean-VM lifecycle are blocked. Gate B cannot pass while Phase 2 is not passed."
+  },
+  "phase4Gate": {
+    "status": "NOT_PASSED",
+    "note": "Gate B/Phase 2 remain incomplete. Independent Phase 4 work: NetPlus-only input-to-display benchmark, VM/HA decisions, TSplus BLOCKED, parity audit. No multi-user RDS, two-node HA, WebRTC/TURN or TSplus parity claim."
   }
 }
