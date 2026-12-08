@@ -1,8 +1,8 @@
 import * as React from "react";
-import { Activity, ChevronLeft, ChevronRight, Download, Eye, Loader2, MessageSquare, Power, RefreshCw, Search, Video } from "lucide-react";
+import { Activity, ChevronLeft, ChevronRight, Download, Eye, Files, Loader2, MessageSquare, Power, RefreshCw, Search, Video } from "lucide-react";
 import { Badge, Button, Dialog, Field, Input, Select, Textarea, useToast } from "@netplus/ui";
 import type { SessionShadowTicket } from "@netplus/shared";
-import { get, post } from "../../lib/api";
+import { formatBytes, get, post } from "../../lib/api";
 import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
@@ -35,6 +35,18 @@ export function AdminSessionsPage() {
   const [message, setMessage] = React.useState("");
   const [events, setEvents] = React.useState<{ id: string; type: string; detail: Record<string, unknown>; created_at: string }[] | null>(null);
   const [eventsBusy, setEventsBusy] = React.useState(false);
+  const [transferTarget, setTransferTarget] = React.useState<SessionRow | null>(null);
+  const [transfers, setTransfers] = React.useState<{
+    id: string;
+    direction: "upload" | "download";
+    filename: string;
+    sizeBytes: number;
+    status: string;
+    error: string | null;
+    createdAt: string;
+    completedAt: string | null;
+  }[]>([]);
+  const [transfersBusy, setTransfersBusy] = React.useState(false);
   const [recordingTarget, setRecordingTarget] = React.useState<SessionRow | null>(null);
   const [recordingFrames, setRecordingFrames] = React.useState<{ seq: number; at: string; bytes: number; url: string }[]>([]);
   const [recordingIndex, setRecordingIndex] = React.useState(0);
@@ -98,6 +110,20 @@ export function AdminSessionsPage() {
       toast({ title: err instanceof Error ? err.message : "دریافت ضبط ناموفق بود", variant: "error" });
     } finally {
       setRecordingBusy(false);
+    }
+  };
+
+  const openTransfers = async (session: SessionRow) => {
+    setTransferTarget(session);
+    setTransfers([]);
+    setTransfersBusy(true);
+    try {
+      const result = await get<{ transfers: typeof transfers }>(`/admin/sessions/${session.id}/transfers`);
+      setTransfers(result.transfers);
+    } catch (err) {
+      toast({ title: err instanceof Error ? err.message : "دریافت انتقال‌های فایل ناموفق بود", variant: "error" });
+    } finally {
+      setTransfersBusy(false);
     }
   };
 
@@ -203,6 +229,9 @@ export function AdminSessionsPage() {
                             </Button>
                           </>
                         )}
+                        <Button variant="ghost" size="sm" onClick={() => void openTransfers(session)} aria-label="انتقال‌های فایل">
+                          <Files className="size-4" />
+                        </Button>
                         <Button variant="ghost" size="sm" onClick={() => void openEvents(session)} aria-label="رویدادها">
                           <Activity className="size-4" />
                         </Button>
@@ -310,6 +339,51 @@ export function AdminSessionsPage() {
         <Field label="متن پیام" htmlFor="session-message">
           <Textarea id="session-message" rows={4} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={2000} />
         </Field>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(transferTarget)}
+        onOpenChange={(open) => !open && setTransferTarget(null)}
+        title="انتقال‌های فایل"
+        description={transferTarget ? `${transferTarget.user_name} · ${transferTarget.application_name}` : undefined}
+        className="max-w-3xl"
+        footer={<Button variant="ghost" onClick={() => setTransferTarget(null)}>بستن</Button>}
+      >
+        {transfersBusy ? (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="animate-spin" /> در حال دریافت…</p>
+        ) : !transfers.length ? (
+          <EmptyPanel title="انتقالی ثبت نشده است" description="برای این نشست فایلی آپلود یا دانلود نشده است." />
+        ) : (
+          <div className="scrollbar-thin max-h-[60vh] overflow-auto">
+            <table className="w-full text-xs">
+              <thead className="sticky top-0 bg-card">
+                <tr className="border-b border-border text-muted-foreground">
+                  <th className="px-2 py-2 text-start font-medium">فایل</th>
+                  <th className="px-2 py-2 text-start font-medium">جهت</th>
+                  <th className="px-2 py-2 text-start font-medium">وضعیت</th>
+                  <th className="px-2 py-2 text-start font-medium">حجم</th>
+                  <th className="px-2 py-2 text-start font-medium">زمان</th>
+                </tr>
+              </thead>
+              <tbody>
+                {transfers.map((transfer) => (
+                  <tr key={transfer.id} className="border-b border-border/60 last:border-0">
+                    <td className="max-w-60 truncate px-2 py-2" title={transfer.filename}>{transfer.filename}</td>
+                    <td className="px-2 py-2 text-muted-foreground">{transfer.direction === "upload" ? "آپلود" : "دانلود"}</td>
+                    <td className="px-2 py-2">
+                      <Badge variant={transfer.status === "completed" ? "success" : transfer.status === "failed" ? "destructive" : "outline"}>
+                        {transfer.status === "completed" ? "کامل" : transfer.status === "failed" ? "ناموفق" : transfer.status === "cancelled" ? "لغو" : transfer.status === "in_progress" ? "در حال انتقال" : "در انتظار"}
+                      </Badge>
+                      {transfer.error && <span className="block text-[10px] text-destructive">{transfer.error}</span>}
+                    </td>
+                    <td className="px-2 py-2 text-muted-foreground">{formatBytes(transfer.sizeBytes)}</td>
+                    <td className="px-2 py-2 text-muted-foreground">{formatDate(transfer.createdAt, locale)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Dialog>
 
       <Dialog

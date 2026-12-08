@@ -77,6 +77,43 @@ export async function registerAdminSessionRoutes(
     return reply.send({ events: events.rows });
   });
 
+  app.get("/api/v1/admin/sessions/:id/transfers", async (req, reply) => {
+    const auth = requirePermission(req, "sessions.read");
+    const params = req.params as { id: string };
+    const session = await getSession(db, params.id);
+    if (!session || session.org_id !== auth.user.orgId) throw notFound("نشست یافت نشد");
+    // Admin view is metadata-only: no remote path, hash, or agent token.
+    const rows = await db.query<{
+      id: string;
+      direction: "upload" | "download";
+      filename: string;
+      size_bytes: string | number;
+      status: string;
+      error: string | null;
+      created_at: Date;
+      completed_at: Date | null;
+    }>(
+      `SELECT id, direction, filename, size_bytes, status, error, created_at, completed_at
+         FROM file_transfers
+        WHERE session_id=$1 AND org_id=$2
+        ORDER BY created_at DESC
+        LIMIT 100`,
+      [params.id, auth.user.orgId],
+    );
+    return reply.send({
+      transfers: rows.rows.map((row) => ({
+        id: row.id,
+        direction: row.direction,
+        filename: row.filename,
+        sizeBytes: Number(row.size_bytes),
+        status: row.status,
+        error: row.error,
+        createdAt: row.created_at,
+        completedAt: row.completed_at,
+      })),
+    });
+  });
+
   app.post("/api/v1/admin/sessions/:id/terminate", async (req, reply) => {
     const auth = requirePermission(req, "sessions.manage");
     assertCsrf(req);

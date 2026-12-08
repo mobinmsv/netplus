@@ -223,6 +223,18 @@ describe("server-mediated session file transfer", () => {
     expect(uploaded.bytes.equals(bytes)).toBe(true);
     expect(uploaded.sha256).toBe(sha256(bytes));
 
+    // The admin transfer browser is metadata-only: it must not expose the
+    // agent remote path, hash, spool URL or one-time token.
+    const adminTransfers = await admin.get<{
+      transfers: { id: string; filename: string; sizeBytes: number; status: string }[];
+    }>(`/api/v1/admin/sessions/${bothSession}/transfers`);
+    expect(adminTransfers.status).toBe(200);
+    const adminRow = adminTransfers.data.transfers.find((entry) => entry.id === transferId);
+    expect(adminRow?.filename).toBe("hello.txt");
+    expect(adminRow?.sizeBytes).toBe(bytes.byteLength);
+    expect(JSON.stringify(adminTransfers.data)).not.toContain("remotePath");
+    expect(JSON.stringify(adminTransfers.data)).not.toContain("token");
+
     const audit = await waitUntil(async () => {
       const rows = await server.db.query<{ action: string; detail: Record<string, unknown> }>(
         "SELECT action, detail FROM audit_events WHERE object_type='file_transfer' AND object_id=$1 ORDER BY id",

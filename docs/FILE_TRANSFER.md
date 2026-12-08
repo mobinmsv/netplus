@@ -13,6 +13,7 @@ Status: **implemented vertical slice, tested against the real API and a protocol
 - Completed downloads can be previewed in the portal (first 512 KB of text or image files only); everything else is served as an attachment.
 - Download bytes are read only from the real paths under `allowedDirectories` plus the agent-managed session directory, size-capped, hashed locally, and POSTed to a one-time callback URL.
 - Every request, denial, completion and failure is audited without file content or token material. No fake success path exists: the UI shows the row reported by the API.
+- An administrator can open a metadata-only transfer browser for a session (`GET /api/v1/admin/sessions/:id/transfers`): direction, filename, size, status and timestamps, scoped to the session's organization. It never returns the agent remote path, SHA-256, spool URL or token.
 - The file clipboard (CF_HDROP) uses the same upload/download path: browser-pasted files are uploaded first and then set as the Windows file list; the remote file list can be read and downloaded without bypassing policy. See the dedicated section below.
 
 ## Flow
@@ -130,7 +131,7 @@ Host agent: files are stored under `NETPLUS_AGENT_FILE_TRANSFER_ROOT` when set, 
 
 ## Evidence
 
-- `tests/integration/file-transfer.test.ts` — 8 passed: upload/download happy path + audit, disabled/one-way policy denial, traversal/extension/size rejection, one-time upload and download token replay, cross-user 404, clipboard paste authorization/result/audit, clipboard paste denial when the clipboard policy is disabled, and remote file-list read with `canDownload`.
+- `tests/integration/file-transfer.test.ts` — 11 passed: upload/download happy path + audit, admin metadata-only transfer browser (no remote path/token), disabled/one-way policy denial, traversal/extension/size rejection, one-time upload and download token replay, cross-user 404, clipboard paste authorization/result/audit, clipboard paste denial when the clipboard policy is disabled, and remote file-list read with `canDownload`.
 - `tests/unit/agent-file-transfer.test.ts` — path confinement, no-overwrite/consent-overwrite, sibling-prefix escape, extension/size, pinned-origin fetch/POST, agent policy gate and missing-URL fail-closed.
 - `tests/unit/clipboard-files.test.ts` — CF_HDROP list parsing/normalization, session-directory confinement, symlink rejection, extension/size/count/duplicate rejection, policy-root filtering.
 - `tests/unit/clipboard-service.test.ts` — paste transfer binding (user/session/host), direction/status, remote path basename, extension and duplicate-path authorization.
@@ -156,4 +157,4 @@ The acceptance test created two files under `<temp>/transfer-root/session-accept
 
 ## Not complete
 
-The scanner hook ships disabled and is not a bundled antivirus or DLP engine. There is no drive redirection, no virtual drive/drive letter, no per-org storage quota, no shared spool for multi-instance control planes, no admin transfer browser, and no real malware-signature acceptance. The preview is text/image only and is not a content scanner. The file clipboard does **not** implement image/HTML clipboard formats, does **not** make pasted files appear as a virtual drive, and has **not** been accepted with a literal human/automated Ctrl+V keystroke into a foreground Explorer window in this repository; the real Windows test invokes Explorer's Paste command and verifies the resulting files. Opening a file from a remote application's Open dialog and saving through a Save dialog are still manual paths that use whatever the interactive user can reach (B-05), not a virtual drive.
+The scanner hook ships disabled and is not a bundled antivirus or DLP engine. There is no drive redirection, no virtual drive/drive letter, no per-org storage quota, no shared spool for multi-instance control planes, and no real malware-signature acceptance. The admin browser is metadata-only (no file content, path or token). The preview is text/image only and is not a content scanner. The file clipboard does **not** implement image/HTML clipboard formats, does **not** make pasted files appear as a virtual drive, and has **not** been accepted with a literal human/automated Ctrl+V keystroke into a foreground Explorer window in this repository; the real Windows test invokes Explorer's Paste command and verifies the resulting files. Opening a file from a remote application's Open dialog and saving through a Save dialog are still manual paths that use whatever the interactive user can reach (B-05), not a virtual drive.

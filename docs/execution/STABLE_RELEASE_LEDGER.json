@@ -118,13 +118,13 @@
       "status": "IN_PROGRESS",
       "tasks": [
         { "id": "S1.1", "title": "H.264 raw + hardware encoder", "status": "IN_PROGRESS", "scope": "Hardware encoder selection, encoder micro-benchmark and a real transport harness completed; raw-frame input remains.", "evidence": ["scripts/bench/h264-encoders.ts", "scripts/bench/codec-transport.mjs", "docs/H264_TRANSPORT.md", "tests/unit/h264-encoder.test.ts (7/7)", "real harness: 60 H.264 frames/233,566 B/8 s, 28.5 KB/s, first frame 10.5 s cold"], "limitations": ["libx264 remains default; h264_mf was slower on this host (4.9 fps in the micro-benchmark); hardware availability is compile-time and not runtime-validated; failed hardware falls back to JPEG; raw-frame pipeline not done."] },
-        { "id": "S1.2", "title": "File transfer hardening", "status": "NOT_STARTED" },
+        { "id": "S1.2", "title": "File transfer hardening", "status": "IN_PROGRESS", "scope": "Existing resumable/cancel/quota/retention and fail-closed scan hook; added a metadata-only admin transfer browser and route.", "evidence": ["apps/api/src/routes/admin-sessions.ts GET /admin/sessions/:id/transfers", "apps/web/src/pages/admin/AdminSessionsPage.tsx transfer dialog", "docs/FILE_TRANSFER.md", "tests/integration/file-transfer.test.ts (11 passed)"], "limitations": ["No per-org storage quota, no shared spool for multi-instance, no built-in AV/DLP; admin browser is metadata-only."] },
         { "id": "S1.3", "title": "Clipboard image/HTML", "status": "NOT_STARTED" },
         { "id": "S1.4", "title": "RDP M3 real guacd", "status": "BLOCKED", "blocker": "guacd/RDS sidecar + licensed RDS (E1/E3)" },
         { "id": "S1.5", "title": "Single-host HA/failover", "status": "NOT_STARTED" },
         { "id": "S1.6", "title": "SAML + OIDC hardening", "status": "NOT_STARTED" },
-        { "id": "S1.7", "title": "Mobile/QR", "status": "NOT_STARTED" },
-        { "id": "S1.8", "title": "Accessibility", "status": "IN_PROGRESS", "note": "Phase 0 baseline: 5 passed + 1 gated skip, 0 serious/critical. Full admin-route sweep (E2E_A11Y_FULL=1), keyboard-only all routes and screen-reader acceptance remain." },
+        { "id": "S1.7", "title": "Mobile/QR", "status": "IN_PROGRESS", "evidence": ["tests/e2e/mobile-qr.spec.ts (3/3 simulated)"], "limitations": ["Physical phone acceptance remains E2."] },
+        { "id": "S1.8", "title": "Accessibility", "status": "IN_PROGRESS", "note": "Full admin-route axe sweep (E2E_A11Y_FULL=1) passed 15 routes with 0 serious/critical; one observer color-contrast incomplete. Keyboard-only all routes and screen-reader acceptance remain." },
         { "id": "S1.9", "title": "E0 compatibility matrix", "status": "NOT_STARTED" },
         { "id": "S1.10", "title": "Electron parity", "status": "NOT_STARTED" }
       ]
