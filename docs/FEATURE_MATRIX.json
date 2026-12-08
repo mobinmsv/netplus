@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-09T01:39:58+03:30",
+  "generatedAt": "2026-12-09T02:07:58+03:30",
   "referenceProduct": "TSplus Remote Access",
   "referenceVersion": "19.50.0.0 (docs v19)",
   "securityReference": "TSplus Advanced Security 7.5.0.0",
@@ -1377,7 +1377,7 @@
       "integrationTest": "tests/integration/session-media.test.ts (3); tests/unit/audio-devices.test.ts (15)",
       "e2eTest": "",
       "securityTest": "",
-      "acceptance": "2026-12-09 real Chromium HTTPS: a real microphone device was selected and mic.state became active; 15 PCM16 chunks reached the real host render helper (RMS 85 ambient). A fake tone produced 18 chunks with RMS 5,792. HTTP correctly refuses microphone capture because getUserMedia is secure-context-only. Policy denial and bounded chunk forwarding are integration-tested.",
+      "acceptance": "2026-12-09 real Chromium HTTPS: a real microphone device was selected and mic.state became active; 35 PCM16 chunks reached the real host render helper (RMS 137 ambient). A fake tone produced 27 chunks with RMS 5,792. HTTP correctly refuses microphone capture because getUserMedia is secure-context-only. Policy denial and bounded chunk forwarding are integration-tested.",
       "limitations": "Monitor only: browser mic plays on host speakers; a published application cannot see it. App-level microphone needs a signed virtual audio driver (E2); no acoustic measurement or physical unplug test; device selection is browser-side only",
       "blocker": "B-13",
       "parity": "Browser monitor tested; app-level blocked"

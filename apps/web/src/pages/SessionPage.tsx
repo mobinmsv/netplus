@@ -1359,8 +1359,10 @@ export function SessionPage() {
   const startMic = React.useCallback(async (deviceId: string) => {
     if (!mediaPolicy?.microphone) return;
     const requestId = ++micRequestRef.current;
+    const hadCapture = micCaptureRef.current !== null;
     micCaptureRef.current?.stop();
     micCaptureRef.current = null;
+    if (hadCapture) send({ type: "mic.stop" });
     try {
       const capture = await startMicCapture((pcm) => {
         send({
