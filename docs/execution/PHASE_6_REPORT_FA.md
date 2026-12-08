@@ -145,7 +145,7 @@ WebSocket، file transfer، input validation، secrets و threat model در
 - Full suite: **798 passed + 3 skipped / 98 files، 0 failed** (`pnpm test`، 456.84 s، 2026-12-09).
 - `pnpm typecheck` و `pnpm build`: green.
 - Targeted: 38 (audio/TURN/media/shadow) + 98 (identity/security) = 136.
-- Commit: پس از این گزارش.
+- Commit: `7209f41` (Phase 6)؛ اصلاحات ریویو Phase 5 در `37a4ad7` و `ed78082`.
 - گزارش انگلیسی داخلی: `docs/PHASE6_INTERNAL_SECURITY_REVIEW.md`.
 - راهنمای Entra: `docs/ENTRA_ID.md`.
 
