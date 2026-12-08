@@ -50,4 +50,3 @@ apps/host-agent/native/bin/
 
 # Local vendored OpenCode skill catalog (third-party references; not product artifacts)
 skills/opencode/
-

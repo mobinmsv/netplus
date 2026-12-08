@@ -1,0 +1,151 @@
+{
+  "project": "NetPlus / RemoteAccess Enterprise",
+  "target": "Stable 1.0",
+  "plan": "docs/superpowers/plans/2026-12-08-netplus-stable-release.md",
+  "planCommit": "69afe96",
+  "updatedAt": "2026-12-08T11:55:00+03:30",
+  "branch": "main",
+  "currentPhase": "0",
+  "phaseGate": {
+    "id": "A",
+    "name": "Truth and baseline",
+    "status": "PASS",
+    "commit": "adf394c",
+    "note": "Gate A passes for the available scope. Full CI-host execution is not claimed; local typecheck, tests, build, E2E, backup and supply-chain checks passed. External gates remain open."
+  },
+  "definitionOfStable": "docs/superpowers/plans/2026-12-08-netplus-stable-release.md#definition-of-stable-10",
+  "phases": [
+    {
+      "id": "0",
+      "name": "Truth, CI, H.264 closure, release hygiene",
+      "status": "VERIFIED",
+      "commit": "adf394c",
+      "tasks": [
+        {
+          "id": "S0.1",
+          "title": "Matrix/traceability sync",
+          "status": "VERIFIED",
+          "scope": "Regenerate matrix/traceability and reflect H.264/WebCodecs; update AGENTS test counts.",
+          "verification": "python scripts/docs/generate_matrix.py; git diff; AGENTS.md 761/93 and H.264 bullet",
+          "evidence": [
+            "docs/FEATURE_MATRIX.json",
+            "docs/FEATURE_MATRIX.md",
+            "docs/REQUIREMENTS_TRACEABILITY.csv",
+            "AGENTS.md"
+          ],
+          "dependencies": [],
+          "limitations": []
+        },
+        {
+          "id": "S0.2",
+          "title": "H.264 production closure",
+          "status": "VERIFIED",
+          "scope": "Document TLS/secure-context and ffmpeg requirements; recording policy; keyframe/reconnect behavior; codec metrics/badge; transport sample.",
+          "verification": "Real Chromium HTTPS 81 H.264 frames + codec badge; HTTP JPEG; tests/integration/recording.test.ts H.264 guard; tests/unit/h264-encoder.test.ts; docs/H264_TRANSPORT.md",
+          "evidence": [
+            "docs/H264_TRANSPORT.md",
+            "docs/PERFORMANCE_METHOD.md",
+            "scripts/bench/codec-transport.mjs",
+            "tests/integration/recording.test.ts",
+            "tests/unit/h264-encoder.test.ts"
+          ],
+          "dependencies": [],
+          "limitations": [
+            "H.264 requires a secure context (TLS) and an operator-installed ffmpeg.",
+            "Recording remains JPEG-only; mid-session recording changes require reconnect for H.264 sessions.",
+            "No input-to-photon or RDP/TSplus comparison."
+          ]
+        },
+        {
+          "id": "S0.3",
+          "title": "Green CI baseline and E2E drift",
+          "status": "VERIFIED",
+          "scope": "Typecheck, full suite, web build, fix desktop-shell drift, accessibility; verify existing CI/supply-chain workflows.",
+          "verification": "pnpm -r typecheck; pnpm test (761 passed + 2 skipped / 93 files); pnpm build; accessibility 5 passed + 1 gated skip; desktop-shell 9/9",
+          "evidence": [
+            ".data/phase7-demo/phase0-full-test.log",
+            "tests/e2e/accessibility.spec.ts",
+            "tests/e2e/desktop-shell.spec.ts",
+            ".github/workflows/ci.yml",
+            ".github/workflows/supply-chain.yml"
+          ],
+          "dependencies": [],
+          "limitations": [
+            "Playwright E2E is run locally, not in the GitHub CI workflow.",
+            "GitHub-hosted CI was not executed from this machine (no remote)."
+          ]
+        },
+        {
+          "id": "S0.4",
+          "title": "Backup/restore and release checklist",
+          "status": "VERIFIED",
+          "scope": "Encrypted PostgreSQL dump, authenticated restore row-count drill, release checklist.",
+          "verification": "scripts/backup/backup-db.ps1 -Encrypt; scripts/backup/restore-db.ps1; source and restored users|apps|audit|migrations = 1|4|262|21; SHA-256 recorded",
+          "evidence": [
+            "docs/STABLE_RELEASE_CHECKLIST.md",
+            ".data/backups/netplus_demo-20261208-114213.dump.gpg (local, gitignored)",
+            "scripts/backup/backup-db.ps1",
+            "scripts/backup/restore-db.ps1"
+          ],
+          "dependencies": [],
+          "limitations": [
+            "Backup is local; off-host storage and scheduling remain operational work.",
+            "The dump contains user/session/audit data and stays in gitignored .data."
+          ]
+        },
+        {
+          "id": "S0.5",
+          "title": "Hygiene and provenance",
+          "status": "VERIFIED",
+          "scope": "Secrets scan, untracked-file review, dependency audit/OSV, known-limitations update.",
+          "verification": "Targeted secrets scan (no keys/tokens); pnpm audit 0 high/critical (261 prod, 1 moderate); OSV 0 high/critical (193 components, 1 moderate); docs/UNTRACKED_REVIEW_2026-12-08.md",
+          "evidence": [
+            "docs/UNTRACKED_REVIEW_2026-12-08.md",
+            ".data/phase0-audit.json",
+            ".data/phase0-osv.json"
+          ],
+          "dependencies": [],
+          "limitations": [
+            "No independent penetration test; CVE results are point-in-time.",
+            "Local skill catalog is intentionally gitignored; its index is tracked."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "1",
+      "name": "Near-done features and transport hardening",
+      "status": "IN_PROGRESS",
+      "tasks": [
+        { "id": "S1.1", "title": "H.264 raw + hardware encoder", "status": "NOT_STARTED" },
+        { "id": "S1.2", "title": "File transfer hardening", "status": "NOT_STARTED" },
+        { "id": "S1.3", "title": "Clipboard image/HTML", "status": "NOT_STARTED" },
+        { "id": "S1.4", "title": "RDP M3 real guacd", "status": "BLOCKED", "blocker": "guacd/RDS sidecar + licensed RDS (E1/E3)" },
+        { "id": "S1.5", "title": "Single-host HA/failover", "status": "NOT_STARTED" },
+        { "id": "S1.6", "title": "SAML + OIDC hardening", "status": "NOT_STARTED" },
+        { "id": "S1.7", "title": "Mobile/QR", "status": "NOT_STARTED" },
+        { "id": "S1.8", "title": "Accessibility", "status": "IN_PROGRESS", "note": "Phase 0 baseline: 5 passed + 1 gated skip, 0 serious/critical. Full admin-route sweep (E2E_A11Y_FULL=1), keyboard-only all routes and screen-reader acceptance remain." },
+        { "id": "S1.9", "title": "E0 compatibility matrix", "status": "NOT_STARTED" },
+        { "id": "S1.10", "title": "Electron parity", "status": "NOT_STARTED" }
+      ]
+    },
+    { "id": "2", "name": "Windows execution and isolation", "status": "NOT_STARTED", "tasks": ["S2.1", "S2.2", "S2.3", "S2.4", "S2.5", "S2.6"] },
+    { "id": "3", "name": "Service, packaging and staged update", "status": "NOT_STARTED", "tasks": ["S3.1", "S3.2", "S3.3", "S3.4"] },
+    { "id": "4", "name": "Multi-user, farm/HA, benchmarks, parity", "status": "NOT_STARTED", "tasks": ["S4.1", "S4.2", "S4.3", "S4.4", "S4.5", "S4.6", "S4.7"] },
+    { "id": "5", "name": "Media, devices, clients", "status": "NOT_STARTED", "tasks": ["S5.1", "S5.2", "S5.3", "S5.4", "S5.5", "S5.6", "S5.7"] },
+    { "id": "6", "name": "Enterprise security and identity parity", "status": "NOT_STARTED", "tasks": ["S6.1", "S6.2", "S6.3", "S6.4", "S6.5"] },
+    { "id": "7", "name": "Signing, release audit and GA", "status": "NOT_STARTED", "tasks": ["S7.1", "S7.2", "S7.3", "S7.4", "S7.5"] }
+  ],
+  "externalGates": [
+    "RDS CALs + licensed Windows Server (ENF-009/REF-016)",
+    "Code-signing CA certificate + token/HSM (HOST-010/REF-018)",
+    "Signed audio/microphone/camera/print drivers (REF-005/007/008)",
+    "Real AD/Entra tenant (AUTH-009/REF-011)",
+    "Authorized TSplus runtime/isolated host (REF-004/REF-019)",
+    "Physical phone/passkey/multi-display hardware",
+    "Independent pentest",
+    "Docker/WSL guacd + TURN/public IP",
+    "Disposable VM resources for ENF-010"
+  ],
+  "nextAction": "Phase 1 S1.1 (H.264 raw/hardware encoder) is the first unblocked implementation task; S1.2/S1.3/S1.5/S1.6/S1.7/S1.9/S1.10 are also E0. S1.4 remains blocked on guacd/RDS."
+}
