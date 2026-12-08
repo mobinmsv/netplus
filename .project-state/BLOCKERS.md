@@ -4,6 +4,15 @@ Updated: 2026-12-07
 
 Status meanings: **BLOCKED** means the required work cannot be completed in this environment, not that it is partially working. **IN_PROGRESS** means code exists but acceptance evidence is incomplete.
 
+## Phase 6 blockers (2026-12-09)
+
+- **B-14 — real AD/Entra tenant:** no test tenant/domain; generic OIDC/LDAP is mock/fake-tested only. Group sync/SCIM, nested groups, IdP logout and automatic deprovisioning are absent.
+- **B-15 — independent penetration test:** not funded/available; internal review only.
+- **B-16 — load/soak:** no licensed multi-user RDS/host to produce session load evidence.
+- **F-020/F6-01 (High, release-blocking):** `reauth_at` is set at login, not a fresh step-up; durable credential minting is not MFA-gated. Fix before Stable/GA.
+- **F-001 (Critical, open/blocked):** no OS-level isolation; app-only capture is not a security boundary.
+- EDR vendor adapter/detection and firewall enforcement/scheduler remain blocked; only read-only posture on this host exists.
+
 ## External / environmental blockers
 
 ### B-01 — TSplus runtime behavioral analysis and isolated Windows lab

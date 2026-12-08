@@ -9,8 +9,8 @@ claim.
 |---|---|---|
 | **WebRTC (LAN/same-host)** | Owner-only session WS signaling; API bridge decodes real agent screen JPEGs to I420 and sends a VP8 track via `@roamhq/wrtc`; Chromium `<video>` overlay; WS canvas fallback; `WEBRTC_ENABLED=1`, default off | `docs/WEBRTC_TRANSPORT.md`; combined smoke: Chromium 5 VP8 frames/15,794 bytes/412px; Node peer 11 frames/14,562 bytes; `webrtc-browser.png` |
 | **Host webcam preview** | In-box DirectShow/AVICap32 helper, 640×480 JPEG frames, owner-only, 3 distinct frames | `docs/HOST_MEDIA.md`; `webcam-frame.jpg` |
-| **Host audio output** | WASAPI loopback (MIT NAudio 2.2.1), float32 PCM over WS, browser AudioWorklet player | `docs/HOST_MEDIA.md`; combined smoke 5 non-silent chunks/122,880 bytes; earlier 86 chunks/2.15 MB |
-| **Microphone monitor** | Browser `getUserMedia` → PCM16 chunks → agent render helper → host speakers; not an application mic | `docs/HOST_MEDIA.md` (code/typecheck; browser E2E pending) |
+| **Host audio output** | WASAPI loopback (MIT NAudio 2.2.1), float32 PCM over WS, same-origin browser AudioWorklet with HTTP fallback | `docs/HOST_MEDIA.md`; combined smoke 5 non-silent chunks/122,880 bytes; 2026-12-09 browser audio state active over HTTP/HTTPS |
+| **Microphone monitor** | Browser `getUserMedia` → PCM16 chunks → agent render helper → host speakers; not an application mic | `docs/HOST_MEDIA.md`; 2026-12-09 real Chromium HTTPS real mic: 35 chunks/RMS 137; fake tone 27 chunks/RMS 5,792; HTTP correctly refused (secure-context-only) |
 | **Print to PDF** | Session view → real Microsoft Print to PDF through the Windows spooler → existing one-time transfer → inline PDF | `docs/PRINT_TO_PDF.md`; `print.pdf` 6,238 bytes, producer `Microsoft: Print To PDF` |
 | **Secure shared folders** | Persistent org-scoped blob store, ACL/grants/admin override, transactional quota, chunked upload/resume, preview/rename/soft delete/audit | `docs/SHARED_FOLDERS.md`; 10 integration + 8 policy tests; browser dialog built/typechecked |
 
@@ -38,9 +38,11 @@ claim.
   stays BLOCKED; `PRINT-001` is the scoped local PDF slice.
 - **Shared folders:** server-side storage only; no drive letter, WebDAV/SMB,
   Explorer/Open-Save redirection, grant-editing UI, trash restore or AV/DLP.
-- **Browser E2E:** Chromium WebRTC probe is real; the full SessionPage
-  webcam/audio/print UI and microphone capture are typechecked/built but not
-  browser-E2E. Webcam uses the slower AVICap32 path (~3–5 fps).
+- **Browser E2E:** Chromium WebRTC probe is real; the SessionPage audio
+  device selection/playback and microphone capture are browser-E2E on HTTPS
+  (and HTTP playback via ScriptProcessor). Webcam/print dialogs are not fully
+  browser-E2E; webcam uses the slower AVICap32 path (~3–5 fps) and no camera is
+  attached on 2026-12-09.
 - **Media policy:** `webcam/audio/microphone/printing` default false and
   assignment overrides only tighten; a fixed schema bug now prevents an empty
   override from silently denying allowed media (regression tested).
@@ -63,7 +65,7 @@ Evidence: `docs/evidence/phase5-media-2026-12-07/`.
 - **S5.1 audio devices:** browser input/output selection, devicechange and
   track-ended recovery, secure-context error handling, same-origin AudioWorklet
   (CSP fix) and a `ScriptProcessorNode` fallback for plain-HTTP ports.
-  - `tests/unit/audio-devices.test.ts` — 15 passed.
+  - `tests/unit/audio-devices.test.ts` — 16 passed.
   - `tests/integration/session-media.test.ts` — 3 passed (policy, denial,
     bounded microphone chunks).
   - Real Chromium HTTPS: real microphone device selected, `mic.state=active`,

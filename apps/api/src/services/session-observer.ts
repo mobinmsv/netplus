@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
-import type { Db } from "../db/index.js";
+import type { Db, Queryable } from "../db/index.js";
 import { withTransaction } from "../db/index.js";
 import type { RuntimeConfig } from "../config.js";
 import { signCompactToken, verifyCompactToken } from "../lib/crypto.js";
@@ -27,7 +27,7 @@ export const OBSERVER_MAX_DURATION_SECONDS = 15 * 60;
 export const ACTIVE_SESSION_STATUSES = ["launching", "running", "disconnected"] as const;
 
 const OBSERVER_COLUMNS = `id, org_id, session_id, observer_user_id, auth_session_id, client_ip, user_agent,
-  created_at, connected_at, expires_at, ended_at, end_reason`;
+  created_at, connected_at, consent_at, consent_by_user_id, expires_at, ended_at, end_reason`;
 
 export interface ObserverRow {
   id: string;
@@ -39,6 +39,8 @@ export interface ObserverRow {
   user_agent: string;
   created_at: Date;
   connected_at: Date | null;
+  consent_at: Date | null;
+  consent_by_user_id: string | null;
   expires_at: Date;
   ended_at: Date | null;
   end_reason: string | null;
@@ -267,6 +269,56 @@ export async function createObserverSession(
   return { observer: created, ticket: ticket.token, ticketExpiresAt: ticket.expiresAt };
 }
 
+/** A connected but not yet consented observer; frames must not be attached. */
+export async function getPendingObserver(
+  db: Queryable,
+  observerId: string,
+  sessionId: string,
+): Promise<ObserverRow | null> {
+  const row = await db.query<ObserverRow>(
+    `SELECT ${OBSERVER_COLUMNS} FROM session_observers
+      WHERE id=$1 AND session_id=$2 AND connected_at IS NOT NULL
+        AND consent_at IS NULL AND ended_at IS NULL AND expires_at > now()
+      LIMIT 1`,
+    [observerId, sessionId],
+  );
+  return row.rows[0] ?? null;
+}
+
+/**
+ * Records the owner's explicit approval. The conditional update makes a
+ * concurrent deny/expiry win exactly once; a null result means the request is
+ * no longer pending and must not attach a socket.
+ */
+export async function approveObserverConsent(
+  db: Queryable,
+  args: { observerId: string; sessionId: string; ownerUserId: string },
+): Promise<ObserverRow | null> {
+  const row = (
+    await db.query<ObserverRow>(
+      `UPDATE session_observers
+          SET consent_at=now(), consent_by_user_id=$3
+        WHERE id=$1 AND session_id=$2 AND connected_at IS NOT NULL
+          AND consent_at IS NULL AND ended_at IS NULL AND expires_at > now()
+        RETURNING ${OBSERVER_COLUMNS}`,
+      [args.observerId, args.sessionId, args.ownerUserId],
+    )
+  ).rows[0];
+  if (!row) return null;
+  await recordAudit(db, {
+    orgId: row.org_id,
+    category: "session",
+    actorType: "user",
+    actorId: args.ownerUserId,
+    actorLabel: "",
+    action: "session.shadow_approved",
+    objectType: "session",
+    objectId: row.session_id,
+    detail: { observerId: row.id, observerUserId: row.observer_user_id },
+  });
+  return row;
+}
+
 /**
  * Atomically consumes the one-time ticket. A replayed ticket finds
  * connected_at already set and is rejected, so one grant cannot attach two
@@ -425,6 +477,7 @@ export interface LiveObserverSocket {
  */
 const liveObservers = new Map<string, LiveObserverSocket>();
 const observerSockets = new WeakSet<WebSocket>();
+const consentTimers = new Map<string, NodeJS.Timeout>();
 
 /** Server messages a read-only observer may receive from the shared fan-out. */
 export function observerMayReceiveServerMessage(type: unknown): boolean {
@@ -450,6 +503,23 @@ export function registerObserverSocket(entry: LiveObserverSocket): void {
 export function unregisterObserverSocket(observerId: string, socket?: WebSocket): void {
   const entry = liveObservers.get(observerId);
   if (entry && (!socket || entry.socket === socket)) liveObservers.delete(observerId);
+  clearObserverConsentTimer(observerId);
+}
+
+export function registerObserverConsentTimer(observerId: string, timer: NodeJS.Timeout): void {
+  const previous = consentTimers.get(observerId);
+  if (previous) clearTimeout(previous);
+  consentTimers.set(observerId, timer);
+}
+
+export function clearObserverConsentTimer(observerId: string): void {
+  const timer = consentTimers.get(observerId);
+  if (timer) clearTimeout(timer);
+  consentTimers.delete(observerId);
+}
+
+export function getLiveObserverSocket(observerId: string): WebSocket | null {
+  return liveObservers.get(observerId)?.socket ?? null;
 }
 
 export function liveObserverCount(sessionId: string): number {

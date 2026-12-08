@@ -1,6 +1,15 @@
+## Phase 6 — Enterprise security and identity (2026-12-09): GATE C NOT PASSED
+
+- S6.5 explicit shadowing consent implemented: observer receives no ready/status/frame before owner approve; deny/timeout closes 4008; 12 integration tests; docs/SESSION_SHADOWING_CONSENT.md.
+- S6.1 generic OIDC/LDAP tested against mock/fake (98 targeted security tests); real Entra/AD, group sync/SCIM/deprovisioning BLOCKED.
+- S6.2 trusted devices tested (24 unit) but F-020/F6-01 high remains release-blocking: reauth_at at login is not a fresh step-up.
+- S6.3 Defender readback protected; firewall profiles enabled but logging off and demo rules Any; no EDR/enforcement.
+- S6.4 audit/OSV: 0 high/critical, 1 moderate (i18next CVE-2026-63402); SBOM 193; independent pentest and load/soak BLOCKED; F-001 critical isolation open.
+- Reports: docs/execution/PHASE_6_REPORT_FA.md, docs/PHASE6_INTERNAL_SECURITY_REVIEW.md, docs/ENTRA_ID.md.
+
 ## Phase 5 — Media, devices and client experience (2026-12-09): GATE NOT PASSED
 
-- S5.1 audio: browser input/output device selection, real HTTPS microphone (RMS 85) and HTTP/HTTPS host-audio playback, device-change/track-ended recovery; 15 unit + 3 integration tests. Microphone is still a host monitor, not an app virtual device.
+- S5.1 audio: browser input/output device selection, real HTTPS microphone (35 chunks, RMS 137 ambient; fake tone 27 chunks/RMS 5,792) and HTTP/HTTPS host-audio playback, device-change/track-ended recovery; 15 unit + 3 integration tests. Microphone is still a host monitor, not an app virtual device.
 - S5.7 branding/custom domain/role editor: 3 integration tests; backend permission enforcement, audit without values, custom role CRUD/inheritance, system-role immutability; custom domain via PUBLIC_ORIGIN/TLS proxy.
 - S5.2 print-to-PDF re-verified (6,738-byte PDF); app print dialog/virtual driver BLOCKED. S5.3 webcam BLOCKED (no camera). S5.4 drive redirection BLOCKED. S5.5 coturn REST credentials + deployment doc, real TURN/WAN BLOCKED. S5.6 code/tests pass, real multi-display BLOCKED (one monitor).
 - Matrix: 129 rows, 20 VERIFIED / 48 TESTED / 26 IMPLEMENTED / 23 IN_PROGRESS / 10 BLOCKED / 1 DISCOVERED / 1 N/A = 52.7% evidence coverage, not parity.

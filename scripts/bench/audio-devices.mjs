@@ -236,6 +236,7 @@ try {
   console.log(JSON.stringify({
     baseUrl,
     secureContext: await page.evaluate(() => window.isSecureContext),
+    outputSelectionApi: await page.evaluate(() => typeof AudioContext.prototype.setSinkId),
     devices,
     selectedInput,
     selectedOutput,

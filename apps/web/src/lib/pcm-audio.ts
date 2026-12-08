@@ -101,6 +101,15 @@ export function audioDeviceErrorCode(error: unknown): string {
   }
 }
 
+/**
+ * AudioContext.setSinkId uses the empty string to mean "system default", not
+ * the enumerateDevices sentinel "default". Selecting "default" after another
+ * speaker must explicitly reset the sink.
+ */
+export function sinkIdTarget(deviceId: string): string {
+  return !deviceId || deviceId === "default" ? "" : deviceId;
+}
+
 // Served from /public so the worklet module is same-origin and allowed by the
 // strict script-src CSP. A blob: worklet URL is blocked by that policy.
 const WORKLET_URL = "/audio-worklets.js?v=1";
@@ -217,7 +226,7 @@ export class PcmPlayer {
       const copy = payload.byteOffset === 0 && payload.byteLength === payload.buffer.byteLength
         ? payload.buffer
         : payload.buffer.slice(payload.byteOffset, payload.byteOffset + payload.byteLength);
-      samples = new Float32Array(copy);
+      samples = new Float32Array(copy, 0, Math.floor(copy.byteLength / 4));
     } else {
       const view = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
       const count = Math.floor(payload.byteLength / 2);
@@ -239,11 +248,10 @@ export class PcmPlayer {
    * playing, so the caller can show a non-fatal warning.
    */
   async setSinkId(deviceId: string): Promise<boolean> {
-    if (!deviceId || deviceId === "default") return true;
     const context = this.context as AudioContext & { setSinkId?: (id: string) => Promise<void> };
     if (typeof context.setSinkId !== "function") return false;
     try {
-      await context.setSinkId(deviceId);
+      await context.setSinkId(sinkIdTarget(deviceId));
       return true;
     } catch {
       return false;
@@ -281,71 +289,87 @@ export async function startMicCapture(
     audio.deviceId = { exact: options.deviceId };
   }
   if (!navigator.mediaDevices?.getUserMedia) throw secureContextError();
-  const stream = await navigator.mediaDevices.getUserMedia({ audio });
-  const context = new AudioContext({ sampleRate: 48_000, latencyHint: "interactive" });
-  const source = context.createMediaStreamSource(stream);
-  const silent = context.createGain();
-  silent.gain.value = 0;
-  const fallback = () => {
-    const processor = context.createScriptProcessor(4096, 1, 1);
-    const buffer = new Float32Array(4800);
-    let fill = 0;
-    processor.onaudioprocess = (event) => {
-      const input = event.inputBuffer.getChannelData(0);
-      for (let i = 0; i < input.length; i++) {
-        buffer[fill++] = input[i] ?? 0;
-        if (fill === buffer.length) {
-          onFrame(floatToPcm16(buffer));
-          fill = 0;
+
+  let stream: MediaStream | null = null;
+  let context: AudioContext | null = null;
+  try {
+    const activeStream = await navigator.mediaDevices.getUserMedia({ audio });
+    stream = activeStream;
+    const activeContext = new AudioContext({ sampleRate: 48_000, latencyHint: "interactive" });
+    context = activeContext;
+    const source = activeContext.createMediaStreamSource(activeStream);
+    const silent = activeContext.createGain();
+    silent.gain.value = 0;
+    const fallback = () => {
+      const processor = activeContext.createScriptProcessor(4096, 1, 1);
+      const buffer = new Float32Array(4800);
+      let fill = 0;
+      processor.onaudioprocess = (event) => {
+        const input = event.inputBuffer.getChannelData(0);
+        for (let i = 0; i < input.length; i++) {
+          buffer[fill++] = input[i] ?? 0;
+          if (fill === buffer.length) {
+            onFrame(floatToPcm16(buffer));
+            fill = 0;
+          }
         }
-      }
-    };
-    source.connect(processor).connect(silent).connect(context.destination);
-    return {
-      node: processor as AudioNode,
-      detach: () => {
-        processor.onaudioprocess = null;
-      },
-    };
-  };
-  let capture: { node: AudioNode; detach: () => void };
-  if (context.audioWorklet && typeof AudioWorkletNode !== "undefined") {
-    try {
-      await context.audioWorklet.addModule(WORKLET_URL);
-      const worklet = new AudioWorkletNode(context, "netplus-mic-chunker");
-      worklet.port.onmessage = (event) => onFrame(floatToPcm16(event.data as Float32Array));
-      source.connect(worklet).connect(silent).connect(context.destination);
-      capture = {
-        node: worklet,
+      };
+      source.connect(processor).connect(silent).connect(activeContext.destination);
+      return {
+        node: processor as AudioNode,
         detach: () => {
-          worklet.port.onmessage = null;
+          processor.onaudioprocess = null;
         },
       };
-    } catch {
+    };
+    let capture: { node: AudioNode; detach: () => void };
+    if (activeContext.audioWorklet && typeof AudioWorkletNode !== "undefined") {
+      try {
+        await activeContext.audioWorklet.addModule(WORKLET_URL);
+        const worklet = new AudioWorkletNode(activeContext, "netplus-mic-chunker");
+        worklet.port.onmessage = (event) => onFrame(floatToPcm16(event.data as Float32Array));
+        source.connect(worklet).connect(silent).connect(activeContext.destination);
+        capture = {
+          node: worklet,
+          detach: () => {
+            worklet.port.onmessage = null;
+          },
+        };
+      } catch {
+        capture = fallback();
+      }
+    } else {
       capture = fallback();
     }
-  } else {
-    capture = fallback();
-  }
-  await context.resume();
-  const track = stream.getAudioTracks()[0] ?? null;
-  let stopped = false;
-  const onTrackEnded = () => {
-    if (stopped) return;
-    stopped = true;
-    options.onEnded?.();
-  };
-  track?.addEventListener("ended", onTrackEnded);
-  return {
-    stop(): void {
+    await activeContext.resume();
+    const track = activeStream.getAudioTracks()[0] ?? null;
+    let stopped = false;
+    let disposed = false;
+
+    function dispose(): void {
+      if (disposed) return;
+      disposed = true;
       stopped = true;
       track?.removeEventListener("ended", onTrackEnded);
-      stream.getTracks().forEach((item) => item.stop());
+      activeStream.getTracks().forEach((item) => item.stop());
       capture.detach();
       source.disconnect();
       capture.node.disconnect();
       silent.disconnect();
-      void context.close().catch(() => undefined);
-    },
-  };
+      void activeContext.close().catch(() => undefined);
+    }
+
+    function onTrackEnded(): void {
+      if (stopped) return;
+      dispose();
+      options.onEnded?.();
+    }
+
+    track?.addEventListener("ended", onTrackEnded);
+    return { stop: dispose };
+  } catch (error) {
+    stream?.getTracks().forEach((item) => item.stop());
+    await context?.close().catch(() => undefined);
+    throw error;
+  }
 }

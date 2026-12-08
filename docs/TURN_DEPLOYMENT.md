@@ -39,7 +39,7 @@ realm=turn.example.com
 server-name=turn.example.com
 external-ip=<PUBLIC_IP>/<PRIVATE_IP>
 min-port=49160
-max-port=49200
+max-port=49999
 cert=/etc/coturn/fullchain.pem
 pkey=/etc/coturn/privkey.pem
 no-cli
@@ -50,14 +50,14 @@ denied-peer-ip=172.16.0.0-172.31.255.255
 denied-peer-ip=192.168.0.0-192.168.255.255
 denied-peer-ip=127.0.0.0-127.255.255.255
 user-quota=12
-total-quota=1200
+total-quota=800
 ```
 
 Open only:
 
 - `3478/udp` and `3478/tcp` (STUN/TURN)
 - `5349/tcp` and `5349/udp` (TURN/TLS, DTLS)
-- the relay range `49160–49200/udp`
+- the relay range `49160–49999/udp` (840 ports; size it for your concurrent allocations)
 - SSH/management from an admin network, never the public internet
 
 Do not expose the coturn CLI, Prometheus or the config directory.

@@ -3,9 +3,9 @@
   "target": "Stable 1.0",
   "plan": "docs/superpowers/plans/2026-12-08-netplus-stable-release.md",
   "planCommit": "69afe96",
-  "updatedAt": "2026-12-09T02:00:00+03:30",
+  "updatedAt": "2026-12-09T03:05:00+03:30",
   "branch": "main",
-  "currentPhase": "5",
+  "currentPhase": "6",
   "phaseGate": {
     "id": "A",
     "name": "Truth and baseline",
@@ -571,13 +571,86 @@
     {
       "id": "6",
       "name": "Enterprise security and identity parity",
-      "status": "NOT_STARTED",
+      "status": "IN_PROGRESS",
       "tasks": [
-        "S6.1",
-        "S6.2",
-        "S6.3",
-        "S6.4",
-        "S6.5"
+        {
+          "id": "S6.1",
+          "title": "Real AD/Entra acceptance",
+          "status": "IN_PROGRESS",
+          "evidence": [
+            "docs/OIDC_SSO.md",
+            "docs/LDAP_AD.md",
+            "docs/ENTRA_ID.md",
+            "tests/integration/oidc.test.ts (10)",
+            "tests/integration/directory-auth.test.ts (5)",
+            "LDAP unit 43"
+          ],
+          "acceptance": "Generic OIDC and LDAP simple-bind tested against a local mock OP and injected fake directory; token validation, linking, JIT, group-to-role mapping and local MFA/lockout refusal covered.",
+          "limitations": [
+            "No real Entra tenant or AD domain; group sync/SCIM, nested/primary groups, IdP logout and automatic deprovisioning absent; SAML/Kerberos absent."
+          ]
+        },
+        {
+          "id": "S6.2",
+          "title": "Trusted devices and step-up",
+          "status": "IN_PROGRESS",
+          "evidence": [
+            "docs/TRUSTED_DEVICES.md",
+            "tests/unit/trusted-devices.test.ts (24)",
+            "tests/integration/trusted-devices.test.ts",
+            "/auth/reauth"
+          ],
+          "acceptance": "WebCrypto P-256 device key + HttpOnly cookie, one-time challenge, revocation, policy, audit and multi-factor/HTTPS gates are implemented and tested.",
+          "limitations": [
+            "F-020/F6-01 high: reauth_at is set at login, not a fresh step-up; fresh single-factor/stolen sessions can mint durable credentials. Release-blocking.",
+            "No attestation/hardware binding."
+          ]
+        },
+        {
+          "id": "S6.3",
+          "title": "Defender and Firewall parity",
+          "status": "IN_PROGRESS",
+          "evidence": [
+            "docs/SECURITY_AUTOMATION.md",
+            ".data/phase6/security-posture.json (gitignored)",
+            "tests/integration/security-posture.test.ts (3)"
+          ],
+          "acceptance": "Read-only Defender/firewall posture on this host: real-time/behavior/tamper/NIS on, signatures 6 days, firewall profiles enabled but logging off; managed firewall mutation script exists and was not applied.",
+          "limitations": [
+            "No EDR adapter/tenant/detection, GPO/scheduler/alerting or enforcement; broad demo Any rules; no ransomware guarantee."
+          ]
+        },
+        {
+          "id": "S6.4",
+          "title": "CVE, SBOM and penetration testing",
+          "status": "IN_PROGRESS",
+          "evidence": [
+            "docs/PHASE6_INTERNAL_SECURITY_REVIEW.md",
+            "pnpm audit: 0 high/0 critical/1 moderate across 261",
+            "OSV: 0 high/0 critical/1 moderate across 193",
+            "SBOM check PASS",
+            "identity/security targeted 98 passed"
+          ],
+          "acceptance": "Internal audit, OSV, SBOM freshness, Defender/firewall posture and targeted authentication/authorization/session/API/WS/file/input/secrets suites executed.",
+          "limitations": [
+            "No independent penetration test; F-001 critical OS isolation and F-020 high step-up remain open/release-blocking; one moderate i18next advisory untriaged to upgrade.",
+            "No licensed load/soak."
+          ]
+        },
+        {
+          "id": "S6.5",
+          "title": "Session shadowing consent",
+          "status": "VERIFIED",
+          "evidence": [
+            "docs/SESSION_SHADOWING_CONSENT.md",
+            "migration 022_observer_consent.sql",
+            "tests/integration/session-shadowing.test.ts (12 passed)"
+          ],
+          "acceptance": "Observer socket receives no ready/status/frame before owner shadow.consent; approve attaches read-only, deny/timeout closes 4008; owner stop/disconnect/expiry; audit chain; read-only enforcement.",
+          "limitations": [
+            "Single control-plane instance (process-local registry/consent timers); no observer recording; no physical screen-reader/browser E2E of the prompt."
+          ]
+        }
       ]
     },
     {
@@ -604,7 +677,7 @@
     "Docker/WSL guacd + TURN/public IP",
     "Disposable VM resources for ENF-010"
   ],
-  "nextAction": "Phase 5 gate NOT PASSED. Do not claim full media/device parity. Close S5.2/S5.3/S5.4/S5.5/S5.6 with real drivers, a camera, a multi-display host and a public TURN endpoint; then rerun the full media matrix. S5.1/S5.7 are usable slices with the documented limits.",
+  "nextAction": "Gate C NOT PASSED. Do not release Stable/GA. Close F-020 (real step-up + UI + federated test), F-001 isolation, F-019 atomic revocation, the i18next moderate upgrade, run an independent pentest and a licensed RDS load/soak, and test a real Entra tenant/AD domain before any enterprise/parity claim.",
   "phase1Gate": {
     "status": "NOT_PASSED",
     "note": "Phase 1 remains IN_PROGRESS: raw-frame/NVENC/QSV/AMF untested, SAML/HA/clipboard missing, RDP blocked, Electron/device acceptance partial."
@@ -624,5 +697,9 @@
   "phase5Gate": {
     "status": "NOT_PASSED",
     "note": "S5.1 audio device selection/real monitor and S5.7 branding/roles are implemented and tested; S5.2 app printing, S5.3 webcam hardware, S5.4 drive redirection, S5.5 real TURN/WAN and S5.6 physical multi-display remain blocked. No full media/device parity claim."
+  },
+  "phase6Gate": {
+    "status": "NOT_PASSED",
+    "note": "Internal security/identity review and explicit shadowing consent are implemented; real AD/Entra tenant, independent pentest, licensed load/soak, F-001 OS isolation and F-020 step-up remain blocked/release-blocking."
   }
 }

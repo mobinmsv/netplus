@@ -76,6 +76,8 @@ describe("coturn REST credentials", () => {
     expect(clampTurnTtl("60")).toBe(TURN_MIN_TTL_SECONDS);
     expect(clampTurnTtl("999999")).toBe(TURN_MAX_TTL_SECONDS);
     expect(clampTurnTtl("not-a-number")).toBe(TURN_DEFAULT_TTL_SECONDS);
+    expect(clampTurnTtl("")).toBe(TURN_DEFAULT_TTL_SECONDS);
+    expect(clampTurnTtl("   ")).toBe(TURN_DEFAULT_TTL_SECONDS);
     expect(buildTurnCredentials({ secret: "short", urls: ["turn:x:3478"] })).toEqual([]);
     expect(buildTurnCredentials({ secret: SECRET, urls: [] })).toEqual([]);
     expect(buildTurnCredentials({ secret: SECRET, urls: ["stun:x:3478"] })).toEqual([]);

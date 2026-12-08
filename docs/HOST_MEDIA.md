@@ -13,7 +13,7 @@ remains BLOCKED (E2).
 |---|---|---|
 | **Host webcam preview** | `NetPlusWebcamCapture.exe` (in-box DirectShow/AVICap32) → length-prefixed JPEG on stdout → agent `WebcamSession` → owner-only binary frame (`channel:"webcam"`) → browser dialog canvas | `docs/evidence/phase5-media-2026-12-07/result.json` (`webcam.frames=3`, `distinct=3`, 640×480); `webcam-frame.jpg` |
 | **Host audio output** | `NetPlusAudioClient.exe --mode loopback` (WASAPI loopback, NAudio 2.2.1 MIT) → float32 PCM frames → agent `AudioCaptureSession` → owner-only `audio` binary header → browser `PcmPlayer` (same-origin AudioWorklet; ScriptProcessor fallback on HTTP) | `docs/evidence/phase5-media-2026-12-07/result.json` (5 chunks/122,880 B, peak RMS 0.018; earlier 86 chunks/2,146,560 B, peak RMS 0.115) and `docs/evidence/phase5-media-2026-12-09/audio-devices-*.json` (audio state active over HTTP and HTTPS) |
-| **Browser audio devices** | `enumerateDevices()` → input/output selects → `getUserMedia({deviceId})` / `AudioContext.setSinkId` → device-change and track-ended recovery | `docs/evidence/phase5-media-2026-12-09/audio-devices-real-mic.json` (real mic, 35 chunks, RMS 137; speaker active), `audio-devices-fake-input.json` (tone, 27 chunks, RMS 5,792), `audio-devices-http-secure-context.json` (HTTP audio active; mic correctly reports HTTPS-only) |
+| **Browser audio devices** | `enumerateDevices()` → input/output selects → `getUserMedia({deviceId})` / `AudioContext.setSinkId` → device-change and track-ended recovery | `docs/evidence/phase5-media-2026-12-09/audio-devices-real-mic.json` (real mic, 35 chunks, RMS 137; speaker selected in UI, routing not asserted), `audio-devices-fake-input.json` (tone, 27 chunks, RMS 5,792), `audio-devices-http-secure-context.json` (HTTP audio active; mic correctly reports HTTPS-only) |
 | **Browser microphone monitor** | `getUserMedia` → same-origin AudioWorklet or ScriptProcessor fallback → PCM16 48 kHz mono → `mic.chunk` → agent `AudioRenderSession` → host speakers | Real Chromium microphone device selected → `mic.state active` → non-silent when the input has signal; fake tone 27 chunks, RMS 5,792. **Not an app microphone and not acoustically measured.** |
 | **Policy / consent** | `ApplicationPolicySchema.webcam|audio|microphone` default false, assignment overrides may only tighten, gateway and agent both enforce; owner-only binary delivery, observers never receive media; no recording | `tests/unit/access.test.ts`, `tests/integration/session-media.test.ts` (3), real smoke, gateway code |
 
@@ -39,11 +39,11 @@ isolation test; pass `NETPLUS_AGENT_ISOLATION=off`.
   start audio from a user gesture; `PcmPlayer` uses a same-origin AudioWorklet
   and falls back to `ScriptProcessorNode` on plain-HTTP origins where
   AudioWorklet is unavailable.
-- **Microphone capture requires a secure context (HTTPS).** Browsers do not
-  expose `navigator.mediaDevices.getUserMedia` on a plain-HTTP LAN origin; the
-  UI reports this explicitly. Audio playback alone works over HTTP via the
-  ScriptProcessor fallback. On this host the HTTPS demo `:8443` is required for
-  the microphone.
+- **Device selection is verified over HTTPS only.** On a plain-HTTP LAN origin
+  `navigator.mediaDevices` is absent, so only the injected default output option
+  and ScriptProcessor playback work; the UI reports that the microphone needs
+  HTTPS. On this host the HTTPS demo `:8443` is required for the microphone and
+  real device labels.
 
 ## Build
 

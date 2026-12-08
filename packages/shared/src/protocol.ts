@@ -366,6 +366,8 @@ export type ClientToServer =
   | { type: "window"; action: "minimize" | "maximize" | "restore" | "close" }
   /** Owner-only: stop every read-only observer on this session immediately. */
   | { type: "shadow.stop" }
+  /** Owner-only: approve or deny one pending observer before frames are attached. */
+  | { type: "shadow.consent"; observerId: string; approve: boolean }
   | { type: "ping"; ts: number };
 
 export type ServerToClient =
@@ -398,6 +400,8 @@ export type ServerToClient =
   | { type: "display"; monitorId: number; monitors: MonitorInfo[] }
   /** Operator message; `kind: "observer"` is the owner notice that someone is watching. */
   | { type: "notice"; kind?: "observer"; observing?: boolean; message: string; observerLabel?: string }
+  /** Owner-only consent request: no observer frame is delivered until approved. */
+  | { type: "shadow.request"; observerId: string; observerLabel: string; expiresAt: string }
   | { type: "error"; code: string; message: string }
   | { type: "pong"; ts: number };
 

@@ -100,11 +100,27 @@ enforcement, OS isolation or ransomware protection.
 | Passkey/recovery persistence after reset | WebAuthn/recovery | Admin password reset/suspend deletes passkeys and unused recovery codes; passkey enrollment and recovery-code regeneration require recent auth; MFA disable already requires TOTP | Existing sessions on other instances are DB-revoked, not socket-broadcast |
 | False “Defender protected” / EDR spoofing | Endpoint status | Read-only `Get-MpComputerStatus`/`Get-MpPreference`/SecurityCenter2; report `AMRunningMode`, signature age, CFA/NP/ASR, third-party AV presence; no detection or response claim | A compromised host can report healthy; exclusions require elevation; Defender status is not an EDR tenant/integration; ransomware guarantee remains BLOCKED |
 | Firewall drift / false enforcement | Firewall readback | On-demand effective profile/NetPlus-rule readback; broad Any/Public profiles, port mismatch, disabled profiles/rules and missing rules are drift; no runtime mutation API; installer/lab script requires elevation and explicit rollback | GPO precedence/local admin edits; no scheduler/alert/history; display-name rules are spoofable; “enforcement” is not claimed |
-| WebRTC media bypass / TURN credential leak | WebRTC bridge | Signaling on authenticated owner socket; VP8 bridge default off; media is DTLS-SRTP; static ICE env; no data-channel input; 2-bridge cap; WS fallback | Media bypasses server recording/bitrate policy; TURN credentials are static env, not ephemeral; no WAN/TURN/cross-browser matrix |
+| WebRTC media bypass / TURN credential leak | WebRTC bridge | Signaling on authenticated owner socket; VP8 bridge default off; media is DTLS-SRTP; coturn REST short-lived HMAC credentials (TTL 300–86400) when configured; no data-channel input; 2-bridge cap; WS fallback | Media bypasses server recording/bitrate policy; no real TURN/TLS/WAN run; no cross-browser matrix; credentials are not refreshed mid-session |
 | Untrusted print PDF inline | Print to PDF | Generated locally by the helper; `%PDF-` check; one-time transfer; `application/pdf` inline + nosniff; page/size caps | No AV/DLP/content scan; arbitrary app print dialog/virtual printer remains BLOCKED |
 | Shared-folder content | Shared folders | Server-side blob store, ACLs/grants/admin override, quota, hash, inert preview allow-list, audit; no client path reaches the filesystem | No built-in AV/DLP/content scan, drive mapping/WebDAV, grant-editing UI or secure erase |
-| Privacy of observation/recording | Sessions | Observer notice and owner stop; opt-in frame recording with audit/retention | Recording has no in-session recording indicator; “no shadowing/recording” is no longer true |
+| Privacy of observation/recording | Sessions | **Explicit pre-attach owner consent** for live observation; observer receives no ready/status/frame before approval; deny/timeout closes; owner stop; opt-in frame recording with audit/retention | Observer consent registry is process-local; no observer recording; recording has no in-session indicator |
 | Audit tampering | All security events | Structured org-scoped audit with actor/IP/UA/object; device/posture actions audit; no secrets/signatures/keys | Table is mutable by DB role; no WORM/hash chain/SIEM export; audit failures on some paths are swallowed |
+
+### Phase 6 identity and consent additions
+
+- OIDC identity is keyed by exact `(issuer, subject)`, verifies signature/
+  issuer/audience/nonce/expiry, and requires a verified email for linking/
+  provisioning. LDAP simple bind uses a separate bind/search, escaped filters,
+  TLS policy and explicit group-to-role mapping. Real Entra/AD, SCIM, nested
+  groups and automatic deprovisioning are not verified.
+- Trusted browsers are a WebCrypto public-key credential plus an HttpOnly
+  identifier; the server never trusts a client-supplied device id. A fresh
+  single-factor/stolen session can still mint durable credentials because
+  `reauth_at` is set at login (F-020/F6-01, release-blocking).
+- Shadowing requires owner approval before frames attach; the observer is
+  read-only and every approve/deny/start/end is audited.
+- Defender/firewall are read-only posture on this host; no EDR adapter,
+  enforcement, scheduler or ransomware guarantee.
 
 ### Phase 6 security evidence bar
 

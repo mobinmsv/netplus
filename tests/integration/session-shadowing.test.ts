@@ -12,7 +12,7 @@ import { assign, createApplication, createTestServer, createUserViaAdmin, type T
 const USER_PASSWORD = "User!Pass2026";
 const OTHER_PASSWORD = "Other!Pass2026";
 
-describe("session shadowing is read-only, notified and org-scoped", () => {
+describe("session shadowing requires explicit owner consent and is read-only/org-scoped", () => {
   let server: TestServer;
   let admin: TestClient;
   let user: TestClient;
@@ -97,10 +97,30 @@ describe("session shadowing is read-only, notified and org-scoped", () => {
     // A frame payload would be far larger than this metadata-only response.
     expect(JSON.stringify(firstShadow).length).toBeLessThan(1024);
 
-    const notice = waitForMessage(ownerSocket, (message) => message.type === "notice" && message.kind === "observer");
+    const request = waitForMessage(ownerSocket, (message) => message.type === "shadow.request");
     observerSocket = new WebSocket(
       `${server.baseUrl.replace(/^http/, "ws")}/ws/session/${sessionId}`,
       [`npv1.${firstShadow.ticket}`],
+    );
+    const requestMessage = await request;
+    if (requestMessage.type !== "shadow.request") throw new Error("unreachable");
+    expect(requestMessage.observerId).toBe(firstShadow.observerId);
+    expect(requestMessage.observerLabel).toBeTruthy();
+
+    let preConsentFrame = false;
+    observerSocket.on("message", (_data, isBinary) => {
+      if (isBinary) preConsentFrame = true;
+    });
+    agent.sendFrame(sessionId, 10);
+    await delay(150);
+    expect(preConsentFrame, "no observer frame before owner consent").toBe(false);
+
+    const notice = waitForMessage(
+      ownerSocket,
+      (message) => message.type === "notice" && message.kind === "observer" && message.observing === true,
+    );
+    ownerSocket.send(
+      JSON.stringify({ type: "shadow.consent", observerId: requestMessage.observerId, approve: true }),
     );
     const ready = await waitForMessage(observerSocket, (message) => message.type === "ready");
     expect(ready.type).toBe("ready");
@@ -112,6 +132,47 @@ describe("session shadowing is read-only, notified and org-scoped", () => {
     if (delivered.type !== "notice") throw new Error("unreachable");
     expect(delivered.message).toContain("مشاهده");
     expect(delivered.observerLabel).toBeTruthy();
+  });
+
+  it("denies an observer without delivering ready or any frame", async () => {
+    const grant = await admin.post<SessionShadowTicket>(`/api/v1/admin/sessions/${sessionId}/shadow`, {});
+    expect(grant.status, JSON.stringify(grant.data)).toBe(201);
+    const request = waitForMessage(ownerSocket, (message) => message.type === "shadow.request");
+    const deniedObserver = new WebSocket(
+      `${server.baseUrl.replace(/^http/, "ws")}/ws/session/${sessionId}`,
+      [`npv1.${grant.data.ticket}`],
+    );
+    const requestMessage = await request;
+    if (requestMessage.type !== "shadow.request") throw new Error("unreachable");
+    let sawReady = false;
+    let sawBinary = false;
+    deniedObserver.on("message", (data, isBinary) => {
+      if (isBinary) {
+        sawBinary = true;
+        return;
+      }
+      try {
+        const message = JSON.parse(data.toString()) as ServerToClient;
+        if (message.type === "ready") sawReady = true;
+      } catch {
+        /* ignore */
+      }
+    });
+    const closed = waitForClose(deniedObserver);
+    ownerSocket.send(
+      JSON.stringify({ type: "shadow.consent", observerId: requestMessage.observerId, approve: false }),
+    );
+    const close = await closed;
+    expect(close.code).toBe(4008);
+    expect(close.reason).toBe("observer_denied");
+    await delay(150);
+    expect(sawReady).toBe(false);
+    expect(sawBinary).toBe(false);
+    const audits = await server.db.query<{ action: string }>(
+      "SELECT action FROM audit_events WHERE object_type='session' AND object_id=$1",
+      [sessionId],
+    );
+    expect(audits.rows.map((entry) => entry.action)).toContain("session.shadow_denied");
   });
 
   it("does not let the same observer ticket attach a second socket", async () => {
@@ -300,9 +361,15 @@ describe("session shadowing is read-only, notified and org-scoped", () => {
   it("lets the owner stop observation immediately", async () => {
     const grant = await admin.post<SessionShadowTicket>(`/api/v1/admin/sessions/${sessionId}/shadow`, {});
     expect(grant.status, JSON.stringify(grant.data)).toBe(201);
+    const request = waitForMessage(ownerSocket, (message) => message.type === "shadow.request");
     const observer = new WebSocket(
       `${server.baseUrl.replace(/^http/, "ws")}/ws/session/${sessionId}`,
       [`npv1.${grant.data.ticket}`],
+    );
+    const requestMessage = await request;
+    if (requestMessage.type !== "shadow.request") throw new Error("unreachable");
+    ownerSocket.send(
+      JSON.stringify({ type: "shadow.consent", observerId: requestMessage.observerId, approve: true }),
     );
     await waitForMessage(observer, (message) => message.type === "ready");
 
@@ -328,9 +395,15 @@ describe("session shadowing is read-only, notified and org-scoped", () => {
   it("stops observation when the owner disconnects and refuses a new shadow", async () => {
     const pending = await admin.post<SessionShadowTicket>(`/api/v1/admin/sessions/${sessionId}/shadow`, {});
     expect(pending.status, JSON.stringify(pending.data)).toBe(201);
+    const request = waitForMessage(ownerSocket, (message) => message.type === "shadow.request");
     const observer = new WebSocket(
       `${server.baseUrl.replace(/^http/, "ws")}/ws/session/${sessionId}`,
       [`npv1.${pending.data.ticket}`],
+    );
+    const requestMessage = await request;
+    if (requestMessage.type !== "shadow.request") throw new Error("unreachable");
+    ownerSocket.send(
+      JSON.stringify({ type: "shadow.consent", observerId: requestMessage.observerId, approve: true }),
     );
     await waitForMessage(observer, (message) => message.type === "ready");
 

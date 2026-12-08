@@ -84,6 +84,7 @@ export function parseTurnUrls(raw?: string): string[] {
 }
 
 export function clampTurnTtl(value?: string | number): number {
+  if (typeof value === "string" && value.trim() === "") return TURN_DEFAULT_TTL_SECONDS;
   const parsed = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(parsed)) return TURN_DEFAULT_TTL_SECONDS;
   return Math.min(TURN_MAX_TTL_SECONDS, Math.max(TURN_MIN_TTL_SECONDS, Math.round(parsed)));

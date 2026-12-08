@@ -167,7 +167,11 @@ describe("session media policy and protocol", () => {
       () => agent.received.find((message) => message.type === "session.mic.chunk" && message.sessionId === sessionId) ?? null,
     );
     expect(chunk).toMatchObject({ seq: 1, sampleRate: 48_000, channels: 1 });
-    expect(agent.received.filter((message) => message.type === "session.mic.chunk")).toHaveLength(1);
+    expect(
+      agent.received.filter(
+        (message) => message.type === "session.mic.chunk" && message.sessionId === sessionId,
+      ),
+    ).toHaveLength(1);
 
     socket.send(JSON.stringify({ type: "mic.stop" }));
     expect(await waitUntil(() => messages.find((message) => message.type === "mic.state" && message.state === "stopped") ?? null)).toMatchObject({

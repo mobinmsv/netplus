@@ -46,6 +46,8 @@ const CLOSE_REASON_FA: Record<string, string> = {
   session_not_active: "نشست فعال نیست",
   owner_not_connected: "کاربر نشست در این لحظه متصل نیست",
   observer_ticket_used: "این بلیت مشاهده قبلاً استفاده شده است",
+  observer_consent_timeout: "درخواست مشاهده در زمان مقرر تأیید نشد",
+  observer_denied: "کاربر نشست درخواست مشاهده را رد کرد",
   auth_session_revoked: "نشست مدیریت شما منقضی شده است",
 };
 

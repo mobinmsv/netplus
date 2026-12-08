@@ -290,6 +290,7 @@ export function SessionPage() {
   const [dragActive, setDragActive] = React.useState(false);
   const [notice, setNotice] = React.useState<string | null>(null);
   const [watcher, setWatcher] = React.useState<string | null>(null);
+  const [shadowRequests, setShadowRequests] = React.useState<{ observerId: string; observerLabel: string; expiresAt: string }[]>([]);
   const [stopObserverBusy, setStopObserverBusy] = React.useState(false);
   const [keyboardOpen, setKeyboardOpen] = React.useState(false);
   const [keyboardActive, setKeyboardActive] = React.useState(false);
@@ -317,6 +318,7 @@ export function SessionPage() {
   const [audioError, setAudioError] = React.useState<string | null>(null);
   const [audioMuted, setAudioMuted] = React.useState(false);
   const audioPlayerRef = React.useRef<PcmPlayer | null>(null);
+  const audioRequestRef = React.useRef(0);
   const [micState, setMicState] = React.useState<"idle" | "starting" | "active" | "stopped" | "failed">("idle");
   const [micError, setMicError] = React.useState<string | null>(null);
   const micCaptureRef = React.useRef<MicCapture | null>(null);
@@ -574,6 +576,15 @@ export function SessionPage() {
           } else if (message.type === "status") {
             if (message.status === "ended") {
               endedRef.current = true;
+              audioRequestRef.current += 1;
+              micRequestRef.current += 1;
+              const player = audioPlayerRef.current;
+              audioPlayerRef.current = null;
+              void player?.close();
+              micCaptureRef.current?.stop();
+              micCaptureRef.current = null;
+              setAudioState("idle");
+              setMicState("idle");
               setStatus("ended");
               setCursorVisible(false);
             } else if (message.status === "disconnected") setStatus("disconnected");
@@ -587,11 +598,22 @@ export function SessionPage() {
               if (message.state === "failed") setWebcamError(message.code ?? "WEBCAM_FAILED");
               if (message.state === "active") setWebcamError(null);
             } else {
+              if (message.state === "failed" || message.state === "stopped") {
+                audioRequestRef.current += 1;
+                const player = audioPlayerRef.current;
+                audioPlayerRef.current = null;
+                void player?.close();
+              }
               setAudioState(message.state);
               if (message.state === "failed") setAudioError(message.code ?? "AUDIO_FAILED");
               if (message.state === "active") setAudioError(null);
             }
           } else if (message.type === "mic.state") {
+            if (message.state === "failed" || message.state === "stopped") {
+              micRequestRef.current += 1;
+              micCaptureRef.current?.stop();
+              micCaptureRef.current = null;
+            }
             setMicState(message.state);
             if (message.state === "failed") setMicError(message.code ?? "MIC_FAILED");
             if (message.state === "active") setMicError(null);
@@ -648,11 +670,24 @@ export function SessionPage() {
             setMonitors(message.monitors);
             setMonitorId(message.monitorId);
             setMonitorBusy(false);
+          } else if (message.type === "shadow.request") {
+            setShadowRequests((current) =>
+              current.some((request) => request.observerId === message.observerId)
+                ? current
+                : [...current, {
+                    observerId: message.observerId,
+                    observerLabel: message.observerLabel,
+                    expiresAt: message.expiresAt,
+                  }],
+            );
           } else if (message.type === "notice") {
             if (message.kind === "observer") {
               setWatcher(message.observing ? message.message : null);
               setStopObserverBusy(false);
-              if (!message.observing) setNotice(null);
+              if (!message.observing) {
+                setNotice(null);
+                setShadowRequests([]);
+              }
             } else {
               setNotice(message.message);
               toast({ title: "پیام از مدیر", description: message.message });
@@ -1397,20 +1432,35 @@ export function SessionPage() {
     }
   }, [mediaPolicy?.microphone, send]);
 
+  const stopAudio = React.useCallback(async () => {
+    audioRequestRef.current += 1;
+    const player = audioPlayerRef.current;
+    audioPlayerRef.current = null;
+    await player?.close();
+    setAudioState("idle");
+    setAudioMuted(false);
+  }, []);
+
   const toggleAudio = React.useCallback(async () => {
     if (audioState === "starting" || audioState === "active") {
       send({ type: "media.stop", channel: "audio" });
-      const player = audioPlayerRef.current;
-      audioPlayerRef.current = null;
-      await player?.close();
-      setAudioState("idle");
-      setAudioMuted(false);
+      await stopAudio();
       return;
     }
     if (!mediaPolicy?.audio) return;
+    const requestId = ++audioRequestRef.current;
+    let player: PcmPlayer | null = null;
     try {
-      const player = await PcmPlayer.create();
+      player = await PcmPlayer.create();
+      if (requestId !== audioRequestRef.current) {
+        await player.close();
+        return;
+      }
       const outputSelected = await player.setSinkId(selectedSpeakerId);
+      if (requestId !== audioRequestRef.current) {
+        await player.close();
+        return;
+      }
       audioPlayerRef.current = player;
       setAudioError(null);
       setAudioState("starting");
@@ -1423,10 +1473,12 @@ export function SessionPage() {
         });
       }
     } catch (cause) {
+      await player?.close();
+      if (requestId !== audioRequestRef.current) return;
       setAudioState("failed");
       setAudioError(cause instanceof Error ? cause.message : "AUDIO_PLAYER_FAILED");
     }
-  }, [audioState, mediaPolicy?.audio, selectedSpeakerId, send, toast]);
+  }, [audioState, mediaPolicy?.audio, selectedSpeakerId, send, stopAudio, toast]);
 
   const toggleMic = React.useCallback(async () => {
     if (micState === "starting" || micState === "active") {
@@ -1437,18 +1489,20 @@ export function SessionPage() {
   }, [micState, selectedMicId, startMic, stopMic]);
 
   const changeSpeaker = React.useCallback(async (deviceId: string) => {
+    const previous = selectedSpeakerId;
     setSelectedSpeakerId(deviceId);
     const player = audioPlayerRef.current;
     if (!player || (audioState !== "starting" && audioState !== "active")) return;
     const applied = await player.setSinkId(deviceId);
     if (!applied) {
+      setSelectedSpeakerId(previous);
       toast({
         title: "تغییر خروجی صدا ناموفق بود",
         description: "این مرورگر از انتخاب خروجی صدا پشتیبانی نمی‌کند.",
         variant: "error",
       });
     }
-  }, [audioState, toast]);
+  }, [audioState, selectedSpeakerId, toast]);
 
   const changeMic = React.useCallback((deviceId: string) => {
     setSelectedMicId(deviceId);
@@ -1495,6 +1549,8 @@ export function SessionPage() {
 
   React.useEffect(() => {
     return () => {
+      audioRequestRef.current += 1;
+      micRequestRef.current += 1;
       micCaptureRef.current?.stop();
       micCaptureRef.current = null;
       const player = audioPlayerRef.current;
@@ -1550,6 +1606,35 @@ export function SessionPage() {
     }
     return options;
   }, [audioDevices.outputs]);
+
+  const answerShadowRequest = React.useCallback((observerId: string, approve: boolean) => {
+    send({ type: "shadow.consent", observerId, approve });
+    setShadowRequests((current) => current.filter((request) => request.observerId !== observerId));
+  }, [send]);
+
+  const shadowConsentBanner = shadowRequests[0] ? (
+    <div
+      role="alertdialog"
+      aria-labelledby="shadow-consent-title"
+      aria-describedby="shadow-consent-description"
+      className="flex flex-wrap items-center justify-between gap-2 border-b border-warning/50 bg-warning/15 px-3 py-2 text-xs text-warning"
+    >
+      <div className="min-w-0">
+        <p id="shadow-consent-title" className="font-semibold">درخواست مشاهدهٔ نشست</p>
+        <p id="shadow-consent-description" className="mt-0.5 leading-5">
+          {shadowRequests[0].observerLabel || "یک مدیر"} می‌خواهد این نشست را فقط‌خواندنی مشاهده کند. تا تأیید شما هیچ تصویری دریافت نمی‌شود.
+        </p>
+      </div>
+      <div className="flex shrink-0 gap-2">
+        <Button size="sm" onClick={() => answerShadowRequest(shadowRequests[0]!.observerId, true)}>
+          اجازه
+        </Button>
+        <Button size="sm" variant="destructive" onClick={() => answerShadowRequest(shadowRequests[0]!.observerId, false)}>
+          رد
+        </Button>
+      </div>
+    </div>
+  ) : null;
 
   const remoteSurface = (
     <div
@@ -1729,10 +1814,7 @@ export function SessionPage() {
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => {
-              setMediaSettingsOpen(true);
-              void refreshAudioDevices();
-            }}
+            onClick={() => setMediaSettingsOpen(true)}
             aria-label="تنظیمات دستگاه‌های صوتی"
             title="انتخاب میکروفون و خروجی صدا"
             disabled={!mediaPolicy?.audio && !mediaPolicy?.microphone}
@@ -1796,6 +1878,7 @@ export function SessionPage() {
               <WifiOff className="size-3.5" /> {error}
             </div>
           )}
+          {shadowConsentBanner}
           {watcher && (
             <div role="status" className="flex items-center justify-between gap-2 border-b border-warning/40 bg-warning/10 px-3 py-1.5 text-xs text-warning">
               <span>{watcher}</span>
@@ -1934,6 +2017,7 @@ export function SessionPage() {
                 <Keyboard className="size-3.5" aria-hidden="true" /> کیبورد به نشست متصل است؛ برای بازگشت به کنترل‌ها <kbd className="rounded border border-primary/40 px-1">Esc</kbd> بزنید.
               </div>
             )}
+            {shadowConsentBanner}
             {watcher && (
               <div role="status" className="pointer-events-auto flex max-w-xl items-center justify-between gap-3 rounded-control border border-warning/40 bg-card/95 px-3 py-1.5 text-xs text-warning shadow-lg backdrop-blur">
                 <span>{watcher}</span>

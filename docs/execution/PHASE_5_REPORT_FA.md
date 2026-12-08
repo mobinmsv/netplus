@@ -38,7 +38,7 @@ redirection کامل، RDP/TSplus parity یا multi-user وجود ندارد.
 
 ### تست و شاهد
 
-- Unit: `tests/unit/audio-devices.test.ts` — **15 passed**.
+- Unit: `tests/unit/audio-devices.test.ts` — **16 passed**.
 - Integration: `tests/integration/session-media.test.ts` — **3 passed**
   (audio policy، denial webcam/mic بدون تماس با agent، chunk bounded).
 - Real Chromium HTTPS (`https://192.168.1.74:8443`):
@@ -116,7 +116,7 @@ redirection کامل، RDP/TSplus parity یا multi-user وجود ندارد.
 
 ## ۸. تست و کیفیت
 
-- Unit/integration جدید: 15 + 7 + 3 + 3 = **28 تست**.
+- Unit/integration جدید: 16 + 7 + 3 + 3 = **29 تست**.
 - Full suite: **796 passed + 3 skipped across 98 files, 0 failed** (`pnpm test`، 495.97 s، 2026-12-09).
 - Commits: `ed78082` (Phase 5) + `37a4ad7` (mic-stop-on-device-switch fix).
 - `pnpm typecheck`: green (api, host-agent, web).

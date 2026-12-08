@@ -1,3 +1,10 @@
+## Next executable — Gate C (2026-12-09)
+
+- Gate C is NOT PASSED. Do not claim enterprise identity, EDR/firewall enforcement, step-up completeness or GA.
+- First close F-020 with a real step_up_at + UI reauth + federated-session test; close F-001 isolation and F-019 atomic revocation or record formal release blocks.
+- Run an independent pentest, a licensed RDS load/soak, and a real Entra tenant/AD domain acceptance; upgrade the i18next moderate.
+- S6.5 explicit consent is implemented and tested; HA observer registry remains process-local.
+
 ## Next executable — Phase 5 gate (2026-12-09)
 
 - Phase 5 gate is NOT PASSED. Do not claim full media/device parity, app-level microphone/webcam, drive redirection, physical multi-monitor or TURN/WAN.

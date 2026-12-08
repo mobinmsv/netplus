@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   audioDeviceErrorCode,
   normalizeAudioDevices,
+  sinkIdTarget,
 } from "../../apps/web/src/lib/pcm-audio.js";
 
 describe("audio device inventory", () => {
@@ -35,6 +36,14 @@ describe("audio device inventory", () => {
   it("returns empty lists instead of throwing on malformed input", () => {
     expect(normalizeAudioDevices(null)).toEqual({ inputs: [], outputs: [] });
     expect(normalizeAudioDevices([null, "x", { kind: "audioinput" }])).toEqual({ inputs: [], outputs: [] });
+  });
+});
+
+describe("audio output sink selection", () => {
+  it("maps the enumerateDevices default sentinel to the AudioContext empty-string reset", () => {
+    expect(sinkIdTarget("default")).toBe("");
+    expect(sinkIdTarget("")).toBe("");
+    expect(sinkIdTarget("speaker-1")).toBe("speaker-1");
   });
 });
 

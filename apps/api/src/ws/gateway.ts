@@ -44,11 +44,16 @@ import { addWebRtcIce, ingestWebRtcFrame, startWebRtc, stopWebRtc, webRtcAvailab
 import { nextRung, rungQuality } from "../services/adaptive-quality.js";
 import { clientIp, userAgent } from "../auth/context.js";
 import {
+  approveObserverConsent,
   checkObserverTicket,
+  clearObserverConsentTimer,
   endObserver,
   endObserversForSession,
+  getLiveObserverSocket,
+  getPendingObserver,
   markObserverConnected,
   recordObserverConnected,
+  registerObserverConsentTimer,
   registerObserverSocket,
   unregisterObserverSocket,
 } from "../services/session-observer.js";
@@ -854,29 +859,22 @@ export async function registerGateway(
           expiresAt: row.expires_at.getTime(),
           socket,
         });
-        hub.attachSessionClient(observed.id, observed.host_id, socket);
-        const metadata = observed.metadata as { width?: number; height?: number };
-        sendJson(socket, {
-          type: "ready",
-          sessionId: observed.id,
-          width: metadata.width ?? 1280,
-          height: metadata.height ?? 720,
-          transport: "websocket-frames",
-          observer: true,
+        // Explicit owner consent: the socket is connected but receives no
+        // ready/status/frame until the owner approves. The owner has 60 seconds.
+        hub.sendToSessionOwners(observed.id, {
+          type: "shadow.request",
+          observerId: row.id,
+          observerLabel: label,
           expiresAt: row.expires_at.toISOString(),
         } satisfies ServerToClient);
-        sendJson(socket, { type: "status", status: observed.status } satisfies ServerToClient);
-        await recordObserverConnected(db, row, label);
-        // The owner sees the notice; observers never do.
-        hub.sendToSessionOwners(observed.id, {
-          type: "notice",
-          kind: "observer",
-          observing: true,
-          message: label ? `${label} در حال مشاهده‌ی این نشست است` : "یک ناظر در حال مشاهده‌ی این نشست است",
-          observerLabel: label,
-        });
         let inputDenied = false;
         let endReason = "observer_closed";
+        const consentTimer = setTimeout(() => {
+          endReason = "consent_timeout";
+          socket.close(4008, "observer_consent_timeout");
+        }, 60_000);
+        consentTimer.unref();
+        registerObserverConsentTimer(row.id, consentTimer);
         const expiryTimer = setTimeout(() => {
           endReason = "observer_expired";
           socket.close(4008, "observer_expired");
@@ -936,6 +934,7 @@ export async function registerGateway(
         socket.on("close", () => {
           clearInterval(observerAuthTimer);
           clearTimeout(expiryTimer);
+          clearObserverConsentTimer(row.id);
           unregisterObserverSocket(row.id, socket);
           void endObserver(db, row.id, endReason);
           hub.sendToSessionOwners(observed.id, {
@@ -986,6 +985,7 @@ export async function registerGateway(
       // full GOP. The agent restarts its H.264 encoder from the last frame.
       hub.sendToAgent(session.host_id, { type: "session.keyframe", sessionId: session.id });
       const metadata = session.metadata as { width?: number; height?: number };
+      const webrtcAvailability = webRtcAvailability();
       sendJson(socket, {
         type: "ready",
         sessionId: session.id,
@@ -999,7 +999,7 @@ export async function registerGateway(
           webcam: Boolean(policy?.webcam),
           recording: Boolean(policy?.sessionRecording),
         },
-        ...(webRtcAvailability() ? { webrtc: webRtcAvailability() } : {}),
+        ...(webrtcAvailability ? { webrtc: webrtcAvailability } : {}),
       } satisfies ServerToClient);
       sendJson(socket, { type: "status", status: session.status } satisfies ServerToClient);
       let inputBudget = 0;
@@ -1400,6 +1400,109 @@ export async function registerGateway(
                   detail: { count: ended },
                 });
               }
+            } else if (message.type === "shadow.consent") {
+              if (
+                typeof message.observerId !== "string" ||
+                !/^[0-9a-f-]{36}$/i.test(message.observerId) ||
+                typeof message.approve !== "boolean"
+              ) {
+                return;
+              }
+              const pending = await getPendingObserver(db, message.observerId, session.id);
+              if (!pending) {
+                sendJson(socket, {
+                  type: "error",
+                  code: "SHADOW_REQUEST_NOT_FOUND",
+                  message: "درخواست مشاهده در انتظار تأیید نیست",
+                } satisfies ServerToClient);
+                return;
+              }
+              if (!message.approve) {
+                await endObserver(db, pending.id, "owner_denied", {
+                  type: "user",
+                  id: userId,
+                  label: "",
+                });
+                clearObserverConsentTimer(pending.id);
+                const observerSocket = getLiveObserverSocket(pending.id);
+                try {
+                  observerSocket?.close(4008, "observer_denied");
+                } catch {
+                  /* already closing */
+                }
+                await recordAudit(db, {
+                  orgId: session.org_id,
+                  category: "security",
+                  severity: "warning",
+                  actorType: "user",
+                  actorId: userId,
+                  actorLabel: "",
+                  action: "session.shadow_denied",
+                  objectType: "session",
+                  objectId: session.id,
+                  ip: clientIp(req),
+                  userAgent: userAgent(req),
+                  detail: { observerId: pending.id },
+                });
+                hub.sendToSessionOwners(session.id, {
+                  type: "notice",
+                  kind: "observer",
+                  observing: false,
+                  message: "درخواست مشاهده رد شد",
+                });
+                return;
+              }
+              const approved = await approveObserverConsent(db, {
+                observerId: pending.id,
+                sessionId: session.id,
+                ownerUserId: userId,
+              });
+              if (!approved) {
+                sendJson(socket, {
+                  type: "error",
+                  code: "SHADOW_CONSENT_FAILED",
+                  message: "درخواست مشاهده دیگر در انتظار تأیید نیست",
+                } satisfies ServerToClient);
+                return;
+              }
+              clearObserverConsentTimer(approved.id);
+              const observerSocket = getLiveObserverSocket(approved.id);
+              if (!observerSocket) {
+                await endObserver(db, approved.id, "observer_closed");
+                sendJson(socket, {
+                  type: "error",
+                  code: "SHADOW_REQUEST_EXPIRED",
+                  message: "اتصال ناظر پیش از تأیید بسته شد",
+                } satisfies ServerToClient);
+                return;
+              }
+              hub.attachSessionClient(session.id, session.host_id, observerSocket);
+              const metadata = session.metadata as { width?: number; height?: number };
+              sendJson(observerSocket, {
+                type: "ready",
+                sessionId: session.id,
+                width: metadata.width ?? 1280,
+                height: metadata.height ?? 720,
+                transport: "websocket-frames",
+                observer: true,
+                expiresAt: approved.expires_at.toISOString(),
+              } satisfies ServerToClient);
+              sendJson(observerSocket, { type: "status", status: session.status } satisfies ServerToClient);
+              const observerUser = await db.query<{ display_name: string; email: string }>(
+                "SELECT display_name, email FROM users WHERE id=$1",
+                [approved.observer_user_id],
+              );
+              const observerLabel = (observerUser.rows[0]?.display_name || observerUser.rows[0]?.email || "").slice(0, 120);
+              await recordObserverConnected(db, approved, observerLabel);
+              hub.sendToSessionOwners(session.id, {
+                type: "notice",
+                kind: "observer",
+                observing: true,
+                message: observerLabel
+                  ? `${observerLabel} در حال مشاهده‌ی این نشست است`
+                  : "یک ناظر در حال مشاهده‌ی این نشست است",
+                observerLabel,
+              });
             } else if (message.type === "ping") {
               if (!Number.isFinite(message.ts)) return;
               sendJson(socket, { type: "pong", ts: message.ts } satisfies ServerToClient);

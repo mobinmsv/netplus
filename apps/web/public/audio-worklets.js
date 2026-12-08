@@ -17,7 +17,13 @@ class NetPlusPcmPlayer extends AudioWorkletProcessor {
         this.offset = 0;
         return;
       }
-      if (data.data instanceof Float32Array) this.chunks.push(data);
+      if (data.data instanceof Float32Array) {
+        this.chunks.push(data);
+        if (this.chunks.length > 64) {
+          this.chunks.shift();
+          this.offset = 0;
+        }
+      }
     };
   }
 
