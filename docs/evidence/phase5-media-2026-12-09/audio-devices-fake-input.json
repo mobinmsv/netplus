@@ -1,0 +1,53 @@
+{
+  "baseUrl": "https://192.168.1.74:8443",
+  "secureContext": true,
+  "devices": {
+    "inputs": [
+      {
+        "value": "default",
+        "label": "Fake Default Audio Input"
+      },
+      {
+        "value": "70a64b4a4b87ac04a5db398ddb72a4194b2c656e6fdf54f49d37ce88bb3ebefa",
+        "label": "Fake Audio Input 1"
+      },
+      {
+        "value": "3ac9838d77993d7c0425c6d787093075ebdf60541f39ed34059297bd175d5d29",
+        "label": "Fake Audio Input 2"
+      }
+    ],
+    "outputs": [
+      {
+        "value": "default",
+        "label": "Fake Default Audio Output"
+      },
+      {
+        "value": "2122fc0695700b102ecdab14c7e383b7c3b35a931d5500454dca041cb8f8b4f9",
+        "label": "Fake Audio Output 1"
+      },
+      {
+        "value": "4b0acbf6e595491ce019eabf342961ded013b15ea80b767006629da914f48c81",
+        "label": "Fake Audio Output 2"
+      }
+    ]
+  },
+  "selectedInput": "70a64b4a4b87ac04a5db398ddb72a4194b2c656e6fdf54f49d37ce88bb3ebefa",
+  "selectedOutput": "2122fc0695700b102ecdab14c7e383b7c3b35a931d5500454dca041cb8f8b4f9",
+  "audioState": "active",
+  "micState": "active",
+  "mic": {
+    "chunks": 27,
+    "peakRms": 5791.98895,
+    "windowMs": 2552,
+    "chunksPerSecond": 10.19
+  },
+  "fakeAudioFile": "D:\\Desktop\\Codes\\Projects\\netplus\\.data\\phase7-demo\\audio-tone.wav",
+  "errors": [],
+  "host": {
+    "platform": "win32",
+    "release": "10.0.22000",
+    "arch": "x64",
+    "cpu": "Intel(R) Core(TM) i5-3360M CPU @ 2.80GHz"
+  },
+  "note": "Chromium fake audio input (tone file) + real Windows WASAPI loopback/render helpers. Not a physical-microphone or acoustic measurement."
+}

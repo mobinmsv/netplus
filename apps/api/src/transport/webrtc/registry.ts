@@ -1,5 +1,6 @@
 import type { WebRtcAvailability, WebRtcIceServer } from "@netplus/shared";
 import { WebRtcBridge, type BridgeSend } from "./bridge.js";
+import { buildIceServers } from "./ice.js";
 
 const bridges = new Map<string, WebRtcBridge>();
 const MAX_BRIDGES = 2;
@@ -12,22 +13,7 @@ export function webRtcEnabled(): boolean {
 }
 
 export function webRtcIceServers(): WebRtcIceServer[] {
-  const raw = process.env.WEBRTC_ICE_SERVERS?.trim();
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((entry): entry is WebRtcIceServer => Boolean(entry) && typeof entry === "object" && "urls" in entry)
-      .slice(0, 4);
-  } catch {
-    return raw
-      .split(",")
-      .map((url) => url.trim())
-      .filter((url) => url.startsWith("stun:") || url.startsWith("turn:") || url.startsWith("turns:"))
-      .slice(0, 4)
-      .map((urls) => ({ urls }));
-  }
+  return buildIceServers(process.env);
 }
 
 export function webRtcAvailability(): WebRtcAvailability | undefined {

@@ -34,6 +34,11 @@ API gateway ── decode screen frame ──► WebRtcBridge (optional)
 - `WEBRTC_ENABLED=1` (default false) enables the availability advertisement and
   bridge. `WEBRTC_ICE_SERVERS` accepts a JSON array or comma-separated
   `stun:`/`turn:` URLs. No paid TURN, no hardcoded public server.
+- `TURN_URLS` + `TURN_SHARED_SECRET` enable short-lived coturn REST credentials
+  (`expiry:nonce` + HMAC-SHA1), with `TURN_TTL_SECONDS` clamped to 300–86400.
+  The shared secret stays server-side; the API sends only derived credentials.
+  Deployment and verification: `docs/TURN_DEPLOYMENT.md`. No TURN/TLS/WAN run
+  has been performed on this host, so WAN NAT traversal remains BLOCKED.
 
 ## Evidence
 

@@ -57,3 +57,41 @@ WEBRTC_ENABLED=1 NETPLUS_AGENT_ISOLATION=off NETPLUS_REAL_MEDIA=1 `
 ```
 
 Evidence: `docs/evidence/phase5-media-2026-12-07/`.
+
+## 2026-12-09 re-verification and additions
+
+- **S5.1 audio devices:** browser input/output selection, devicechange and
+  track-ended recovery, secure-context error handling, same-origin AudioWorklet
+  (CSP fix) and a `ScriptProcessorNode` fallback for plain-HTTP ports.
+  - `tests/unit/audio-devices.test.ts` — 15 passed.
+  - `tests/integration/session-media.test.ts` — 3 passed (policy, denial,
+    bounded microphone chunks).
+  - Real Chromium HTTPS: real microphone device selected, `mic.state=active`,
+    35 chunks (RMS 137 ambient); fake tone 27 chunks (RMS 5,792); real speaker
+    endpoint selected and host audio active. HTTP: audio active, microphone
+    correctly refused with an HTTPS-only message.
+  - Evidence: `docs/evidence/phase5-media-2026-12-09/`.
+- **S5.2 print:** re-ran the disposable real-host smoke with
+  `NETPLUS_AGENT_ISOLATION=off NETPLUS_REAL_PRINT=1`: real app launch, frame,
+  input sentinel, process-tree reap, **PDF 6,738 bytes**. Still not an app print
+  dialog or virtual driver.
+- **S5.5 TURN:** coturn REST credential generation implemented in
+  `apps/api/src/transport/webrtc/ice.ts` + 7 unit tests; deployment architecture
+  in `docs/TURN_DEPLOYMENT.md`. Real TURN/TLS/WAN remains **BLOCKED** (no public
+  endpoint, Docker daemon off).
+- **S5.7 branding/custom domain/roles:** `tests/integration/branding-roles.test.ts`
+  — 3 passed. Branding validation + audit, backend settings permissions, custom
+  role create/edit/delete, user inheritance of role permissions, system-role
+  immutability, `ROLE_IN_USE`. Custom domain = `PUBLIC_ORIGIN` network setting +
+  TLS reverse proxy (already tested in `tests/integration/network-settings.test.ts`).
+- **S5.3 webcam:** no camera attached to this host; a fresh real-webcam run is
+  **BLOCKED**. The existing preview and 2026-12-07 frames remain the only
+  evidence. Webcam device selection is not implemented.
+- **S5.4 drive redirection:** **BLOCKED**. Shared folders/file transfer are not
+  a drive letter, WebDAV/SMB or Open/Save redirection.
+- **S5.6 multi-monitor:** existing unit/API/protocol slice still passes
+  (6 unit + 5 integration). This host has one display, so real multi-display
+  acceptance is **BLOCKED**.
+- **Gate:** Phase 5 is **NOT PASSED** while S5.2/S5.3/S5.4/S5.5/S5.6 have
+  hardware/driver/network blockers. No full media-redirection or TSplus parity
+  claim.

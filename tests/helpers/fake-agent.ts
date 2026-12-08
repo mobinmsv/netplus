@@ -230,6 +230,31 @@ export class FakeAgent {
     }
   }
 
+  /** Replies with the typed media result the Windows agent sends. */
+  respondMedia(sessionId: string, channel: "audio" | "webcam", state: "active" | "stopped" | "failed", extra: Record<string, unknown> = {}): void {
+    this.socket.send(
+      JSON.stringify({
+        type: "session.media.result",
+        sessionId,
+        channel,
+        state,
+        ...extra,
+      } satisfies AgentToServer),
+    );
+  }
+
+  /** Replies with the typed microphone result the Windows agent sends. */
+  respondMic(sessionId: string, state: "active" | "stopped" | "failed", code?: string): void {
+    this.socket.send(
+      JSON.stringify({
+        type: "session.mic.result",
+        sessionId,
+        state,
+        ...(code ? { code } : {}),
+      } satisfies AgentToServer),
+    );
+  }
+
   /** Replies to a clipboard file-list read with the files the test wants exposed. */
   respondClipboardFiles(sessionId: string, requestId: string, files: { path: string; sizeBytes: number }[]): void {
     this.socket.send(

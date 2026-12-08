@@ -6,74 +6,104 @@
  * browser-to-host monitor; it is not a remote application microphone.
  */
 
-const PLAYER_WORKLET = `
-class NetPlusPcmPlayer extends AudioWorkletProcessor {
-  constructor() {
-    super();
-    this.chunks = [];
-    this.offset = 0;
-    this.port.onmessage = (event) => {
-      const data = event.data;
-      if (!data) return;
-      if (data.stop) { this.chunks = []; this.offset = 0; return; }
-      if (data.data instanceof Float32Array) this.chunks.push(data);
-    };
-  }
-  process(inputs, outputs) {
-    const out = outputs[0];
-    for (const channel of out) channel.fill(0);
-    let written = 0;
-    const frames = out[0].length;
-    while (written < frames && this.chunks.length > 0) {
-      const chunk = this.chunks[0];
-      const channels = Math.max(1, chunk.channels || 1);
-      const total = Math.floor(chunk.data.length / channels);
-      const available = total - this.offset;
-      if (available <= 0) { this.chunks.shift(); this.offset = 0; continue; }
-      const take = Math.min(frames - written, available);
-      for (let i = 0; i < take; i++) {
-        for (let channel = 0; channel < out.length; channel++) {
-          const source = Math.min(channel, channels - 1);
-          out[channel][written + i] = chunk.data[(this.offset + i) * channels + source];
-        }
-      }
-      this.offset += take;
-      written += take;
-      if (this.offset >= total) { this.chunks.shift(); this.offset = 0; }
-    }
-    return true;
-  }
-}
-registerProcessor('netplus-pcm-player', NetPlusPcmPlayer);
-`;
+export type AudioDeviceKind = "audioinput" | "audiooutput";
 
-const MIC_WORKLET = `
-class NetPlusMicChunker extends AudioWorkletProcessor {
-  constructor() {
-    super();
-    this.buffer = new Float32Array(4800);
-    this.fill = 0;
-  }
-  process(inputs) {
-    const input = inputs[0];
-    if (!input || !input[0]) return true;
-    const data = input[0];
-    for (let i = 0; i < data.length; i++) {
-      this.buffer[this.fill++] = data[i];
-      if (this.fill === this.buffer.length) {
-        this.port.postMessage(this.buffer.slice(0));
-        this.fill = 0;
-      }
-    }
-    return true;
-  }
+export interface AudioDeviceInfo {
+  deviceId: string;
+  kind: AudioDeviceKind;
+  label: string;
+  isDefault: boolean;
+  hasLabel: boolean;
 }
-registerProcessor('netplus-mic-chunker', NetPlusMicChunker);
-`;
 
-function moduleUrl(code: string): string {
-  return URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
+export interface AudioDeviceInventory {
+  inputs: AudioDeviceInfo[];
+  outputs: AudioDeviceInfo[];
 }
+
+const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
+
+function persianNumber(value: number): string {
+  return String(value).replace(/\d/g, (digit) => PERSIAN_DIGITS[Number(digit)]!);
+}
+
+/**
+ * Normalizes `enumerateDevices()` output. Before microphone permission is
+ * granted Chrome returns entries with empty labels; those get stable fallback
+ * labels instead of being dropped, so the user can still pick a device.
+ */
+export function normalizeAudioDevices(devices: unknown): AudioDeviceInventory {
+  const inputs: AudioDeviceInfo[] = [];
+  const outputs: AudioDeviceInfo[] = [];
+  if (!Array.isArray(devices)) return { inputs, outputs };
+  const seen = new Set<string>();
+  for (const entry of devices) {
+    if (!entry || typeof entry !== "object") continue;
+    const device = entry as { deviceId?: unknown; kind?: unknown; label?: unknown };
+    if (device.kind !== "audioinput" && device.kind !== "audiooutput") continue;
+    if (typeof device.deviceId !== "string" || device.deviceId.length === 0) continue;
+    const key = `${device.kind}:${device.deviceId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const rawLabel = typeof device.label === "string" ? device.label.trim() : "";
+    const list = device.kind === "audioinput" ? inputs : outputs;
+    const fallback = device.kind === "audioinput"
+      ? `میکروفون ${persianNumber(list.length + 1)}`
+      : `بلندگو ${persianNumber(list.length + 1)}`;
+    const defaultLabel = device.kind === "audioinput" ? "میکروفون پیش‌فرض" : "بلندگوی پیش‌فرض";
+    list.push({
+      deviceId: device.deviceId,
+      kind: device.kind,
+      label: rawLabel || (device.deviceId === "default" ? defaultLabel : fallback),
+      isDefault: device.deviceId === "default",
+      hasLabel: rawLabel.length > 0,
+    });
+  }
+  const defaultFirst = (list: AudioDeviceInfo[]) =>
+    list.sort((left, right) => Number(right.isDefault) - Number(left.isDefault));
+  defaultFirst(inputs);
+  defaultFirst(outputs);
+  return { inputs, outputs };
+}
+
+function secureContextError(): Error {
+  const error = new Error("Microphone and device enumeration require HTTPS");
+  error.name = "SecureContextError";
+  return error;
+}
+
+export async function listAudioDevices(): Promise<AudioDeviceInventory> {
+  if (!navigator.mediaDevices?.enumerateDevices) throw secureContextError();
+  return normalizeAudioDevices(await navigator.mediaDevices.enumerateDevices());
+}
+
+export function audioDeviceErrorCode(error: unknown): string {
+  const name = error && typeof error === "object" && "name" in error
+    ? String((error as { name: unknown }).name)
+    : "";
+  switch (name) {
+    case "SecureContextError":
+      return "SECURE_CONTEXT_REQUIRED";
+    case "NotAllowedError":
+    case "SecurityError":
+      return "PERMISSION_DENIED";
+    case "NotFoundError":
+    case "DevicesNotFoundError":
+      return "DEVICE_NOT_FOUND";
+    case "NotReadableError":
+    case "TrackStartError":
+      return "DEVICE_BUSY";
+    case "OverconstrainedError":
+    case "ConstraintNotSatisfiedError":
+      return "DEVICE_UNAVAILABLE";
+    default:
+      return "DEVICE_FAILED";
+  }
+}
+
+// Served from /public so the worklet module is same-origin and allowed by the
+// strict script-src CSP. A blob: worklet URL is blocked by that policy.
+const WORKLET_URL = "/audio-worklets.js?v=1";
 
 function resample(input: Float32Array, channels: number, inputRate: number, outputRate: number): Float32Array {
   if (inputRate === outputRate || inputRate <= 0) return input;
@@ -94,26 +124,91 @@ function resample(input: Float32Array, channels: number, inputRate: number, outp
   return out;
 }
 
+type PushSamples = (samples: Float32Array, channels: number) => void;
+
+function floatToPcm16(floats: Float32Array): ArrayBuffer {
+  const pcm = new Int16Array(floats.length);
+  for (let i = 0; i < floats.length; i++) {
+    const value = Math.max(-1, Math.min(1, floats[i] ?? 0));
+    pcm[i] = value < 0 ? value * 0x8000 : value * 0x7fff;
+  }
+  return pcm.buffer;
+}
+
 export class PcmPlayer {
   private constructor(
     private readonly context: AudioContext,
-    private readonly node: AudioWorkletNode,
+    private readonly node: AudioNode,
     private readonly gain: GainNode,
+    private readonly enqueue: PushSamples,
+    private readonly stopNode: () => void,
   ) {}
 
   static async create(sampleRate = 48_000): Promise<PcmPlayer> {
     const context = new AudioContext({ sampleRate, latencyHint: "interactive" });
-    const url = moduleUrl(PLAYER_WORKLET);
-    try {
-      await context.audioWorklet.addModule(url);
-    } finally {
-      URL.revokeObjectURL(url);
-    }
-    const node = new AudioWorkletNode(context, "netplus-pcm-player");
     const gain = context.createGain();
-    node.connect(gain).connect(context.destination);
+    if (context.audioWorklet && typeof AudioWorkletNode !== "undefined") {
+      try {
+        await context.audioWorklet.addModule(WORKLET_URL);
+        const node = new AudioWorkletNode(context, "netplus-pcm-player");
+        node.connect(gain).connect(context.destination);
+        await context.resume();
+        return new PcmPlayer(
+          context,
+          node,
+          gain,
+          (samples, channels) => node.port.postMessage({ data: samples, channels }),
+          () => node.port.postMessage({ stop: true }),
+        );
+      } catch {
+        /* fall through to ScriptProcessor if the worklet cannot load */
+      }
+    }
+    // AudioWorklet is secure-context-only in Chromium; plain-HTTP LAN portals
+    // still need audio, so fall back to the deprecated ScriptProcessorNode.
+    const processor = context.createScriptProcessor(2048, 0, 2);
+    const chunks: { data: Float32Array; channels: number; offset: number }[] = [];
+    processor.onaudioprocess = (event) => {
+      const out = event.outputBuffer;
+      const frames = out.length;
+      for (let channel = 0; channel < out.numberOfChannels; channel++) {
+        out.getChannelData(channel).fill(0);
+      }
+      let written = 0;
+      while (written < frames && chunks.length > 0) {
+        const chunk = chunks[0]!;
+        const total = Math.floor(chunk.data.length / chunk.channels);
+        const available = total - chunk.offset;
+        if (available <= 0) {
+          chunks.shift();
+          continue;
+        }
+        const take = Math.min(frames - written, available);
+        for (let i = 0; i < take; i++) {
+          for (let channel = 0; channel < out.numberOfChannels; channel++) {
+            const source = Math.min(channel, chunk.channels - 1);
+            out.getChannelData(channel)[written + i] = chunk.data[(chunk.offset + i) * chunk.channels + source] ?? 0;
+          }
+        }
+        chunk.offset += take;
+        written += take;
+        if (chunk.offset >= total) chunks.shift();
+      }
+    };
+    processor.connect(gain).connect(context.destination);
     await context.resume();
-    return new PcmPlayer(context, node, gain);
+    return new PcmPlayer(
+      context,
+      processor,
+      gain,
+      (samples, channels) => {
+        chunks.push({ data: samples, channels, offset: 0 });
+        if (chunks.length > 64) chunks.shift();
+      },
+      () => {
+        processor.onaudioprocess = null;
+      },
+    );
   }
 
   push(payload: Uint8Array, sampleRate: number, channels: number, encoding: "f32" | "pcm16"): void {
@@ -131,17 +226,33 @@ export class PcmPlayer {
     }
     if (channels < 1 || channels > 2) return;
     const adjusted = resample(samples, channels, sampleRate, this.context.sampleRate);
-    // Copy through postMessage so the worklet owns a stable buffer.
-    this.node.port.postMessage({ data: adjusted, channels });
+    this.enqueue(adjusted, channels);
   }
 
   setMuted(muted: boolean): void {
     this.gain.gain.value = muted ? 0 : 1;
   }
 
+  /**
+   * Routes playback to a chosen output. AudioContext.setSinkId is not
+   * available in every browser; false means the default output is still
+   * playing, so the caller can show a non-fatal warning.
+   */
+  async setSinkId(deviceId: string): Promise<boolean> {
+    if (!deviceId || deviceId === "default") return true;
+    const context = this.context as AudioContext & { setSinkId?: (id: string) => Promise<void> };
+    if (typeof context.setSinkId !== "function") return false;
+    try {
+      await context.setSinkId(deviceId);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async close(): Promise<void> {
     try {
-      this.node.port.postMessage({ stop: true });
+      this.stopNode();
     } catch {
       /* already closed */
     }
@@ -155,44 +266,84 @@ export interface MicCapture {
   stop(): void;
 }
 
-export async function startMicCapture(onFrame: (pcm16: ArrayBuffer) => void): Promise<MicCapture> {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      channelCount: 1,
-      sampleRate: 48_000,
-      echoCancellation: false,
-      noiseSuppression: false,
-      autoGainControl: false,
-    },
-  });
-  const context = new AudioContext({ sampleRate: 48_000, latencyHint: "interactive" });
-  const url = moduleUrl(MIC_WORKLET);
-  try {
-    await context.audioWorklet.addModule(url);
-  } finally {
-    URL.revokeObjectURL(url);
+export async function startMicCapture(
+  onFrame: (pcm16: ArrayBuffer) => void,
+  options: { deviceId?: string; onEnded?: () => void } = {},
+): Promise<MicCapture> {
+  const audio: MediaTrackConstraints = {
+    channelCount: 1,
+    sampleRate: 48_000,
+    echoCancellation: false,
+    noiseSuppression: false,
+    autoGainControl: false,
+  };
+  if (options.deviceId && options.deviceId !== "default") {
+    audio.deviceId = { exact: options.deviceId };
   }
+  if (!navigator.mediaDevices?.getUserMedia) throw secureContextError();
+  const stream = await navigator.mediaDevices.getUserMedia({ audio });
+  const context = new AudioContext({ sampleRate: 48_000, latencyHint: "interactive" });
   const source = context.createMediaStreamSource(stream);
-  const node = new AudioWorkletNode(context, "netplus-mic-chunker");
   const silent = context.createGain();
   silent.gain.value = 0;
-  source.connect(node).connect(silent).connect(context.destination);
-  node.port.onmessage = (event) => {
-    const floats = event.data as Float32Array;
-    const pcm = new Int16Array(floats.length);
-    for (let i = 0; i < floats.length; i++) {
-      const value = Math.max(-1, Math.min(1, floats[i] ?? 0));
-      pcm[i] = value < 0 ? value * 0x8000 : value * 0x7fff;
-    }
-    onFrame(pcm.buffer);
+  const fallback = () => {
+    const processor = context.createScriptProcessor(4096, 1, 1);
+    const buffer = new Float32Array(4800);
+    let fill = 0;
+    processor.onaudioprocess = (event) => {
+      const input = event.inputBuffer.getChannelData(0);
+      for (let i = 0; i < input.length; i++) {
+        buffer[fill++] = input[i] ?? 0;
+        if (fill === buffer.length) {
+          onFrame(floatToPcm16(buffer));
+          fill = 0;
+        }
+      }
+    };
+    source.connect(processor).connect(silent).connect(context.destination);
+    return {
+      node: processor as AudioNode,
+      detach: () => {
+        processor.onaudioprocess = null;
+      },
+    };
   };
+  let capture: { node: AudioNode; detach: () => void };
+  if (context.audioWorklet && typeof AudioWorkletNode !== "undefined") {
+    try {
+      await context.audioWorklet.addModule(WORKLET_URL);
+      const worklet = new AudioWorkletNode(context, "netplus-mic-chunker");
+      worklet.port.onmessage = (event) => onFrame(floatToPcm16(event.data as Float32Array));
+      source.connect(worklet).connect(silent).connect(context.destination);
+      capture = {
+        node: worklet,
+        detach: () => {
+          worklet.port.onmessage = null;
+        },
+      };
+    } catch {
+      capture = fallback();
+    }
+  } else {
+    capture = fallback();
+  }
   await context.resume();
+  const track = stream.getAudioTracks()[0] ?? null;
+  let stopped = false;
+  const onTrackEnded = () => {
+    if (stopped) return;
+    stopped = true;
+    options.onEnded?.();
+  };
+  track?.addEventListener("ended", onTrackEnded);
   return {
     stop(): void {
-      stream.getTracks().forEach((track) => track.stop());
-      node.port.onmessage = null;
+      stopped = true;
+      track?.removeEventListener("ended", onTrackEnded);
+      stream.getTracks().forEach((item) => item.stop());
+      capture.detach();
       source.disconnect();
-      node.disconnect();
+      capture.node.disconnect();
       silent.disconnect();
       void context.close().catch(() => undefined);
     },

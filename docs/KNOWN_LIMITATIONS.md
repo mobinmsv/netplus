@@ -126,20 +126,35 @@ TSplus trial/runtime behavior, exact UI, lockout defaults, printing internals, f
 
 - **Webcam is a host preview, not a virtual camera.** `NetPlusWebcamCapture.exe`
   uses in-box DirectShow/AVICap32 at ~3–5 fps/640×480; applications cannot see
-  the stream. A signed virtual-camera driver is required and not shipped.
+  the stream. A signed virtual-camera driver is required and not shipped. No
+  camera is attached to this host on 2026-12-09, so a fresh real-webcam run is
+  BLOCKED and webcam device selection is not implemented.
 - **Audio output is whole-system WASAPI loopback**, not per-application. It
   uses MIT-licensed NAudio 2.2.1 vendored under
   `apps/host-agent/native/audio/lib`; no Opus encoder, no WAN/bitrate work.
+  Browser audio device selection and host audio state are browser-E2E verified
+  over HTTP and HTTPS; audible routing/level is not measured.
 - **Microphone is a monitor**, not application input: browser `getUserMedia`
   PCM can play on host speakers, but a published app cannot select it without a
-  signed virtual audio driver. Browser capture/consent/mute is not E2E tested.
+  signed virtual audio driver. **Microphone capture requires HTTPS**; plain-HTTP
+  LAN origins have no `navigator.mediaDevices` and the UI reports this. A real
+  Chromium microphone device reached `mic.state=active` on 2026-12-09 (RMS 137
+  ambient); no acoustic measurement or physical unplug test.
+- **AudioWorklet needs a secure context and a CSP-safe module.** The worklets are
+  now served same-origin from `/audio-worklets.js`; a `blob:` module was blocked
+  by `script-src 'self'`. Plain-HTTP playback uses the deprecated
+  `ScriptProcessorNode` fallback.
 - Media is owner-only and never recorded; observers do not receive webcam/audio.
   There is no multi-session media budget, observer media or recording.
 - **Shared folders are server-side storage**, not drive redirection: no drive
   letter, WebDAV/SMB, Explorer/Open-Save integration, grant-editing UI, trash
   restore, built-in AV/DLP or secure erase. Quota and ACLs are tested at the API
   level; the browser dialog is typechecked/built, not browser-E2E.
-- WebRTC has a product API bridge (default off): real host screen frames → I420/VP8, owner-only authenticated signaling, Chromium/Node lab evidence. It is LAN/same-host only; TURN/WAN, >2 bridges, audio/webcam over WebRTC, data-channel input, cross-browser and a codec benchmark remain unverified.
+- WebRTC has a product API bridge (default off): real host screen frames → I420/VP8, owner-only authenticated signaling, Chromium/Node lab evidence. It is LAN/same-host only; TURN/WAN, >2 bridges, audio/webcam over WebRTC, data-channel input, cross-browser and a codec benchmark remain unverified. Short-lived coturn REST credentials and the deployment architecture exist (`docs/TURN_DEPLOYMENT.md`), but no real TURN/TLS/WAN session has been run.
+- **Drive redirection is absent.** Shared folders/file transfer are not a drive
+  letter, WebDAV/SMB or Explorer Open/Save redirection.
+- **Multi-monitor is desktop-capture placement only.** The host here has one
+  display; real multi-display hot-plug/DPI/orientation acceptance is BLOCKED.
 
 ## Print to PDF (Phase 5, added 2026-12-07)
 
@@ -148,6 +163,7 @@ TSplus trial/runtime behavior, exact UI, lockout defaults, printing internals, f
   It is **not** an application print dialog, universal/virtual printer, print
   queue/preview/cancel, copies/page range, RDP/Guacamole printing or a signed
   printer driver. The helper is unsigned; Microsoft Print to PDF must exist.
-- Evidence: `docs/PRINT_TO_PDF.md`,
+- Evidence: `docs/PRINT_TO_PDF.md`;
   `docs/evidence/phase5-media-2026-12-07/print.pdf` (6,223 bytes, producer
-  `Microsoft: Print To PDF`).
+  `Microsoft: Print To PDF`); re-run 2026-12-09 with a real disposable host
+  produced a 6,738-byte PDF (`NETPLUS_REAL_PRINT=1`).

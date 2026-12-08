@@ -11,6 +11,7 @@ coverage/
 .env.*
 !.env.example
 .data/
+.superpowers/
 # Licensed GeoIP databases and downloader metadata are never committed.
 *.mmdb
 *.mmdb.gz

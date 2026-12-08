@@ -24,7 +24,7 @@ dialog.
 `docs/evidence/phase5-media-2026-12-07/result.json` records a real disposable
 API + real Windows agent + real session:
 
-- print request completed; PDF **6,238 bytes**;
+- print request completed; PDF **6,238 bytes** (re-run 2026-12-09: **6,738 bytes**);
 - magic `%PDF-`;
 - `pdfinfo`: Title `NetPlus smoke print`, Producer
   `Microsoft: Print To PDF`;
@@ -58,8 +58,9 @@ node scripts/build-print-helper.mjs
   application and not its print dialog. Arbitrary app print capture needs a
   signed virtual printer/port monitor/driver (E2) and real print-dialog tests.
 - No virtual printer, printer queue, print preview, cancel, page range, copies,
-  duplex, Persian document layout (the screenshot is raster) or RDP/Guacamole
-  printing. Ghostscript is not used.
+  duplex, printer discovery, Persian document layout (the screenshot is raster)
+  or RDP/Guacamole printing. Ghostscript is not used. The API lists up to 20
+  recent jobs with status/size, but a sent job cannot be cancelled.
 - The helper is unsigned and built at pack time; Microsoft Print to PDF must be
   installed (it is optional on some Server images). Missing printer fails with a
   bounded error.

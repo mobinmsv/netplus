@@ -7,14 +7,16 @@ behavioral parity. Row-level status: `docs/FEATURE_MATRIX.json` /
 
 ## Snapshot
 
-- 129 tracked rows: 20 VERIFIED / 47 TESTED / 27 IMPLEMENTED / 23 IN_PROGRESS /
+- 129 tracked rows: 20 VERIFIED / 48 TESTED / 26 IMPLEMENTED / 23 IN_PROGRESS /
   10 BLOCKED / 1 DISCOVERED / 1 N/A.
-- Verified-or-tested evidence coverage: **67/129 = 51.9%** of tracked scope.
+- Verified-or-tested evidence coverage: **68/129 = 52.7%** of tracked scope.
   This is not runtime parity.
 - Current additions since the 2026-12-07 snapshot: H.264/WebCodecs (real
   Chromium), admin metadata-only transfer browser, worker IPC protocol 5/5,
   AppContainer 5/5 + isolation 6/6, updater 105 tests, fresh unsigned release
-  candidate, input-to-display benchmark.
+  candidate, input-to-display benchmark, browser audio device selection +
+  real microphone/loopback acceptance, coturn REST credentials, branding/role
+  editor integration tests, and a re-verified 6,738-byte print-to-PDF run.
 
 ## Verified (examples, not exhaustive)
 
@@ -39,6 +41,12 @@ behavioral parity. Row-level status: `docs/FEATURE_MATRIX.json` /
 - Compatibility (Chrome/Windows 11; Edge/Firefox/Server not run).
 - Electron (source E2E; packaged parity/signing/tray/update incomplete).
 - OIDC/LDAP (mock/fake directory; SAML/real AD/Entra/Kerberos absent).
+- Audio (browser input/output selection, real mic/loopback active; audible
+  routing, physical unplug and app-level virtual devices absent).
+- WebRTC (LAN VP8 frames; TURN credentials implemented, no real TURN/TLS/WAN).
+- Multi-monitor (unit/API/protocol only; one physical display on this host).
+- Branding/custom domain (branding + PUBLIC_ORIGIN; no per-tenant host/TLS
+  automation).
 - Defender/firewall (read-only/lab; no production enforcement).
 - Updater (real MSI apply/service restart/rollback not wired).
 

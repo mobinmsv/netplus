@@ -1,0 +1,61 @@
+{
+  "baseUrl": "https://192.168.1.74:8443",
+  "secureContext": true,
+  "devices": {
+    "inputs": [
+      {
+        "value": "default",
+        "label": "Default - Microphone (High Definition Audio Device)"
+      },
+      {
+        "value": "communications",
+        "label": "Communications - Virtual Mic (Virtual Mic for AudioRelay)"
+      },
+      {
+        "value": "eb0d9746e92b0941f4b5d27130d7a83cd33874f110b4ab54f82fc7cf5ae283b7",
+        "label": "Microphone (High Definition Audio Device)"
+      },
+      {
+        "value": "2232b4bf1ea5ea46ade182ff85f273e1ced177b26028ea1de6d978bdbd06e86b",
+        "label": "Virtual Mic (Virtual Mic for AudioRelay)"
+      }
+    ],
+    "outputs": [
+      {
+        "value": "default",
+        "label": "Default - Speakers (High Definition Audio Device)"
+      },
+      {
+        "value": "communications",
+        "label": "Communications - Speakers (High Definition Audio Device)"
+      },
+      {
+        "value": "6b00e665a2a9bc521da03af29c8f5f4b694cde9a7b32ef1f9e0dc903e60aab3c",
+        "label": "Speakers (High Definition Audio Device)"
+      },
+      {
+        "value": "9974eade1376a551671c432cd23107d84980bc249973a72d2145b48a3e5657c5",
+        "label": "Virtual Speakers (Virtual Speakers for AudioRelay)"
+      }
+    ]
+  },
+  "selectedInput": "eb0d9746e92b0941f4b5d27130d7a83cd33874f110b4ab54f82fc7cf5ae283b7",
+  "selectedOutput": "6b00e665a2a9bc521da03af29c8f5f4b694cde9a7b32ef1f9e0dc903e60aab3c",
+  "audioState": "active",
+  "micState": "active",
+  "mic": {
+    "chunks": 35,
+    "peakRms": 137.01847,
+    "windowMs": 3261,
+    "chunksPerSecond": 10.43
+  },
+  "fakeAudioFile": null,
+  "errors": [],
+  "host": {
+    "platform": "win32",
+    "release": "10.0.22000",
+    "arch": "x64",
+    "cpu": "Intel(R) Core(TM) i5-3360M CPU @ 2.80GHz"
+  },
+  "note": "Real Chromium microphone device + real Windows WASAPI loopback/render helpers. Silent input is reported as RMS 0; not an acoustic measurement."
+}

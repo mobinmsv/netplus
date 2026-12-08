@@ -48,6 +48,8 @@ remains blocked.
 
 ## Browser feature requirements
 - WebSocket, Canvas 2D, `createImageBitmap`, Pointer Events, `ArrayBuffer`, `navigator.clipboard` (clipboard requires permission/secure context).
+- Microphone capture and `enumerateDevices` labels require a secure context (HTTPS). Audio playback alone works over HTTP via a ScriptProcessorNode fallback.
+- AudioWorklet is secure-context-only in Chromium; the worklet module is same-origin (`/audio-worklets.js`) to satisfy `script-src 'self'`.
 - PWA requires HTTPS/service worker for install; offline shell only.
 - No Electron/native install needed for core portal/session.
 
@@ -93,10 +95,14 @@ remains blocked.
 | Firefox / Safari / iOS | Not run in this pass | NOT TESTED |
 | 1280×800 desktop | desktop-shell E2E 9/9 | VERIFIED |
 | 390×844 mobile | mobile/QR E2E 3/3 simulated; no physical phone | PARTIAL |
-| LAN HTTP | JPEG transport; H.264 unavailable (no WebCodecs) | VERIFIED fallback |
-| LAN HTTPS | H.264/WebCodecs real session; self-signed demo cert | VERIFIED |
+| LAN HTTP | JPEG transport; H.264 unavailable (no WebCodecs); audio playback works via ScriptProcessor; microphone unavailable | VERIFIED fallback |
+| LAN HTTPS | H.264/WebCodecs real session; audio playback and real microphone device capture active; self-signed demo cert | VERIFIED |
+| Audio devices | Chrome input/output selection; real mic RMS 137, tone RMS 5,792; device loss path not physically tested | PARTIAL/VERIFIED |
+| Print to PDF | Real disposable host smoke produced a 6,738-byte PDF; no app print dialog/virtual driver | PARTIAL |
+| Multi-monitor | Unit/API/protocol 11 tests; this host has one display | PARTIAL; real multi-display BLOCKED |
+| Drive redirection | No virtual drive/WebDAV/SMB/Open-Save path | BLOCKED |
 | Slow proxy (:8082) | Existing slow-proxy demo path; not re-benchmarked in this pass | PARTIAL |
-| WAN / TURN / RDP | No licensed RDS/guacd/TURN path | BLOCKED |
+| WAN / TURN / RDP | TURN credential code + deployment doc; no public TURN/TLS/WAN run; no licensed RDS/guacd | BLOCKED |
 
 No universal browser, OS, screen-size or WAN compatibility is claimed.
 

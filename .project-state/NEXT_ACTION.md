@@ -1,3 +1,9 @@
+## Next executable — Phase 5 gate (2026-12-09)
+
+- Phase 5 gate is NOT PASSED. Do not claim full media/device parity, app-level microphone/webcam, drive redirection, physical multi-monitor or TURN/WAN.
+- First close Gate B/Phase 2 and the S5 blockers: signed virtual devices + camera, drive/WebDAV design, public coturn/TLS/WAN, multi-display/DPI lab.
+- Then rerun the full media matrix and update the matrix/report. S5.1 audio device selection and S5.7 branding/roles are usable slices with documented limits.
+
 # Next executable action
 
 ## Next executable — close Gate B, then HA/RDS (2026-12-09)

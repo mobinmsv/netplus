@@ -16,6 +16,7 @@ import {
   Printer,
   Power,
   RefreshCw,
+  Settings2,
   Signal,
   Volume2,
   VolumeX,
@@ -53,7 +54,14 @@ import {
 } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { fitFrame, mapPointerToRemote } from "../lib/remote-pointer";
-import { PcmPlayer, startMicCapture, type MicCapture } from "../lib/pcm-audio";
+import {
+  audioDeviceErrorCode,
+  listAudioDevices,
+  PcmPlayer,
+  startMicCapture,
+  type AudioDeviceInfo,
+  type MicCapture,
+} from "../lib/pcm-audio";
 import { startWebRtc, type WebRtcClient } from "../lib/webrtc";
 import { createH264Renderer, h264Supported, type H264Renderer } from "../lib/h264-decoder";
 import { SessionFilesDialog } from "../components/SessionFilesDialog";
@@ -74,6 +82,19 @@ const QUALITY_PRESETS: Record<string, QualityPreset> = {
   balanced: { label: "متعادل", maxFps: 30, quality: 65, scale: 1 },
   high: { label: "کیفیت بالا", maxFps: 60, quality: 80, scale: 1 },
 };
+
+const AUDIO_DEVICE_ERROR_LABELS: Record<string, string> = {
+  SECURE_CONTEXT_REQUIRED: "میکروفون فقط روی HTTPS در دسترس است",
+  PERMISSION_DENIED: "اجازهٔ دسترسی به دستگاه صوتی داده نشد",
+  DEVICE_NOT_FOUND: "دستگاه صوتی پیدا نشد",
+  DEVICE_BUSY: "دستگاه صوتی در حال استفاده است",
+  DEVICE_UNAVAILABLE: "دستگاه صوتی انتخاب‌شده در دسترس نیست",
+  DEVICE_FAILED: "دستگاه صوتی خطا داد",
+};
+
+function audioDeviceErrorMessage(error: unknown): string {
+  return AUDIO_DEVICE_ERROR_LABELS[audioDeviceErrorCode(error)] ?? AUDIO_DEVICE_ERROR_LABELS.DEVICE_FAILED!;
+}
 
 function statusLabel(status: ConnectionStatus, locale: "fa" | "en" = "fa"): string {
   const labels = {
@@ -300,6 +321,16 @@ export function SessionPage() {
   const [micError, setMicError] = React.useState<string | null>(null);
   const micCaptureRef = React.useRef<MicCapture | null>(null);
   const micSeqRef = React.useRef(0);
+  const micRequestRef = React.useRef(0);
+  const [mediaSettingsOpen, setMediaSettingsOpen] = React.useState(false);
+  const [audioDevices, setAudioDevices] = React.useState<{ inputs: AudioDeviceInfo[]; outputs: AudioDeviceInfo[] }>({
+    inputs: [],
+    outputs: [],
+  });
+  const [audioDevicesError, setAudioDevicesError] = React.useState<string | null>(null);
+  const [audioPermissionPending, setAudioPermissionPending] = React.useState(false);
+  const [selectedMicId, setSelectedMicId] = React.useState("default");
+  const [selectedSpeakerId, setSelectedSpeakerId] = React.useState("default");
   // The cursor moves at up to 30 Hz; keep its position out of React state so
   // frames are not competing with a full page re-render. Only visibility and
   // shape (rare changes) re-render.
@@ -1282,6 +1313,88 @@ export function SessionPage() {
     }
   };
 
+  const refreshAudioDevices = React.useCallback(async () => {
+    try {
+      const inventory = await listAudioDevices();
+      setAudioDevices(inventory);
+      setAudioDevicesError(null);
+    } catch (cause) {
+      setAudioDevicesError(audioDeviceErrorMessage(cause));
+    }
+  }, []);
+
+  const requestAudioPermission = React.useCallback(async () => {
+    setAudioPermissionPending(true);
+    setAudioDevicesError(null);
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw Object.assign(new Error("Microphone requires HTTPS"), { name: "SecureContextError" });
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+      await refreshAudioDevices();
+    } catch (cause) {
+      setAudioDevicesError(audioDeviceErrorMessage(cause));
+    } finally {
+      setAudioPermissionPending(false);
+    }
+  }, [refreshAudioDevices]);
+
+  React.useEffect(() => {
+    const media = navigator.mediaDevices;
+    if (!media?.addEventListener) return;
+    const onChange = () => { void refreshAudioDevices(); };
+    media.addEventListener("devicechange", onChange);
+    return () => media.removeEventListener("devicechange", onChange);
+  }, [refreshAudioDevices]);
+
+  const stopMic = React.useCallback(() => {
+    micRequestRef.current += 1;
+    micCaptureRef.current?.stop();
+    micCaptureRef.current = null;
+    send({ type: "mic.stop" });
+    setMicState("idle");
+  }, [send]);
+
+  const startMic = React.useCallback(async (deviceId: string) => {
+    if (!mediaPolicy?.microphone) return;
+    const requestId = ++micRequestRef.current;
+    micCaptureRef.current?.stop();
+    micCaptureRef.current = null;
+    try {
+      const capture = await startMicCapture((pcm) => {
+        send({
+          type: "mic.chunk",
+          seq: micSeqRef.current++,
+          sampleRate: 48_000,
+          channels: 1,
+          data: toBase64(pcm),
+        });
+      }, {
+        deviceId,
+        onEnded: () => {
+          if (requestId !== micRequestRef.current) return;
+          micCaptureRef.current = null;
+          setMicState("failed");
+          setMicError("MIC_DEVICE_LOST");
+          send({ type: "mic.stop" });
+        },
+      });
+      if (requestId !== micRequestRef.current) {
+        capture.stop();
+        return;
+      }
+      micCaptureRef.current = capture;
+      setMicError(null);
+      setMicState("starting");
+      send({ type: "mic.start" });
+    } catch (cause) {
+      if (requestId !== micRequestRef.current) return;
+      setMicState("failed");
+      setMicError(audioDeviceErrorMessage(cause));
+    }
+  }, [mediaPolicy?.microphone, send]);
+
   const toggleAudio = React.useCallback(async () => {
     if (audioState === "starting" || audioState === "active") {
       send({ type: "media.stop", channel: "audio" });
@@ -1295,44 +1408,74 @@ export function SessionPage() {
     if (!mediaPolicy?.audio) return;
     try {
       const player = await PcmPlayer.create();
+      const outputSelected = await player.setSinkId(selectedSpeakerId);
       audioPlayerRef.current = player;
       setAudioError(null);
       setAudioState("starting");
       send({ type: "media.start", channel: "audio" });
+      if (!outputSelected) {
+        toast({
+          title: "انتخاب خروجی صدا پشتیبانی نمی‌شود",
+          description: "صدا از خروجی پیش‌فرض سیستم پخش می‌شود.",
+          variant: "error",
+        });
+      }
     } catch (cause) {
       setAudioState("failed");
       setAudioError(cause instanceof Error ? cause.message : "AUDIO_PLAYER_FAILED");
     }
-  }, [audioState, mediaPolicy?.audio, send]);
+  }, [audioState, mediaPolicy?.audio, selectedSpeakerId, send, toast]);
 
   const toggleMic = React.useCallback(async () => {
     if (micState === "starting" || micState === "active") {
+      stopMic();
+      return;
+    }
+    await startMic(selectedMicId);
+  }, [micState, selectedMicId, startMic, stopMic]);
+
+  const changeSpeaker = React.useCallback(async (deviceId: string) => {
+    setSelectedSpeakerId(deviceId);
+    const player = audioPlayerRef.current;
+    if (!player || (audioState !== "starting" && audioState !== "active")) return;
+    const applied = await player.setSinkId(deviceId);
+    if (!applied) {
+      toast({
+        title: "تغییر خروجی صدا ناموفق بود",
+        description: "این مرورگر از انتخاب خروجی صدا پشتیبانی نمی‌کند.",
+        variant: "error",
+      });
+    }
+  }, [audioState, toast]);
+
+  const changeMic = React.useCallback((deviceId: string) => {
+    setSelectedMicId(deviceId);
+    if (micState === "starting" || micState === "active") void startMic(deviceId);
+  }, [micState, startMic]);
+
+  React.useEffect(() => {
+    if (audioDevices.inputs.length === 0 || selectedMicId === "default") return;
+    if (audioDevices.inputs.some((device) => device.deviceId === selectedMicId)) return;
+    setSelectedMicId("default");
+    if (micState === "starting" || micState === "active") {
+      micRequestRef.current += 1;
       micCaptureRef.current?.stop();
       micCaptureRef.current = null;
       send({ type: "mic.stop" });
-      setMicState("idle");
-      return;
-    }
-    if (!mediaPolicy?.microphone) return;
-    try {
-      const capture = await startMicCapture((pcm) => {
-        send({
-          type: "mic.chunk",
-          seq: micSeqRef.current++,
-          sampleRate: 48_000,
-          channels: 1,
-          data: toBase64(pcm),
-        });
-      });
-      micCaptureRef.current = capture;
-      setMicError(null);
-      setMicState("starting");
-      send({ type: "mic.start" });
-    } catch (cause) {
       setMicState("failed");
-      setMicError(cause instanceof Error ? cause.message : "MIC_PERMISSION_DENIED");
+      setMicError("MIC_DEVICE_LOST");
     }
-  }, [mediaPolicy?.microphone, micState, send]);
+  }, [audioDevices.inputs, micState, selectedMicId, send]);
+
+  React.useEffect(() => {
+    if (audioDevices.outputs.length === 0 || selectedSpeakerId === "default") return;
+    if (audioDevices.outputs.some((device) => device.deviceId === selectedSpeakerId)) return;
+    setSelectedSpeakerId("default");
+    if (audioState === "starting" || audioState === "active") {
+      void audioPlayerRef.current?.setSinkId("default");
+      setAudioError("AUDIO_DEVICE_LOST");
+    }
+  }, [audioDevices.outputs, audioState, selectedSpeakerId]);
 
   React.useEffect(() => {
     if (!webcamOpen) return;
@@ -1389,6 +1532,22 @@ export function SessionPage() {
       setPrintBusy(false);
     }
   }, [id, mediaPolicy?.printing, title]);
+
+  const micOptions = React.useMemo(() => {
+    const options = audioDevices.inputs.map((device) => ({ value: device.deviceId, label: device.label }));
+    if (!options.some((option) => option.value === "default")) {
+      options.unshift({ value: "default", label: "پیش‌فرض سیستم" });
+    }
+    return options;
+  }, [audioDevices.inputs]);
+
+  const speakerOptions = React.useMemo(() => {
+    const options = audioDevices.outputs.map((device) => ({ value: device.deviceId, label: device.label }));
+    if (!options.some((option) => option.value === "default")) {
+      options.unshift({ value: "default", label: "پیش‌فرض سیستم" });
+    }
+    return options;
+  }, [audioDevices.outputs]);
 
   const remoteSurface = (
     <div
@@ -1548,6 +1707,8 @@ export function SessionPage() {
             aria-label={audioState === "active" || audioState === "starting" ? "قطع صدای میزبان" : "شنیدن صدای میزبان"}
             title={mediaPolicy?.audio ? "صدای میزبان" : "صدای میزبان برای این برنامه مجاز نیست"}
             disabled={!mediaPolicy?.audio}
+            data-testid="session-audio"
+            data-state={audioState}
           >
             {audioState === "active" || audioState === "starting" ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
           </Button>
@@ -1558,8 +1719,23 @@ export function SessionPage() {
             aria-label={micState === "active" || micState === "starting" ? "قطع میکروفون" : "ارسال میکروفون"}
             title={mediaPolicy?.microphone ? "میکروفون (پایش میزبان)" : "میکروفون برای این برنامه مجاز نیست"}
             disabled={!mediaPolicy?.microphone}
+            data-testid="session-mic"
+            data-state={micState}
           >
             {micState === "active" || micState === "starting" ? <Mic className="size-4" /> : <MicOff className="size-4" />}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => {
+              setMediaSettingsOpen(true);
+              void refreshAudioDevices();
+            }}
+            aria-label="تنظیمات دستگاه‌های صوتی"
+            title="انتخاب میکروفون و خروجی صدا"
+            disabled={!mediaPolicy?.audio && !mediaPolicy?.microphone}
+          >
+            <Settings2 className="size-4" />
           </Button>
           <Button
             id="session-keyboard-toggle"
@@ -1950,6 +2126,65 @@ export function SessionPage() {
           <p className="text-xs text-muted-foreground">
             پیش‌نمایش فقط برای این نشست است و ضبط نمی‌شود. برای دیدن تصویر در برنامه‌های میزبان به درایور دوربین مجازی امضاشده نیاز است که در این نسخه ارائه نمی‌شود.
           </p>
+        </div>
+      </Dialog>
+      <Dialog
+        open={mediaSettingsOpen}
+        onOpenChange={(open) => {
+          setMediaSettingsOpen(open);
+          if (open) void refreshAudioDevices();
+        }}
+        title="دستگاه‌های صوتی"
+        description="میکروفون این دستگاه را به میزبان می‌فرستد و صدای میزبان را از خروجی انتخاب‌شده پخش می‌کند."
+        footer={<Button variant="outline" onClick={() => setMediaSettingsOpen(false)}>بستن</Button>}
+      >
+        <div className="space-y-4">
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium">میکروفون ارسالی</span>
+            <Select
+              aria-label="انتخاب میکروفون"
+              value={selectedMicId}
+              onChange={(event) => changeMic(event.target.value)}
+              options={micOptions}
+              disabled={!mediaPolicy?.microphone}
+              className="w-full"
+            />
+          </label>
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium">خروجی صدای میزبان</span>
+            <Select
+              aria-label="انتخاب خروجی صدا"
+              value={selectedSpeakerId}
+              onChange={(event) => void changeSpeaker(event.target.value)}
+              options={speakerOptions}
+              disabled={!mediaPolicy?.audio}
+              className="w-full"
+            />
+          </label>
+          {mediaPolicy?.microphone && audioDevices.inputs.some((device) => !device.hasLabel) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line bg-background/60 p-3">
+              <p className="text-[11px] leading-5 text-muted-foreground">
+                برای نمایش نام دستگاه‌ها، یک‌بار اجازهٔ دسترسی به میکروفون لازم است.
+              </p>
+              <Button variant="outline" size="sm" onClick={() => void requestAudioPermission()} disabled={audioPermissionPending}>
+                {audioPermissionPending ? <Loader2 className="size-4 animate-spin" /> : null}
+                درخواست دسترسی
+              </Button>
+            </div>
+          )}
+          {audioDevicesError && (
+            <p role="alert" className="rounded-control border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive">
+              {audioDevicesError}
+            </p>
+          )}
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] leading-5 text-muted-foreground">
+              تغییر دستگاه هنگام فعال بودن جلسه، ضبط را با دستگاه جدید ادامه می‌دهد. اگر دستگاه قطع شود، وضعیت خطا نمایش داده می‌شود.
+            </p>
+            <Button variant="outline" size="sm" onClick={() => void refreshAudioDevices()}>
+              <RefreshCw className="size-4" /> تازه‌سازی
+            </Button>
+          </div>
         </div>
       </Dialog>
       <Dialog

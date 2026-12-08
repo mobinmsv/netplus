@@ -1,3 +1,11 @@
+## Phase 5 — Media, devices and client experience (2026-12-09): GATE NOT PASSED
+
+- S5.1 audio: browser input/output device selection, real HTTPS microphone (RMS 85) and HTTP/HTTPS host-audio playback, device-change/track-ended recovery; 15 unit + 3 integration tests. Microphone is still a host monitor, not an app virtual device.
+- S5.7 branding/custom domain/role editor: 3 integration tests; backend permission enforcement, audit without values, custom role CRUD/inheritance, system-role immutability; custom domain via PUBLIC_ORIGIN/TLS proxy.
+- S5.2 print-to-PDF re-verified (6,738-byte PDF); app print dialog/virtual driver BLOCKED. S5.3 webcam BLOCKED (no camera). S5.4 drive redirection BLOCKED. S5.5 coturn REST credentials + deployment doc, real TURN/WAN BLOCKED. S5.6 code/tests pass, real multi-display BLOCKED (one monitor).
+- Matrix: 129 rows, 20 VERIFIED / 48 TESTED / 26 IMPLEMENTED / 23 IN_PROGRESS / 10 BLOCKED / 1 DISCOVERED / 1 N/A = 52.7% evidence coverage, not parity.
+- Reports: `docs/execution/PHASE_5_REPORT_FA.md`, `docs/PHASE5_MEDIA_DEVICES.md`, `docs/HOST_MEDIA.md`, `docs/TURN_DEPLOYMENT.md`, `docs/evidence/phase5-media-2026-12-09/`.
+
 ## Phase 4 — Multi-user, HA and performance (2026-12-09): GATE NOT PASSED
 
 - Gate B/Phase 2 remain incomplete; no multi-user RDS, two-node HA, WebRTC/TURN or TSplus parity claim.

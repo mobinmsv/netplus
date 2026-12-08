@@ -1,0 +1,55 @@
+{
+  "ok": true,
+  "apiUrl": "http://127.0.0.1:61219",
+  "mode": "admin-fixture",
+  "sessionId": "891f9bfd-d378-44bf-907c-ea2cfe23e063",
+  "applicationId": "b93fb647-da14-4014-ac42-2fef2986dab7",
+  "hostId": "6400c233-e5c9-43e2-af75-6ac255296d4c",
+  "rootPid": 18132,
+  "harnessChildPid": 4608,
+  "treePids": [
+    18132,
+    4608,
+    15936
+  ],
+  "firstFrame": {
+    "seq": 0,
+    "width": 410,
+    "height": 200,
+    "bytes": 5611,
+    "sha256": "bca7ec77f7b2778b4a2409f5f80a03e57b8944b3b6769dbdd401a12d0afc910f"
+  },
+  "postInputFrame": {
+    "seq": 4,
+    "sha256": "b1e4671ef223f1d518f6131ba33145dcdc140a5a15567460657b833b32096cb2"
+  },
+  "input": {
+    "kind": "click+key",
+    "x": 0.5,
+    "y": 0.5,
+    "key": "Enter",
+    "sentinel": true,
+    "effectAsserted": false
+  },
+  "print": {
+    "pdf": "print.pdf"
+  },
+  "checks": [
+    "enrolled smoke host 6400c233-e5c9-43e2-af75-6ac255296d4c",
+    "agent process 10852 authenticated",
+    "media flag=false stored webcam=false",
+    "created disposable app b93fb647-da14-4014-ac42-2fef2986dab7 and user b4c9c392-eac0-4b6e-afc8-e354d4800adf",
+    "session 891f9bfd-d378-44bf-907c-ea2cfe23e063 requested",
+    "print PDF bytes=6738",
+    "real process tree root pid=18132",
+    "harness child pid=4608 is alive",
+    "agent survived null quality/event payloads",
+    "sent mouse click (0.5,0.5) and key Enter",
+    "input sentinel file written by the real application",
+    "captured frame seq=0 410x200 5611B",
+    "post-input frame seq=4 sha256=b1e4671ef223",
+    "session terminated through the real API",
+    "process tree reaped (18132,4608,15936)"
+  ],
+  "finishedAt": "2026-12-08T22:06:27.748Z"
+}
