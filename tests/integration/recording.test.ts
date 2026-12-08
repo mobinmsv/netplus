@@ -79,6 +79,16 @@ describe("authorized session recording", () => {
     expect(frames.frames[0]!.url).toContain(`/admin/sessions/${recordedSession}/recordings/`);
     expect(frames.frames[0]!.bytes).toBeGreaterThan(0);
 
+    // Recording stores browser-viewable stills, not an H.264 inter-frame
+    // stream. A client asking for H.264 while recording is on must not create a
+    // corrupt .jpg entry (the browser normally keeps JPEG in this policy).
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    const beforeH264 = await admin.get<{ frames: unknown[] }>(`/api/v1/admin/sessions/${recordedSession}/recordings`);
+    agent.sendH264Frame(recordedSession, 3);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const afterH264 = await admin.get<{ frames: unknown[] }>(`/api/v1/admin/sessions/${recordedSession}/recordings`);
+    expect(afterH264.data.frames.length).toBe(beforeH264.data.frames.length);
+
     const image = await fetch(`${server.baseUrl}${frames.frames[0]!.url}`, {
       headers: { cookie: [admin.cookie, admin.csrfCookie].filter(Boolean).join("; ") },
     });

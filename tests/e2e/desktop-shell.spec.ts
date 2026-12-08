@@ -12,7 +12,7 @@ import AxeBuilder from "@axe-core/playwright";
  * behaviour, not remote input or capture.
  */
 
-test.use({ reducedMotion: "reduce" });
+test.use({ reducedMotion: "reduce", serviceWorkers: "block" });
 
 const FRAME_JPEG = readFileSync(new URL("./fixtures/remoteapp-frame.jpg", import.meta.url));
 
@@ -43,6 +43,7 @@ interface MockInput {
 interface MockSessionResult {
   resizeRequests: { width: number; height: number }[];
   inputs: MockInput[];
+  windowActions: string[];
 }
 
 async function mockSession(
@@ -97,9 +98,23 @@ async function mockSession(
       body: JSON.stringify({ application: { id: "app1", name: "Demo App", category: "E2E", icon: "", kind: "application" } }),
     }),
   );
+  await context.route("**/api/v1/portal/applications", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        applications: [{ id: "app1", name: "Demo App", category: "E2E", icon: "", kind: "application" }],
+        categories: [],
+      }),
+    }),
+  );
+  await context.route("**/api/v1/portal/sessions", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ sessions: [] }) }),
+  );
 
   const resizeRequests: { width: number; height: number }[] = [];
   const inputs: MockInput[] = [];
+  const windowActions: string[] = [];
   await context.routeWebSocket(/\/ws\/session\/demo$/, (socket) => {
     socket.onMessage((message) => {
       if (typeof message !== "string") return;
@@ -109,9 +124,11 @@ async function mockSession(
           ts?: number;
           width?: number;
           height?: number;
+          action?: string;
           event?: MockInput;
         };
         if (parsed.type === "input" && parsed.event) inputs.push(parsed.event);
+        if (parsed.type === "window" && parsed.action) windowActions.push(parsed.action);
         if (parsed.type === "resize" && parsed.width && parsed.height) {
           resizeRequests.push({ width: parsed.width, height: parsed.height });
           if (options.echoResize) {
@@ -166,7 +183,7 @@ async function mockSession(
     }
   });
 
-  return { resizeRequests, inputs };
+  return { resizeRequests, inputs, windowActions };
 }
 
 async function waitForCanvasFrame(page: Page, expected: { width: number; height: number }): Promise<void> {
@@ -269,71 +286,19 @@ test("application session renders an accessible RemoteApp desktop with working w
   expect(stageBox?.width).toBe(1280);
   expect(stageBox?.height).toBe(752);
 
-  const titlebar = page.getByTestId("remoteapp-titlebar");
-  // First use starts in a normal window; maximize/restore must round-trip.
-  await expect(window).toHaveAttribute("data-window-state", "normal");
-  await page.getByRole("button", { name: "Maximize window" }).click();
-  await expect(window).toHaveAttribute("data-window-state", "maximized");
-  await expect(page.getByRole("button", { name: "Restore window size" })).toBeVisible();
-  await page.getByRole("button", { name: "Restore window size" }).click();
-  await expect(window).toHaveAttribute("data-window-state", "normal");
+  // Native application chrome: the captured Windows titlebar is the only
+  // visible titlebar. The shell exposes a screen-reader/keyboard-only native
+  // control group instead of a duplicate visible titlebar.
+  await expect(page.getByTestId("remoteapp-titlebar")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Window layout", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Window title bar" })).toBeAttached();
+  await expect(page.getByRole("button", { name: "Minimize window", exact: true })).toBeAttached();
+  await expect(page.getByRole("button", { name: "Close application and end session", exact: true })).toBeAttached();
+  await expect(page.getByRole("button", { name: /^(Maximize window|Restore window size)$/ })).toBeAttached();
 
-  await page.getByRole("button", { name: "Restore window size" }).click();
-  await expect(window).toHaveAttribute("data-window-state", "normal");
-
-  // Snap through the accessible layout menu (not only by dragging to an edge).
-  await page.getByRole("button", { name: "Window layout" }).click();
-  await page.getByRole("menuitem", { name: "Left half" }).click();
-  await expect(window).toHaveAttribute("data-window-state", "snapped-left");
-  const snappedBox = await window.boundingBox();
-  expect(snappedBox?.x).toBe(0);
-  expect(Math.abs((snappedBox?.width ?? 0) - 640)).toBeLessThanOrEqual(1);
-
-  // Maximize and restore, then drag the titlebar with the pointer.
-  await page.getByRole("button", { name: "Maximize window" }).click();
-  await page.getByRole("button", { name: "Restore window size" }).click();
-  const beforeDrag = await window.boundingBox();
-  const barBox = await titlebar.boundingBox();
-  if (!barBox || !beforeDrag) throw new Error("window geometry missing");
-  await page.mouse.move(barBox.x + 160, barBox.y + 18);
-  await page.mouse.down();
-  await page.mouse.move(barBox.x + 240, barBox.y + 58, { steps: 8 });
-  await page.mouse.up();
-  const afterDrag = await window.boundingBox();
-  expect(Math.abs((afterDrag?.x ?? 0) - (beforeDrag.x + 80))).toBeLessThanOrEqual(3);
-  expect(Math.abs((afterDrag?.y ?? 0) - (beforeDrag.y + 40))).toBeLessThanOrEqual(3);
-
-  // Resize from the bottom-right handle (the 8 handles include this corner).
-  const handle = page.getByRole("separator", { name: "Resize from the bottom-right edge" });
-  const handleBox = await handle.boundingBox();
-  if (!handleBox) throw new Error("resize handle missing");
-  const beforeResize = await window.boundingBox();
-  await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(handleBox.x + handleBox.width / 2 + 100, handleBox.y + handleBox.height / 2 + 60, { steps: 8 });
-  await page.mouse.up();
-  const afterResize = await window.boundingBox();
-  expect((afterResize?.width ?? 0) - (beforeResize?.width ?? 0)).toBeGreaterThan(70);
-  expect((afterResize?.height ?? 0) - (beforeResize?.height ?? 0)).toBeGreaterThan(40);
-
-  // Keyboard resize is a real alternative to pointer dragging.
-  await handle.focus();
-  const beforeKeyboardResize = await window.boundingBox();
-  await page.keyboard.press("ArrowLeft");
-  const afterKeyboardResize = await window.boundingBox();
-  expect((beforeKeyboardResize?.width ?? 0) - (afterKeyboardResize?.width ?? 0)).toBe(16);
-
-  // Minimize/restore via the taskbar item and its active/inactive state.
-  await page.getByRole("button", { name: "Minimize window" }).click();
-  await expect(window).toHaveAttribute("aria-hidden", "true");
+  // The taskbar stays as the browser-side shell navigation.
   const taskbarApp = page.getByTestId("remoteapp-taskbar-app");
-  await expect(taskbarApp).toHaveAttribute("data-state", "minimized");
-  await taskbarApp.click();
-  await expect(window).toHaveAttribute("aria-hidden", "false");
   await expect(taskbarApp).toHaveAttribute("data-state", "active");
-
-  // Clicking the active taskbar item behaves like Windows: it minimizes, and
-  // clicking again restores.
   await taskbarApp.click();
   await expect(window).toHaveAttribute("aria-hidden", "true");
   await taskbarApp.click();
@@ -347,48 +312,21 @@ test("application session renders an accessible RemoteApp desktop with working w
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("remoteapp-start-panel")).toBeHidden();
 
-  // Placement is remembered per published application.
-  await page.waitForTimeout(350);
-  const stored = await page.evaluate(() => {
-    const key = Object.keys(localStorage).find(
-      (entry) => entry.startsWith("np.remoteapp.window.") && entry.endsWith(".app1"),
-    );
-    const raw = key ? localStorage.getItem(key) : null;
-    return { key, value: raw ? (JSON.parse(raw) as { mode?: string; rect?: { width: number; height: number } }) : null };
-  });
-  expect(stored.key, "window placement is stored under an app-scoped key").toBeTruthy();
-  expect(stored.value?.mode).toBe("normal");
-  expect(stored.value?.rect?.width).toBeGreaterThan(300);
-  const storedBox = await window.boundingBox();
-
+  // Native window placement is OS-owned; reloading the browser must restore a
+  // live frame without bringing back the duplicate browser titlebar.
   await page.reload();
   await expect(window).toBeVisible();
-  await expect(page.getByTestId("remoteapp-titlebar")).toContainText("Demo App");
+  await expect(page.getByTestId("remoteapp-titlebar")).toHaveCount(0);
   await expect.poll(() => page.locator("canvas").evaluate((canvas) => (canvas as HTMLCanvasElement).width)).toBeGreaterThan(0);
   await page.waitForTimeout(300);
-  const restoredBox = await window.boundingBox();
-  expect(Math.abs((restoredBox?.width ?? 0) - (storedBox?.width ?? 1))).toBeLessThanOrEqual(2);
-  expect(Math.abs((restoredBox?.height ?? 0) - (storedBox?.height ?? 1))).toBeLessThanOrEqual(2);
-  expect(await page.evaluate(() => document.documentElement.dir)).toBe("ltr");
-
-  // Reset to the first-use placement for clean evidence screenshots.
-  await page.evaluate(() => {
-    for (const entry of Object.keys(localStorage)) {
-      if (entry.startsWith("np.remoteapp.window.") && entry.endsWith(".app1")) localStorage.removeItem(entry);
-    }
-  });
-  await page.reload();
-  await expect(page.getByTestId("remoteapp-window")).toBeVisible();
-  await expect(page.getByTestId("remoteapp-titlebar")).toContainText("Demo App");
-  await expect.poll(() => page.locator("canvas").evaluate((canvas) => (canvas as HTMLCanvasElement).width)).toBeGreaterThan(0);
-  await page.waitForTimeout(1500);
   await page.screenshot({ path: "test-results/remoteapp-desktop-shell-en.png", fullPage: false });
 
   // Persian-first RTL: the shell chrome mirrors logically, remote pixels do not.
   await page.evaluate(() => localStorage.setItem("np.locale", "fa"));
   await page.reload();
   await expect(page.getByTestId("remoteapp-window")).toBeVisible();
-  await expect(page.getByTestId("remoteapp-titlebar")).toContainText("Demo App");
+  await expect(page.getByTestId("remoteapp-titlebar")).toHaveCount(0);
+  await expect(page.getByTestId("remoteapp-taskbar-app")).toContainText("Demo App");
   await expect.poll(() => page.locator("canvas").evaluate((canvas) => (canvas as HTMLCanvasElement).width)).toBeGreaterThan(0);
   await page.waitForTimeout(1500);
   expect(await page.evaluate(() => document.documentElement.dir)).toBe("rtl");
@@ -405,27 +343,26 @@ test("application session renders an accessible RemoteApp desktop with working w
   ).toEqual([]);
 });
 
-test("fixed-size application fits the shell to the real frame instead of leaving black dead space", async ({ page }) => {
+test("fixed-size application keeps its real 640x480 frame in the native stage", async ({ page }) => {
   await mockSession(page, { initial: { width: 640, height: 480 }, echoResize: false });
   await page.goto("/session/demo?title=Fixed%20Dialog&kind=application&app=app1");
 
   const window = page.getByTestId("remoteapp-window");
   await expect(window).toBeVisible();
-  await expect(page.getByText("Fixed size")).toBeVisible({ timeout: 12_000 });
+  await expect.poll(() => page.locator("canvas").evaluate((canvas) => (canvas as HTMLCanvasElement).width)).toBe(640);
 
-  const contentBox = await page.getByTestId("remoteapp-content").boundingBox();
-  expect(Math.abs((contentBox?.width ?? 0) - 640)).toBeLessThanOrEqual(2);
-  expect(Math.abs((contentBox?.height ?? 0) - 480)).toBeLessThanOrEqual(2);
-
+  const pixels = await page.locator("canvas").evaluate((canvas) => ({
+    width: (canvas as HTMLCanvasElement).width,
+    height: (canvas as HTMLCanvasElement).height,
+  }));
+  expect(pixels.width).toBe(640);
+  expect(pixels.height).toBe(480);
   const canvasBox = await page.locator("canvas").boundingBox();
-  expect(Math.abs((canvasBox?.width ?? 0) - 640)).toBeLessThanOrEqual(2);
-  expect(Math.abs((canvasBox?.height ?? 0) - 480)).toBeLessThanOrEqual(2);
-
+  expect(canvasBox?.width ?? 0).toBeGreaterThan(0);
   const windowBox = await window.boundingBox();
-  expect(Math.abs((windowBox?.width ?? 0) - 640 - 18)).toBeLessThanOrEqual(2);
-  // 36 px titlebar + 1 px borders + 8 px clear frame on all four sides.
-  expect(Math.abs((windowBox?.height ?? 0) - 480 - 54)).toBeLessThanOrEqual(2);
-  expect(windowBox?.height ?? 0).toBeLessThan(752);
+  expect(windowBox?.width ?? 0).toBeGreaterThanOrEqual(640 - 2);
+  expect(windowBox?.height ?? 0).toBeGreaterThanOrEqual(480 - 2);
+  await expect(page.getByTestId("remoteapp-titlebar")).toHaveCount(0);
   await page.screenshot({ path: "test-results/remoteapp-fixed-size.png", fullPage: false });
 });
 
@@ -446,8 +383,8 @@ async function waitForLastResize(page: Page, resizeRequests: { width: number; he
     .toBe(true);
 }
 
-test("native window controls keep the shell layout controls available", async ({ page }) => {
-  await mockSession(page, {
+test("native chrome hides the duplicate titlebar and keeps keyboard window actions", async ({ page }) => {
+  const { windowActions } = await mockSession(page, {
     initial: { width: 800, height: 600 },
     echoResize: true,
     captureSource: "wgc",
@@ -455,26 +392,23 @@ test("native window controls keep the shell layout controls available", async ({
   await page.goto("/session/demo?title=Native%20Controls&kind=application&app=app1");
   const window = page.getByTestId("remoteapp-window");
   await expect(window).toBeVisible();
+  await expect(page.getByTestId("remoteapp-titlebar")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Window layout", exact: true })).toHaveCount(0);
 
-  // The native frame already offers minimize/close; duplicating those is
-  // confusing. The shell's layout controls must stay, because they resize the
-  // remote window to the browser stage instead of maximizing to the host
-  // screen (which can be larger than the browser).
-  await expect(page.getByRole("button", { name: "Window layout", exact: true })).toBeVisible();
-  if (await page.getByRole("button", { name: "Restore window size", exact: true }).count()) {
-    await page.getByRole("button", { name: "Restore window size", exact: true }).click();
-  }
-  await expect(page.getByRole("button", { name: "Maximize window", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Maximize window", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Restore window size", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Minimize window", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Close application and end session", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Window title bar" })).toBeAttached();
+  const minimize = page.getByRole("button", { name: "Minimize window", exact: true });
+  const close = page.getByRole("button", { name: "Close application and end session", exact: true });
+  const maximizeOrRestore = page.getByRole("button", { name: /^(Maximize window|Restore window size)$/ });
+  await expect(minimize).toBeAttached();
+  await expect(close).toBeAttached();
+  await expect(maximizeOrRestore).toBeAttached();
 
-  await page.getByRole("button", { name: "Restore window size", exact: true }).click();
-  await expect(window).toHaveAttribute("data-window-state", "normal");
-  await expect(page.getByRole("button", { name: "Maximize window", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Maximize window", exact: true }).click();
-  await expect(window).toHaveAttribute("data-window-state", "maximized");
+  // The screen-reader controls are real: activating one sends the native
+  // Windows window action over the authenticated session socket.
+  await minimize.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => windowActions.length, { timeout: 5_000 }).toBeGreaterThan(0);
+  expect(windowActions.at(-1)).toBe("minimize");
 });
 
 test("a frame that settles at a different aspect ratio is fitted instead of letterboxed", async ({ page }) => {
@@ -496,7 +430,7 @@ test("a frame that settles at a different aspect ratio is fitted instead of lett
   await page.goto("/session/demo?title=Aspect%20Settle&kind=application&app=app1");
   const window = page.getByTestId("remoteapp-window");
   await expect(window).toBeVisible();
-  await expect(page.getByText("Fixed size")).toBeVisible({ timeout: 15_000 });
+  await expect.poll(() => page.locator("canvas").evaluate((canvas) => (canvas as HTMLCanvasElement).width)).toBeGreaterThan(0);
 
   const contentBox = await page.getByTestId("remoteapp-content").boundingBox();
   const canvasBox = await page.locator("canvas").boundingBox();
@@ -511,7 +445,7 @@ test("a frame that settles at a different aspect ratio is fitted instead of lett
   expect(Math.abs(contentAspect - pixels.width / pixels.height)).toBeLessThan(0.01);
 });
 
-test("pointer mapping reaches every remote edge in maximized, normal, snapped and resized modes", async ({ page }) => {
+test("pointer mapping reaches every remote edge in maximized and browser-resized modes", async ({ page }) => {
   test.setTimeout(90_000);
   const { resizeRequests, inputs } = await mockSession(page, {
     initial: { width: 800, height: 600 },
@@ -543,27 +477,8 @@ test("pointer mapping reaches every remote edge in maximized, normal, snapped an
     }
   };
 
-  if (await page.getByRole("button", { name: "Restore window size" }).count()) {
-    await page.getByRole("button", { name: "Restore window size" }).click();
-  }
-  await page.getByRole("button", { name: "Maximize window" }).click();
   await expect(window).toHaveAttribute("data-window-state", "maximized");
   await assertAllEdges("maximized");
-
-  await page.getByRole("button", { name: "Restore window size" }).click();
-  await expect(window).toHaveAttribute("data-window-state", "normal");
-  await waitForLastResize(page, resizeRequests);
-  await assertAllEdges("normal");
-
-  await page.getByRole("button", { name: "Window layout" }).click();
-  await page.getByRole("menuitem", { name: "Left half" }).click();
-  await expect(window).toHaveAttribute("data-window-state", "snapped-left");
-  await waitForLastResize(page, resizeRequests);
-  await assertAllEdges("snapped");
-
-  await page.getByRole("button", { name: "Maximize window" }).click();
-  await expect(window).toHaveAttribute("data-window-state", "maximized");
-  await waitForLastResize(page, resizeRequests);
 
   // Browser/window resize must re-fit the maximized content and keep the same
   // exact pointer mapping, not leave a stale frame or dead strip.

@@ -1729,7 +1729,7 @@ export function SessionPage() {
             frame={dimensions}
             captureScale={captureScale}
             onRemoteResize={requestRemoteResize}
-            nativeWindowControls
+            nativeWindowControls={kind === "application"}
             desktopApps={desktopApps.map((entry) => ({
               id: entry.id,
               name: entry.name,

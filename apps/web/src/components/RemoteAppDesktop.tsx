@@ -1412,6 +1412,22 @@ export function RemoteAppDesktop({
             </div>
           </div>
           )}
+          {nativeWindowControls && (
+            <div className="sr-only" role="group" aria-label={copy.titlebar} tabIndex={0}>
+              <button type="button" onClick={() => (onWindowAction ? onWindowAction("minimize") : minimizeWindow())}>
+                {copy.minimize}
+              </button>
+              <button
+                type="button"
+                onClick={() => (onWindowAction ? onWindowAction(remoteWindowState === "maximized" ? "restore" : "maximize") : maximizeWindow())}
+              >
+                {remoteWindowState === "maximized" ? copy.restore : copy.maximize}
+              </button>
+              <button type="button" onClick={onExit}>
+                {copy.close}
+              </button>
+            </div>
+          )}
           <div ref={contentRef} className="remoteapp-content" data-testid="remoteapp-content">
             {children}
           </div>

@@ -1,3 +1,5 @@
+> Current Stable 1.0 gate checklist: `docs/STABLE_RELEASE_CHECKLIST.md`.
+
 
 > **Historical snapshot (2026-12-07 Phase 7):** the current authoritative test/matrix numbers are in `AGENTS.md` (726 passed + 2 skipped) and `docs/FEATURE_MATRIX.md` (129 rows, 20 VERIFIED / 47 TESTED / 27 IMPLEMENTED / 21 IN_PROGRESS / 12 BLOCKED / 1 DISCOVERED / 1 N/A). This document is retained for the date it describes and is not a current release claim.
 # Release checklist — NetPlus 0.1.0-pre (Phase 4)

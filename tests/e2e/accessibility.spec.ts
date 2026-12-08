@@ -307,7 +307,10 @@ test("session keyboard capture is limited to the focused canvas and Escape relea
     }
     if (current.name) reached.push(current.name);
   }
-  for (const name of ["نوار عنوان پنجره", "چیدمان پنجره", "کوچک کردن پنجره", "بستن برنامه و پایان نشست"]) {
+  // Application sessions use the real Windows titlebar in the captured frame;
+  // the browser shell exposes a screen-reader/keyboard-only native control group
+  // instead of a duplicate visible titlebar. OS snapping is not a browser menu.
+  for (const name of ["نوار عنوان پنجره", "کوچک کردن پنجره", "بستن برنامه و پایان نشست"]) {
     expect(reached, `Window control «${name}» must be reachable by Tab`).toContain(name);
   }
   // New sessions open edge-to-edge, so the same button is labelled "restore";

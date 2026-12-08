@@ -370,6 +370,22 @@ export class FakeAgent {
     this.socket.send(encodeAgentFrame(header, jpeg), { binary: true });
   }
 
+  /** A syntactically valid H.264/Annex B frame for gateway/recording tests. */
+  sendH264Frame(sessionId: string, seq = 1): void {
+    const header = {
+      type: "frame" as const,
+      sessionId,
+      seq,
+      width: 2,
+      height: 2,
+      format: "h264" as const,
+      key: true,
+      capturedAt: Date.now(),
+      sourceRect: { x: 0, y: 0, width: 2, height: 2 },
+    };
+    this.socket.send(encodeAgentFrame(header, Buffer.from([0, 0, 0, 1, 0x65, 0x88])), { binary: true });
+  }
+
   async close(): Promise<void> {
     if (this.socket.readyState === this.socket.CLOSED) return;
     await new Promise<void>((resolve) => {
