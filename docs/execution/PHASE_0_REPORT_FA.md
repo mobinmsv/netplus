@@ -182,4 +182,4 @@ Phase 0 ابتدا در `adf394c` بسته شد. این بازبینی شکاف�
 - **Gate A همچنان PASS برای دامنهٔ موجود**؛ Stable/Parity ادعا نمی‌شود.
 
 Commits بازبینی: `e4852ee` (S1.1 H.264 encoder selection/benchmark)،
-`55dbf07` (S1.2 admin transfer browser)، و commit مستندات بازبینی.
+`55dbf07` (S1.2 admin transfer browser)، و `5268ba5` (مستندات/CI/بکاپ بازبینی).

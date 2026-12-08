@@ -14,7 +14,8 @@
     "note": "Gate A passes for the available scope. Re-verified after S1.1/S1.2: CI desktop-shell job added and locally green; encrypted DB + config restore drills passed; architecture truth and license review recorded. GitHub-hosted CI and a new signed release bundle are not claimed.",
     "reverifyCommits": [
       "e4852ee",
-      "55dbf07"
+      "55dbf07",
+      "5268ba5"
     ]
   },
   "definitionOfStable": "docs/superpowers/plans/2026-12-08-netplus-stable-release.md#definition-of-stable-10",
