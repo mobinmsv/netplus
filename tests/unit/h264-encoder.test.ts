@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   H264_ENCODER_NAMES,
   availableH264Encoders,
+  resetH264CapabilityCache,
   findFfmpeg,
   h264EncoderArgs,
   h264InputArgs,
@@ -35,7 +36,6 @@ describe("H.264 encoder selection", () => {
     const x264 = h264EncoderArgs("libx264").join(" ");
     expect(x264).toContain("-c:v libx264");
     expect(x264).toContain("aud=1");
-    expect(x264).toContain("threads=1");
     expect(x264).toContain("rc-lookahead=0");
     expect(x264).toContain("sliced-threads=1");
     expect(x264).toContain("scale=trunc(iw/2)*2:trunc(ih/2)*2");
@@ -47,6 +47,17 @@ describe("H.264 encoder selection", () => {
   it("lists libx264 when ffmpeg is available", () => {
     if (!findFfmpeg()) return;
     expect(availableH264Encoders(findFfmpeg()!)).toContain("libx264");
+  });
+
+  it("caches encoder discovery and can reset it", () => {
+    const ffmpeg = findFfmpeg();
+    if (!ffmpeg) return;
+    resetH264CapabilityCache();
+    const first = availableH264Encoders(ffmpeg);
+    const second = availableH264Encoders(ffmpeg);
+    expect(second).toEqual(first);
+    resetH264CapabilityCache();
+    expect(availableH264Encoders(ffmpeg)).toEqual(first);
   });
 });
 

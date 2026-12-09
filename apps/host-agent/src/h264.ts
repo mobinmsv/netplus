@@ -43,6 +43,8 @@ export function normalizeH264Encoder(value: string | undefined): H264EncoderName
 
 /** Parses `ffmpeg -encoders`; returns the supported H.264 encoders in preference order. */
 export function availableH264Encoders(ffmpegPath: string): H264EncoderName[] {
+  const cached = encoderCache.get(ffmpegPath);
+  if (cached && Date.now() - cached.at < CAPABILITY_TTL_MS) return cached.names;
   const probe = spawnSync(ffmpegPath, ["-hide_banner", "-encoders"], {
     windowsHide: true,
     timeout: 5_000,
@@ -50,7 +52,9 @@ export function availableH264Encoders(ffmpegPath: string): H264EncoderName[] {
   });
   if (probe.status !== 0 || !probe.stdout) return [];
   const tokens = new Set(probe.stdout.split(/\s+/));
-  return H264_ENCODER_PREFERENCE.filter((name) => tokens.has(name));
+  const names = H264_ENCODER_PREFERENCE.filter((name) => tokens.has(name));
+  encoderCache.set(ffmpegPath, { names, at: Date.now() });
+  return names;
 }
 
 /** Input-side ffmpeg arguments shared by all encoders. `nobuffer`/`direct`
@@ -112,7 +116,7 @@ export function h264EncoderArgs(encoder: H264EncoderName): string[] {
       "-sc_threshold",
       "0",
       "-x264-params",
-      "aud=1:sliced-threads=1:rc-lookahead=0:sync-lookahead=0:threads=1",
+      "aud=1:sliced-threads=1:rc-lookahead=0:sync-lookahead=0",
     ];
   }
   if (encoder === "h264_mf") return [...common, "-c:v", "h264_mf"];
@@ -125,15 +129,33 @@ export function h264EncoderArgs(encoder: H264EncoderName): string[] {
   return [...common, "-c:v", "h264_amf", "-quality", "speed", "-profile:v", "baseline"];
 }
 
+const CAPABILITY_TTL_MS = 60_000;
+let ffmpegCache: { path: string; at: number } | null = null;
+const encoderCache = new Map<string, { names: H264EncoderName[]; at: number }>();
+
+/** Test-only: clear capability caches after changing NETPLUS_FFMPEG_PATH. */
+export function resetH264CapabilityCache(): void {
+  ffmpegCache = null;
+  encoderCache.clear();
+}
+
 /** Finds a usable ffmpeg binary, honoring NETPLUS_FFMPEG_PATH first. */
 export function findFfmpeg(): string | null {
-  const candidates = [process.env.NETPLUS_FFMPEG_PATH?.trim(), "ffmpeg"].filter(
+  const configured = process.env.NETPLUS_FFMPEG_PATH?.trim();
+  if (ffmpegCache && ffmpegCache.path === (configured ?? "") && Date.now() - ffmpegCache.at < CAPABILITY_TTL_MS) {
+    return ffmpegCache.path || null;
+  }
+  const candidates = [configured, "ffmpeg"].filter(
     (candidate): candidate is string => Boolean(candidate),
   );
   for (const candidate of candidates) {
     const probe = spawnSync(candidate, ["-version"], { windowsHide: true, timeout: 5_000 });
-    if (probe.status === 0) return candidate;
+    if (probe.status === 0) {
+      ffmpegCache = { path: candidate, at: Date.now() };
+      return candidate;
+    }
   }
+  ffmpegCache = { path: "", at: Date.now() };
   return null;
 }
 
