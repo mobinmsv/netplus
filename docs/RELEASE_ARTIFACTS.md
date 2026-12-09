@@ -6,21 +6,21 @@
 
 | Item | Value |
 |---|---|
-| Release ID | `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09` |
-| Path | `release/netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09` |
-| Source commit | `e359fd508eeeebf61e493f79bce65ced956b8783` (`e359fd5`, clean tree) |
-| Files | 65 files (63 payload + `manifest.json` + `checksums.sha256`) |
-| Total bytes | 353,161,120 on disk (353,154,306 excluding `checksums.sha256`) |
+| Release ID | `netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09` |
+| Path | `release/netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09` |
+| Source commit | `243f54e73d5425453ba6027f277f8a5c2b057897` (`243f54e`, clean tree) |
+| Files | 66 files (64 payload + `manifest.json` + `checksums.sha256`) |
+| Total bytes | 353,156,484 on disk (353,149,557 excluding `checksums.sha256`) |
 | Product version | 0.1.0 |
 | Release type | pre-release, `stable: false` |
 | Signing | **UNSIGNED**; all four Windows binaries report `NotSigned` |
-| Checksums | 64/64 entries OK, `sha256sum -c` exit 0 |
-| `manifest.json` SHA-256 | `cb768f72a89a8f4f72f68ebf4ba521031cd81e0ad1bd14ef7ed9d71df8c28c74` |
-| `checksums.sha256` SHA-256 | `2078437495781cafb81ac29055dba512c539819bc1aa62c0863d47c5d8898947` |
+| Checksums | 65/65 entries OK, `sha256sum -c` exit 0 |
+| `manifest.json` SHA-256 | `9f74c4b2d8e751bced93e8c4700fc5b55823ddbc077c961ebc327f9eaf229484` |
+| `checksums.sha256` SHA-256 | `f79614f81b58d802824ebb3cd68986704bb83c187cf16a91d265d287212917ca` |
 | Build | `pnpm build` exit 0; Node v22.20.0, pnpm 8.6.11, PowerShell 5.1.22000.2538 |
-| Lockfile / SBOM | lock `85fd480b32fe8ef6537500f21b523277319c48cc23efb2e08adeb6b809daad63`; SBOM 193 components |
-| Dependency audit | 261 production entries: 0 high / 0 critical / 1 moderate at bundle time; the current tree overrides i18next to 26.3.4 (0 advisories / 260 entries) and must be rebuilt into a new RC |
-| Bundle blockers | `code-signing`, `electron-artifacts-stale`, `installer-test-matrix`, `dependency-cve-triage`, `stable-release` |
+| Lockfile / SBOM | lock `6a9c88fa6830bd11c3b0b41b4db97302229efdb5c1f45157c3c790c4119d78f0`; SBOM 192 components |
+| Dependency audit | 260 production entries: **0 advisories** (`NO_KNOWN_VULNERABILITIES`); i18next 26.3.4 override included |
+| Bundle blockers | `code-signing`, `electron-artifacts-stale`, `installer-test-matrix`, `stable-release` |
 
 Windows binaries in this bundle (all `Authenticode=NotSigned`):
 
@@ -30,6 +30,8 @@ Windows binaries in this bundle (all `Authenticode=NotSigned`):
 | `artifacts/electron/NetPlus-Client-Portable-x64.exe` | 115,094,793 | `5abdadc614f946ce3d9f32c7d730155a90dc6c6e9abb714bd962801c08094e7e` |
 | `artifacts/installers/NetPlus-Server-Setup-x64.exe` | 65,555,862 | `2d1a279b75553de9d1de00e93cda4538f23c4e911e19f06f4b6960b59f496ea0` |
 | `artifacts/installers/NetPlus-Host-Agent-x64.msi` | 53,249,806 | `379d00961559394ff50bf8a5eb55f372a56180f9f22f571e71de312a8dba23db` |
+
+The previous `e359fd5` RC (65 files, 1 moderate advisory) is superseded by this bundle and is historical.
 
 No signature, timestamp or download URL is fabricated. This bundle is a local
 artifact; it is not published and must not be called Stable/GA. The Electron
@@ -143,4 +145,4 @@ Get-AuthenticodeSignature .\artifacts\installers\NetPlus-Server-Setup-x64.exe, `
 - 63 files, 353,124,729 bytes; `sha256sum -c checksums.sha256` exit 0, 62 OK.
 - SBOM 193 components; audit 1 moderate, 0 high/critical; **unsigned**.
 - Blockers: no Authenticode, stale Electron artifacts, clean-VM installer/upgrade matrix, real MSI apply/rollback.
-- This is an unsigned pre-release candidate, not Stable/Gate B. It is superseded by the `e359fd5` Phase 7 RC at the top of this file.
+- This is an unsigned pre-release candidate, not Stable/Gate B. It is superseded by the `243f54e` Phase 7 RC at the top of this file.

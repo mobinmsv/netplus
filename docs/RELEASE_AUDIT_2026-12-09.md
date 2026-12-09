@@ -6,14 +6,14 @@ candidate**, not a stable release. No GA tag is created.
 ## 1. Release identity
 
 - Source commit at audit start: `ce41423` plus the Phase 7 release-candidate
-  changes; the RC was built from the clean committed tree `e359fd5`
-  (`e359fd508eeeebf61e493f79bce65ced956b8783`).
+  changes; the current RC was built from the clean committed tree `243f54e`
+  (`243f54e73d5425453ba6027f277f8a5c2b057897`).
 - Product version: `0.1.0` (pre-release candidate).
 - Channel: internal / evaluation only.
 - Signing: **UNSIGNED** for all delivery Windows binaries.
-- RC bundle: `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09`
-  (65 files, 353,161,120 bytes on disk, `sha256sum -c` 64/64 OK;
-  `manifest.json` SHA-256 `cb768f72a89a8f4f72f68ebf4ba521031cd81e0ad1bd14ef7ed9d71df8c28c74`).
+- RC bundle: `netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09`
+  (66 files, 353,156,484 bytes on disk, `sha256sum -c` 65/65 OK;
+  `manifest.json` SHA-256 `9f74c4b2d8e751bced93e8c4700fc5b55823ddbc077c961ebc327f9eaf229484`).
 - No Git tag and no GA declaration were created.
 
 ## 2. Stable 1.0 criteria
@@ -28,7 +28,7 @@ candidate**, not a stable release. No GA tag is created.
 | 6 | Tested session management | PARTIAL | Real host session, broker, reconnect; no licensed multi-user/RDS |
 | 7 | Verified remote desktop transport | PARTIAL | JPEG/H.264 WS verified; RDP and WAN WebRTC/TURN blocked |
 | 8 | Documented/tested operational recovery | PARTIAL | Encrypted DB backup/restore drill PASS; off-host/scheduled/full-host DR absent |
-| 9 | Release artifacts with checksums | PARTIAL | RC bundle `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09`, checksums 64/64 OK, SBOM 193 components; signing missing |
+| 9 | Release artifacts with checksums | PARTIAL | RC bundle `netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09`, checksums 65/65 OK, SBOM 192 components; signing missing |
 | 10 | SBOM and dependency/licence inventory | PARTIAL | current tree: 192 components, 0 advisories after the i18next 26.3.4 upgrade; the RC bundle predates it (193/1 moderate); no maintained CVE programme/pentest |
 | 11 | Production signing | **FAIL/BLOCKED** | No CA certificate/HSM; lab self-signed test only |
 | 12 | Complete release documentation | PARTIAL | Runbooks/guides exist; historical snapshots and external prerequisites still need review |
@@ -47,7 +47,7 @@ candidate**, not a stable release. No GA tag is created.
 | Health soak (120 s, 10 workers) | 59,594 requests, 0 errors, p95 46.8 ms, 496.6 req/s |
 | Encrypted DB backup + restore | PASS; 3 users / 9 applications / 455 audit / 21 migrations both sides; GPG AES-256 |
 | Signing pipeline (lab) | EXE signed + DigiCert RFC3161 timestamp; `SIGNED_UNTRUSTED_LAB`, `trusted=False`; delivery artifacts `NotSigned` |
-| Dependency audit (current tree) | 0 advisories across 260 production entries; OSV 0 across 192 components. The `e359fd5` RC bundle predates the i18next upgrade. |
+| Dependency audit (current tree) | 0 advisories across 260 production entries; OSV 0 across 192 components. The current RC includes the i18next 26.3.4 override. |
 | OSV scan | 0 high / 0 critical / 1 moderate across 193 SBOM components |
 | SBOM freshness | PASS, 193 components, lock `85fd480b…` |
 

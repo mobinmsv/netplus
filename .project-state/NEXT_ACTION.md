@@ -7,7 +7,7 @@
 
 ## Next executable — release blockers (2026-12-09)
 
-- Do not tag/GA. RC `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09` (commit `e359fd5`, checksums 64/64 OK) exists as an unsigned internal evaluation artifact.
+- Do not tag/GA. RC `netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09` (commit `243f54e`, checksums 65/65 OK, 0 advisories) exists as an unsigned internal evaluation artifact.
 - F-020 and F-019 are mitigated with tests; close F-001 (private desktop/session worker + multi-user acceptance) next.
 - Obtain a CA certificate/HSM and sign all Windows artifacts; run clean-VM install/upgrade/rollback and updater apply/rollback.
 - Run licensed RDS load/soak and an independent pentest; test real Entra/AD; upgrade the i18next moderate.

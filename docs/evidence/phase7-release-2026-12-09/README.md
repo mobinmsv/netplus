@@ -42,9 +42,18 @@ driver, real webcam/app-level media and physical multi-display. See
 
 ## Release candidate bundle (2026-12-09)
 
-- ID: `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09`
+- ID: `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09` (superseded by the `243f54e` RC below)
 - Source commit: `e359fd508eeeebf61e493f79bce65ced956b8783` (clean tree)
 - Location: `release/` (gitignored); manifest/checksums copied under `bundle/`
 - 65 files, 353,161,120 bytes on disk (353,154,306 excluding `checksums.sha256`); `sha256sum -c` 64/64 OK
 - All four Windows binaries `Authenticode=NotSigned`
 - Audit at bundle time: 0 high / 0 critical / 1 moderate. The current tree upgraded i18next to 26.3.4 (0 advisories); this bundle predates it.
+
+## Current RC bundle (2026-12-09, post-fix)
+
+- ID: `netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09`
+- Source commit: `243f54e73d5425453ba6027f277f8a5c2b057897` (clean tree)
+- Location: `release/` (gitignored); manifest/checksums copied under `bundle-rc2/`
+- 66 files, 353,156,484 bytes on disk (353,149,557 excluding `checksums.sha256`); `sha256sum -c` 65/65 OK
+- Includes F-019/F-020, the i18next 26.3.4 override (0 advisories) and the post-fix suite (818/3/103)
+- All four Windows binaries `Authenticode=NotSigned`; Electron artifacts still stale

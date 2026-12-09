@@ -86,7 +86,7 @@ compiling scaffold.
 | Health load | 19,456 req, 0 errors, p95 64.1 ms, 647.5 req/s (30 s) | `.data/phase7-load-health.json` |
 | Health soak | 59,594 req, 0 errors, p95 46.8 ms, 496.6 req/s (120 s) | `.data/phase7-soak-health.json` |
 | Encrypted DB backup/restore | PASS; 3 users / 9 applications / 455 audit / 21 migrations both sides | `docs/evidence/phase7-release-2026-12-09/backup-restore.json` |
-| Release candidate bundle | `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09`, 65 files, 353,161,120 bytes on disk, `sha256sum -c` 64/64 OK, commit `e359fd5` (predates the i18next upgrade) | `release/`; `docs/RELEASE_ARTIFACTS.md` |
+| Release candidate bundle | `netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09`, 66 files, 353,156,484 bytes on disk, `sha256sum -c` 65/65 OK, commit `243f54e`, 0 advisories | `release/`; `docs/RELEASE_ARTIFACTS.md` |
 | Dependency audit after upgrade | 0 advisories / 260 production entries; OSV 0 / 192 components | `node scripts/release/audit-prod.mjs`, `node scripts/release/osv-scan.mjs`, 2026-12-09 |
 | Signing pipeline | Lab untrusted cert + RFC3161 timestamp verified; all four delivery binaries **NotSigned** | `docs/evidence/phase7-release-2026-12-09/signing/` |
 | Production signing | **BLOCKED** — no CA certificate/HSM | `docs/CODE_SIGNING.md` |

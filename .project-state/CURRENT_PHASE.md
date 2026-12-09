@@ -1,12 +1,12 @@
 ## Phase 7 — Final stable release / GA (2026-12-09): NO-GO, UNSIGNED RC ONLY
 
 - Gate B/C remain NOT PASSED; no GA and no release tag.
-- Unsigned RC `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09` built from clean `e359fd5`: 65 files, 353,161,120 bytes on disk, `sha256sum -c` 64/64 OK, SBOM 193 components, all four Windows binaries NotSigned.
+- Unsigned RC `netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09` built from clean `243f54e`: 66 files, 353,156,484 bytes on disk, `sha256sum -c` 65/65 OK, SBOM 192 components, 0 advisories, all four Windows binaries NotSigned.
 - Full suite/typecheck/build, generic browser E2E 20 passed + 4 skipped, dedicated device-key 1 passed, short health load and 2-minute soak (0 errors), encrypted DB backup/restore drill passed.
 - Lab signing pipeline signed/RFC3161-timestamped a disposable EXE with an untrusted self-signed cert; delivery EXE/MSI remain NotSigned. Production signing is BLOCKED.
 - Clean-VM install/upgrade/rollback, licensed RDS load/soak, real Entra/AD, independent pentest, TURN/WAN, drive/virtual printer, real webcam/app media and physical multi-display remain BLOCKED.
 - F-001 (Critical) remains release-blocking; F-020 and F-019 are mitigated by the 2026-12-09 step-up and session-epoch guards.
-- Current tree: i18next 26.3.4 override, 0 advisories / 260 production entries / 192 SBOM components; the `e359fd5` RC bundle predates this upgrade.
+- Current tree: i18next 26.3.4 override, 0 advisories / 260 production entries / 192 SBOM components; the `243f54e` RC includes this upgrade.
 - Reports: docs/RELEASE_AUDIT_2026-12-09.md, docs/execution/PHASE_7_REPORT_FA.md, docs/STABLE_RELEASE_CHECKLIST.md, docs/evidence/phase7-release-2026-12-09/.
 
 ## Phase 6 — Enterprise security and identity (2026-12-09): GATE C NOT PASSED

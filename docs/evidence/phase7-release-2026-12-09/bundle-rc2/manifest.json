@@ -1,0 +1,914 @@
+{
+    "schemaVersion":  1,
+    "releaseId":  "netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09",
+    "product":  {
+                    "name":  "NetPlus",
+                    "packageName":  "netplus",
+                    "version":  "0.1.0",
+                    "releaseType":  "pre-release",
+                    "stable":  false
+                },
+    "build":  {
+                  "startedAtUtc":  "2026-12-09T09:01:54.9067593Z",
+                  "completedAtUtc":  "2026-12-09T09:02:32.2086502Z",
+                  "packagingStartedAtUtc":  "2026-12-09T09:02:36.6644490Z",
+                  "pnpmBuildExitCode":  0,
+                  "pnpmBuildCommand":  "pnpm build",
+                  "nodeVersion":  "v22.20.0",
+                  "pnpmVersion":  "8.6.11",
+                  "powerShellVersion":  "5.1.22000.2538",
+                  "osDescription":  "Microsoft Windows 10.0.22000 ",
+                  "osArchitecture":  "X64",
+                  "scriptIgnoredByGit":  false,
+                  "lockfileSha256":  "6a9c88fa6830bd11c3b0b41b4db97302229efdb5c1f45157c3c790c4119d78f0",
+                  "git":  {
+                              "commit":  "243f54e73d5425453ba6027f277f8a5c2b057897",
+                              "shortCommit":  "243f54e73d54",
+                              "branch":  "main",
+                              "describe":  "v0.1.0-alpha.phase4-140-g243f54e",
+                              "dirty":  false,
+                              "statusEntries":  [
+
+                                                ]
+                          },
+                  "electronSourceLatestWriteUtc":  "2026-12-07T03:23:45.3950903Z"
+              },
+    "files":  [
+                  {
+                      "path":  "artifacts/api/dist/index.js",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  933130,
+                      "sha256":  "1693bfae0afbb1189931e6d42b2389747bfa288dd262e21eb6685505a8dd8455",
+                      "source":  "apps/api/dist/index.js",
+                      "lastWriteTimeUtc":  "2026-12-09T09:02:06.8652551Z"
+                  },
+                  {
+                      "path":  "artifacts/api/migrations/001_init.sql",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  11844,
+                      "sha256":  "03904cbeec23b5e49c4db95e34f39235405b529f07094dae55a2288d8be33765",
+                      "source":  "apps/api/migrations/001_init.sql",
+                      "lastWriteTimeUtc":  "2026-12-02T08:28:15.0971504Z"
+                  },
+                  {
+                      "path":  "artifacts/api/migrations/002_webauthn.sql",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  2693,
+                      "sha256":  "cd5aff587cc9e923c501feb42af3f872c760956c5e4e941e716fac36e6667a5e",
+                      "source":  "apps/api/migrations/002_webauthn.sql",
+                      "lastWriteTimeUtc":  "2026-12-02T19:14:08.6706503Z"
+                  },
+                  {
+                      "path":  "artifacts/api/migrations/003_file_transfers_host.sql",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  863,
+                      "sha256":  "4773c7a52317d47ffef7010f1bb986ade24c5e0f9dd22299901c9b8423009a9d",
+                      "source":  "apps/api/migrations/003_file_transfers_host.sql",
+                      "lastWriteTimeUtc":  "2026-12-02T20:57:52.4349209Z"
+                  },
+                  {
+                      "path":  "artifacts/api/migrations/004_oidc.sql",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  2873,
+                      "sha256":  "db8235ccb68a84f900fc6acaf3a4695dac7f87f776e1067aa8fd5f0ee9308195",
+                      "source":  "apps/api/migrations/004_oidc.sql",
+                      "lastWriteTimeUtc":  "2026-12-02T21:18:49.5450337Z"
+                  },
+                  {
+                      "path":  "artifacts/api/migrations/005_optional_password_change.sql",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  224,
+                      "sha256":  "94d8f329bcc45bc00999a79e1e342d43cc409435ff82119b79a91ea949ae4ca5",
+                      "source":  "apps/api/migrations/005_optional_password_change.sql",
+                      "lastWriteTimeUtc":  "2026-12-04T23:58:36.5055660Z"
+                  },
+                  {
+                      "path":  "artifacts/api/migrations/006_security_access_controls.sql",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  1130,
+                      "sha256":  "0aba47749fa8e9892ae8beee9d9209717cbae0e2f3d6ad47ce59902fc3ef8852",
+                      "source":  "apps/api/migrations/006_security_access_controls.sql",
+                      "lastWriteTimeUtc":  "2026-12-05T03:55:55.4536359Z"
+                  },
+                  {
+                      "path":  "artifacts/api/migrations/007_notifications.sql",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  2480,
+                      "sha256":  "d4060df211cc5af124ce7fd0aead4a65997d23e3a2257e7f39c30cdf5ce8c08b",
+                      "source":  "apps/api/migrations/007_notifications.sql",
+                      "lastWriteTimeUtc":  "2026-12-05T03:52:04.1103732Z"
+                  },
+                  {
+                      "path":  "artifacts/api/migrations/008_rdp_targets.sql",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  2654,
+                      "sha256":  "2308b16369a6d258c168720919d794634fda56e33d03b01d7eb947a326d2cd6b",
+                      "source":  "apps/api/migrations/008_rdp_targets.sql",
+                      "lastWriteTimeUtc":  "2026-12-05T06:01:40.1930656Z"
+                  },
+                  {
+                      "path":  "artifacts/api/migrations/009_update_releases.sql",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  2280,
+                      "sha256":  "1e282c3ed30cfdb698f9cc68978e11e6760127923a9a79915fac2ebf4beddad2",
+                      "source":  "apps/api/migrations/009_update_releases.sql",
+                      "lastWriteTimeUtc":  "2026-12-05T06:28:05.4871823Z"
+                  },
+                  {
+                      "path":  "artifacts/api/migrations/010_access_windows.sql",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  1794,
+                      "sha256":  "9cea306fc4d57980d1902285b18ef833e31ff21a375bc96a38cad3b208ee4ce2",
+                      "source":  "apps/api/migrations/010_access_windows.sql",
+                      "lastWriteTimeUtc":  "2026-12-05T23:33:51.1551277Z"
+                  },
+                  {
+                      "path":  "artifacts/api/migrations/011_ip_denials.sql",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  805,
+                      "sha256":  "93e7c24125cbfc191dee1e69b30af60318263e1d02a52e5e6bb2b245bfb13452",
+                      "source":  "apps/api/migrations/011_ip_denials.sql",
+                      "lastWriteTimeUtc":  "2026-12-06T00:14:21.6747968Z"
+                  },
+                  {
+                      "path":  "artifacts/api/migrations/012_session_observers.sql",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  1410,
+                      "sha256":  "26f6d535609c630369cdca835868cf1bf7e850eb5b214d2e60ab976944fa1fe5",
+                      "source":  "apps/api/migrations/012_session_observers.sql",
+                      "lastWriteTimeUtc":  "2026-12-06T01:02:03.5528129Z"
+                  },
+                  {
+                      "path":  "artifacts/api/migrations/013_directory.sql",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  4499,
+                      "sha256":  "feb26de03beb65f29906aac26882c731e040a796d0e3b23339f3f3f73de2cc01",
+                      "source":  "apps/api/migrations/013_directory.sql",
+                      "lastWriteTimeUtc":  "2026-12-06T19:25:20.5495322Z"
+                  },
+                  {
+                      "path":  "artifacts/api/migrations/014_session_handoffs.sql",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  1124,
+                      "sha256":  "c3a59c736d2dea966b5da678401989edbed4a20381e63caf31944d0d2654bd2f",
+                      "source":  "apps/api/migrations/014_session_handoffs.sql",
+                      "lastWriteTimeUtc":  "2026-12-07T02:05:11.6695542Z"
+                  },
+                  {
+                      "path":  "artifacts/api/migrations/015_shared_folders.sql",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  2693,
+                      "sha256":  "2bbebd0f45e0796aee0b66f193edf4675050946689a00774a9ef96beef009f1e",
+                      "source":  "apps/api/migrations/015_shared_folders.sql",
+                      "lastWriteTimeUtc":  "2026-12-07T07:45:48.5904482Z"
+                  },
+                  {
+                      "path":  "artifacts/api/migrations/016_print_jobs.sql",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  794,
+                      "sha256":  "819923b172a462681d80f5f51bfa81e925b2ba5bb49e6506a8e23e5e91d9328e",
+                      "source":  "apps/api/migrations/016_print_jobs.sql",
+                      "lastWriteTimeUtc":  "2026-12-07T09:10:45.0553462Z"
+                  },
+                  {
+                      "path":  "artifacts/api/migrations/017_trusted_devices.sql",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  4465,
+                      "sha256":  "0e2233060b7b6d89c0ce27e188622a4ae37b8417d0727eb3ce5233e4af40cd9b",
+                      "source":  "apps/api/migrations/017_trusted_devices.sql",
+                      "lastWriteTimeUtc":  "2026-12-07T14:26:57.7313859Z"
+                  },
+                  {
+                      "path":  "artifacts/api/migrations/018_session_reauth.sql",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  433,
+                      "sha256":  "a5b2e86af6cb4cf34687c7bfb462e921075bfd8d7cd2a15580ccdb87b44b1e79",
+                      "source":  "apps/api/migrations/018_session_reauth.sql",
+                      "lastWriteTimeUtc":  "2026-12-07T16:13:33.1357927Z"
+                  },
+                  {
+                      "path":  "artifacts/api/migrations/019_branding.sql",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  1452,
+                      "sha256":  "c31ed3e3f678ae8f7bfead61c2d17f6a836736d9380f6bd9886b1ea3f8d35ab2",
+                      "source":  "apps/api/migrations/019_branding.sql",
+                      "lastWriteTimeUtc":  "2026-12-07T21:15:11.3320788Z"
+                  },
+                  {
+                      "path":  "artifacts/api/migrations/020_host_folders.sql",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  1409,
+                      "sha256":  "3a596e5bddaf60328f60b599acb5c264c420aeec3349057715a358c37c799efe",
+                      "source":  "apps/api/migrations/020_host_folders.sql",
+                      "lastWriteTimeUtc":  "2026-12-07T21:14:45.3306836Z"
+                  },
+                  {
+                      "path":  "artifacts/api/migrations/021_network_settings.sql",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  912,
+                      "sha256":  "a417f5aeab07299360f81ba12ac8dfda6b75c26b187aa06934b7b9cff6927df3",
+                      "source":  "apps/api/migrations/021_network_settings.sql",
+                      "lastWriteTimeUtc":  "2026-12-07T21:16:10.9132904Z"
+                  },
+                  {
+                      "path":  "artifacts/api/migrations/022_observer_consent.sql",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  578,
+                      "sha256":  "ee5d033b74484bd9946409087a43aeb0545ccad6999767acbc41c0c3f0c14369",
+                      "source":  "apps/api/migrations/022_observer_consent.sql",
+                      "lastWriteTimeUtc":  "2026-12-08T22:43:58.8983088Z"
+                  },
+                  {
+                      "path":  "artifacts/api/migrations/023_session_epoch.sql",
+                      "component":  "api",
+                      "kind":  "file",
+                      "sizeBytes":  415,
+                      "sha256":  "fc3962c33974f5168884e31666765cb5588c190a5de1f607894b58f2c6796cc1",
+                      "source":  "apps/api/migrations/023_session_epoch.sql",
+                      "lastWriteTimeUtc":  "2026-12-09T07:59:45.3718233Z"
+                  },
+                  {
+                      "path":  "artifacts/api/package.json",
+                      "component":  "api",
+                      "kind":  "json",
+                      "sizeBytes":  1164,
+                      "sha256":  "c724e87e5899ddd45dce3d318ef23ecb6bc46b4a25e077e099763ca170ff5af4",
+                      "source":  "apps/api/package.json",
+                      "lastWriteTimeUtc":  "2026-12-07T09:26:13.5205256Z"
+                  },
+                  {
+                      "path":  "artifacts/docker/NetPlus-Docker-Deployment.zip",
+                      "component":  "docker",
+                      "kind":  "file",
+                      "sizeBytes":  3751,
+                      "sha256":  "a92255e3a195ca939a3228ee693ff237ae4978fdd011542c10ca503385b3b9f0",
+                      "source":  "release/NetPlus-Docker-Deployment.zip",
+                      "lastWriteTimeUtc":  "2026-12-02T22:14:47.9920754Z"
+                  },
+                  {
+                      "path":  "artifacts/docker/NetPlus-Docker-Deployment.zip.sha256",
+                      "component":  "docker",
+                      "kind":  "file",
+                      "sizeBytes":  97,
+                      "sha256":  "3805f3668ed194265f323151d27641f12c3a0bc1e7e54d984909199722521abe",
+                      "source":  "release/NetPlus-Docker-Deployment.zip.sha256",
+                      "lastWriteTimeUtc":  "2026-12-02T22:14:48.3689461Z"
+                  },
+                  {
+                      "path":  "artifacts/electron/NetPlus-Client-Portable-x64.exe",
+                      "component":  "electron-client",
+                      "kind":  "windows-pe-executable",
+                      "sizeBytes":  115094793,
+                      "sha256":  "5abdadc614f946ce3d9f32c7d730155a90dc6c6e9abb714bd962801c08094e7e",
+                      "source":  "apps/electron-client/release/NetPlus-Client-Portable-x64.exe",
+                      "lastWriteTimeUtc":  "2026-12-02T16:40:40.6873523Z",
+                      "authenticode":  {
+                                           "status":  "NotSigned",
+                                           "statusMessage":  "The file D:\\Desktop\\Codes\\Projects\\netplus\\release\\netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09\\artifacts\\electron\\NetPlus-Client-Portable-x64.exe is not digitally signed. You cannot run this script on the current system. For more information about running scripts and setting execution policy, see about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170",
+                                           "signerSubject":  null,
+                                           "signerThumbprint":  null,
+                                           "signatureValid":  false,
+                                           "isSigned":  false
+                                       }
+                  },
+                  {
+                      "path":  "artifacts/electron/NetPlus-Client-Setup-x64.exe",
+                      "component":  "electron-client",
+                      "kind":  "windows-pe-executable",
+                      "sizeBytes":  115308037,
+                      "sha256":  "d5dc3356148e2e5ac2ef949adb4309b9868330cf735fada24f37f921778b1f25",
+                      "source":  "apps/electron-client/release/NetPlus-Client-Setup-x64.exe",
+                      "lastWriteTimeUtc":  "2026-12-02T16:40:20.2188225Z",
+                      "authenticode":  {
+                                           "status":  "NotSigned",
+                                           "statusMessage":  "The file D:\\Desktop\\Codes\\Projects\\netplus\\release\\netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09\\artifacts\\electron\\NetPlus-Client-Setup-x64.exe is not digitally signed. You cannot run this script on the current system. For more information about running scripts and setting execution policy, see about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170",
+                                           "signerSubject":  null,
+                                           "signerThumbprint":  null,
+                                           "signatureValid":  false,
+                                           "isSigned":  false
+                                       }
+                  },
+                  {
+                      "path":  "artifacts/electron/NetPlus-Client-Setup-x64.exe.blockmap",
+                      "component":  "electron-client",
+                      "kind":  "update-blockmap",
+                      "sizeBytes":  121564,
+                      "sha256":  "8ec47480a330da7ee1dfe7674c94d54926eb8c8fdc4e8bd027b35c52ea46ce6f",
+                      "source":  "apps/electron-client/release/NetPlus-Client-Setup-x64.exe.blockmap",
+                      "lastWriteTimeUtc":  "2026-12-02T16:40:37.1167550Z"
+                  },
+                  {
+                      "path":  "artifacts/host-agent/dist/index.js",
+                      "component":  "host-agent",
+                      "kind":  "file",
+                      "sizeBytes":  291464,
+                      "sha256":  "20d00f0805b72f4bad91ed03fe6ac499005defd202bd162ac8cad2e7b7701fbf",
+                      "source":  "apps/host-agent/dist/index.js",
+                      "lastWriteTimeUtc":  "2026-12-09T09:02:04.9701458Z"
+                  },
+                  {
+                      "path":  "artifacts/host-agent/dist/native/NetPlusWgcCapture.exe",
+                      "component":  "host-agent",
+                      "kind":  "windows-pe-executable",
+                      "sizeBytes":  23040,
+                      "sha256":  "6a51812ba12fc0d9aa4ae88d398e6246f334db668eb59934cefbfb5dcc51659c",
+                      "source":  "apps/host-agent/dist/native/NetPlusWgcCapture.exe",
+                      "lastWriteTimeUtc":  "2026-12-09T09:02:07.3525847Z",
+                      "authenticode":  {
+                                           "status":  "NotSigned",
+                                           "statusMessage":  "The file D:\\Desktop\\Codes\\Projects\\netplus\\release\\netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09\\artifacts\\host-agent\\dist\\native\\NetPlusWgcCapture.exe is not digitally signed. You cannot run this script on the current system. For more information about running scripts and setting execution policy, see about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170",
+                                           "signerSubject":  null,
+                                           "signerThumbprint":  null,
+                                           "signatureValid":  false,
+                                           "isSigned":  false
+                                       }
+                  },
+                  {
+                      "path":  "artifacts/host-agent/package.json",
+                      "component":  "host-agent",
+                      "kind":  "json",
+                      "sizeBytes":  735,
+                      "sha256":  "36d6125b8a29379d13b3ea4a4a24f7902d2fc124159e665ac8e35e73355fe084",
+                      "source":  "apps/host-agent/package.json",
+                      "lastWriteTimeUtc":  "2026-12-04T14:48:10.4846365Z"
+                  },
+                  {
+                      "path":  "artifacts/installers/installer-manifest.json",
+                      "component":  "installers",
+                      "kind":  "json",
+                      "sizeBytes":  4229,
+                      "sha256":  "c108f60e62539a635555d1a78e854cd4fa257275aab65b187656e2b7287a857a",
+                      "source":  "installer/windows/installer-manifest.json",
+                      "lastWriteTimeUtc":  "2026-12-08T23:57:35.0804208Z"
+                  },
+                  {
+                      "path":  "artifacts/installers/NetPlus-Host-Agent-x64.msi",
+                      "component":  "installers",
+                      "kind":  "file",
+                      "sizeBytes":  53249806,
+                      "sha256":  "379d00961559394ff50bf8a5eb55f372a56180f9f22f571e71de312a8dba23db",
+                      "source":  "installer/windows/NetPlus-Host-Agent-x64.msi",
+                      "lastWriteTimeUtc":  "2026-12-02T23:13:58.4030000Z",
+                      "authenticode":  {
+                                           "status":  "NotSigned",
+                                           "statusMessage":  "The file D:\\Desktop\\Codes\\Projects\\netplus\\release\\netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09\\artifacts\\installers\\NetPlus-Host-Agent-x64.msi is not digitally signed. You cannot run this script on the current system. For more information about running scripts and setting execution policy, see about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170",
+                                           "signerSubject":  null,
+                                           "signerThumbprint":  null,
+                                           "signatureValid":  false,
+                                           "isSigned":  false
+                                       }
+                  },
+                  {
+                      "path":  "artifacts/installers/NetPlus-Server-Setup-x64.exe",
+                      "component":  "installers",
+                      "kind":  "windows-pe-executable",
+                      "sizeBytes":  65555862,
+                      "sha256":  "2d1a279b75553de9d1de00e93cda4538f23c4e911e19f06f4b6960b59f496ea0",
+                      "source":  "installer/windows/NetPlus-Server-Setup-x64.exe",
+                      "lastWriteTimeUtc":  "2026-12-02T23:09:12.2911571Z",
+                      "authenticode":  {
+                                           "status":  "NotSigned",
+                                           "statusMessage":  "The file D:\\Desktop\\Codes\\Projects\\netplus\\release\\netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09\\artifacts\\installers\\NetPlus-Server-Setup-x64.exe is not digitally signed. You cannot run this script on the current system. For more information about running scripts and setting execution policy, see about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170",
+                                           "signerSubject":  null,
+                                           "signerThumbprint":  null,
+                                           "signatureValid":  false,
+                                           "isSigned":  false
+                                       }
+                  },
+                  {
+                      "path":  "artifacts/installers/SHA256SUMS",
+                      "component":  "installers",
+                      "kind":  "file",
+                      "sizeBytes":  281,
+                      "sha256":  "8f58a4bb99e1929c40dbfa2e8d69cb36c61f53382b35e9883134d4eb1475afd4",
+                      "source":  "installer/windows/SHA256SUMS",
+                      "lastWriteTimeUtc":  "2026-12-08T23:57:29.9444623Z"
+                  },
+                  {
+                      "path":  "artifacts/web/dist/assets/guacamole-common-DS3X8p1t.js",
+                      "component":  "web",
+                      "kind":  "file",
+                      "sizeBytes":  533936,
+                      "sha256":  "9421e96610e1b06722d9ae931d45ab6a75bc2aff6a75014e15e6ff0fe12b4102",
+                      "source":  "apps/web/dist/assets/guacamole-common-DS3X8p1t.js",
+                      "lastWriteTimeUtc":  "2026-12-09T09:02:31.8967195Z"
+                  },
+                  {
+                      "path":  "artifacts/web/dist/assets/index-CXktzZpR.css",
+                      "component":  "web",
+                      "kind":  "file",
+                      "sizeBytes":  267372,
+                      "sha256":  "da9f88d1a8203e5904c5d6a433eb9d6547953cd299aee4273dcc8e7502a8bae4",
+                      "source":  "apps/web/dist/assets/index-CXktzZpR.css",
+                      "lastWriteTimeUtc":  "2026-12-09T09:02:31.8957201Z"
+                  },
+                  {
+                      "path":  "artifacts/web/dist/assets/index-CYTYH8cj.js",
+                      "component":  "web",
+                      "kind":  "file",
+                      "sizeBytes":  1091832,
+                      "sha256":  "dc7119ce8d5771362842bbda0e802ba69db39ce823466f5000caed6f00b084c1",
+                      "source":  "apps/web/dist/assets/index-CYTYH8cj.js",
+                      "lastWriteTimeUtc":  "2026-12-09T09:02:31.8977162Z"
+                  },
+                  {
+                      "path":  "artifacts/web/dist/audio-worklets.js",
+                      "component":  "web",
+                      "kind":  "file",
+                      "sizeBytes":  2373,
+                      "sha256":  "b9bd568b67b40e9a40f525e00fea65f97e6b1a47db4f1024d319a42e17d99406",
+                      "source":  "apps/web/dist/audio-worklets.js",
+                      "lastWriteTimeUtc":  "2026-12-08T22:54:05.9896859Z"
+                  },
+                  {
+                      "path":  "artifacts/web/dist/fonts.css",
+                      "component":  "web",
+                      "kind":  "file",
+                      "sizeBytes":  259,
+                      "sha256":  "b7e80657f3980f8862a9f9060280bcf6cf8d4f8ffb37795bff91b8483f385ef2",
+                      "source":  "apps/web/dist/fonts.css",
+                      "lastWriteTimeUtc":  "2026-12-02T08:39:33.0209999Z"
+                  },
+                  {
+                      "path":  "artifacts/web/dist/fonts/OFL.txt",
+                      "component":  "web",
+                      "kind":  "file",
+                      "sizeBytes":  4391,
+                      "sha256":  "17e355067c8284f47743a1ee3b1ef7ff684ff0601eda357f9353b10b3016ab31",
+                      "source":  "apps/web/dist/fonts/OFL.txt",
+                      "lastWriteTimeUtc":  "2026-12-07T16:21:50.1164834Z"
+                  },
+                  {
+                      "path":  "artifacts/web/dist/fonts/Vazirmatn[wght].woff2",
+                      "component":  "web",
+                      "kind":  "file",
+                      "sizeBytes":  111152,
+                      "sha256":  "4e3fa217d38fdafc1fea4414ceb58ca5e662cf0ab5fa735a8c8c20e8b42cad92",
+                      "source":  "apps/web/dist/fonts/Vazirmatn[wght].woff2",
+                      "lastWriteTimeUtc":  "2026-12-02T08:38:23.1227260Z"
+                  },
+                  {
+                      "path":  "artifacts/web/dist/icon.svg",
+                      "component":  "web",
+                      "kind":  "file",
+                      "sizeBytes":  566,
+                      "sha256":  "c04e6fb19389a7eac1fbfce14da22bd75d922126047798168de010685f778b90",
+                      "source":  "apps/web/dist/icon.svg",
+                      "lastWriteTimeUtc":  "2026-12-02T08:39:45.4567927Z"
+                  },
+                  {
+                      "path":  "artifacts/web/dist/index.html",
+                      "component":  "web",
+                      "kind":  "file",
+                      "sizeBytes":  1070,
+                      "sha256":  "8be043937111bcd2e6be21ec3d89d3ec7d9541787152c7a37c5ab81f55997d51",
+                      "source":  "apps/web/dist/index.html",
+                      "lastWriteTimeUtc":  "2026-12-09T09:02:31.8957201Z"
+                  },
+                  {
+                      "path":  "artifacts/web/dist/manifest.webmanifest",
+                      "component":  "web",
+                      "kind":  "file",
+                      "sizeBytes":  539,
+                      "sha256":  "72e6fe07f1ef2a6ee63bccaaff72ae356b8623e68cce7dfaefe3db8412fb0e71",
+                      "source":  "apps/web/dist/manifest.webmanifest",
+                      "lastWriteTimeUtc":  "2026-12-02T08:39:45.4539147Z"
+                  },
+                  {
+                      "path":  "artifacts/web/dist/offline.html",
+                      "component":  "web",
+                      "kind":  "file",
+                      "sizeBytes":  1019,
+                      "sha256":  "e11d60fe542da7fb4742bec29d01c46b63235dd44d9865edab37741a8a170e7f",
+                      "source":  "apps/web/dist/offline.html",
+                      "lastWriteTimeUtc":  "2026-12-02T08:39:45.4725244Z"
+                  },
+                  {
+                      "path":  "artifacts/web/dist/sw.js",
+                      "component":  "web",
+                      "kind":  "file",
+                      "sizeBytes":  1731,
+                      "sha256":  "ff202fa9430b53836333381a5fe2918338225825c825baf3d396f5759efd8ad6",
+                      "source":  "apps/web/dist/sw.js",
+                      "lastWriteTimeUtc":  "2026-12-05T11:06:34.6587237Z"
+                  },
+                  {
+                      "path":  "artifacts/web/dist/theme-init.js",
+                      "component":  "web",
+                      "kind":  "file",
+                      "sizeBytes":  559,
+                      "sha256":  "85b834a9a0d30eb4045c520114d533a9bd50448d4476902ac0d9af3acdc5f2bd",
+                      "source":  "apps/web/dist/theme-init.js",
+                      "lastWriteTimeUtc":  "2026-12-02T08:39:33.0209999Z"
+                  },
+                  {
+                      "path":  "artifacts/workspace-package.json",
+                      "component":  "release-metadata",
+                      "kind":  "json",
+                      "sizeBytes":  2020,
+                      "sha256":  "1f32b3dc955149e1007617ece2eee2d16abbe4ff2083dd51d4dbb789ca24af63",
+                      "source":  "package.json",
+                      "lastWriteTimeUtc":  "2026-12-09T08:33:02.7094602Z"
+                  },
+                  {
+                      "path":  "evidence/audit/pnpm-audit-prod.json",
+                      "component":  "audit",
+                      "kind":  "json",
+                      "sizeBytes":  326,
+                      "sha256":  "1674cba2bea78d97fe785d27b8da5ff9bb663c76ceb39e1bb2a386f7398d9f2a",
+                      "source":  "generated: pnpm audit --prod --json",
+                      "lastWriteTimeUtc":  "2026-12-09T09:02:55.1262500Z"
+                  },
+                  {
+                      "path":  "evidence/audit/pnpm-audit-summary.json",
+                      "component":  "audit",
+                      "kind":  "json",
+                      "sizeBytes":  1215,
+                      "sha256":  "0fbc8ad31dd5e48058de37eb74d688059e3a51d97b15c67194f768fac9e14265",
+                      "source":  "generated: audit summary",
+                      "lastWriteTimeUtc":  "2026-12-09T09:02:55.2497861Z"
+                  },
+                  {
+                      "path":  "evidence/KNOWN_LIMITATIONS.md",
+                      "component":  "evidence",
+                      "kind":  "markdown",
+                      "sizeBytes":  27412,
+                      "sha256":  "2e36048a2633363ed1ba3a4f7990df0c1d1ec55f99c79c9e8edacc2bc1f4dcc0",
+                      "source":  "docs/KNOWN_LIMITATIONS.md",
+                      "lastWriteTimeUtc":  "2026-12-09T08:39:57.2801068Z"
+                  },
+                  {
+                      "path":  "evidence/licenses/DEPENDENCY_INVENTORY.md",
+                      "component":  "licenses",
+                      "kind":  "markdown",
+                      "sizeBytes":  5021,
+                      "sha256":  "abe6e13c6c245e34a1bb3abb12f0006d510032a65f19aa4bd294548b72d8e818",
+                      "source":  "docs/DEPENDENCY_INVENTORY.md",
+                      "lastWriteTimeUtc":  "2026-12-09T09:01:27.3560807Z"
+                  },
+                  {
+                      "path":  "evidence/licenses/THIRD_PARTY_LICENSES.md",
+                      "component":  "licenses",
+                      "kind":  "markdown",
+                      "sizeBytes":  5749,
+                      "sha256":  "84667a5904dbce331c32399f65c23239c227cf8d21c4c8fcbfaeb540636eb9c8",
+                      "source":  "docs/THIRD_PARTY_LICENSES.md",
+                      "lastWriteTimeUtc":  "2026-12-08T23:49:28.6907763Z"
+                  },
+                  {
+                      "path":  "evidence/provenance/pnpm-lock.yaml",
+                      "component":  "provenance",
+                      "kind":  "file",
+                      "sizeBytes":  216175,
+                      "sha256":  "6a9c88fa6830bd11c3b0b41b4db97302229efdb5c1f45157c3c790c4119d78f0",
+                      "source":  "pnpm-lock.yaml",
+                      "lastWriteTimeUtc":  "2026-12-09T08:37:21.8688291Z"
+                  },
+                  {
+                      "path":  "evidence/provenance/pnpm-workspace.yaml",
+                      "component":  "provenance",
+                      "kind":  "file",
+                      "sizeBytes":  40,
+                      "sha256":  "08d75840c97ab0e72d1d9b5b84a17e47a2e06cb159a5fbec5ee0a6a56682dad7",
+                      "source":  "pnpm-workspace.yaml",
+                      "lastWriteTimeUtc":  "2026-12-02T08:26:41.3690534Z"
+                  },
+                  {
+                      "path":  "evidence/sbom/SBOM.json",
+                      "component":  "sbom",
+                      "kind":  "json",
+                      "sizeBytes":  131949,
+                      "sha256":  "f4ee95d16e5879f4a0d021b3ef36c0cffd1184c1e67ae695c60efd4947dfeaf5",
+                      "source":  "docs/SBOM.json",
+                      "lastWriteTimeUtc":  "2026-12-09T09:02:36.5232346Z"
+                  },
+                  {
+                      "path":  "evidence/SECURITY_FINDINGS.md",
+                      "component":  "evidence",
+                      "kind":  "markdown",
+                      "sizeBytes":  25692,
+                      "sha256":  "42adc0d0b1e30a8e4c6d6e21ec50a5fbb1f32a43c90c50435adc3e43c6935c5f",
+                      "source":  "docs/SECURITY_FINDINGS.md",
+                      "lastWriteTimeUtc":  "2026-12-09T08:40:24.4707736Z"
+                  },
+                  {
+                      "path":  "evidence/TEST_REPORT.md",
+                      "component":  "evidence",
+                      "kind":  "markdown",
+                      "sizeBytes":  13651,
+                      "sha256":  "ddb677e9895a855aa3cc035198e18ee0ca00772e37e2c09a242fca0338f2e200",
+                      "source":  "docs/TEST_REPORT.md",
+                      "lastWriteTimeUtc":  "2026-12-09T09:00:02.2997721Z"
+                  },
+                  {
+                      "path":  "evidence/WINDOWS_ACCEPTANCE_EVIDENCE.md",
+                      "component":  "evidence",
+                      "kind":  "markdown",
+                      "sizeBytes":  7209,
+                      "sha256":  "d97e3ff4ae3a951a3176166380ad1d30db3d52751585525ebfe01bf9d0a2f179",
+                      "source":  "docs/WINDOWS_ACCEPTANCE_EVIDENCE.md",
+                      "lastWriteTimeUtc":  "2026-12-02T17:10:29.9468834Z"
+                  },
+                  {
+                      "path":  "README.txt",
+                      "component":  "release-metadata",
+                      "kind":  "file",
+                      "sizeBytes":  1785,
+                      "sha256":  "9a81a48feac87e1fc61a97f8aa35762f92d857a975e7a8be239798c27c7c4de3",
+                      "source":  null,
+                      "lastWriteTimeUtc":  "2026-12-09T09:03:11.5959958Z"
+                  },
+                  {
+                      "path":  "UNSIGNED-NOTICE.txt",
+                      "component":  "release-metadata",
+                      "kind":  "file",
+                      "sizeBytes":  1343,
+                      "sha256":  "f1fee93391e5422471c8b35b6be2f3461798cf0c1bfd7d1293a6c6aa9d2c9e18",
+                      "source":  null,
+                      "lastWriteTimeUtc":  "2026-12-09T09:03:11.5949919Z"
+                  }
+              ],
+    "components":  [
+                       {
+                           "name":  "api",
+                           "fileCount":  25,
+                           "sizeBytes":  984118
+                       },
+                       {
+                           "name":  "docker",
+                           "fileCount":  2,
+                           "sizeBytes":  3848
+                       },
+                       {
+                           "name":  "electron-client",
+                           "fileCount":  3,
+                           "sizeBytes":  230524394
+                       },
+                       {
+                           "name":  "host-agent",
+                           "fileCount":  3,
+                           "sizeBytes":  315239
+                       },
+                       {
+                           "name":  "installers",
+                           "fileCount":  4,
+                           "sizeBytes":  118810178
+                       },
+                       {
+                           "name":  "web",
+                           "fileCount":  13,
+                           "sizeBytes":  2016799
+                       },
+                       {
+                           "name":  "release-metadata",
+                           "fileCount":  3,
+                           "sizeBytes":  5148
+                       },
+                       {
+                           "name":  "audit",
+                           "fileCount":  2,
+                           "sizeBytes":  1541
+                       },
+                       {
+                           "name":  "evidence",
+                           "fileCount":  4,
+                           "sizeBytes":  73964
+                       },
+                       {
+                           "name":  "licenses",
+                           "fileCount":  2,
+                           "sizeBytes":  10770
+                       },
+                       {
+                           "name":  "provenance",
+                           "fileCount":  2,
+                           "sizeBytes":  216215
+                       },
+                       {
+                           "name":  "sbom",
+                           "fileCount":  1,
+                           "sizeBytes":  131949
+                       }
+                   ],
+    "electronArtifacts":  [
+                              {
+                                  "file":  "NetPlus-Client-Setup-x64.exe",
+                                  "kind":  "windows-nsis-installer",
+                                  "packagedPath":  "artifacts/electron/NetPlus-Client-Setup-x64.exe",
+                                  "sourcePath":  "apps/electron-client/release/NetPlus-Client-Setup-x64.exe",
+                                  "sizeBytes":  115308037,
+                                  "sha256":  "d5dc3356148e2e5ac2ef949adb4309b9868330cf735fada24f37f921778b1f25",
+                                  "sourceLastWriteTimeUtc":  "2026-12-02T16:40:20.2188225Z",
+                                  "electronSourceLatestWriteUtc":  "2026-12-07T03:23:45.3950903Z",
+                                  "builtAfterSource":  false
+                              },
+                              {
+                                  "file":  "NetPlus-Client-Portable-x64.exe",
+                                  "kind":  "windows-portable",
+                                  "packagedPath":  "artifacts/electron/NetPlus-Client-Portable-x64.exe",
+                                  "sourcePath":  "apps/electron-client/release/NetPlus-Client-Portable-x64.exe",
+                                  "sizeBytes":  115094793,
+                                  "sha256":  "5abdadc614f946ce3d9f32c7d730155a90dc6c6e9abb714bd962801c08094e7e",
+                                  "sourceLastWriteTimeUtc":  "2026-12-02T16:40:40.6873523Z",
+                                  "electronSourceLatestWriteUtc":  "2026-12-07T03:23:45.3950903Z",
+                                  "builtAfterSource":  false
+                              },
+                              {
+                                  "file":  "NetPlus-Client-Setup-x64.exe.blockmap",
+                                  "kind":  "update-blockmap",
+                                  "packagedPath":  "artifacts/electron/NetPlus-Client-Setup-x64.exe.blockmap",
+                                  "sourcePath":  "apps/electron-client/release/NetPlus-Client-Setup-x64.exe.blockmap",
+                                  "sizeBytes":  121564,
+                                  "sha256":  "8ec47480a330da7ee1dfe7674c94d54926eb8c8fdc4e8bd027b35c52ea46ce6f",
+                                  "sourceLastWriteTimeUtc":  "2026-12-02T16:40:37.1167550Z",
+                                  "electronSourceLatestWriteUtc":  "2026-12-07T03:23:45.3950903Z",
+                                  "builtAfterSource":  false
+                              }
+                          ],
+    "windowsBinaries":  [
+                            {
+                                "path":  "artifacts/electron/NetPlus-Client-Setup-x64.exe",
+                                "sizeBytes":  115308037,
+                                "sha256":  "d5dc3356148e2e5ac2ef949adb4309b9868330cf735fada24f37f921778b1f25",
+                                "authenticode":  {
+                                                     "status":  "NotSigned",
+                                                     "statusMessage":  "The file D:\\Desktop\\Codes\\Projects\\netplus\\release\\netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09\\artifacts\\electron\\NetPlus-Client-Setup-x64.exe is not digitally signed. You cannot run this script on the current system. For more information about running scripts and setting execution policy, see about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170",
+                                                     "signerSubject":  null,
+                                                     "signerThumbprint":  null,
+                                                     "signatureValid":  false,
+                                                     "isSigned":  false
+                                                 },
+                                "unsigned":  true
+                            },
+                            {
+                                "path":  "artifacts/electron/NetPlus-Client-Portable-x64.exe",
+                                "sizeBytes":  115094793,
+                                "sha256":  "5abdadc614f946ce3d9f32c7d730155a90dc6c6e9abb714bd962801c08094e7e",
+                                "authenticode":  {
+                                                     "status":  "NotSigned",
+                                                     "statusMessage":  "The file D:\\Desktop\\Codes\\Projects\\netplus\\release\\netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09\\artifacts\\electron\\NetPlus-Client-Portable-x64.exe is not digitally signed. You cannot run this script on the current system. For more information about running scripts and setting execution policy, see about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170",
+                                                     "signerSubject":  null,
+                                                     "signerThumbprint":  null,
+                                                     "signatureValid":  false,
+                                                     "isSigned":  false
+                                                 },
+                                "unsigned":  true
+                            },
+                            {
+                                "path":  "artifacts/installers/NetPlus-Server-Setup-x64.exe",
+                                "sizeBytes":  65555862,
+                                "sha256":  "2d1a279b75553de9d1de00e93cda4538f23c4e911e19f06f4b6960b59f496ea0",
+                                "authenticode":  {
+                                                     "status":  "NotSigned",
+                                                     "statusMessage":  "The file D:\\Desktop\\Codes\\Projects\\netplus\\release\\netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09\\artifacts\\installers\\NetPlus-Server-Setup-x64.exe is not digitally signed. You cannot run this script on the current system. For more information about running scripts and setting execution policy, see about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170",
+                                                     "signerSubject":  null,
+                                                     "signerThumbprint":  null,
+                                                     "signatureValid":  false,
+                                                     "isSigned":  false
+                                                 },
+                                "unsigned":  true
+                            },
+                            {
+                                "path":  "artifacts/installers/NetPlus-Host-Agent-x64.msi",
+                                "sizeBytes":  53249806,
+                                "sha256":  "379d00961559394ff50bf8a5eb55f372a56180f9f22f571e71de312a8dba23db",
+                                "authenticode":  {
+                                                     "status":  "NotSigned",
+                                                     "statusMessage":  "The file D:\\Desktop\\Codes\\Projects\\netplus\\release\\netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09\\artifacts\\installers\\NetPlus-Host-Agent-x64.msi is not digitally signed. You cannot run this script on the current system. For more information about running scripts and setting execution policy, see about_Execution_Policies at https:/go.microsoft.com/fwlink/?LinkID=135170",
+                                                     "signerSubject":  null,
+                                                     "signerThumbprint":  null,
+                                                     "signatureValid":  false,
+                                                     "isSigned":  false
+                                                 },
+                                "unsigned":  true
+                            }
+                        ],
+    "signing":  {
+                    "certificateConfigured":  false,
+                    "certificateSources":  [
+
+                                           ],
+                    "status":  "UNSIGNED",
+                    "signingPerformedByThisScript":  false,
+                    "note":  "Authenticode state was read from the packaged files with Get-AuthenticodeSignature. This workflow does not sign, timestamp, or install certificates. Any status other than Valid is not a valid signature."
+                },
+    "sbom":  {
+                 "path":  "evidence/sbom/SBOM.json",
+                 "source":  "docs/SBOM.json",
+                 "generatedByWorkflow":  true,
+                 "generator":  "scripts/release/generate-sbom.mjs",
+                 "generatedAtUtc":  "2026-12-09T09:02:36.5417652Z",
+                 "bomFormat":  "CycloneDX",
+                 "specVersion":  "1.5",
+                 "serialNumber":  "urn:uuid:6a9c88fa-6830-5d11-a3b0-b41b4db97302",
+                 "metadataTimestamp":  "2026-12-09T08:37:22.868Z",
+                 "componentCount":  192,
+                 "parseError":  null,
+                 "pnpmLockSha256":  "6a9c88fa6830bd11c3b0b41b4db97302229efdb5c1f45157c3c790c4119d78f0",
+                 "lockfileSha256":  "6a9c88fa6830bd11c3b0b41b4db97302229efdb5c1f45157c3c790c4119d78f0",
+                 "lockfileHashMatches":  true,
+                 "lockfileLastWriteTimeUtc":  "2026-12-09T08:37:21.8688291Z",
+                 "sbomOlderThanLockfileMtime":  false,
+                 "sizeBytes":  131949,
+                 "sha256":  "f4ee95d16e5879f4a0d021b3ef36c0cffd1184c1e67ae695c60efd4947dfeaf5",
+                 "note":  "Regenerated by scripts/release/generate-sbom.mjs from the installed production dependency tree. The metadata netplus:pnpmLockSha256 value is compared with the packaged lockfile."
+             },
+    "licenses":  {
+                     "files":  [
+                                   {
+                                       "source":  "docs/THIRD_PARTY_LICENSES.md",
+                                       "path":  "evidence/licenses/THIRD_PARTY_LICENSES.md",
+                                       "sizeBytes":  5749,
+                                       "sha256":  "84667a5904dbce331c32399f65c23239c227cf8d21c4c8fcbfaeb540636eb9c8"
+                                   },
+                                   {
+                                       "source":  "docs/DEPENDENCY_INVENTORY.md",
+                                       "path":  "evidence/licenses/DEPENDENCY_INVENTORY.md",
+                                       "sizeBytes":  5021,
+                                       "sha256":  "abe6e13c6c245e34a1bb3abb12f0006d510032a65f19aa4bd294548b72d8e818"
+                                   }
+                               ],
+                     "note":  "Copied from the existing repository inventory. This is informational, not legal advice, and was not regenerated by this workflow."
+                 },
+    "audit":  {
+                  "command":  "pnpm audit --prod --json",
+                  "source":  "executed",
+                  "executedAtUtc":  "2026-12-09T09:02:50.0061911Z",
+                  "exitCode":  0,
+                  "status":  "NO_KNOWN_VULNERABILITIES",
+                  "parseError":  null,
+                  "metadata":  {
+                                   "vulnerabilities":  {
+                                                           "info":  0,
+                                                           "low":  0,
+                                                           "moderate":  0,
+                                                           "high":  0,
+                                                           "critical":  0
+                                                       },
+                                   "dependencies":  260,
+                                   "devDependencies":  0,
+                                   "optionalDependencies":  0,
+                                   "totalDependencies":  260
+                               },
+                  "advisoryCount":  0,
+                  "advisoriesByModule":  [
+
+                                         ],
+                  "advisories":  [
+
+                                 ],
+                  "rawOutput":  "evidence/audit/pnpm-audit-prod.json",
+                  "note":  "Recorded from the actual pnpm audit output. This is not a triage decision, remediation, or proof that the product is vulnerability-free. No dependencies were changed."
+              },
+    "blockers":  [
+                     {
+                         "id":  "code-signing",
+                         "status":  "BLOCKED",
+                         "detail":  "No Authenticode certificate is configured; Windows binaries are unsigned. This workflow does not sign or timestamp."
+                     },
+                     {
+                         "id":  "electron-artifacts-stale",
+                         "status":  "BLOCKED",
+                         "detail":  "These Electron artifacts are older than the current electron-client source: NetPlus-Client-Setup-x64.exe, NetPlus-Client-Portable-x64.exe, NetPlus-Client-Setup-x64.exe.blockmap. Rebuild them with pnpm --filter @netplus/electron-client dist:win."
+                     },
+                     {
+                         "id":  "installer-test-matrix",
+                         "status":  "BLOCKED",
+                         "detail":  "No clean-VM install/uninstall/upgrade evidence was produced. The Electron artifacts were packaged but not installed during this run."
+                     },
+                     {
+                         "id":  "stable-release",
+                         "status":  "BLOCKED",
+                         "detail":  "This is a pre-release/unsigned bundle. Clean-VM install/service/upgrade acceptance, code signing, AppContainer/session-worker isolation, a maintained vulnerability programme and an independent penetration test are not complete."
+                     }
+                 ],
+    "generation":  {
+                       "script":  "scripts/release/build-release.ps1",
+                       "scriptSha256":  "2b3175c17fcd4be3f904f8b25995aa30c23462f0607762ad010ee2bafaec4c1d",
+                       "command":  "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release/build-release.ps1",
+                       "note":  "All values were read from the workspace/artifacts at packaging time. No signature, timestamp, CVE result or download URL is fabricated."
+                   }
+}
