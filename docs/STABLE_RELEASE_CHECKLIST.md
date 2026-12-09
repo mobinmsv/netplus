@@ -86,7 +86,8 @@ compiling scaffold.
 | Health load | 19,456 req, 0 errors, p95 64.1 ms, 647.5 req/s (30 s) | `.data/phase7-load-health.json` |
 | Health soak | 59,594 req, 0 errors, p95 46.8 ms, 496.6 req/s (120 s) | `.data/phase7-soak-health.json` |
 | Encrypted DB backup/restore | PASS, counts match | `docs/evidence/phase7-release-2026-12-09/backup-restore.json` |
-| Signing pipeline | Lab untrusted cert + RFC3161 timestamp verified; delivery **NotSigned** | `docs/evidence/phase7-release-2026-12-09/signing/` |
+| Release candidate bundle | `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09`, 65 files, 353,154,306 bytes, `sha256sum -c` 64/64 OK, commit `e359fd5` | `release/`; `docs/RELEASE_ARTIFACTS.md` |
+| Signing pipeline | Lab untrusted cert + RFC3161 timestamp verified; all four delivery binaries **NotSigned** | `docs/evidence/phase7-release-2026-12-09/signing/` |
 | Production signing | **BLOCKED** — no CA certificate/HSM | `docs/CODE_SIGNING.md` |
 | Clean-VM install/upgrade/rollback | **BLOCKED** — no clean VM; delivery MSI unsigned/stale | `docs/INSTALLATION_TEST_REPORT.md` |
 | Licensed multi-user/session load | **BLOCKED** — no RDS CALs | `docs/COMPATIBILITY_MATRIX.md` |

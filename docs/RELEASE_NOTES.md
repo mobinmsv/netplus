@@ -1,7 +1,7 @@
 # Release notes — 0.1.0-pre (Phase 4)
 
 > **Current candidate (2026-12-09): 0.1.0 release candidate — UNSIGNED, NOT GA.**
-> Full suite 801 passed + 3 skipped / 99 files; generic browser E2E 20 passed + 4 skipped; dedicated device-key 1 passed; typecheck/build green; encrypted DB backup/restore drill passed. The candidate bundle is unsigned; production code signing, clean-VM install/upgrade/rollback, licensed multi-user load/soak, independent pentest, real AD/Entra, F-001 OS isolation and F-020 step-up remain blockers. Do not treat this as Stable/GA. See `docs/RELEASE_ARTIFACTS.md`, `docs/STABLE_RELEASE_CHECKLIST.md`, `docs/KNOWN_LIMITATIONS.md`.
+> Candidate bundle `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09` from commit `e359fd5` (65 files, `sha256sum -c` 64/64 OK). Full suite 801 passed + 3 skipped / 99 files; generic browser E2E 20 passed + 4 skipped; dedicated device-key 1 passed; typecheck/build green; encrypted DB backup/restore drill passed. The candidate bundle is unsigned; production code signing, clean-VM install/upgrade/rollback, licensed multi-user load/soak, independent pentest, real AD/Entra, F-001 OS isolation and F-020 step-up remain blockers. Do not treat this as Stable/GA. See `docs/RELEASE_ARTIFACTS.md`, `docs/STABLE_RELEASE_CHECKLIST.md`, `docs/KNOWN_LIMITATIONS.md`.
 
 **Release type:** ALPHA / internal evaluation, source plus unsigned Windows installers. **No signed release; no stable-release claim.**  
 **Date:** 2026-12-03.

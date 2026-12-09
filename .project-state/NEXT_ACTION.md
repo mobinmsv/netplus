@@ -1,6 +1,6 @@
 ## Next executable — release blockers (2026-12-09)
 
-- Do not tag/GA. Publish only the unsigned RC if the owner accepts an internal evaluation artifact.
+- Do not tag/GA. RC `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09` (commit `e359fd5`, checksums 64/64 OK) exists as an unsigned internal evaluation artifact.
 - Close F-020 (real step-up + UI + federated test), F-001 (isolation) and F-019 (atomic revocation).
 - Obtain a CA certificate/HSM and sign all Windows artifacts; run clean-VM install/upgrade/rollback and updater apply/rollback.
 - Run licensed RDS load/soak and an independent pentest; test real Entra/AD; upgrade the i18next moderate.

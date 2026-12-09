@@ -1,0 +1,28 @@
+NETPLUS RELEASE BUNDLE - WINDOWS BINARY SIGNING STATUS
+======================================================
+
+Release ID:   netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09
+Product:      NetPlus 0.1.0 (pre-release)
+Git commit:   e359fd508eeeebf61e493f79bce65ced956b8783
+Built (UTC):  2026-12-09T00:22:56.4884804Z
+
+THIS IS A PRE-RELEASE BUNDLE. IT IS NOT A STABLE RELEASE.
+
+No Authenticode certificate was configured for this build.
+This workflow did not sign, timestamp, or install any certificate.
+OVERALL SIGNING STATUS: UNSIGNED - every packaged Windows binary is NotSigned.
+
+Windows binaries in this bundle:
+
+  artifacts/electron/NetPlus-Client-Setup-x64.exe  ->  Authenticode: NotSigned
+  artifacts/electron/NetPlus-Client-Portable-x64.exe  ->  Authenticode: NotSigned
+  artifacts/installers/NetPlus-Server-Setup-x64.exe  ->  Authenticode: NotSigned
+  artifacts/installers/NetPlus-Host-Agent-x64.msi  ->  Authenticode: NotSigned
+
+Do not describe these binaries as signed unless manifest.json shows
+signatureValid=true for every Windows binary. Do not publish them as a
+stable release. Before any external distribution, configure a real
+code-signing certificate and sign plus timestamp the binaries in a
+controlled release job.
+
+See manifest.json (signing, windowsBinaries) and checksums.sha256.

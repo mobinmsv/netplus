@@ -3,7 +3,7 @@
   "target": "Stable 1.0",
   "plan": "docs/superpowers/plans/2026-12-08-netplus-stable-release.md",
   "planCommit": "69afe96",
-  "updatedAt": "2026-12-09T03:45:00+03:30",
+  "updatedAt": "2026-12-09T04:10:00+03:30",
   "branch": "main",
   "currentPhase": "7",
   "phaseGate": {
@@ -682,7 +682,8 @@
             "docs/PHASE6_INTERNAL_SECURITY_REVIEW.md",
             "docs/RELEASE_AUDIT_2026-12-09.md",
             "docs/FEATURE_MATRIX.md",
-            "docs/REQUIREMENTS_TRACEABILITY.csv"
+            "docs/REQUIREMENTS_TRACEABILITY.csv",
+            "docs/RELEASE_ARTIFACTS.md"
           ],
           "acceptance": "Internal evidence/parity/security audit and matrix regeneration; fresh-context internal reviews; external independent pentest remains absent.",
           "limitations": [
@@ -694,14 +695,15 @@
           "title": "Full regression, load and disaster recovery",
           "status": "IN_PROGRESS",
           "evidence": [
-            ".data/phase6-full-test.log",
+            ".data/phase7-final2.log",
+            "docs/evidence/phase7-release-2026-12-09/full-test.log",
             ".data/phase7-e2e2.log",
             ".data/phase7-device-key.log",
             ".data/phase7-load-health.json",
             ".data/phase7-soak-health.json",
             "docs/evidence/phase7-release-2026-12-09/backup-restore.json"
           ],
-          "acceptance": "Full suite 798/3, typecheck/build green, browser E2E 20 passed + 4 skipped plus device-key 1 passed, health load/soak 0 errors, encrypted DB backup+restore counts matched.",
+          "acceptance": "Full suite 801/3, typecheck/build green, browser E2E 20 passed + 4 skipped plus device-key 1 passed, health load/soak 0 errors, encrypted DB backup+restore counts matched.",
           "limitations": [
             "No clean-VM install/upgrade/rollback; no licensed multi-user/RDS; no session load; no full-host DR/HA; no independent failure injection beyond the automated suite."
           ]
@@ -728,9 +730,10 @@
           "status": "NOT_PASSED",
           "evidence": [
             "docs/RELEASE_AUDIT_2026-12-09.md",
-            "docs/STABLE_RELEASE_CHECKLIST.md"
+            "docs/STABLE_RELEASE_CHECKLIST.md",
+            "docs/evidence/phase7-release-2026-12-09/bundle/manifest.json"
           ],
-          "acceptance": "Go/no-go evaluation completed: RC only; no GA/tag.",
+          "acceptance": "Go/no-go evaluation completed: unsigned RC netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09 built from e359fd5, checksums 64/64 OK; no GA/tag.",
           "limitations": [
             "Production signing, clean-VM lifecycle, independent pentest, real AD/Entra, licensed RDS/load/soak, F-001, F-020 and F-019 remain blockers."
           ]
@@ -776,10 +779,11 @@
   },
   "currentSnapshot": {
     "date": "2026-12-09",
-    "tests": "798 passed + 3 skipped / 98 files, 0 failed (456.84 s)",
+    "tests": "801 passed + 3 skipped / 99 files, 0 failed (491.03 s)",
     "matrix": "129 rows: 20 VERIFIED / 48 TESTED / 25 IMPLEMENTED / 24 IN_PROGRESS / 10 BLOCKED / 1 DISCOVERED / 1 N/A; 52.7% evidence coverage, not parity",
     "signing": "delivery artifacts NotSigned; lab pipeline tested with untrusted self-signed certificate and RFC3161 timestamp only",
-    "verdict": "Stable 1.0 RC only; GA NOT APPROVED; no tag"
+    "verdict": "Stable 1.0 NO-GO; unsigned RC only; no tag",
+    "rcBundle": "netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09 (65 files, 353,154,306 bytes, sha256sum -c 64/64 OK, commit e359fd5)"
   },
   "phase7Gate": {
     "status": "NOT_PASSED",

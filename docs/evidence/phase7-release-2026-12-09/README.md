@@ -37,3 +37,12 @@ Clean-VM install/upgrade/rollback, licensed multi-user RDS load/soak, real
 AD/Entra, independent pentest, real TURN/WAN, drive redirection, virtual printer
 driver, real webcam/app-level media and physical multi-display. See
 `docs/RELEASE_AUDIT_2026-12-09.md` and `docs/KNOWN_LIMITATIONS.md`.
+
+## Release candidate bundle (2026-12-09)
+
+- ID: `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09`
+- Source commit: `e359fd508eeeebf61e493f79bce65ced956b8783` (clean tree)
+- Location: `release/` (gitignored); manifest/checksums copied under `bundle/`
+- 65 files, 353,154,306 bytes; `sha256sum -c` 64/64 OK
+- All four Windows binaries `Authenticode=NotSigned`
+- Audit: 0 high / 0 critical / 1 moderate (OPEN triage)

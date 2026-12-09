@@ -1,6 +1,7 @@
 ## Phase 7 — Final stable release / GA (2026-12-09): NO-GO, UNSIGNED RC ONLY
 
 - Gate B/C remain NOT PASSED; no GA and no release tag.
+- Unsigned RC `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09` built from clean `e359fd5`: 65 files, 353,154,306 bytes, `sha256sum -c` 64/64 OK, SBOM 193 components, all four Windows binaries NotSigned.
 - Full suite/typecheck/build, generic browser E2E 20 passed + 4 skipped, dedicated device-key 1 passed, short health load and 2-minute soak (0 errors), encrypted DB backup/restore drill passed.
 - Lab signing pipeline signed/RFC3161-timestamped a disposable EXE with an untrusted self-signed cert; delivery EXE/MSI remain NotSigned. Production signing is BLOCKED.
 - Clean-VM install/upgrade/rollback, licensed RDS load/soak, real Entra/AD, independent pentest, TURN/WAN, drive/virtual printer, real webcam/app media and physical multi-display remain BLOCKED.

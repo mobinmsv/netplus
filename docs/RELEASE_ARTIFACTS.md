@@ -1,4 +1,44 @@
-# Release artifacts — NetPlus 0.1.0-pre (Phase 4)
+# Release artifacts — NetPlus
+
+## Current: Phase 7 unsigned release candidate (2026-12-09)
+
+> **STATUS: UNSIGNED RELEASE CANDIDATE / INTERNAL EVALUATION / NOT STABLE / NO GA.** This is a real local packaging run, not a production release, security approval, or proof of absence of vulnerabilities.
+
+| Item | Value |
+|---|---|
+| Release ID | `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09` |
+| Path | `release/netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09` |
+| Source commit | `e359fd508eeeebf61e493f79bce65ced956b8783` (`e359fd5`, clean tree) |
+| Files | 65 (63 payload + `manifest.json` + `checksums.sha256`) |
+| Total bytes | 353,154,306 |
+| Product version | 0.1.0 |
+| Release type | pre-release, `stable: false` |
+| Signing | **UNSIGNED**; all four Windows binaries report `NotSigned` |
+| Checksums | 64/64 entries OK, `sha256sum -c` exit 0 |
+| `manifest.json` SHA-256 | `cb768f72a89a8f4f72f68ebf4ba521031cd81e0ad1bd14ef7ed9d71df8c28c74` |
+| `checksums.sha256` SHA-256 | `2078437495781cafb81ac29055dba512c539819bc1aa62c0863d47c5d8898947` |
+| Build | `pnpm build` exit 0; Node v22.20.0, pnpm 8.6.11, PowerShell 5.1.22000.2538 |
+| Lockfile / SBOM | lock `85fd480b32fe8ef6537500f21b523277319c48cc23efb2e08adeb6b809daad63`; SBOM 193 components |
+| Dependency audit | 261 production entries: 0 high / 0 critical / 1 moderate ([OPEN] triage) |
+| Bundle blockers | `code-signing`, `electron-artifacts-stale`, `installer-test-matrix`, `dependency-cve-triage`, `stable-release` |
+
+Windows binaries in this bundle (all `Authenticode=NotSigned`):
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `artifacts/electron/NetPlus-Client-Setup-x64.exe` | 115,308,037 | `d5dc3356148e2e5ac2ef949adb4309b9868330cf735fada24f37f921778b1f25` |
+| `artifacts/electron/NetPlus-Client-Portable-x64.exe` | 115,094,793 | `5abdadc614f946ce3d9f32c7d730155a90dc6c6e9abb714bd962801c08094e7e` |
+| `artifacts/installers/NetPlus-Server-Setup-x64.exe` | 65,555,862 | `2d1a279b75553de9d1de00e93cda4538f23c4e911e19f06f4b6960b59f496ea0` |
+| `artifacts/installers/NetPlus-Host-Agent-x64.msi` | 53,249,806 | `379d00961559394ff50bf8a5eb55f372a56180f9f22f571e71de312a8dba23db` |
+
+No signature, timestamp or download URL is fabricated. This bundle is a local
+artifact; it is not published and must not be called Stable/GA. The Electron
+artifacts are older than the current Electron source, and the delivery MSI keeps
+its known 32-bit-payload/service-lifecycle limits (`docs/KNOWN_LIMITATIONS.md`).
+
+---
+
+## Historical: Phase 4 alpha bundle (2026-12-02)
 
 > **STATUS: ALPHA / INTERNAL EVALUATION / UNSIGNED / NOT STABLE.** This is a real local packaging run, not a production release, security approval, or proof of absence of vulnerabilities.
 
@@ -19,7 +59,7 @@
 | Signing | **UNSIGNED** |
 | Checksums | 42/42 entries OK, `sha256sum -c` exit 0 |
 
-**The `release/` directory contains multiple historical bundles, not only this Phase 4 bundle.** The 2026-12-09 candidate is the current one; older bundles are historical. `release/` is Git-ignored. `installer/windows/SHA256SUMS` and `installer-manifest.json` are stale and must not be used to verify the current EXE. This is a local artifact, not a published release.
+**The `release/` directory contains multiple historical bundles, not only this Phase 4 bundle.** The 2026-12-09 candidate above is the current one; older bundles are historical. `release/` is Git-ignored. `installer/windows/SHA256SUMS` and `installer-manifest.json` are stale and must not be used to verify the current EXE. This is a local artifact, not a published release.
 
 ## 2. Provenance
 
