@@ -241,7 +241,10 @@ export async function registerRdpRoutes(
       `SELECT ${RDP_TARGET_COLUMNS} FROM rdp_targets WHERE org_id=$1 ORDER BY name`,
       [auth.user.orgId],
     );
-    return reply.send({ targets: rows.rows.map(adminTarget) });
+    return reply.send({
+      targets: rows.rows.map(adminTarget),
+      capabilities: RDP_GATEWAY_CAPABILITY_TRUTH,
+    });
   });
 
   app.post("/api/v1/admin/rdp/targets", async (req, reply) => {

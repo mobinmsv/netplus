@@ -20,6 +20,7 @@ import { RolesPage } from "./pages/admin/RolesPage";
 import { ApplicationsPage } from "./pages/admin/ApplicationsPage";
 import { ApplicationEditorPage } from "./pages/admin/ApplicationEditorPage";
 import { HostsPage } from "./pages/admin/HostsPage";
+import { RdpTargetsPage } from "./pages/admin/RdpTargetsPage";
 import { AdminSessionsPage } from "./pages/admin/AdminSessionsPage";
 import { AuditPage } from "./pages/admin/AuditPage";
 import { SecurityPage } from "./pages/admin/SecurityPage";
@@ -198,6 +199,14 @@ export function App() {
           element={
             <RequirePermission permission="hosts.read">
               <HostsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="rdp"
+          element={
+            <RequirePermission permission="applications.read">
+              <RdpTargetsPage />
             </RequirePermission>
           }
         />

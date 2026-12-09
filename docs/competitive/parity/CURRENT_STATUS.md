@@ -52,3 +52,14 @@ signing, pentest, real IdP, devices.
 2. Real RDP target acceptance with guacd 1.6.0.
 3. Continuous-motion H.264 trace and direct-raw path.
 4. TSplus runtime lab on a 16 GB/4-core host.
+
+## Admin RDP panel (2026-12-10)
+
+- Added `/admin/rdp` (permission `applications.write`) with target list, create/
+  edit/delete, capability badges and a preconfigured test preset for
+  `151.233.49.87:5374`.
+- The page explicitly states it is configuration, not proof of working RDP;
+  `productAvailable=false`, no server-side credential provider, so a launch
+  returns `credential_unavailable` until credentials are supplied securely.
+- Browser check: page loads, warning visible, preset fills host/port (screenshot
+  `research/competitive/evidence/rdp-panel.png`).
