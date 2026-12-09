@@ -18,7 +18,7 @@
       "pnpm typecheck green",
       "pnpm --filter @netplus/web build green",
       "agent typecheck/build green",
-      "798 Vitest tests pass + 3 skipped (98 files), 0 failed, 456.84 s",
+      "801 Vitest tests pass + 3 skipped (99 files), 0 failed, 491.03 s",
       "Playwright generic browser suite 20 passed + 4 skipped; dedicated device-key 1 passed",
       "Electron source checks; packaged EXEs are 2026-12-02 and stale vs HEAD; unsigned"
     ]
@@ -49,7 +49,7 @@
   "gate8SecurityAcceptance": {
     "status": "PARTIAL",
     "evidence": [
-      "798 Vitest tests pass; 98 targeted identity/security tests passed",
+      "801 Vitest tests pass; 98 targeted identity/security tests passed",
       "explicit pre-attach shadowing consent implemented (12 integration tests)",
       "scrypt N=32768/keylen=64; recovery codes 80-bit; TOTP-race fix; Electron security hardening; API/agent source maps disabled; .env ACL restricted; agent key DPAPI-protected",
       "pnpm audit --prod: 0 high/0 critical/1 moderate / 261 production entries; SBOM 193; OSV 1 moderate",
@@ -104,7 +104,7 @@
   },
   "updatedAt": "2026-12-09T03:45:00+03:30",
   "currentSnapshot": {
-    "tests": "798 passed + 3 skipped / 98 files",
+    "tests": "801 passed + 3 skipped / 99 files",
     "matrix": "20/48/26/23/10/1/1; 52.7% evidence coverage",
     "dependencies": "261 production entries; SBOM 193; 0 high/0 critical/1 moderate",
     "signing": "delivery NotSigned; lab pipeline untrusted test cert only",
