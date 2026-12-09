@@ -22,7 +22,7 @@ candidate**, not a stable release. No GA tag is created.
 |---:|---|---|---|
 | 1 | Reproducible production builds | PARTIAL | `pnpm build` + `scripts/release/build-release.ps1`; unsigned; build script refuses to invent results |
 | 2 | Green mandatory CI | PARTIAL | Local suite green; no hosted CI run observed (no remote configured) |
-| 3 | No unresolved release-blocking defects | **FAIL** | F-001 Critical, F-020 High, F-019 Medium open; see `docs/SECURITY_FINDINGS.md` |
+| 3 | No unresolved release-blocking defects | **FAIL** | F-001 Critical and F-020 High open; F-019 mitigated 2026-12-09 (session epoch, `tests/integration/session-epoch.test.ts`); see `docs/SECURITY_FINDINGS.md` |
 | 4 | Verified security-critical functionality | PARTIAL | Auth/RBAC/CSRF/WS/shadowing consent tested; F-001/F-020 remain |
 | 5 | Reliable Windows installation/lifecycle | **FAIL** | No clean-VM install/upgrade/rollback; delivery MSI stale/unsigned |
 | 6 | Tested session management | PARTIAL | Real host session, broker, reconnect; no licensed multi-user/RDS |
@@ -60,7 +60,7 @@ multi-user session, RDS or WAN benchmark.
    boundary.
 2. **F-020 / F6-01 (High):** `reauth_at` is set at login, not by a fresh
    step-up; durable credential minting is not MFA-gated.
-3. **F-019 (Medium):** admin reset/suspend revocation is not fully atomic.
+3. **F-019 (Medium):** mitigated by the session-epoch guard; any session minted from a stale read is rejected. Independent concurrency verification remains outstanding.
 4. **Production code signing:** no CA certificate/HSM; all delivery Windows
    binaries are `NotSigned`.
 5. **Clean-VM installer/updater lifecycle:** install/upgrade/repair/uninstall/

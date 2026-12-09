@@ -736,7 +736,7 @@
           ],
           "acceptance": "Go/no-go evaluation completed: unsigned RC netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09 built from e359fd5, checksums 64/64 OK; no GA/tag.",
           "limitations": [
-            "Production signing, clean-VM lifecycle, independent pentest, real AD/Entra, licensed RDS/load/soak, F-001, F-020 and F-019 remain blockers."
+            "Production signing, clean-VM lifecycle, independent pentest, real AD/Entra, licensed RDS/load/soak, F-001 and F-020 remain blockers; F-019 is mitigated by the session epoch and its tests."
           ]
         }
       ]
@@ -753,7 +753,7 @@
     "Docker/WSL guacd + TURN/public IP",
     "Disposable VM resources for ENF-010"
   ],
-  "nextAction": "Do not tag or declare GA. Publish only an explicitly unsigned RC. Close F-020, F-001 and F-019; obtain a CA signing certificate/HSM; run clean-VM install/upgrade/rollback; run licensed RDS load/soak; commission independent pentest; test real Entra/AD; reconcile any remaining historical docs before a GA decision.",
+  "nextAction": "Do not tag or declare GA. Publish only an explicitly unsigned RC. Close F-020 and F-001 (F-019 mitigated by the session epoch); obtain a CA signing certificate/HSM; run clean-VM install/upgrade/rollback; run licensed RDS load/soak; commission independent pentest; test real Entra/AD; reconcile any remaining historical docs before a GA decision.",
   "phase1Gate": {
     "status": "NOT_PASSED",
     "note": "Phase 1 remains IN_PROGRESS: raw-frame/NVENC/QSV/AMF untested, SAML/HA/clipboard missing, RDP blocked, Electron/device acceptance partial."
@@ -788,6 +788,6 @@
   },
   "phase7Gate": {
     "status": "NOT_PASSED",
-    "note": "Unit/integration, typecheck/build, browser E2E, short load, encrypted backup/restore and lab signing pipeline were exercised. Production signing, clean-VM install/upgrade/rollback, licensed multi-user load/soak, independent pentest, real AD/Entra, F-001 OS isolation and F-020 step-up remain blockers. No GA tag."
+    "note": "Unit/integration, typecheck/build, browser E2E, short load, encrypted backup/restore and lab signing pipeline were exercised. Production signing, clean-VM install/upgrade/rollback, licensed multi-user load/soak, independent pentest, real AD/Entra, F-001 OS isolation and F-020 step-up remain blockers; F-019 is mitigated by the session epoch and its tests. No GA tag."
   }
 }

@@ -13,7 +13,7 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 - **Independent pentest:** outstanding.
 - **Real AD/Entra/SAML and group/SCIM lifecycle:** absent; mock/fake only.
 - **Licensed RDS/CAL and multi-user session load/soak:** absent.
-- **F-001 Critical, F-020 High, F-019 Medium:** open/release-blocking.
+- **F-001 Critical, F-020 High:** open/release-blocking. **F-019** is mitigated by the session-epoch guard (migration 023) and `tests/integration/session-epoch.test.ts`; independent concurrency verification remains outstanding.
 - **RDP/WAN TURN/drive/virtual printer/real webcam/app media/physical multi-display:** blocked/default-off.
 - **Moderate dependency advisory:** i18next CVE-2026-63402 via file-manager; upgrade/replace.
 - **Hosted CI/scheduled supply-chain run:** not observed; no Git remote.
