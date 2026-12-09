@@ -128,7 +128,7 @@ try {
     return { sessionId: body.sessionId, appId: applicationId };
   }, marker.id);
 
-  await page.goto(`${baseUrl}/session/${launch.sessionId}?title=${encodeURIComponent("NetPlus Latency Marker")}&kind=application&app=${launch.appId}`);
+  await page.goto(`${baseUrl}/session/${launch.sessionId}?title=${encodeURIComponent("NetPlus Latency Marker")}&kind=application&app=${launch.appId}&npLatencyDebug=1`);
   await page.getByTestId("remoteapp-desktop").waitFor({ timeout: 30_000 });
   await page.waitForFunction(
     () => {
@@ -142,6 +142,7 @@ try {
   await page.waitForTimeout(1500);
 
   const samples = [];
+  const timings = [];
   const failures = [];
   for (let index = 0; index < iterations + 3; index++) {
     const baseline = await page.evaluate(() => {
@@ -190,6 +191,8 @@ try {
     if (index >= 3) {
       if (typeof latencyMs === "number") samples.push(latencyMs);
       else failures.push(index);
+      const timing = await page.evaluate(() => window.__npFrameTiming ?? null).catch(() => null);
+      if (timing) timings.push(timing);
     }
     await page.waitForTimeout(betweenMs);
   }
@@ -215,6 +218,7 @@ try {
     max: sorted.at(-1) ?? null,
     mean: sorted.length ? sorted.reduce((sum, value) => sum + value, 0) / sorted.length : null,
     samples,
+    timings,
     host: { platform: os.platform(), release: os.release(), arch: os.arch(), cpu: os.cpus()[0]?.model ?? "unknown" },
     note: "Input -> software display (canvas) only. Not camera/photon and not an RDP/TSplus comparison.",
   }, null, 2));

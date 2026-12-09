@@ -235,6 +235,8 @@ function RemoteCursorGlyph({ shape }: { shape: CursorShape }) {
   );
 }
 
+const LATENCY_DEBUG = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("npLatencyDebug");
+
 export function SessionPage() {
   const { id = "" } = useParams();
   const [searchParams] = useSearchParams();
@@ -254,6 +256,7 @@ export function SessionPage() {
   const endedRef = React.useRef(false);
   const decodingRef = React.useRef(false);
   const pendingRef = React.useRef<Uint8Array | null>(null);
+  const latencyMetaRef = React.useRef<{ format: string; seq: number; capturedAt: number; receivedAt: number } | null>(null);
   const dimensionsRef = React.useRef({ width: 0, height: 0 });
   const reconnectAttempts = React.useRef(0);
   const pingSentRef = React.useRef<number | null>(null);
@@ -388,6 +391,15 @@ export function SessionPage() {
       // prevents a stray sub-rectangle from leaving a permanent black band if
       // a future encoder rounds dimensions differently.
       ctx.drawImage(source, 0, 0, width, height);
+      if (LATENCY_DEBUG && latencyMetaRef.current) {
+        const meta = latencyMetaRef.current;
+        (window as unknown as { __npFrameTiming?: unknown }).__npFrameTiming = {
+          ...meta,
+          displayedAt: Date.now(),
+          transportAndDecodeMs: Date.now() - meta.capturedAt,
+          receiveToDisplayMs: Date.now() - meta.receivedAt,
+        };
+      }
       if (!firstFrameRef.current) {
         // Do not reveal a black boot frame. Sample a tiny downscaled probe and
         // wait until the app has painted something visible (bounded by the
@@ -441,6 +453,14 @@ export function SessionPage() {
       return;
     }
     const { header, image } = decoded;
+    if (LATENCY_DEBUG) {
+      latencyMetaRef.current = {
+        format: header.format,
+        seq: header.seq,
+        capturedAt: header.capturedAt,
+        receivedAt: Date.now(),
+      };
+    }
     if (header.channel !== "webcam") {
       setCodec((current) => (current === header.format ? current : header.format));
     }

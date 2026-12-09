@@ -56,3 +56,23 @@ Evidence:
 - `research/competitive/evidence/E-002-encoder-after.json` (after, 165 ms)
 - `research/competitive/evidence/E-002-decoder.json` (decoder stage)
 - `research/competitive/evidence/E-002-jpeg.json`, `E-002-h264.json` (session, noisy)
+
+## Stage isolation (2026-12-09, current API/agent)
+
+The frame header `capturedAt` is set in `sendFrame` (agent send time), not at
+capture. With `npLatencyDebug=1`, the session page records the value at receive
+and at canvas paint:
+
+| Path | P50 input-to-canvas | Agent-send → canvas | Receive → canvas |
+|---|---:|---:|---:|
+| JPEG (HTTP) | 104 ms | — | — |
+| H.264 (HTTPS) | 385–464 ms | **5–16 ms** | 3–4 ms |
+
+The browser and WebSocket transport are therefore **not** the remaining
+bottleneck. The ~350–450 ms is upstream of `sendFrame`: input → Windows app →
+capture → ffmpeg encode/queue. The next experiment must timestamp capture and
+encoder output inside the agent (WGC vs composited capture, capture FPS,
+`push()` acceptance), not the browser.
+
+The WGC-disabled test was inconclusive: the agent did not stay connected with
+the invalid helper path, so no comparison was recorded.

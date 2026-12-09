@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-09T13:55:00+03:30",
+  "updatedAt": "2026-12-09T14:05:00+03:30",
   "baselineCommit": "243f54e73d5425453ba6027f277f8a5c2b057897",
   "experiments": [
     {
@@ -31,8 +31,8 @@
       "environment": "Same host, same Character Map/marker workload, HTTPS for WebCodecs.",
       "measurement": "Per-stage deltas over 20+ samples; median/P95; repeat 3 times.",
       "expected": "One stage accounts for the majority; a targeted fix brings H.264 P50 below 150 ms.",
-      "actual": "Encoder first access unit: 695 ms (641x481) and no output at 1280x800 before; 165 ms with 17 units after -fflags nobuffer -avioflags direct plus x264 threads=1/sliced-threads/lookahead=0. Decoder-only: 27/27 outputs, first at 103 ms, decode-to-output ~1-3 ms. End-to-end demo still noisy (375-496 ms, 8/20 failures). Clean current API/agent: JPEG P50 104 ms (18 samples, 2 failures); H.264 P50 385.2 ms, P95 897 ms (14 samples, 6 failures); headed H.264 P50 387.3 ms. Encoder fix is real but end-to-end remains ~281 ms above JPEG.",
-      "decision": "Keep the low-latency args; E-002 encoder stage verified. The remaining gap is upstream of the browser decoder and needs capturedAt/per-stage instrumentation on a quiet session.",
+      "actual": "Encoder first access unit: 695 ms (641x481) and no output at 1280x800 before; 165 ms with 17 units after -fflags nobuffer -avioflags direct plus x264 threads=1/sliced-threads/lookahead=0. Decoder-only: 27/27 outputs, first at 103 ms, decode-to-output ~1-3 ms. End-to-end demo still noisy (375-496 ms, 8/20 failures). Clean current API/agent: JPEG P50 104 ms (18 samples, 2 failures); H.264 P50 385.2 ms, P95 897 ms (14 samples, 6 failures); headed H.264 P50 387.3 ms. Encoder fix is real but end-to-end remains ~281 ms above JPEG. Per-stage timing: agent-send to canvas 5-16 ms and receive-to-canvas 3-4 ms, so the remaining ~350-450 ms is upstream (input/capture/encode), not transport/browser.",
+      "decision": "Keep the low-latency args. Encoder stage verified; the remaining gap is agent-side capture/encode and needs capture/encode timestamps. WGC-off comparison was inconclusive.",
       "evidence": [
         "research/competitive/experiments/E-002/README.md",
         "research/competitive/evidence/E-002-encoder.json",
@@ -41,7 +41,8 @@
         "research/competitive/evidence/E-002-decoder.json",
         "research/competitive/evidence/E-002-clean-jpeg.json",
         "research/competitive/evidence/E-002-clean-h264.json",
-        "research/competitive/evidence/E-002-clean-h264-headed.json"
+        "research/competitive/evidence/E-002-clean-h264-headed.json",
+        "research/competitive/evidence/E-002-timing-h264.json"
       ]
     },
     {

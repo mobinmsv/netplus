@@ -1,0 +1,58 @@
+{
+  "baseUrl": "https://192.168.1.74:8443",
+  "secureContext": true,
+  "codec": "H.264",
+  "canvas": {
+    "width": 928,
+    "height": 522
+  },
+  "iterations": 3,
+  "failures": 7,
+  "p50": 464.19999998807907,
+  "p95": 3551.7999999821186,
+  "p99": 3551.7999999821186,
+  "min": 336,
+  "max": 3551.7999999821186,
+  "mean": 1450.6666666567326,
+  "samples": [
+    3551.7999999821186,
+    464.19999998807907,
+    336
+  ],
+  "timings": [
+    {
+      "format": "h264",
+      "seq": 7,
+      "capturedAt": 1796812058812,
+      "receivedAt": 1796812058825,
+      "displayedAt": 1796812058828,
+      "transportAndDecodeMs": 16,
+      "receiveToDisplayMs": 3
+    },
+    {
+      "format": "h264",
+      "seq": 16,
+      "capturedAt": 1796812059652,
+      "receivedAt": 1796812059654,
+      "displayedAt": 1796812059657,
+      "transportAndDecodeMs": 5,
+      "receiveToDisplayMs": 3
+    },
+    {
+      "format": "h264",
+      "seq": 22,
+      "capturedAt": 1796812060357,
+      "receivedAt": 1796812060359,
+      "displayedAt": 1796812060363,
+      "transportAndDecodeMs": 6,
+      "receiveToDisplayMs": 4
+    }
+  ],
+  "host": {
+    "platform": "win32",
+    "release": "10.0.22000",
+    "arch": "x64",
+    "cpu": "Intel(R) Core(TM) i5-3360M CPU @ 2.80GHz"
+  },
+  "note": "Input -> software display (canvas) only. Not camera/photon and not an RDP/TSplus comparison."
+}
