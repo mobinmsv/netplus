@@ -1,0 +1,58 @@
+# E-002 — H.264 pipeline latency
+
+**Date:** 2026-12-09
+**Question:** Why is H.264 input-to-display P50 ~449 ms while JPEG is ~107 ms?
+
+## Stage evidence
+
+| Stage | Method | Before | After |
+|---|---|---|---|
+| ffmpeg first access unit, 641×481, 20 frames @33 ms | `H264Encoder` microbenchmark | ~695 ms | ~165 ms (1280×800) |
+| 1280×800, 20 frames | same | **no access unit at all** within 500 ms after the last push | 17 units; first at ~165 ms |
+| Input flags alone (`-fflags nobuffer -avioflags direct`) | ffmpeg variant matrix | 695 ms | 154 ms |
+| x264 `threads=1` + sliced threads alone | ffmpeg variant matrix | 695 ms | 155 ms |
+| Both | ffmpeg variant matrix | 695 ms | 139.5 ms |
+| Browser WebCodecs decode-to-output | Playwright + real H.264 units | — | 27/27 outputs; first at ~103 ms; ~1–3 ms decode-to-output |
+| End-to-end session, old demo stack | `scripts/bench/input-latency.mjs` | 448.9 ms P50 | 375–496 ms P50 (noisy; 8/20 failures) |
+
+## Root cause
+
+The ffmpeg MJPEG demuxer/AVIO queue and x264 frame threading buffered roughly
+10–20 frames before emitting the first access unit. On a live pipe this is pure
+latency: the browser has nothing to decode. The 1280×800 case produced no unit
+at all in the test window. `-fflags nobuffer -avioflags direct` removed the
+demuxer queue; `sliced-threads=1:rc-lookahead=0:sync-lookahead=0:threads=1`
+removed the frame-thread queue.
+
+## Change
+
+`apps/host-agent/src/h264.ts`:
+
+- shared `h264InputArgs()` adds `-fflags nobuffer -avioflags direct`;
+- libx264 params add `sliced-threads=1:rc-lookahead=0:sync-lookahead=0:threads=1`.
+
+Tests: `tests/unit/h264-encoder.test.ts` asserts the low-latency arguments and
+still passes against real ffmpeg (8/8 with `NETPLUS_FFMPEG_PATH`).
+
+## What is not proven
+
+- End-to-end session latency improvement on a quiet, current stack. The demo API
+  was an older process and the session had 8/20 failures; the number is not a
+  clean comparison.
+- CPU cost of `threads=1` at high resolution/motion.
+- The remaining ~300–400 ms in the noisy session needs capture/transport
+  timestamps (`capturedAt` is already in the frame header).
+
+## Decision
+
+Keep the low-latency arguments. E-002 is **VERIFIED at the encoder stage**;
+end-to-end acceptance is a follow-up on a clean current API/agent pair.
+
+Evidence:
+
+- `research/competitive/evidence/E-002-encoder.json` (before, 1280×800, no units)
+- `research/competitive/evidence/E-002-encoder-641.json` (before, 641×481, 695 ms)
+- `research/competitive/evidence/E-002-variants.jsonl` (variant matrix)
+- `research/competitive/evidence/E-002-encoder-after.json` (after, 165 ms)
+- `research/competitive/evidence/E-002-decoder.json` (decoder stage)
+- `research/competitive/evidence/E-002-jpeg.json`, `E-002-h264.json` (session, noisy)

@@ -7,7 +7,7 @@ Scoring: 0 = absent, 1 = scaffold/documented only, 2 = partial/lab, 3 = working 
 | # | Dimension | Weight | NetPlus | Evidence / limitation | TSplus |
 |---:|---|---:|---:|---|---|
 | 1 | Remote desktop performance | 4 | 2 | WebSocket frame transport + optional H.264; no production RDP path | RDP-based, documented; not measured |
-| 2 | Input-to-photon latency | 5 | 2 | JPEG P50 106.6 / P95 136.6 ms; H.264 P50 448.9 / P95 595.9 ms; software-display clock, no TSplus baseline | Not measured |
+| 2 | Input-to-photon latency | 5 | 2 | JPEG P50 106.6 / P95 136.6 ms; H.264 P50 448.9 / P95 595.9 ms at baseline; encoder first access unit improved 695→165 ms on 2026-12-09, end-to-end pending; software-display clock, no TSplus baseline | Not measured |
 | 3 | Connection establishment | 3 | 2.5 | Signed ticket + WS session tested; no RDP target | Not measured |
 | 4 | Session stability | 4 | 3 | Reconnect, heartbeat, sweeper tests; no multi-user soak | Not measured |
 | 5 | Reconnection speed | 3 | 2.5 | WS reconnect tested; no RDP/HA | Not measured |

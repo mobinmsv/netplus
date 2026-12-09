@@ -4,6 +4,7 @@ import {
   availableH264Encoders,
   findFfmpeg,
   h264EncoderArgs,
+  h264InputArgs,
   normalizeH264Encoder,
   splitAccessUnits,
   H264Encoder,
@@ -34,6 +35,9 @@ describe("H.264 encoder selection", () => {
     const x264 = h264EncoderArgs("libx264").join(" ");
     expect(x264).toContain("-c:v libx264");
     expect(x264).toContain("aud=1");
+    expect(x264).toContain("threads=1");
+    expect(x264).toContain("rc-lookahead=0");
+    expect(x264).toContain("sliced-threads=1");
     expect(x264).toContain("scale=trunc(iw/2)*2:trunc(ih/2)*2");
     const mediaFoundation = h264EncoderArgs("h264_mf").join(" ");
     expect(mediaFoundation).toContain("-c:v h264_mf");
@@ -43,6 +47,17 @@ describe("H.264 encoder selection", () => {
   it("lists libx264 when ffmpeg is available", () => {
     if (!findFfmpeg()) return;
     expect(availableH264Encoders(findFfmpeg()!)).toContain("libx264");
+  });
+});
+
+describe("H.264 low-latency input", () => {
+  it("disables demuxer and AVIO buffering before the live MJPEG pipe", () => {
+    const args = h264InputArgs();
+    expect(args).toContain("-fflags");
+    expect(args).toContain("nobuffer");
+    expect(args).toContain("-avioflags");
+    expect(args).toContain("direct");
+    expect(args.join(" ")).toContain("low_delay");
   });
 });
 

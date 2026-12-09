@@ -1,0 +1,22 @@
+{
+  "codec": "H.264/WebCodecs (avc1.420028, annexb)",
+  "units": 27,
+  "outputs": 27,
+  "errors": [],
+  "firstOutputMs": 103.3,
+  "outputTimelineMs": [
+    103.3,
+    104.6,
+    105.2,
+    112,
+    175.6,
+    236.7,
+    285.1,
+    319.2,
+    363,
+    399.8,
+    433.6,
+    472.3
+  ],
+  "note": "Decoder-only microbenchmark; not an end-to-end session measurement."
+}

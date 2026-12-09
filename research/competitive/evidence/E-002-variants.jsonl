@@ -1,0 +1,4 @@
+{"variant":"current","firstUnitMs":695.3,"units":19,"stderr":""}
+{"variant":"nobuffer","firstUnitMs":153.9,"units":18,"stderr":""}
+{"variant":"x264-threads1","firstUnitMs":155,"units":19,"stderr":""}
+{"variant":"nobuffer-threads1","firstUnitMs":139.5,"units":18,"stderr":""}

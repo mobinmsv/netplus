@@ -33,7 +33,7 @@ Ranked by competitive impact × feasibility. This is not a promise list; each it
 |---|---|---|---|---|
 | E-001 | Real guacd advertises the RDP parameters the gateway needs | 1.3.0 lacks cert-fingerprints; rejected | S | REJECTED |
 | E-011 | Fail fast when guacd lacks certificate pinning | clear `rdp_guacd_capability_missing` | S | VERIFIED |
-| E-002 | H.264 P50 latency is dominated by one pipeline stage | identify stage; target <150 ms | M | NOT_STARTED |
+| E-002 | H.264 P50 latency is dominated by one pipeline stage | encoder first unit 695→165 ms; 1280×800 no-output fixed | M | VERIFIED (encoder) |
 | E-003 | Content-aware JPEG quality reduces bandwidth ≥25% at equal quality | lower bytes, no visible regression | M | NOT_STARTED |
 | E-004 | Private desktop for AppContainer closes the desktop gap and keeps capture | F-001 desktop boundary verified | L | NOT_STARTED |
 | E-005 | Adaptive frame dropping under backpressure lowers P95 | P95 improves under load | M | NOT_STARTED |

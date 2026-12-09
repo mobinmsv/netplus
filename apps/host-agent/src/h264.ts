@@ -53,6 +53,34 @@ export function availableH264Encoders(ffmpegPath: string): H264EncoderName[] {
   return H264_ENCODER_PREFERENCE.filter((name) => tokens.has(name));
 }
 
+/** Input-side ffmpeg arguments shared by all encoders. `nobuffer`/`direct`
+ *  remove the demuxer/AVIO queue that otherwise adds ~500 ms before the first
+ *  access unit on a live MJPEG pipe. */
+export function h264InputArgs(): string[] {
+  return [
+    "-hide_banner",
+    "-loglevel",
+    "error",
+    "-nostdin",
+    "-flags",
+    "low_delay",
+    "-fflags",
+    "nobuffer",
+    "-avioflags",
+    "direct",
+    "-probesize",
+    "32",
+    "-analyzeduration",
+    "0",
+    "-f",
+    "mjpeg",
+    "-framerate",
+    "30",
+    "-i",
+    "pipe:0",
+  ];
+}
+
 /** Output-side ffmpeg arguments for the selected encoder. Input args stay shared. */
 export function h264EncoderArgs(encoder: H264EncoderName): string[] {
   const common = [
@@ -84,7 +112,7 @@ export function h264EncoderArgs(encoder: H264EncoderName): string[] {
       "-sc_threshold",
       "0",
       "-x264-params",
-      "aud=1",
+      "aud=1:sliced-threads=1:rc-lookahead=0:sync-lookahead=0:threads=1",
     ];
   }
   if (encoder === "h264_mf") return [...common, "-c:v", "h264_mf"];
@@ -166,22 +194,7 @@ export class H264Encoder {
   constructor(private readonly options: H264EncoderOptions) {
     this.encoder = options.encoder ?? "libx264";
     const args = [
-      "-hide_banner",
-      "-loglevel",
-      "error",
-      "-nostdin",
-      "-flags",
-      "low_delay",
-      "-probesize",
-      "32",
-      "-analyzeduration",
-      "0",
-      "-f",
-      "mjpeg",
-      "-framerate",
-      "30",
-      "-i",
-      "pipe:0",
+      ...h264InputArgs(),
       ...h264EncoderArgs(this.encoder),
       "-fps_mode",
       "passthrough",
