@@ -32,3 +32,13 @@
 - Full suite on the branch: 820 passed + 3 skipped / 103 files (626.47 s).
 - Clean current API/agent: JPEG P50 104 ms; H.264 P50 385.2 ms (6/20 failures). Remaining H.264 gap is upstream and not yet closed.
 - No release tag; RC2 remains the release baseline.
+
+## Competitive Cycle 02 (branch `competitive/superiority-cycle-02`)
+
+- `df4028e` — cache ffmpeg capability probes; remove synchronous `-encoders` from the hot path.
+- `ce353ba` — send FreeRDP-compatible `sha256:<hex>` certificate fingerprints.
+- `5bf151d` — opt-in frame trace (loop/refresh/capture/push/output/send), WGC experiment flag, evidence.
+- `6dc1d80` — decisions D-001..D-004 (TSplus capacity, F-001, H.264, guacd 1.6).
+- Measured: agent steady-state P50 24 ms; capture→push 0.2 ms; H.264 end-to-end P50 397 ms/P95 534 ms; remaining gap input→capture/startup-resize.
+- RDP still BLOCKED: guacd 1.6.0 build script prepared; no compatible binary on this host.
+- No release tag; RC2 remains the release baseline.
