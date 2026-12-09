@@ -32,6 +32,9 @@ Same host (Windows 11 22000, i5-3360M 2C/4T, 7.9 GB RAM, 1600×900, Radeon HD 75
 | Live desktop session, WGC monitor encodeMs | **19 ms** | `E-004-wgc-monitor-live-2026-12-10.log` |
 | Live desktop trace, capture P50 | 15.5 ms | same |
 | Live desktop trace, frame interval P50/P95 | 96.7 / 460.6 ms | includes static-screen dedup |
+| JPEG input→canvas P50 after input-path changes | **75.3 ms** | `E-006-input-latency-clean.json` |
+| JPEG input→canvas P95 after input-path changes | **92.0 ms** | same (30 samples, 0 failures) |
+| Previous JPEG baseline P50/P95 | 106.6 / 136.6 ms | `E-002-clean-jpeg.json` |
 | H.264 libx264 first access unit | 141 ms | `E-005-h264-encoders-2026-12-10.log` |
 | h264_amf / h264_qsv / h264_mf | unusable / no device / 4.8 fps | same |
 
@@ -46,6 +49,10 @@ Changes in this pass:
 - The capture loop wakes immediately for 250 ms after a discrete key/click
   instead of waiting for the next 30 fps timer tick. Mouse-move streams do not
   keep the fast-poll window open.
+- Measured input→canvas P50/P95: **75.3 / 92.0 ms** (30 samples, 0 failures)
+  versus the 2026-12-09 baseline of 106.6 / 136.6 ms. A previous run under load
+  was P50 89.1 ms with 4/20 failed toggles; the harness is environment-sensitive.
+  Evidence: `research/competitive/evidence/E-006-input-latency-2026-12-10.log`.
 - H.264 stdin EPIPE is handled; a failed hardware encoder falls back instead of
   crashing the agent.
 

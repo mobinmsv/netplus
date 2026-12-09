@@ -1,0 +1,21 @@
+NetPlus input-to-software-display latency - 2026-12-10
+Host: Windows 11 22000, Intel i5-3360M (2C/4T), 7.9 GB RAM
+Path: real API + real Windows host agent + headless Chrome, JPEG over WS,
+      marker window at 929x523 canvas.
+
+Baseline (2026-12-09, same harness):
+  P50 106.6 ms, P95 136.6 ms, 20 samples, 0 failures.
+
+After the 2026-12-10 input-path changes (focus poll + 4 ms capture burst):
+  Run 1 (host under load): P50 89.1 ms, P95 1043.3 ms, 16 valid / 4 failures.
+  Run 2 (quiet window):    P50 75.3 ms, P95 92.0 ms, P99 104.1 ms,
+                           30 samples, 0 failures.
+
+Raw JSON: E-006-input-latency-run1.json, E-006-input-latency-clean.json.
+
+Interpretation:
+- The clean run is ~29% lower P50 and ~33% lower P95 than the 2026-12-09
+  baseline. The first run shows the measurement is environment-sensitive:
+  four toggles produced no canvas change within 4 s while the host was busy.
+- This is input -> software display (canvas), not camera/photon, not WAN and
+  not an RDP/TSplus comparison. No claim of "maximum" is made.

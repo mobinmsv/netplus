@@ -96,6 +96,10 @@ signing, pentest, real IdP, devices.
   returns early. The capture loop gets a 250 ms fast-poll burst after discrete
   input. A failed H.264 hardware encoder no longer crashes the agent (stdin
   EPIPE is handled and falls back).
+- Measured JPEG input→canvas: **P50 75.3 ms / P95 92.0 ms** (30 samples, 0
+  failures) versus the 2026-12-09 baseline of 106.6 / 136.6 ms. A run under
+  load was P50 89.1 ms with 4/20 failed toggles; report both. Evidence:
+  `research/competitive/evidence/E-006-input-latency-2026-12-10.log`.
 - Hardware encoders were tested and are not usable here: `h264_amf` cannot load
   `amfrt64.dll`, `h264_qsv` has no MFX device, `h264_mf` is ~4.8 fps. `libx264`
   is bandwidth-optimal but latency-worse than JPEG; JPEG stays the interactive

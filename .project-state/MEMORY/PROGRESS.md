@@ -244,3 +244,12 @@ Do not treat the installer/authorization matrix as production-ready.
 - The WGC monitor change is manually verified on this host; the full suite does
   not exercise a real monitor capture (Windows-only, manual evidence in
   `research/competitive/evidence/E-004-*`).
+
+## 2026-12-10 - input latency after the focus/burst fix
+
+- Same harness (real API/agent, headless Chrome, JPEG, marker):
+  clean run **P50 75.3 ms / P95 92.0 ms / P99 104.1 ms, 30 samples, 0 failures**
+  versus the 2026-12-09 baseline 106.6 / 136.6 ms.
+- A prior run under load was P50 89.1 ms with 4/20 failed toggles; the benchmark
+  is environment-sensitive. Evidence: `research/competitive/evidence/E-006-*`.
+- Not camera/photon, not WAN, not an RDP/TSplus comparison; no "maximum" claim.

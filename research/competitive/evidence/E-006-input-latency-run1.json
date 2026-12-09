@@ -1,0 +1,188 @@
+{
+  "baseUrl": "http://192.168.1.74:8080",
+  "secureContext": false,
+  "codec": "JPEG",
+  "canvas": {
+    "width": 929,
+    "height": 523
+  },
+  "iterations": 16,
+  "failures": 4,
+  "p50": 89.09999999403954,
+  "p95": 1043.300000011921,
+  "p99": 1043.300000011921,
+  "min": 70.40000000596046,
+  "max": 1043.300000011921,
+  "mean": 158.24374999850988,
+  "samples": [
+    1043.300000011921,
+    88.19999998807907,
+    116.90000000596046,
+    131.5,
+    134.09999999403954,
+    148.59999999403954,
+    102.19999998807907,
+    120,
+    87.90000000596046,
+    70.40000000596046,
+    72.2000000178814,
+    75,
+    90.19999998807907,
+    73.7999999821186,
+    89.09999999403954,
+    88.5
+  ],
+  "timings": [
+    {
+      "format": "jpeg",
+      "seq": 2,
+      "capturedAt": 1796858509370,
+      "receivedAt": 1796858509375,
+      "displayedAt": 1796858509382,
+      "transportAndDecodeMs": 12,
+      "receiveToDisplayMs": 7
+    },
+    {
+      "format": "jpeg",
+      "seq": 3,
+      "capturedAt": 1796858510045,
+      "receivedAt": 1796858510048,
+      "displayedAt": 1796858510054,
+      "transportAndDecodeMs": 9,
+      "receiveToDisplayMs": 6
+    },
+    {
+      "format": "jpeg",
+      "seq": 4,
+      "capturedAt": 1796858510707,
+      "receivedAt": 1796858510710,
+      "displayedAt": 1796858510716,
+      "transportAndDecodeMs": 9,
+      "receiveToDisplayMs": 6
+    },
+    {
+      "format": "jpeg",
+      "seq": 5,
+      "capturedAt": 1796858511363,
+      "receivedAt": 1796858511366,
+      "displayedAt": 1796858511371,
+      "transportAndDecodeMs": 8,
+      "receiveToDisplayMs": 5
+    },
+    {
+      "format": "jpeg",
+      "seq": 6,
+      "capturedAt": 1796858512021,
+      "receivedAt": 1796858512024,
+      "displayedAt": 1796858512031,
+      "transportAndDecodeMs": 10,
+      "receiveToDisplayMs": 7
+    },
+    {
+      "format": "jpeg",
+      "seq": 7,
+      "capturedAt": 1796858512717,
+      "receivedAt": 1796858512720,
+      "displayedAt": 1796858512725,
+      "transportAndDecodeMs": 8,
+      "receiveToDisplayMs": 5
+    },
+    {
+      "format": "jpeg",
+      "seq": 8,
+      "capturedAt": 1796858513354,
+      "receivedAt": 1796858513357,
+      "displayedAt": 1796858513362,
+      "transportAndDecodeMs": 8,
+      "receiveToDisplayMs": 5
+    },
+    {
+      "format": "jpeg",
+      "seq": 10,
+      "capturedAt": 1796858514068,
+      "receivedAt": 1796858514071,
+      "displayedAt": 1796858514076,
+      "transportAndDecodeMs": 8,
+      "receiveToDisplayMs": 5
+    },
+    {
+      "format": "jpeg",
+      "seq": 11,
+      "capturedAt": 1796858514738,
+      "receivedAt": 1796858514740,
+      "displayedAt": 1796858514744,
+      "transportAndDecodeMs": 6,
+      "receiveToDisplayMs": 4
+    },
+    {
+      "format": "jpeg",
+      "seq": 12,
+      "capturedAt": 1796858515337,
+      "receivedAt": 1796858515340,
+      "displayedAt": 1796858515345,
+      "transportAndDecodeMs": 8,
+      "receiveToDisplayMs": 5
+    },
+    {
+      "format": "jpeg",
+      "seq": 13,
+      "capturedAt": 1796858515929,
+      "receivedAt": 1796858515932,
+      "displayedAt": 1796858515937,
+      "transportAndDecodeMs": 8,
+      "receiveToDisplayMs": 5
+    },
+    {
+      "format": "jpeg",
+      "seq": 14,
+      "capturedAt": 1796858516535,
+      "receivedAt": 1796858516538,
+      "displayedAt": 1796858516542,
+      "transportAndDecodeMs": 7,
+      "receiveToDisplayMs": 4
+    },
+    {
+      "format": "jpeg",
+      "seq": 15,
+      "capturedAt": 1796858517149,
+      "receivedAt": 1796858517151,
+      "displayedAt": 1796858517155,
+      "transportAndDecodeMs": 6,
+      "receiveToDisplayMs": 4
+    },
+    {
+      "format": "jpeg",
+      "seq": 16,
+      "capturedAt": 1796858517730,
+      "receivedAt": 1796858517732,
+      "displayedAt": 1796858517736,
+      "transportAndDecodeMs": 6,
+      "receiveToDisplayMs": 4
+    },
+    {
+      "format": "jpeg",
+      "seq": 17,
+      "capturedAt": 1796858518342,
+      "receivedAt": 1796858518344,
+      "displayedAt": 1796858518349,
+      "transportAndDecodeMs": 7,
+      "receiveToDisplayMs": 5
+    },
+    {
+      "format": "jpeg",
+      "seq": 18,
+      "capturedAt": 1796858518942,
+      "receivedAt": 1796858518945,
+      "displayedAt": 1796858518950,
+      "transportAndDecodeMs": 8,
+      "receiveToDisplayMs": 5
+    }
+  ],
+  "host": {
+    "platform": "win32",
+    "release": "10.0.22000",
+    "arch": "x64",
+    "cpu": "Intel(R) Core(TM) i5-3360M CPU @ 2.80GHz"
+  },
+  "note": "Input -> software display (canvas) only. Not camera/photon and not an RDP/TSplus comparison."
+}

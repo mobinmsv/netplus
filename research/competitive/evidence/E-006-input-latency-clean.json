@@ -1,0 +1,328 @@
+{
+  "baseUrl": "http://192.168.1.74:8080",
+  "secureContext": false,
+  "codec": "JPEG",
+  "canvas": {
+    "width": 929,
+    "height": 523
+  },
+  "iterations": 30,
+  "failures": 0,
+  "p50": 75.2999999821186,
+  "p95": 92,
+  "p99": 104.09999999403954,
+  "min": 58.900000005960464,
+  "max": 104.09999999403954,
+  "mean": 78.50333333512147,
+  "samples": [
+    73.5,
+    92,
+    75.2999999821186,
+    58.900000005960464,
+    84.5,
+    73.80000001192093,
+    72.5,
+    74.90000000596046,
+    60.29999998211861,
+    74.59999999403954,
+    74.7000000178814,
+    91.2000000178814,
+    81.90000000596046,
+    73.5,
+    74.80000001192093,
+    75,
+    74,
+    75.2000000178814,
+    104.09999999403954,
+    88.2000000178814,
+    76.19999998807907,
+    76.09999999403954,
+    91.90000000596046,
+    76,
+    91,
+    73.69999998807907,
+    75.5,
+    76.10000002384186,
+    75.2999999821186,
+    90.40000000596046
+  ],
+  "timings": [
+    {
+      "format": "jpeg",
+      "seq": 6,
+      "capturedAt": 1796858545894,
+      "receivedAt": 1796858545896,
+      "displayedAt": 1796858545899,
+      "transportAndDecodeMs": 5,
+      "receiveToDisplayMs": 3
+    },
+    {
+      "format": "jpeg",
+      "seq": 7,
+      "capturedAt": 1796858546592,
+      "receivedAt": 1796858546595,
+      "displayedAt": 1796858546601,
+      "transportAndDecodeMs": 9,
+      "receiveToDisplayMs": 6
+    },
+    {
+      "format": "jpeg",
+      "seq": 8,
+      "capturedAt": 1796858547303,
+      "receivedAt": 1796858547306,
+      "displayedAt": 1796858547311,
+      "transportAndDecodeMs": 8,
+      "receiveToDisplayMs": 5
+    },
+    {
+      "format": "jpeg",
+      "seq": 9,
+      "capturedAt": 1796858547978,
+      "receivedAt": 1796858547980,
+      "displayedAt": 1796858547983,
+      "transportAndDecodeMs": 5,
+      "receiveToDisplayMs": 3
+    },
+    {
+      "format": "jpeg",
+      "seq": 10,
+      "capturedAt": 1796858548659,
+      "receivedAt": 1796858548661,
+      "displayedAt": 1796858548664,
+      "transportAndDecodeMs": 5,
+      "receiveToDisplayMs": 3
+    },
+    {
+      "format": "jpeg",
+      "seq": 11,
+      "capturedAt": 1796858549357,
+      "receivedAt": 1796858549360,
+      "displayedAt": 1796858549363,
+      "transportAndDecodeMs": 6,
+      "receiveToDisplayMs": 3
+    },
+    {
+      "format": "jpeg",
+      "seq": 12,
+      "capturedAt": 1796858550041,
+      "receivedAt": 1796858550043,
+      "displayedAt": 1796858550047,
+      "transportAndDecodeMs": 6,
+      "receiveToDisplayMs": 4
+    },
+    {
+      "format": "jpeg",
+      "seq": 13,
+      "capturedAt": 1796858550731,
+      "receivedAt": 1796858550733,
+      "displayedAt": 1796858550737,
+      "transportAndDecodeMs": 6,
+      "receiveToDisplayMs": 4
+    },
+    {
+      "format": "jpeg",
+      "seq": 14,
+      "capturedAt": 1796858551404,
+      "receivedAt": 1796858551406,
+      "displayedAt": 1796858551409,
+      "transportAndDecodeMs": 5,
+      "receiveToDisplayMs": 3
+    },
+    {
+      "format": "jpeg",
+      "seq": 15,
+      "capturedAt": 1796858552085,
+      "receivedAt": 1796858552087,
+      "displayedAt": 1796858552091,
+      "transportAndDecodeMs": 6,
+      "receiveToDisplayMs": 4
+    },
+    {
+      "format": "jpeg",
+      "seq": 16,
+      "capturedAt": 1796858552770,
+      "receivedAt": 1796858552773,
+      "displayedAt": 1796858552777,
+      "transportAndDecodeMs": 7,
+      "receiveToDisplayMs": 4
+    },
+    {
+      "format": "jpeg",
+      "seq": 17,
+      "capturedAt": 1796858553454,
+      "receivedAt": 1796858553457,
+      "displayedAt": 1796858553461,
+      "transportAndDecodeMs": 7,
+      "receiveToDisplayMs": 4
+    },
+    {
+      "format": "jpeg",
+      "seq": 18,
+      "capturedAt": 1796858554181,
+      "receivedAt": 1796858554184,
+      "displayedAt": 1796858554188,
+      "transportAndDecodeMs": 7,
+      "receiveToDisplayMs": 4
+    },
+    {
+      "format": "jpeg",
+      "seq": 19,
+      "capturedAt": 1796858554881,
+      "receivedAt": 1796858554883,
+      "displayedAt": 1796858554886,
+      "transportAndDecodeMs": 5,
+      "receiveToDisplayMs": 3
+    },
+    {
+      "format": "jpeg",
+      "seq": 20,
+      "capturedAt": 1796858555568,
+      "receivedAt": 1796858555570,
+      "displayedAt": 1796858555574,
+      "transportAndDecodeMs": 6,
+      "receiveToDisplayMs": 4
+    },
+    {
+      "format": "jpeg",
+      "seq": 21,
+      "capturedAt": 1796858556259,
+      "receivedAt": 1796858556261,
+      "displayedAt": 1796858556265,
+      "transportAndDecodeMs": 6,
+      "receiveToDisplayMs": 4
+    },
+    {
+      "format": "jpeg",
+      "seq": 22,
+      "capturedAt": 1796858556937,
+      "receivedAt": 1796858556939,
+      "displayedAt": 1796858556944,
+      "transportAndDecodeMs": 7,
+      "receiveToDisplayMs": 5
+    },
+    {
+      "format": "jpeg",
+      "seq": 23,
+      "capturedAt": 1796858557625,
+      "receivedAt": 1796858557627,
+      "displayedAt": 1796858557632,
+      "transportAndDecodeMs": 7,
+      "receiveToDisplayMs": 5
+    },
+    {
+      "format": "jpeg",
+      "seq": 24,
+      "capturedAt": 1796858558343,
+      "receivedAt": 1796858558345,
+      "displayedAt": 1796858558351,
+      "transportAndDecodeMs": 8,
+      "receiveToDisplayMs": 6
+    },
+    {
+      "format": "jpeg",
+      "seq": 25,
+      "capturedAt": 1796858559062,
+      "receivedAt": 1796858559064,
+      "displayedAt": 1796858559067,
+      "transportAndDecodeMs": 5,
+      "receiveToDisplayMs": 3
+    },
+    {
+      "format": "jpeg",
+      "seq": 26,
+      "capturedAt": 1796858559757,
+      "receivedAt": 1796858559759,
+      "displayedAt": 1796858559762,
+      "transportAndDecodeMs": 5,
+      "receiveToDisplayMs": 3
+    },
+    {
+      "format": "jpeg",
+      "seq": 27,
+      "capturedAt": 1796858560445,
+      "receivedAt": 1796858560447,
+      "displayedAt": 1796858560451,
+      "transportAndDecodeMs": 6,
+      "receiveToDisplayMs": 4
+    },
+    {
+      "format": "jpeg",
+      "seq": 28,
+      "capturedAt": 1796858561141,
+      "receivedAt": 1796858561145,
+      "displayedAt": 1796858561148,
+      "transportAndDecodeMs": 7,
+      "receiveToDisplayMs": 3
+    },
+    {
+      "format": "jpeg",
+      "seq": 29,
+      "capturedAt": 1796858561840,
+      "receivedAt": 1796858561842,
+      "displayedAt": 1796858561845,
+      "transportAndDecodeMs": 5,
+      "receiveToDisplayMs": 3
+    },
+    {
+      "format": "jpeg",
+      "seq": 30,
+      "capturedAt": 1796858562524,
+      "receivedAt": 1796858562526,
+      "displayedAt": 1796858562530,
+      "transportAndDecodeMs": 6,
+      "receiveToDisplayMs": 4
+    },
+    {
+      "format": "jpeg",
+      "seq": 31,
+      "capturedAt": 1796858563224,
+      "receivedAt": 1796858563226,
+      "displayedAt": 1796858563229,
+      "transportAndDecodeMs": 5,
+      "receiveToDisplayMs": 3
+    },
+    {
+      "format": "jpeg",
+      "seq": 32,
+      "capturedAt": 1796858563912,
+      "receivedAt": 1796858563914,
+      "displayedAt": 1796858563918,
+      "transportAndDecodeMs": 6,
+      "receiveToDisplayMs": 4
+    },
+    {
+      "format": "jpeg",
+      "seq": 33,
+      "capturedAt": 1796858564604,
+      "receivedAt": 1796858564606,
+      "displayedAt": 1796858564610,
+      "transportAndDecodeMs": 6,
+      "receiveToDisplayMs": 4
+    },
+    {
+      "format": "jpeg",
+      "seq": 34,
+      "capturedAt": 1796858565300,
+      "receivedAt": 1796858565303,
+      "displayedAt": 1796858565306,
+      "transportAndDecodeMs": 6,
+      "receiveToDisplayMs": 3
+    },
+    {
+      "format": "jpeg",
+      "seq": 35,
+      "capturedAt": 1796858566003,
+      "receivedAt": 1796858566006,
+      "displayedAt": 1796858566012,
+      "transportAndDecodeMs": 9,
+      "receiveToDisplayMs": 6
+    }
+  ],
+  "host": {
+    "platform": "win32",
+    "release": "10.0.22000",
+    "arch": "x64",
+    "cpu": "Intel(R) Core(TM) i5-3360M CPU @ 2.80GHz"
+  },
+  "note": "Input -> software display (canvas) only. Not camera/photon and not an RDP/TSplus comparison."
+}
