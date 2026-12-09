@@ -23,6 +23,7 @@ param(
   [switch]$AllowHttp,
   [string]$ConfigPath = '',
   [string]$InstallDir = '',
+  [switch]$ForceReenroll,
   [switch]$NoPause
 )
 
@@ -119,8 +120,20 @@ if ($null -eq $service) {
   & sc.exe config NetPlusHostAgent start= demand | Out-Null
 }
 
+if ($ForceReenroll -and (Test-Path -LiteralPath $AgentConfig -PathType Leaf)) {
+  & $ServiceExe stop 2>&1 | Out-Null
+  $stamp = Get-Date -Format 'yyyyMMddTHHmmssZ'
+  Move-Item -LiteralPath $AgentConfig -Destination "$AgentConfig.bak-$stamp"
+  if (Test-Path -LiteralPath "$AgentConfig.jti.json") {
+    Move-Item -LiteralPath "$AgentConfig.jti.json" -Destination "$AgentConfig.jti.json.bak-$stamp"
+  }
+  Write-Host "Previous enrollment moved to $AgentConfig.bak-$stamp"
+}
+
 if (Test-Path -LiteralPath $AgentConfig -PathType Leaf) {
   Write-Host "Agent is already enrolled: $AgentConfig"
+  Write-Host 'If the server reports unknown_host, re-enroll with a new one-time token:'
+  Write-Host '  .\configure-host-agent.ps1 -ForceReenroll'
   Write-Xml ''
   & sc.exe config NetPlusHostAgent start= auto | Out-Null
   & $ServiceExe restart 2>&1 | ForEach-Object { Write-Host $_ }

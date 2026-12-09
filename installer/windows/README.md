@@ -226,3 +226,34 @@ Get-AuthenticodeSignature installer\windows\NetPlus-Server-Setup-x64.exe
 ```
 
 Do not describe these files as signed or production-ready.
+
+## Troubleshooting: service says `unknown_host`
+
+If the agent service logs `disconnected (4004 unknown_host)` after the control
+plane database was reset or the host was deleted, the local `agent.json` is a
+stale enrollment. The agent identity is still valid locally, but the server no
+longer knows that host ID.
+
+Re-enroll with a new one-time token (elevated PowerShell):
+
+```powershell
+cd <install-dir>\scripts
+.\configure-host-agent.ps1 -ServerUrl http://127.0.0.1:8080 -ForceReenroll
+```
+
+The script stops the service, moves the old config to
+`agent.json.bak-<timestamp>`, performs the one-time enrollment through the
+service account, removes the token from the service XML and restarts the
+service in normal mode. Without `-ForceReenroll` the script deliberately only
+restarts the existing enrollment, which is why entering a new token appeared to
+do nothing.
+
+Verify with:
+
+```powershell
+Get-Service NetPlusHostAgent
+Get-Content C:\ProgramData\NetPlusHostAgent\logs\NetPlusHostAgent.err.log -Tail 20
+```
+
+The server must be the control plane that owns the new token; `127.0.0.1:8080`
+is the local demo. Do not paste tokens into logs or chat.
