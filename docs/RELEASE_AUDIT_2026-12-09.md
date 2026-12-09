@@ -12,7 +12,7 @@ candidate**, not a stable release. No GA tag is created.
 - Channel: internal / evaluation only.
 - Signing: **UNSIGNED** for all delivery Windows binaries.
 - RC bundle: `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09`
-  (65 files, 353,154,306 bytes, `sha256sum -c` 64/64 OK;
+  (65 files, 353,161,120 bytes on disk, `sha256sum -c` 64/64 OK;
   `manifest.json` SHA-256 `cb768f72a89a8f4f72f68ebf4ba521031cd81e0ad1bd14ef7ed9d71df8c28c74`).
 - No Git tag and no GA declaration were created.
 

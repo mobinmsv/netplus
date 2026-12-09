@@ -43,6 +43,6 @@ driver, real webcam/app-level media and physical multi-display. See
 - ID: `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09`
 - Source commit: `e359fd508eeeebf61e493f79bce65ced956b8783` (clean tree)
 - Location: `release/` (gitignored); manifest/checksums copied under `bundle/`
-- 65 files, 353,154,306 bytes; `sha256sum -c` 64/64 OK
+- 65 files, 353,161,120 bytes on disk (353,154,306 excluding `checksums.sha256`); `sha256sum -c` 64/64 OK
 - All four Windows binaries `Authenticode=NotSigned`
 - Audit: 0 high / 0 critical / 1 moderate (OPEN triage)

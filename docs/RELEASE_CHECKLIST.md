@@ -48,7 +48,7 @@
 | Electron Setup | 115,308,037 | `d5dc3356148e2e5ac2ef949adb4309b9868330cf735fada24f37f921778b1f25` | NotSigned |
 | Electron Portable | 115,094,793 | `5abdadc614f946ce3d9f32c7d730155a90dc6c6e9abb714bd962801c08094e7e` | NotSigned |
 
-PostgreSQL 14+ is not bundled; host-agent enrollment is a post-install step; services default to LocalSystem; Docker package is BUILD_ONLY.
+PostgreSQL 16+ is not bundled; host-agent enrollment is a post-install step; services default to LocalSystem; Docker package is BUILD_ONLY.
 
 ## 4. Reproduce
 

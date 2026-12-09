@@ -103,4 +103,4 @@ Stop the API/agent, drop the development database if desired, and remove `.data/
 
 ## Not included
 
-RDP/WebRTC transport, virtual printing/printer driver, direct drive redirection, OS-level app isolation, a signed/production service installer, full Electron-client parity, real AD/Entra/SAML acceptance, and signed updates. File transfer and generic OIDC/LDAP are tested vertical slices. See `KNOWN_LIMITATIONS.md`. **`installer/windows/SHA256SUMS` is stale; verify the current release bundle checksums instead.**
+RDP/WebRTC transport, virtual printing/printer driver, direct drive redirection, OS-level app isolation, a signed/production service installer, full Electron-client parity, real AD/Entra/SAML acceptance, and signed updates. File transfer and generic OIDC/LDAP are tested vertical slices. See `KNOWN_LIMITATIONS.md`. **`installer/windows/SHA256SUMS` was regenerated on 2026-12-08 and matches the current installer bytes; it is not a clean-VM or signing acceptance.**

@@ -4,6 +4,7 @@
 > Candidate bundle `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09` from commit `e359fd5` (65 files, `sha256sum -c` 64/64 OK). Full suite 801 passed + 3 skipped / 99 files; generic browser E2E 20 passed + 4 skipped; dedicated device-key 1 passed; typecheck/build green; encrypted DB backup/restore drill passed. The candidate bundle is unsigned; production code signing, clean-VM install/upgrade/rollback, licensed multi-user load/soak, independent pentest, real AD/Entra, F-001 OS isolation and F-020 step-up remain blockers. Do not treat this as Stable/GA. See `docs/RELEASE_ARTIFACTS.md`, `docs/STABLE_RELEASE_CHECKLIST.md`, `docs/KNOWN_LIMITATIONS.md`.
 
 **Release type:** ALPHA / internal evaluation, source plus unsigned Windows installers. **No signed release; no stable-release claim.**  
+**Historical body:** the 2026-12-03 Phase 4 figures below (174 tests, 183/147 components) are historical and are superseded by the candidate banner above.
 **Date:** 2026-12-03.
 
 ## Highlights
@@ -17,7 +18,7 @@
 - **Authorized session recording** (opt-in throttled frames, retention, admin playback/download, audit).
 - **Real WebRTC POC:** Node `@roamhq/wrtc` ↔ Chromium, ICE/STUN/DTLS/UDP, VP8 track, data channel, reconnect; 640×360@15 measured 13.5 fps, 769 kbps, p50/p95 44/79 ms. Not product-integrated; `WebRtcTransport` refuses.
 - **RDP dependency/adapter:** FreeRDP 3.34.2 process-isolated adapter (build-only; no browser gateway/RDS acceptance).
-- **Unsigned Windows installers:** `NetPlus-Server-Setup-x64.exe` (65,555,862 B, SHA-256 `2d1a279b…`) and `NetPlus-Host-Agent-x64.msi` (53,249,806 B, SHA-256 `379d0096…`). BUILD_ONLY; clean-VM/service/signing tests not done.
+- **Unsigned Windows installers:** `NetPlus-Server-Setup-x64.exe` (65,555,862 B, SHA-256 `2d1a279b…`) and `NetPlus-Host-Agent-x64.msi` (53,249,806 B, SHA-256 `379d0096…`). BUILD_ONLY; clean-VM/service/signing tests not done. `installer/windows/SHA256SUMS` and `installer-manifest.json` match these current bytes.
 - Windows Server 2022 Evaluation ISO verified and `NP-LAB-BASE` VM created Off; Windows install blocked by free RAM.
 - Persian-first VibeFarsi portal/admin, live session canvas, audit, reports, metrics, PWA.
 - Graphify snapshot: 2,341 nodes / 6,078 edges / 123 communities.
@@ -38,7 +39,7 @@
 
 ## Installation
 
-Unsigned BUILD_ONLY installers are in `installer/windows/` with `SHA256SUMS` and `installer-manifest.json`. PostgreSQL 14+ is a prerequisite and is not bundled. Docker deployment package is BUILD_ONLY. See `INSTALLATION_GUIDE_EN.md` / `INSTALLATION_GUIDE_FA.md`.
+Unsigned BUILD_ONLY installers are in `installer/windows/` with `SHA256SUMS` and `installer-manifest.json`. PostgreSQL 16+ is a prerequisite and is not bundled. Docker deployment package is BUILD_ONLY. See `INSTALLATION_GUIDE_EN.md` / `INSTALLATION_GUIDE_FA.md`.
 
 ## Security notice
 
@@ -50,4 +51,4 @@ None (initial pre-release). API is versioned `/api/v1`; DB migrations are checks
 
 ## Next
 
-Rebuild installers from the final clean bundle, then signing/auto-update, clean-VM service/install/upgrade tests, AppContainer/session-worker isolation, browser RDP and WebRTC media integration, printing/audio, SAML/LDAP, maintained CVE scanning and external pentest.
+Rebuild installers from the final clean bundle, then signing/auto-update, clean-VM service/install/upgrade tests, AppContainer/session-worker isolation, browser RDP and WebRTC media integration, printing/audio, real AD/Entra/SAML acceptance, maintained CVE scanning and external pentest.

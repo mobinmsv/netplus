@@ -41,7 +41,7 @@ Status: **IN_PROGRESS**. Local checks pass and CI is wired, but this becomes a _
 | Exception file                  | `node scripts/release/validate-audit-exceptions.mjs`                                             | **PASS** — 0 exceptions, 0 expired                                                                 |
 | SBOM / licence inventory        | `node scripts/release/generate-sbom.mjs --summary`                                               | 193 production components; installed licence tree                                           |
 
-`docs/SBOM.json` is CycloneDX 1.5, lockfile SHA-256 `8dd01e37081cbe4c17bcf0b51c94f1f8747a723dc0d4808b66e3c761d0ed88d9`. The `maxmind` / `mmdb-lib` / `tiny-lru` packages entered the lockfile through the SEC-003 GeoIP work; the SBOM was regenerated from the installed tree, never hand-edited. No high/critical advisory is open, so `scripts/release/audit-exceptions.json` is intentionally empty.
+`docs/SBOM.json` is CycloneDX 1.5, lockfile SHA-256 `85fd480b32fe8ef6537500f21b523277319c48cc23efb2e08adeb6b809daad63`. The `maxmind` / `mmdb-lib` / `tiny-lru` packages entered the lockfile through the SEC-003 GeoIP work; the SBOM was regenerated from the installed tree, never hand-edited. No high/critical advisory is open, so `scripts/release/audit-exceptions.json` is intentionally empty.
 
 ### What CI enforces
 

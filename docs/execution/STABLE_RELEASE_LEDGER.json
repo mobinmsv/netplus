@@ -341,7 +341,8 @@
             "docs/THIRD_PARTY_LICENSES.md"
           ],
           "limitations": [
-            "Unsigned, stale Electron artifacts, 1 moderate advisory triage open, not bit-for-bit reproducible, clean-VM matrix absent."
+            "Unsigned, stale Electron artifacts, 1 moderate advisory triage open, not bit-for-bit reproducible, clean-VM matrix absent.",
+            "Historical Phase 3 bundle; superseded by the Phase 7 e359fd5 RC."
           ]
         },
         {
@@ -783,7 +784,7 @@
     "matrix": "129 rows: 20 VERIFIED / 48 TESTED / 25 IMPLEMENTED / 24 IN_PROGRESS / 10 BLOCKED / 1 DISCOVERED / 1 N/A; 52.7% evidence coverage, not parity",
     "signing": "delivery artifacts NotSigned; lab pipeline tested with untrusted self-signed certificate and RFC3161 timestamp only",
     "verdict": "Stable 1.0 NO-GO; unsigned RC only; no tag",
-    "rcBundle": "netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09 (65 files, 353,154,306 bytes, sha256sum -c 64/64 OK, commit e359fd5)"
+    "rcBundle": "netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09 (65 files, 353,161,120 bytes on disk, sha256sum -c 64/64 OK, commit e359fd5)"
   },
   "phase7Gate": {
     "status": "NOT_PASSED",

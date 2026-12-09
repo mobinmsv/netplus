@@ -8,7 +8,7 @@ compiling scaffold.
 ## Gate A — truth and baseline (end of Phase 0)
 
 - [x] `pnpm -r typecheck` green.
-- [x] Full `pnpm test` green (801 passed + 3 skipped / 99 files, 2026-12-09); failures documented, not skipped.
+- [x] Full `pnpm test` green at Gate A (761 passed + 2 skipped / 93 files, 2026-12-08; re-verified 764 + 2 / 93); failures documented, not skipped. The current 801 + 3 / 99 run is in the Phase 7 evidence table.
 - [x] `pnpm --filter @netplus/web build` green.
 - [x] Accessibility E2E: 0 serious/critical on 15 admin routes + session/mobile baseline; physical screen-reader remains E2.
 - [x] Desktop shell E2E green 9/9, including the Vite-preview CI flow.
@@ -42,7 +42,7 @@ compiling scaffold.
 - [ ] Audio/mic/webcam/print/drive features either real-app tested or default off.
 - [ ] Accessibility all routes + mobile/PWA smoke; physical devices gated separately.
 - [ ] Multi-instance HA kill/partition/reconnect evidence; no split-brain.
-- [ ] Multi-user RDS with CALs, or an explicit Parity 1.1 gate.
+- [ ] Multi-user RDS with CALs, or an explicit [Parity 1.1 gate](superpowers/plans/2026-12-08-netplus-stable-release.md).
 
 ## Gate GA — release
 
@@ -59,19 +59,19 @@ compiling scaffold.
       `.project-state/` updated with the release commit.
 - [ ] Release notes and a signed/no-go decision recorded.
 
-## Current Phase 0 evidence (2026-12-08)
+## Current Phase 0 evidence (2026-12-08, historical snapshot)
 
 | Check | Result | Evidence |
 |---|---|---|
 | Typecheck | PASS | `pnpm -r typecheck`, 2026-12-08 |
-| Full test suite | 801 passed + 3 skipped / 99 files (491.03 s) | `.data/phase7-final2.log` |
+| Full test suite | 761 passed + 2 skipped / 93 files (Gate A; re-verified 764 + 2 / 93) | `.data/phase7-demo/phase0-full-test.log`, `.data/phase7-demo/phase0-reverify-full-test.log` |
 | Web build | PASS | `pnpm --filter @netplus/web build`, 2026-12-08 |
 | Accessibility | PASS 5 + 1 gated skip | `tests/e2e/accessibility.spec.ts`, 0 serious/critical |
 | Desktop shell | PASS 9/9 | `tests/e2e/desktop-shell.spec.ts`; generic E2E 20 passed + 4 skipped, device-key 1 passed |
 | H.264 recording guard | PASS | `tests/integration/recording.test.ts` (H.264 frame not archived) |
 | H.264 real Chromium | 81 frames, codec badge `H.264`; HTTP `JPEG` | `docs/H264_TRANSPORT.md` |
 | Transport sample | H.264 ~33 KB/s vs JPEG ~210 KB/s (same sweep) | `docs/PERFORMANCE_METHOD.md` |
-| Encrypted backup/restore | PASS | users|apps|audit|migrations = 1|4|262|21 both sides |
+| Encrypted backup/restore | PASS (Gate A, 2026-12-08) | users|apps|audit|migrations = 1|4|262|21 both sides |
 | pnpm audit --prod | PASS; 0 high/critical, 1 moderate, 261 prod entries | `.data/phase0-audit.json` |
 | OSV | PASS; 0 high/critical, 1 moderate, 193 components | `.data/phase0-osv.json` |
 | Secrets/untracked review | PASS | `docs/UNTRACKED_REVIEW_2026-12-08.md` |
@@ -82,11 +82,11 @@ compiling scaffold.
 |---|---|---|
 | Full unit/integration | **801 passed + 3 skipped / 99 files, 0 failed** (491.03 s) | `.data/phase7-final2.log` |
 | Typecheck/build | PASS (api, host-agent, web; WGC helper) | `pnpm typecheck`, `pnpm build` |
-| Browser E2E | **20 passed + 4 skipped**; dedicated device-key **1 passed** | `.data/phase7-e2e2.log`, `.data/phase7-device-key.log` |
+| Browser E2E | **20 passed + 4 skipped** (Electron 3 + WebAuthn 1 skipped); dedicated device-key **1 passed** | `.data/phase7-e2e2.log`, `.data/phase7-device-key.log` |
 | Health load | 19,456 req, 0 errors, p95 64.1 ms, 647.5 req/s (30 s) | `.data/phase7-load-health.json` |
 | Health soak | 59,594 req, 0 errors, p95 46.8 ms, 496.6 req/s (120 s) | `.data/phase7-soak-health.json` |
-| Encrypted DB backup/restore | PASS, counts match | `docs/evidence/phase7-release-2026-12-09/backup-restore.json` |
-| Release candidate bundle | `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09`, 65 files, 353,154,306 bytes, `sha256sum -c` 64/64 OK, commit `e359fd5` | `release/`; `docs/RELEASE_ARTIFACTS.md` |
+| Encrypted DB backup/restore | PASS; 3 users / 9 applications / 455 audit / 21 migrations both sides | `docs/evidence/phase7-release-2026-12-09/backup-restore.json` |
+| Release candidate bundle | `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09`, 65 files, 353,161,120 bytes on disk, `sha256sum -c` 64/64 OK, commit `e359fd5` | `release/`; `docs/RELEASE_ARTIFACTS.md` |
 | Signing pipeline | Lab untrusted cert + RFC3161 timestamp verified; all four delivery binaries **NotSigned** | `docs/evidence/phase7-release-2026-12-09/signing/` |
 | Production signing | **BLOCKED** — no CA certificate/HSM | `docs/CODE_SIGNING.md` |
 | Clean-VM install/upgrade/rollback | **BLOCKED** — no clean VM; delivery MSI unsigned/stale | `docs/INSTALLATION_TEST_REPORT.md` |

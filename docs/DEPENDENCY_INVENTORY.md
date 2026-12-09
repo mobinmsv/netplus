@@ -42,7 +42,7 @@ Vitest 3.2.4, @playwright/test (Chrome channel), tsx 4.21.0, tsup 8.5.1, TypeScr
 
 ## Supply-chain notes
 
-- Lockfile committed (pnpm). Current lockfile SHA-256: `8dd01e37081cbe4c17bcf0b51c94f1f8747a723dc0d4808b66e3c761d0ed88d9`.
+- Lockfile committed (pnpm). Current lockfile SHA-256: `85fd480b32fe8ef6537500f21b523277319c48cc23efb2e08adeb6b809daad63`.
 - `node scripts/release/audit-prod.mjs` wraps `pnpm audit --prod --audit-level high --json`, fails on unapproved high/critical advisories and applies the versioned exception file. 2026-12-09 result: **0 high/0 critical/1 moderate** across 261 production dependency entries.
 - `node scripts/release/osv-scan.mjs` scans the production SBOM against the free OSV API (`api.osv.dev`, no account or token) and applies the same exceptions. 2026-12-09 result: **0 high/0 critical/1 moderate** across 193 production components.
 - CI: `.github/workflows/supply-chain.yml` runs on push to `main`, pull requests, a weekly schedule and manual dispatch. It validates the exception file, runs both scans, regenerates the SBOM and fails if `docs/SBOM.json` is stale. Audit, OSV and SBOM-diff reports are uploaded as artifacts (90-day retention). No secrets are used.

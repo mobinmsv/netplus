@@ -9,8 +9,8 @@
 | Release ID | `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09` |
 | Path | `release/netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09` |
 | Source commit | `e359fd508eeeebf61e493f79bce65ced956b8783` (`e359fd5`, clean tree) |
-| Files | 65 (63 payload + `manifest.json` + `checksums.sha256`) |
-| Total bytes | 353,154,306 |
+| Files | 65 files (63 payload + `manifest.json` + `checksums.sha256`) |
+| Total bytes | 353,161,120 on disk (353,154,306 excluding `checksums.sha256`) |
 | Product version | 0.1.0 |
 | Release type | pre-release, `stable: false` |
 | Signing | **UNSIGNED**; all four Windows binaries report `NotSigned` |
@@ -59,7 +59,7 @@ its known 32-bit-payload/service-lifecycle limits (`docs/KNOWN_LIMITATIONS.md`).
 | Signing | **UNSIGNED** |
 | Checksums | 42/42 entries OK, `sha256sum -c` exit 0 |
 
-**The `release/` directory contains multiple historical bundles, not only this Phase 4 bundle.** The 2026-12-09 candidate above is the current one; older bundles are historical. `release/` is Git-ignored. `installer/windows/SHA256SUMS` and `installer-manifest.json` are stale and must not be used to verify the current EXE. This is a local artifact, not a published release.
+**The `release/` directory contains multiple historical bundles, not only this Phase 4 bundle.** The 2026-12-09 candidate above is the current one; older bundles are historical. `release/` is Git-ignored. `installer/windows/SHA256SUMS` and `installer-manifest.json` were regenerated on 2026-12-08 and match the current installer bytes; they are not a clean-VM or signing acceptance, and this bundle remains a local artifact, not a published release.
 
 ## 2. Provenance
 
@@ -122,7 +122,7 @@ All four Windows binaries (`Server EXE`, `Host-Agent MSI`, Electron Setup/Portab
 | `installer-test-matrix` | **BLOCKED** | No clean-VM elevated install/service/upgrade/uninstall acceptance. |
 | `stable-release` | **BLOCKED** | Unsigned; AppContainer/session-worker isolation, browser RDP/WebRTC integration, printing/audio, SAML/LDAP, maintained CVE programme and external pentest incomplete. |
 
-Installer-specific limits: PostgreSQL 14+ is a prerequisite and is not bundled; services default to LocalSystem; enrollment is post-install; Docker package is BUILD_ONLY.
+Installer-specific limits: PostgreSQL 16+ is a prerequisite and is not bundled; services default to LocalSystem; enrollment is post-install; Docker package is BUILD_ONLY.
 
 ## 8. Verify
 
@@ -137,10 +137,10 @@ Get-AuthenticodeSignature .\artifacts\installers\NetPlus-Server-Setup-x64.exe, `
   Format-List Path, Status
 ```
 
-## 2026-12-09 candidate (Phase 3)
+## Superseded Phase 3 candidate (2026-12-09) — historical
 
 - Release ID: `netplus-0.1.0-pre-219ce38cb72a-20261208T210919Z-phase3-2026-12-09`
 - 63 files, 353,124,729 bytes; `sha256sum -c checksums.sha256` exit 0, 62 OK.
 - SBOM 193 components; audit 1 moderate, 0 high/critical; **unsigned**.
 - Blockers: no Authenticode, stale Electron artifacts, clean-VM installer/upgrade matrix, real MSI apply/rollback.
-- This is an unsigned pre-release candidate, not Stable/Gate B.
+- This is an unsigned pre-release candidate, not Stable/Gate B. It is superseded by the `e359fd5` Phase 7 RC at the top of this file.

@@ -105,7 +105,7 @@
   "updatedAt": "2026-12-09T03:45:00+03:30",
   "currentSnapshot": {
     "tests": "801 passed + 3 skipped / 99 files",
-    "matrix": "20/48/26/23/10/1/1; 52.7% evidence coverage",
+    "matrix": "20/48/25/24/10/1/1; 52.7% evidence coverage",
     "dependencies": "261 production entries; SBOM 193; 0 high/0 critical/1 moderate",
     "signing": "delivery NotSigned; lab pipeline untrusted test cert only",
     "ga": "NOT_APPROVED"
