@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-09T03:38:53+03:30",
+  "generatedAt": "2026-12-09T11:55:22+03:30",
   "referenceProduct": "TSplus Remote Access",
   "referenceVersion": "19.50.0.0 (docs v19)",
   "securityReference": "TSplus Advanced Security 7.5.0.0",
@@ -1774,12 +1774,12 @@
       "module": "apps/api/src/auth/trusted-devices.ts; apps/api/src/routes/auth-devices.ts; apps/api/src/routes/admin-security-devices.ts; apps/api/migrations/017_trusted_devices.sql; apps/web/src/lib/device-key.ts; apps/web/src/components/TrustedBrowsersCard.tsx; apps/web/src/components/TrustedDevicesPanel.tsx",
       "status": "TESTED",
       "unitTest": "tests/unit/trusted-devices.test.ts (24 passed); tests/e2e/device-key.spec.ts (1 passed)",
-      "integrationTest": "tests/integration/trusted-devices.test.ts (13 passed on real PostgreSQL)",
+      "integrationTest": "tests/integration/trusted-devices.test.ts (13 passed on real PostgreSQL); tests/integration/step-up.test.ts (4 passed)",
       "e2eTest": "tests/e2e/device-key.spec.ts (real Chrome WebCrypto key, 1 passed)",
       "securityTest": "challenge replay/expiry, bad signature, policy off, UA change, trust expiry, cap race, revocation race and reciprocal revocation, admin permissions/audit, shared-assurance matrix",
-      "acceptance": "Optional per-org trusted browser: non-extractable WebCrypto P-256 key + HttpOnly bearer identifier, MFA-assured enrollment with recent auth, 60-second single-use challenge, device-bound multi-factor session, immediate revocation in one control-plane process; default off; refused on insecure cookies",
-      "limitations": "Software key, no hardware attestation/counter; XSS in the portal origin can sign; cloned browser profiles are not detectable; no browser login E2E; LAN HTTP unsupported; revocation of Windows app sessions is not implied; **F-020/F6-01 high: reauth_at is set at login, not a fresh step-up, so fresh single-factor/stolen sessions can mint durable credentials; release-blocking**",
-      "blocker": "B-09 (attestation/physical acceptance); F-020 (step-up)",
+      "acceptance": "Optional per-org trusted browser: non-extractable WebCrypto P-256 key + HttpOnly bearer identifier, MFA-assured enrollment with an explicit fresh password/TOTP step-up, 60-second single-use challenge, device-bound multi-factor session, immediate revocation in one control-plane process; default off; refused on insecure cookies",
+      "limitations": "Software key, no hardware attestation/counter; XSS in the portal origin can sign; cloned browser profiles are not detectable; no browser login E2E; LAN HTTP unsupported; revocation of Windows app sessions is not implied; **F-020/F6-01 high mitigated 2026-12-09: every login starts with reauth_at NULL and credential minting requires a fresh step-up; no browser E2E for the dialog; federated accounts without a local password fail closed**",
+      "blocker": "B-09 (attestation/physical acceptance); F-020 mitigated 2026-12-09",
       "parity": "Partial"
     },
     {

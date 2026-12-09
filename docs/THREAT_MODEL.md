@@ -115,8 +115,10 @@ enforcement, OS isolation or ransomware protection.
   groups and automatic deprovisioning are not verified.
 - Trusted browsers are a WebCrypto public-key credential plus an HttpOnly
   identifier; the server never trusts a client-supplied device id. A fresh
-  single-factor/stolen session can still mint durable credentials because
-  `reauth_at` is set at login (F-020/F6-01, release-blocking).
+  login starts with `reauth_at = NULL`; credential operations require a fresh
+  password/TOTP step-up, so a stolen session alone cannot mint durable
+  credentials (F-020 mitigated 2026-12-09; federated/passkey-only accounts
+  without a local password fail closed).
 - Shadowing requires owner approval before frames attach; the observer is
   read-only and every approve/deny/start/end is audited.
 - Defender/firewall are read-only posture on this host; no EDR adapter,

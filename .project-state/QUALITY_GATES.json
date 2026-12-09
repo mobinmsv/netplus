@@ -53,7 +53,7 @@
       "explicit pre-attach shadowing consent implemented (12 integration tests)",
       "scrypt N=32768/keylen=64; recovery codes 80-bit; TOTP-race fix; Electron security hardening; API/agent source maps disabled; .env ACL restricted; agent key DPAPI-protected",
       "pnpm audit --prod: 0 high/0 critical/1 moderate / 261 production entries; SBOM 193; OSV 1 moderate",
-      "F-001 Critical, F-020 High, F-019 Medium remain open/release-blocking; independent penetration test absent",
+      "F-001 Critical remains open/release-blocking; F-020 and F-019 are mitigated by the 2026-12-09 step-up and session-epoch guards; independent penetration test absent",
       "independent read-only internal audit exists; external pentest remains outstanding"
     ]
   },

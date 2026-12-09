@@ -13,7 +13,7 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 - **Independent pentest:** outstanding.
 - **Real AD/Entra/SAML and group/SCIM lifecycle:** absent; mock/fake only.
 - **Licensed RDS/CAL and multi-user session load/soak:** absent.
-- **F-001 Critical, F-020 High:** open/release-blocking. **F-019** is mitigated by the session-epoch guard (migration 023) and `tests/integration/session-epoch.test.ts`; independent concurrency verification remains outstanding.
+- **F-001 Critical:** open/release-blocking. **F-020** is mitigated by the fresh step-up (`tests/integration/step-up.test.ts`, UI dialog; federated accounts fail closed). **F-019** is mitigated by the session-epoch guard (migration 023). Independent penetration/concurrency verification remains outstanding.
 - **RDP/WAN TURN/drive/virtual printer/real webcam/app media/physical multi-display:** blocked/default-off.
 - **Moderate dependency advisory:** i18next CVE-2026-63402 via file-manager; upgrade/replace.
 - **Hosted CI/scheduled supply-chain run:** not observed; no Git remote.
@@ -23,7 +23,7 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 - **B-14 — real AD/Entra tenant:** no test tenant/domain; generic OIDC/LDAP is mock/fake-tested only. Group sync/SCIM, nested groups, IdP logout and automatic deprovisioning are absent.
 - **B-15 — independent penetration test:** not funded/available; internal review only.
 - **B-16 — load/soak:** no licensed multi-user RDS/host to produce session load evidence.
-- **F-020/F6-01 (High, release-blocking):** `reauth_at` is set at login, not a fresh step-up; durable credential minting is not MFA-gated. Fix before Stable/GA.
+- **F-020/F6-01 (High):** mitigated 2026-12-09; every login starts with `reauth_at = NULL` and credential minting requires a fresh password/TOTP step-up. Residual: accounts without a local password fail closed; no browser E2E for the dialog.
 - **F-001 (Critical, open/blocked):** no OS-level isolation; app-only capture is not a security boundary.
 - EDR vendor adapter/detection and firewall enforcement/scheduler remain blocked; only read-only posture on this host exists.
 

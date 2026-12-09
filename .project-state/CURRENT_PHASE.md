@@ -5,14 +5,14 @@
 - Full suite/typecheck/build, generic browser E2E 20 passed + 4 skipped, dedicated device-key 1 passed, short health load and 2-minute soak (0 errors), encrypted DB backup/restore drill passed.
 - Lab signing pipeline signed/RFC3161-timestamped a disposable EXE with an untrusted self-signed cert; delivery EXE/MSI remain NotSigned. Production signing is BLOCKED.
 - Clean-VM install/upgrade/rollback, licensed RDS load/soak, real Entra/AD, independent pentest, TURN/WAN, drive/virtual printer, real webcam/app media and physical multi-display remain BLOCKED.
-- F-001 (Critical), F-020 (High) and F-019 (Medium) remain release-blocking.
+- F-001 (Critical) remains release-blocking; F-020 and F-019 are mitigated by the 2026-12-09 step-up and session-epoch guards.
 - Reports: docs/RELEASE_AUDIT_2026-12-09.md, docs/execution/PHASE_7_REPORT_FA.md, docs/STABLE_RELEASE_CHECKLIST.md, docs/evidence/phase7-release-2026-12-09/.
 
 ## Phase 6 — Enterprise security and identity (2026-12-09): GATE C NOT PASSED
 
 - S6.5 explicit shadowing consent implemented: observer receives no ready/status/frame before owner approve; deny/timeout closes 4008; 12 integration tests; docs/SESSION_SHADOWING_CONSENT.md.
 - S6.1 generic OIDC/LDAP tested against mock/fake (98 targeted security tests); real Entra/AD, group sync/SCIM/deprovisioning BLOCKED.
-- S6.2 trusted devices tested (24 unit) but F-020/F6-01 high remains release-blocking: reauth_at at login is not a fresh step-up.
+- S6.2 trusted devices tested (24 unit); F-020/F6-01 is mitigated by the 2026-12-09 fresh step-up (all logins start with reauth_at NULL).
 - S6.3 Defender readback protected; firewall profiles enabled but logging off and demo rules Any; no EDR/enforcement.
 - S6.4 audit/OSV: 0 high/critical, 1 moderate (i18next CVE-2026-63402); SBOM 193; independent pentest and load/soak BLOCKED; F-001 critical isolation open.
 - Reports: docs/execution/PHASE_6_REPORT_FA.md, docs/PHASE6_INTERNAL_SECURITY_REVIEW.md, docs/ENTRA_ID.md.

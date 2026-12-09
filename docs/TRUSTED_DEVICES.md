@@ -89,11 +89,10 @@ All session issuance goes through `issueSessionForUser`:
 
 `requireMultiFactor` gates enrollment and `requireRecentAuth` requires an
 explicit `auth_sessions.reauth_at` proof at most 10 minutes old
-(`STEP_UP_REQUIRED` otherwise). Password, passkey and trusted-device logins set
-it at creation; OIDC/LDAP sessions leave it NULL and must call
-`POST /api/v1/auth/reauth` (password + TOTP when enabled) or use a local login.
-A fresh MFA session is still a recent-auth proof, so a stolen fresh session is
-a documented residual risk. Federation logins cannot enroll a trusted browser:
+(`STEP_UP_REQUIRED` otherwise). Every login now leaves it NULL; the user must
+call `POST /api/v1/auth/reauth` (password + TOTP when enabled) before a
+credential operation. A stolen session alone is therefore not a recent-auth
+proof. Federation logins cannot enroll a trusted browser:
 OIDC/LDAP are `single_factor`, and passkey is already multi-factor.
 
 ## Endpoints
@@ -199,7 +198,7 @@ Do not mark it VERIFIED or describe it as device-bound MFA.
 
 ## Federated step-up limitation (2026-12-07)
 
-OIDC and LDAP/AD sessions are `single_factor` and have `reauth_at = NULL`.
+OIDC and LDAP/AD sessions are `single_factor`; like every login, they start with `reauth_at = NULL`.
 `POST /auth/reauth` requires the local password (and TOTP when enabled), but
 JIT/federated accounts may hold a non-login sentinel hash instead of a local
 password. Until a separate federated step-up ceremony is implemented, those
