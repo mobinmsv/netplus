@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-09T15:30:00Z",
+  "reference": "TSplus Remote Access 19.50.0.0",
+  "environment": {
+    "host": "Windows 11 22000",
+    "cpu": "Intel Core i5-3360M (2 physical / 4 logical)",
+    "ramGb": 7.9,
+    "freeRamGb": 1.0,
+    "netplusClient": "Chrome stable",
+    "netplusServer": "RC2 243f54e",
+    "tsplus": null
+  },
+  "results": [
+    {
+      "workload": "latency-marker-f9",
+      "product": "NetPlus",
+      "codec": "JPEG",
+      "p50Ms": 104,
+      "p95Ms": 136.6,
+      "samples": 20,
+      "failures": 0,
+      "evidence": "research/competitive/evidence/E-002-clean-jpeg.json"
+    },
+    {
+      "workload": "latency-marker-f9",
+      "product": "NetPlus",
+      "codec": "H.264",
+      "p50Ms": 397.1,
+      "p95Ms": 534.5,
+      "samples": 7,
+      "failures": 3,
+      "evidence": "research/competitive/evidence/E-002-trace-refresh.json"
+    },
+    {
+      "workload": "h264-encoder-first-access-unit",
+      "product": "NetPlus",
+      "codec": "H.264",
+      "p50Ms": 147.9,
+      "samples": 20,
+      "failures": 0,
+      "evidence": "research/competitive/evidence/E-002-encoder-sliced-after.json"
+    },
+    {
+      "workload": "tsplus-baseline",
+      "product": "TSplus",
+      "codec": null,
+      "p50Ms": null,
+      "p95Ms": null,
+      "samples": 0,
+      "failures": null,
+      "evidence": null,
+      "blocker": "B-TSPLUS-LAB: no authorized runtime on this host"
+    }
+  ],
+  "note": "TSplus has no measurement. These are not comparable and must not be used as a superiority claim."
+}

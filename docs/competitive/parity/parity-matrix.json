@@ -1,0 +1,1388 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-09T16:27:23.511782Z",
+  "reference": "19.50.0.0 (docs v19)",
+  "securityReference": "TSplus Advanced Security 7.5.0.0",
+  "rows": [
+    {
+      "id": "REF-001",
+      "feature": "Official trial installer acquisition and metadata (Remote Access)",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "VERIFIED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "research/evidence/reference-products.json; SHA-256 recorded; Authenticode Valid"
+      ],
+      "remainingWork": "Installer not executed; no runtime feature observation"
+    },
+    {
+      "id": "REF-002",
+      "feature": "Official trial installer acquisition and metadata (Advanced Security)",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "VERIFIED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "research/evidence/reference-products.json; SHA-256 33E7...4897; Authenticode Valid"
+      ],
+      "remainingWork": "Not installed/analyzed at runtime"
+    },
+    {
+      "id": "REF-003",
+      "feature": "Official documentation and changelog inventory",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "VERIFIED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "research/evidence/tsplus-changelog.html; docs.tsplus.net navigation; v19.50 release 2026-09-22"
+      ],
+      "remainingWork": "Documentation may omit hidden/enterprise-only behavior"
+    },
+    {
+      "id": "REF-004",
+      "feature": "Authorized runtime behavioral analysis in isolated Windows VM",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "BLOCKED",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "docs/WINDOWS_LAB_STATUS.md; research/reports/TSPLUS_V19_ARCHITECTURE_AND_LICENSING.md; research/reports/TSPLUS_RUNTIME_BEHAVIOR.md"
+      ],
+      "remainingWork": "2026-12-07: NP-LAB-BASE exists (Server 2022 Eval, RDS grace), but no TSplus trial was downloaded, installed or activated in this pass; public-doc/static metadata only; no runtime workflows, services, printing/audio/clipboard or performance"
+    },
+    {
+      "id": "AUTH-001",
+      "feature": "Local portal user accounts and password login",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "tests/integration/auth-security.test.ts",
+        "tests/unit/crypto.test.ts",
+        "tests/integration/auth-security.test.ts"
+      ],
+      "remainingWork": "No Windows local account linkage yet"
+    },
+    {
+      "id": "AUTH-002",
+      "feature": "Users/groups and role administration",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "docs.tsplus.net/tsplus/quickstart-guide (Users and Groups); tests",
+        "tests/integration/acceptance.test.ts; tests/integration/rbac-escalation.test.ts (4); tests/integration/branding-roles.test.ts (3)"
+      ],
+      "remainingWork": "No AD sync; flat roles only (users inherit role permissions; no hierarchical roles)"
+    },
+    {
+      "id": "AUTH-003",
+      "feature": "Password policies, account lockout",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "docs.tsplus.net/tsplus/web-lockout; tests",
+        "tests/integration/auth-security.test.ts"
+      ],
+      "remainingWork": "Policy values not per-organization configurable yet"
+    },
+    {
+      "id": "AUTH-004",
+      "feature": "TOTP two-factor authentication",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "docs.tsplus.net/tsplus/twofactorauthentication; implementation + tests",
+        "tests/unit/crypto.test.ts (RFC vector)",
+        "tests/integration/auth-security.test.ts"
+      ],
+      "remainingWork": "No email/SMS OTP; TOTP only"
+    },
+    {
+      "id": "AUTH-005",
+      "feature": "Recovery codes for MFA",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "tests/unit/crypto.test.ts (generation)",
+        "tests/integration/auth-security.test.ts"
+      ],
+      "remainingWork": "No recovery-code regeneration UI test in the browser"
+    },
+    {
+      "id": "AUTH-006",
+      "feature": "CSRF protection for cookie sessions",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "acceptance + auth-security"
+      ],
+      "remainingWork": ""
+    },
+    {
+      "id": "AUTH-007",
+      "feature": "Immediate session revocation",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "auth-security.test.ts"
+      ],
+      "remainingWork": ""
+    },
+    {
+      "id": "AUTH-008",
+      "feature": "Windows local account integration",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "DISCOVERED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [
+        "docs/PHASE2_ISOLATION_ACCEPTANCE.md; docs.tsplus.net/tsplus (TSplus creates local users)"
+      ],
+      "remainingWork": "Portal identities are separate from Windows execution identities. 2026-12-07 lab evidence: two standard local users on the RDS VM are non-admin, medium integrity, lack dangerous privileges, and cannot read/write/delete each other's profile or write to System32 (LOCAL_ACCOUNT_PASS). No product credential vault, admin UI, launch-as-user wiring or offboarding exists"
+    },
+    {
+      "id": "AUTH-009",
+      "feature": "Active Directory / LDAP / Entra ID / SAML / OIDC SSO",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "docs.tsplus.net/tsplus/enable-windows-integrated-auth; web-portal-with-sso; docs/OIDC_SSO.md; docs/LDAP_AD.md; docs/ENTRA_ID.md; docs/PHASE6_INTERNAL_SECURITY_REVIEW.md",
+        "tests/unit/oidc-config.test.ts (7), ldap-filter.test.ts (15), ldap-config.test.ts (10), ldap-adapter.test.ts (18)",
+        "tests/integration/oidc.test.ts (10), directory-auth.test.ts (5)"
+      ],
+      "remainingWork": "No real Entra tenant or AD domain; no SAML, Entra-specific claims, Kerberos/WIA, group synchronization/SCIM, nested or primary AD groups, IdP-initiated/back-channel logout, automated deprovisioning or real directory MFA step-up; single-org resolution"
+    },
+    {
+      "id": "AUTH-010",
+      "feature": "WebAuthn / passkeys",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "9 integration + 5 unit with real ES256 soft authenticator + 1 CDP virtual-authenticator E2E; docs/WEBAUTHN.md",
+        "tests/unit/webauthn-config.test.ts (5 passed)",
+        "tests/integration/webauthn.test.ts (9 passed)"
+      ],
+      "remainingWork": "Physical authenticator/platform passkey, attestation/MDS trust policy, conditional UI and admin revocation of other users' passkeys not tested"
+    },
+    {
+      "id": "AUTH-011",
+      "feature": "Helpdesk/security/auditor roles",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [
+        "role-based accesses in tests; rbac-escalation.test.ts"
+      ],
+      "remainingWork": "Custom role management UI limited"
+    },
+    {
+      "id": "AUTH-012",
+      "feature": "Per-organization tenant isolation",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [],
+      "remainingWork": "Not a complete multi-tenant boundary; no multi-tenant onboarding UI; single seeded org; global auth/ops surfaces need tenant routing before a multi-tenant claim"
+    },
+    {
+      "id": "PUB-001",
+      "feature": "Application publishing via AdminTool (Apps)",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "docs.tsplus.net/tsplus/application-publishing",
+        "acceptance.test.ts; application-patch.test.ts"
+      ],
+      "remainingWork": "No signed app package format; path based"
+    },
+    {
+      "id": "PUB-002",
+      "feature": "Publish applications to individual users",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "docs.tsplus.net/tsplus/assigning-applications-to-users-or-groups",
+        "tests/unit/access.test.ts",
+        "acceptance.test.ts"
+      ],
+      "remainingWork": ""
+    },
+    {
+      "id": "PUB-003",
+      "feature": "Publish applications to groups",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "tests/unit/access.test.ts"
+      ],
+      "remainingWork": "Group assignment E2E not in browser test yet"
+    },
+    {
+      "id": "PUB-004",
+      "feature": "Explicit deny precedence",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "tests/unit/access.test.ts"
+      ],
+      "remainingWork": ""
+    },
+    {
+      "id": "PUB-005",
+      "feature": "Effective access preview",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [],
+      "remainingWork": "No E2E screenshot assertion"
+    },
+    {
+      "id": "PUB-006",
+      "feature": "Application categories, search, favorites",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [],
+      "remainingWork": "Favorites E2E not automated"
+    },
+    {
+      "id": "PUB-007",
+      "feature": "Application icon/display metadata",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [],
+      "remainingWork": "Icon extraction only when the published executable exists on the control-plane host (single-host deployments); no unit test of the extractor itself; falls back to the configured icon or a letter tile"
+    },
+    {
+      "id": "PUB-008",
+      "feature": "Command-line arguments/environment/working directory",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [],
+      "remainingWork": "No signature/hash pinning of executable yet"
+    },
+    {
+      "id": "PUB-009",
+      "feature": "Schedules and availability windows",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "tests/unit/access.test.ts",
+        "schedule-enforcement.test.ts"
+      ],
+      "remainingWork": "UI schedule editor not E2E tested"
+    },
+    {
+      "id": "PUB-010",
+      "feature": "Per-user/application policy overrides (clipboard/file/print)",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "tests/unit/access.test.ts"
+      ],
+      "remainingWork": "File/print/audio policies are not enforced because those features are blocked"
+    },
+    {
+      "id": "PUB-011",
+      "feature": "Application inventory discovery",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "acceptance.test.ts inventory scan"
+      ],
+      "remainingWork": "DisplayIcon only; no UWP/Store complete discovery"
+    },
+    {
+      "id": "PUB-012",
+      "feature": "Instance limits, session/idle timeout, revoke active sessions",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "acceptance.test.ts revocation; instance-limit.test.ts concurrent launches"
+      ],
+      "remainingWork": "Timeout sweeper coarse 30s; no load test beyond two concurrent launches"
+    },
+    {
+      "id": "PUB-013",
+      "feature": "RemoteApp-style seamless application window",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "VERIFIED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "docs.tsplus.net/tsplus/remoteapp-seamless-connection-clients"
+      ],
+      "remainingWork": "Single window surface; separate child-process popups may not be captured"
+    },
+    {
+      "id": "PUB-014",
+      "feature": "Full desktop publishing as separate authorized application",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [
+        "desktop denied to USER_A"
+      ],
+      "remainingWork": "Real desktop capture path not visually verified yet"
+    },
+    {
+      "id": "ENF-001",
+      "feature": "Server-side launch authorization (defense in depth)",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "access.test.ts",
+        "acceptance.test.ts"
+      ],
+      "remainingWork": ""
+    },
+    {
+      "id": "ENF-002",
+      "feature": "Signed short-lived one-time launch authorization",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "crypto.test.ts; jti-store.test.ts",
+        "fake agent verifies claims"
+      ],
+      "remainingWork": "In-memory/process-local replay state; no cross-instance shared store claimed"
+    },
+    {
+      "id": "ENF-003",
+      "feature": "Host agent verifies ticket and pinned control key",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "VERIFIED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [],
+      "remainingWork": "No formal key rotation flow"
+    },
+    {
+      "id": "ENF-004",
+      "feature": "OS-level restricted session/desktop/shell isolation",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "docs/APPCONTAINER_ISOLATION.md; docs/PHASE2_ISOLATION_ACCEPTANCE.md; tests/windows/appcontainer.test.ts (5 passed opt-in: token, capability, visible window, privilege/integrity/parent/pipe/SCM/clipboard/junction boundary, Job-limit distinction); tests/unit/agent-appcontainer-cleanup.test.ts (2 passed); tests/unit/appcontainer-policy.test.ts; tests/windows/isolation.test.ts (6 passed); docs/evidence/appcontainer-2026-12-09/README.md (5/5 re-run)",
+        "tests/unit/agent-appcontainer-cleanup.test.ts; tests/unit/appcontainer-policy.test.ts"
+      ],
+      "remainingWork": "AppContainer runs on the interactive desktop and only for compatible executables (winver/mmc work; charmap/notepad/mspaint/regedit do not); no per-desktop session worker; app-only capture is not isolation; OpenInputDesktop is still allowed; the production adapter measures token/SID/capabilities but not the privilege set/integrity (probe-only evidence under the interactive user)"
+    },
+    {
+      "id": "ENF-005",
+      "feature": "AppLocker/WDAC child-process and executable control",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "docs/PHASE2_ISOLATION_ACCEPTANCE.md; docs/WINDOWS_ISOLATION_IMPLEMENTATION.md; tests/unit/isolation-policy-generation.test.ts (13 passed); tests/unit/isolation-effective-policy.test.ts (7 passed); lab evidence (git-ignored) .data/windows-lab/evidence/phase2-applocker-2026-12-07.json, phase2-applocker-policy-2026-12-07.xml, phase2-applocker-postreboot-2026-12-07.json",
+        "tests/unit/isolation-policy-generation.test.ts (13), isolation-effective-policy.test.ts (7)"
+      ],
+      "remainingWork": "Single path-rule lab policy only; no WDAC, publisher/hash rules, production policy distribution or signing; the built-in Administrator is exempt from AppLocker; in-place rollback needs a reboot/checkpoint; stored post-reboot evidence predates the final main run and the hardened scripts could not be re-run because the host lacked free RAM; EVALUATION VM only"
+    },
+    {
+      "id": "ENF-006",
+      "feature": "NTFS ACL / filesystem restrictions and Open/Save dialog safety",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "docs/APPCONTAINER_ISOLATION.md; docs/PHASE2_ISOLATION_ACCEPTANCE.md; tests/windows/appcontainer.test.ts (outside read/write and junction-to-protected-parent denied, opt-in); tests/windows/isolation.test.ts (6 passed); lab cross-user evidence .data/windows-lab/evidence/phase2-local-account-2026-12-07.json",
+        "tests/windows/appcontainer.test.ts (opt-in)"
+      ],
+      "remainingWork": "Only AppContainer launches provide a per-session file boundary; the lab ACL-only fallback shares the user SID; Open/Save dialogs and same-user access outside the directory remain unverified; cross-user acceptance is OS-level, not NetPlus-owned"
+    },
+    {
+      "id": "ENF-007",
+      "feature": "Job Object process-tree lifecycle cleanup",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [],
+      "remainingWork": "Job object is not a security boundary; real forced-exit test pending"
+    },
+    {
+      "id": "ENF-008",
+      "feature": "Application-only capture does not show unrelated windows",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "VERIFIED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [],
+      "remainingWork": "A child process with its own window is not included; complex apps may be incompatible"
+    },
+    {
+      "id": "ENF-009",
+      "feature": "Multi-user independent Windows sessions with RDS licensing",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "BLOCKED",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "docs/WINDOWS_LAB_STATUS.md; docs/evidence/rds-two-sessions-2026-12-07.txt; .data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt (git-ignored)"
+      ],
+      "remainingWork": "No RDS CALs or production licensing; single standalone session host with no RDS deployment/connection broker; two users only; no per-user application isolation; not VERIFIED multi-user parity"
+    },
+    {
+      "id": "ENF-010",
+      "feature": "VM isolation for high-risk apps",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "BLOCKED",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "docs/PHASE4_COMPATIBILITY_BENCHMARK.md; docs/WINDOWS_LAB_STATUS.md"
+      ],
+      "remainingWork": "No VM-per-app adapter; nested virtualization disabled; 8 GB host and ~10.5-12 GB disk; snapshot reset on the eval VM is prohibited (resets evaluation/RDS timers); a licensed disposable VM is external cost"
+    },
+    {
+      "id": "HOST-001",
+      "feature": "Host enrollment with one-time token and Ed25519 key",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "VERIFIED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "agent-config-secrets.test.ts",
+        "FakeAgent enrollment; real enrollment"
+      ],
+      "remainingWork": "Token shown once; no automatic rotation UI; Windows ACL hardening still installer-dependent"
+    },
+    {
+      "id": "HOST-002",
+      "feature": "Agent authenticated WebSocket and reconnect",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "VERIFIED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "agent-control-validation.test.ts",
+        "ws-validation.test.ts"
+      ],
+      "remainingWork": "Single control-plane instance"
+    },
+    {
+      "id": "HOST-003",
+      "feature": "Approved process launch",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "VERIFIED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [],
+      "remainingWork": "Single-instance app process reuse can fail window discovery"
+    },
+    {
+      "id": "HOST-004",
+      "feature": "App-only JPEG frame capture",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "VERIFIED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [],
+      "remainingWork": "CPU-heavy software JPEG/WebP; H.264 requires an operator-installed ffmpeg and a secure browser context; no hardware capture; WebRTC/hardware encode remains opt-in/unproven"
+    },
+    {
+      "id": "HOST-005",
+      "feature": "Desktop capture",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [],
+      "remainingWork": "Not visually verified in this session"
+    },
+    {
+      "id": "HOST-006",
+      "feature": "Mouse/keyboard/touch input delivery",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "VERIFIED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [],
+      "remainingWork": "No IME/composition perfect handling; mobile touch not device-tested"
+    },
+    {
+      "id": "HOST-007",
+      "feature": "Text clipboard redirection policy",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "tests/integration/host-binding.test.ts (1 passed: clipboard text from a foreign host is dropped, owning host accepted)",
+        "host-binding.test.ts"
+      ],
+      "remainingWork": "PowerShell clipboard bridge; no image/file clipboard; full browser clipboard E2E pending"
+    },
+    {
+      "id": "HOST-008",
+      "feature": "Installed-application inventory",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "fake inventory scan"
+      ],
+      "remainingWork": "Real scan not run in automated test; UWP apps incomplete"
+    },
+    {
+      "id": "HOST-009",
+      "feature": "Windows service + per-user session worker",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "BLOCKED",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "installer/windows/README.md; installer/windows/BUILD_EVIDENCE.md; scripts/windows/test-host-agent-service.ps1; .data/host-agent-service-acceptance/report.json (git-ignored); docs/SESSION_WORKER_ARCHITECTURE.md"
+      ],
+      "remainingWork": "One Windows 11 host, not a clean VM or reboot; the Session-0 service cannot capture or drive an interactive desktop and no per-user worker exists (design: docs/SESSION_WORKER_ARCHITECTURE.md); the checked-in delivery MSI is still 32-bit/stale, while current-payload x64 0.1.0/0.1.1 builds (54,333,857 B) are only statically verified and the a dirty-VM 0.1.0 attempt exited 1603 because a newer build was present; the clean eval-VM install/reboot/upgrade/repair/uninstall lifecycle passed, but clean-VM-image and trusted-signing acceptance remain missing; the generated service XML is intentionally retained across upgrades and the config ACL is restricted after elevation; a second agent on a machine whose hosts row survived fails with 409 HOSTNAME_EXISTS"
+    },
+    {
+      "id": "HOST-010",
+      "feature": "Signed host installer/repair/uninstall",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "BLOCKED",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "installer/windows/README.md; installer/windows/SHA256SUMS; installer/windows/BUILD_EVIDENCE.md; docs/CODE_SIGNING.md"
+      ],
+      "remainingWork": "No CA certificate/trusted chain, so no trusted signature; the Server 2022 eval VM MSI clean lifecycle passed every step (green ok=true confirmation passed) but it is not a clean-VM-image or trusted-signing acceptance; delivery artifacts remain NotSigned"
+    },
+    {
+      "id": "HOST-011",
+      "feature": "Agent heartbeat/last-seen health",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "tests/integration/notifications.test.ts (heartbeat threshold)",
+        "tests/integration/notifications.test.ts (10 passed)"
+      ],
+      "remainingWork": "Threshold is evaluated by the notification poller; no per-host custom threshold UI beyond settings"
+    },
+    {
+      "id": "SES-001",
+      "feature": "Session creation and hosting",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "docs.tsplus.net/tsplus (Sessions/Farm)",
+        "acceptance.test.ts"
+      ],
+      "remainingWork": "Single control-plane instance"
+    },
+    {
+      "id": "SES-002",
+      "feature": "Least-load host selection and weights",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "tests/unit/broker.test.ts"
+      ],
+      "remainingWork": "Only one real host tested"
+    },
+    {
+      "id": "SES-003",
+      "feature": "Session owner binding and cross-user denial",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "acceptance cross-delete; WS token claims; logout rejects old WS token (close 4003)"
+      ],
+      "remainingWork": "Auth-session expiry is not re-checked on an already-attached socket; no socket/token cap"
+    },
+    {
+      "id": "SES-004",
+      "feature": "Reconnect after browser/host interruption",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [],
+      "remainingWork": "Agent process must survive; no live migration"
+    },
+    {
+      "id": "SES-005",
+      "feature": "Administrator session termination",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "acceptance.test.ts"
+      ],
+      "remainingWork": "Admin termination is separate from explicit-consent shadowing (SES-007); no bulk session kill"
+    },
+    {
+      "id": "SES-006",
+      "feature": "Session messaging",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "tests/integration/session-messaging.test.ts"
+      ],
+      "remainingWork": "No acknowledgement from the user; read-only observers do not receive operator messages"
+    },
+    {
+      "id": "SES-007",
+      "feature": "Session shadowing with consent/notification",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "docs/SESSION_SHADOWING_CONSENT.md; tests/unit/session-shadow-policy.test.ts; tests/integration/session-shadowing.test.ts (12 passed)",
+        "tests/unit/session-shadow-policy.test.ts",
+        "tests/integration/session-shadowing.test.ts"
+      ],
+      "remainingWork": "Single control-plane instance: observer sockets/consent timers are process-local; no recording of observed sessions; no physical screen-reader/browser E2E for the owner prompt"
+    },
+    {
+      "id": "SES-008",
+      "feature": "Session recording",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "docs/SESSION_RECORDING.md; tests/integration/recording.test.ts (1 passed)",
+        "tests/integration/recording.test.ts"
+      ],
+      "remainingWork": "Evidence-rate only; admin UI E2E not automated; no shadowing; local storage/retention; privacy/consent is deployment responsibility"
+    },
+    {
+      "id": "SES-009",
+      "feature": "Idle/max duration sweeper",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "VERIFIED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [],
+      "remainingWork": "30s sweep granularity"
+    },
+    {
+      "id": "SES-010",
+      "feature": "Sticky sessions / new-session failover",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [],
+      "remainingWork": "No gateway failover or live migration; reconnect only"
+    },
+    {
+      "id": "TR-001",
+      "feature": "Authenticated WebSocket JPEG/WebP frame transport",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "VERIFIED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "docs/H264_TRANSPORT.md; docs/PERFORMANCE_METHOD.md; real Chromium over HTTPS received 81 H.264 frames (first key + ~50 B deltas); HTTP stays JPEG"
+      ],
+      "remainingWork": "Not RDP/WebRTC; H.264 needs TLS and an operator-provided ffmpeg; proxy adds a Node hop; no input-to-photon benchmark"
+    },
+    {
+      "id": "TR-002",
+      "feature": "Adaptive quality/FPS/scale and backpressure",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "tests/unit/adaptive-quality.test.ts; tests/unit/agent-hub-backpressure.test.ts; real agent session: congested client stepped 30/65 -> 23/55 -> 15/50 -> 15/45/x0.75",
+        "tests/unit/adaptive-quality.test.ts; tests/unit/agent-hub-backpressure.test.ts"
+      ],
+      "remainingWork": "Signal is send-side socket backlog only: no RTT/loss/fairness feedback and no P95 input-to-photon benchmark; H.264 is a codec path, not congestion control"
+    },
+    {
+      "id": "TR-003",
+      "feature": "HTML5 RDP-compatible browser client",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "docs.tsplus.net/tsplus (HTML5 client)"
+      ],
+      "remainingWork": "Unproven against a live guacd/RDP host; the default portal transport remains the native captured-frame WebSocket"
+    },
+    {
+      "id": "TR-004",
+      "feature": "Browser session resolution/DPI scaling",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [
+        "docs.tsplus.net/tsplus/html5-client-mobile-devices-resolution"
+      ],
+      "remainingWork": "No explicit server-side DPI negotiation yet"
+    },
+    {
+      "id": "TR-005",
+      "feature": "Native WebRTC media/input transport",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "docs/WEBRTC_TRANSPORT.md; docs/TURN_DEPLOYMENT.md; docs/evidence/phase5-media-2026-12-07/result.json; webrtc-browser.png; docs/H264_TRANSPORT.md",
+        "tests/windows/real-agent-smoke.test.ts (opt-in, WEBRTC_ENABLED=1, NETPLUS_REAL_WEBRTC_BROWSER=1); tests/unit/webrtc-ice.test.ts (7 passed)"
+      ],
+      "remainingWork": "LAN/same-host only; no real coturn/TURN/TLS or WAN NAT traversal (no public endpoint/Docker daemon); max 2 bridges, 960x540/15 fps software VP8; no audio/mic/webcam over WebRTC, no recording/observer media, no data-channel input, no Chromium/Firefox/Safari matrix; JPEG is still sent over WS for fallback so bandwidth is not reduced; input still rides the WS path; H.264/WebCodecs over WS is the measured low-bandwidth path, not WebRTC"
+    },
+    {
+      "id": "TR-006",
+      "feature": "Audio output redirection",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "docs/HOST_MEDIA.md; docs/evidence/phase5-media-2026-12-07/result.json; docs/evidence/phase5-media-2026-12-09/audio-devices-*.json",
+        "tests/windows/real-agent-smoke.test.ts (opt-in, NETPLUS_REAL_MEDIA=1); tests/integration/session-media.test.ts (3); tests/unit/audio-devices.test.ts (15)"
+      ],
+      "remainingWork": "Whole-system mix, not per-application; no per-process loopback; audible routing/level not measured; device-loss path not physically unplugged; PCM f32 ~1.5 Mbps at 48 kHz stereo; no Opus; no recording"
+    },
+    {
+      "id": "TR-007",
+      "feature": "Microphone redirection",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "docs/HOST_MEDIA.md; docs/evidence/phase5-media-2026-12-09/audio-devices-real-mic.json; audio-devices-fake-input.json",
+        "tests/integration/session-media.test.ts (3); tests/unit/audio-devices.test.ts (15)"
+      ],
+      "remainingWork": "Monitor only: browser mic plays on host speakers; a published application cannot see it. App-level microphone needs a signed virtual audio driver (E2); no acoustic measurement or physical unplug test; device selection is browser-side only"
+    },
+    {
+      "id": "TR-008",
+      "feature": "Multi-monitor support",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "docs/MULTI_MONITOR.md",
+        "tests/unit/display-selection.test.ts (6 passed)",
+        "tests/integration/multi-monitor.test.ts (5 passed)"
+      ],
+      "remainingWork": "This host has one display, so physical multi-head/hot-plug/orientation/per-monitor DPI acceptance is BLOCKED; the UI can manually refresh the reported display list but there is no hot-plug event; guacd/RDP path still denies multiMonitor"
+    },
+    {
+      "id": "TR-009",
+      "feature": "Touch gestures and mobile virtual keyboard",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [],
+      "remainingWork": "Not tested on physical mobile; no pinch-zoom"
+    },
+    {
+      "id": "TR-010",
+      "feature": "Connection quality/latency/FPS indicators",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "VERIFIED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [],
+      "remainingWork": "Latency is network RTT, not true input-to-photon"
+    },
+    {
+      "id": "UI-001",
+      "feature": "Persian-first RTL portal",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "VERIFIED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "docs.tsplus.net changelog: completed Persian AdminTool translation; VibeFarsi MCP"
+      ],
+      "remainingWork": "Some English page copy partial"
+    },
+    {
+      "id": "UI-002",
+      "feature": "English LTR interface option",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [],
+      "remainingWork": "Admin detail copy not fully translated"
+    },
+    {
+      "id": "UI-003",
+      "feature": "Light/dark themes",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [],
+      "remainingWork": "Contrast audit pending"
+    },
+    {
+      "id": "UI-004",
+      "feature": "Responsive mobile layout",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [],
+      "remainingWork": "No physical mobile test"
+    },
+    {
+      "id": "UI-005",
+      "feature": "PWA install/offline shell",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [],
+      "remainingWork": "Install prompt not tested; offline only shell"
+    },
+    {
+      "id": "UI-006",
+      "feature": "Application portal catalog/search/categories/favorites",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "VERIFIED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [],
+      "remainingWork": "Favorites E2E pending"
+    },
+    {
+      "id": "UI-007",
+      "feature": "Active sessions/reconnect controls",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "VERIFIED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [],
+      "remainingWork": "Reconnect after host restart not verified"
+    },
+    {
+      "id": "UI-008",
+      "feature": "Admin center modules (users/groups/apps/hosts/sessions/audit/security/reports/settings/monitoring)",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [],
+      "remainingWork": "Not all mutations E2E automated; the role editor supports create/edit/delete with backend escalation guards and integration tests, but there are no hierarchical roles"
+    },
+    {
+      "id": "UI-009",
+      "feature": "Web portal customization/branding",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "docs.tsplus.net/tsplus/webportal-customization; tests/integration/branding-roles.test.ts (3 passed); tests/integration/network-settings.test.ts (5 passed)"
+      ],
+      "remainingWork": "No per-tenant host mapping or automatic TLS certificate issuance; no full page templates or localization editor; custom domain still requires DNS/reverse-proxy/TLS setup"
+    },
+    {
+      "id": "UI-010",
+      "feature": "Maintenance mode / announcements",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [],
+      "remainingWork": "Not E2E tested"
+    },
+    {
+      "id": "UI-011",
+      "feature": "Accessibility (keyboard/focus/labels/validation)",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [],
+      "remainingWork": "No screen-reader or physical-device audit; automated axe/keyboard coverage only (E2); two admin routes are not in the axe sweep"
+    },
+    {
+      "id": "UI-012",
+      "feature": "TSplus Web App / PWA native-like client",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [
+        "docs.tsplus.net/tsplus/web-app"
+      ],
+      "remainingWork": "Not packaged as store app"
+    },
+    {
+      "id": "SEC-001",
+      "feature": "Brute-force protection / progressive lockout",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "TSplus Advanced Security docs; local implementation",
+        "auth-security.test.ts"
+      ],
+      "remainingWork": "No global distributed rate limiter/Redis"
+    },
+    {
+      "id": "SEC-002",
+      "feature": "IP blocking/allowlist/denylist",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "docs/NETWORK_ACCESS_CONTROL.md; migration 011_ip_denials.sql",
+        "tests/unit/network-policy.test.ts; tests/unit/ip-denials.test.ts (3 passed)",
+        "tests/integration/network-access.test.ts; tests/integration/ip-denials.test.ts (2 passed)"
+      ],
+      "remainingWork": "Not a host firewall; Windows Firewall integration is separate; no connection-flood limiter or honeypot listener yet"
+    },
+    {
+      "id": "SEC-003",
+      "feature": "Geographic access policies",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "docs/NETWORK_ACCESS_CONTROL.md; real DB-IP Lite 2026-12 manual probe",
+        "tests/unit/network-policy.test.ts; tests/unit/geoip-download.test.ts",
+        "tests/integration/network-access.test.ts"
+      ],
+      "remainingWork": "Real licensed MMDB is operator-supplied; no bundled data; P-025 environment gate remains"
+    },
+    {
+      "id": "SEC-004",
+      "feature": "Working-hours restrictions",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "docs/WORKING_HOURS.md; migration 010_access_windows.sql",
+        "tests/unit/working-hours.test.ts (8 passed)",
+        "tests/integration/working-hours.test.ts (4 passed)"
+      ],
+      "remainingWork": "Application tiles stay listed outside hours (launch is enforced); an already-running session is closed on reconnect, not by a clock sweep; one explicit IANA timezone per window; not an OS isolation boundary"
+    },
+    {
+      "id": "SEC-005",
+      "feature": "Trusted device policies",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "docs/TRUSTED_DEVICES.md; docs/PHASE6_INTERNAL_SECURITY_REVIEW.md; tests/unit/trusted-devices.test.ts; tests/integration/trusted-devices.test.ts; tests/e2e/device-key.spec.ts",
+        "tests/unit/trusted-devices.test.ts (24 passed); tests/e2e/device-key.spec.ts (1 passed)",
+        "tests/integration/trusted-devices.test.ts (13 passed on real PostgreSQL); tests/integration/step-up.test.ts (4 passed)"
+      ],
+      "remainingWork": "Software key, no hardware attestation/counter; XSS in the portal origin can sign; cloned browser profiles are not detectable; no browser login E2E; LAN HTTP unsupported; revocation of Windows app sessions is not implied; **F-020/F6-01 high mitigated 2026-12-09: every login starts with reauth_at NULL and credential minting requires a fresh step-up; no browser E2E for the dialog; federated accounts without a local password fail closed**"
+    },
+    {
+      "id": "SEC-006",
+      "feature": "Ransomware risk mitigation / EDR",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "docs/SECURITY_AUTOMATION.md; docs/PHASE6_INTERNAL_SECURITY_REVIEW.md; docs/evidence/phase6-security-2026-12-07/",
+        "tests/unit/security-posture.test.ts (17 passed)",
+        "tests/integration/security-posture.test.ts (3 passed)"
+      ],
+      "remainingWork": "Control-plane host only, not fleet/agent-reported; Defender readback is not an EDR integration, detection/response capability or ransomware guarantee; exclusions are not collected; no vendor adapter/tenant; E3 remains blocked"
+    },
+    {
+      "id": "SEC-007",
+      "feature": "Windows Firewall integration",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "docs/SECURITY_AUTOMATION.md; docs/PHASE6_INTERNAL_SECURITY_REVIEW.md; docs/evidence/phase6-security-2026-12-07/",
+        "tests/unit/security-posture.test.ts (17 passed)",
+        "tests/integration/security-posture.test.ts (3 passed)"
+      ],
+      "remainingWork": "No scheduler/history/alerting or enforcement; only NetPlus* rules are inspected, so a foreign allow rule on the port is not discovered; GPO/local edits can change policy after the read; apply/rollback was not executed (no elevation) and remains lab-only; installer still creates its legacy Any-profile compatibility rule"
+    },
+    {
+      "id": "SEC-008",
+      "feature": "TLS/HTTPS/WSS deployment",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [],
+      "remainingWork": "No built-in certificate manager/TLS server"
+    },
+    {
+      "id": "SEC-009",
+      "feature": "CSP, Helmet, secure cookie flags, CSRF",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [],
+      "remainingWork": "Full CSP review pending"
+    },
+    {
+      "id": "SEC-010",
+      "feature": "Structured audit/security events",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "acceptance + auth"
+      ],
+      "remainingWork": "No SIEM/webhook export yet"
+    },
+    {
+      "id": "SEC-011",
+      "feature": "SQL injection / IDOR / auth bypass tests",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [],
+      "remainingWork": "No full penetration test"
+    },
+    {
+      "id": "SEC-012",
+      "feature": "Signed update verification",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [],
+      "remainingWork": "No production release signing key and no real published release, so the end-to-end trust chain is not exercised outside tests"
+    },
+    {
+      "id": "SEC-013",
+      "feature": "SBOM and dependency security scan",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "docs/PHASE6_INTERNAL_SECURITY_REVIEW.md; docs/SBOM.json"
+      ],
+      "remainingWork": "No green scheduled GitHub Actions run observed in this session; independent penetration test remains E3; the i18next 26.3.4 override removed the one moderate advisory; results are point-in-time"
+    },
+    {
+      "id": "SEC-014",
+      "feature": "2FA web portal parity",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "docs.tsplus.net/tsplus/twofactorauthentication",
+        "MFA test"
+      ],
+      "remainingWork": "No SMS/email provider; no AD password change integration"
+    },
+    {
+      "id": "OPS-001",
+      "feature": "Health endpoint and agent count",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [],
+      "remainingWork": ""
+    },
+    {
+      "id": "OPS-002",
+      "feature": "Prometheus metrics",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [],
+      "remainingWork": "No OpenTelemetry"
+    },
+    {
+      "id": "OPS-003",
+      "feature": "Usage reports and CSV export",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [],
+      "remainingWork": "No PDF export"
+    },
+    {
+      "id": "OPS-004",
+      "feature": "Configuration export (secrets excluded)",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [],
+      "remainingWork": "No import yet"
+    },
+    {
+      "id": "OPS-005",
+      "feature": "Database backup/restore automation",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "docs/BACKUP_RESTORE_GUIDE.md; scripts/test/backup-restore.ps1; scripts/backup/backup-db.ps1; scripts/backup/restore-db.ps1"
+      ],
+      "remainingWork": "Encryption and -RetainDays exist; scheduled/off-host job, key rotation, RPO/RTO and production DR rehearsal remain absent"
+    },
+    {
+      "id": "OPS-006",
+      "feature": "Server farm/gateway management",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [],
+      "remainingWork": "No central farm sync/live migration"
+    },
+    {
+      "id": "OPS-007",
+      "feature": "Alerts and notifications",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "tests/integration/smtp-sink.test.ts; tests/integration/notifications.test.ts",
+        "tests/unit/notifications.test.ts (18 passed)",
+        "tests/integration/notifications.test.ts (10 passed); tests/integration/smtp-sink.test.ts"
+      ],
+      "remainingWork": "Operator SMTP/webhook credentials are external; no retry/backoff queue or delivery receipts; no DKIM/SPF automation"
+    },
+    {
+      "id": "OPS-008",
+      "feature": "Session audit CSV export",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [],
+      "remainingWork": "No scheduled daily export"
+    },
+    {
+      "id": "PERF-001",
+      "feature": "Measured WebSocket transport FPS/bandwidth/latency",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "VERIFIED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [],
+      "remainingWork": "No RDP/WebRTC comparison; no controlled network matrix"
+    },
+    {
+      "id": "PERF-002",
+      "feature": "P95 input-to-display latency benchmark",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "docs/PERFORMANCE_BENCHMARKS_2026-12-09.md; docs/BENCHMARK_METHODOLOGY.md; docs/PERFORMANCE_METHOD.md; docs/H264_TRANSPORT.md"
+      ],
+      "remainingWork": "2026-12-09 NetPlus-only input→software-display, 20 samples: JPEG P50 106.6 ms/P95 136.6 (0 failures); H.264 P50 448.9/P95 595.9 (1 failure). No camera/photon, RDP/TSplus, WAN, shaped network or multi-user baseline"
+    },
+    {
+      "id": "PERF-003",
+      "feature": "WebRTC/native codec benchmarks",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "docs/PERFORMANCE_BENCHMARKS_2026-12-09.md; docs/H264_TRANSPORT.md"
+      ],
+      "remainingWork": "H.264/JPEG transport and encoder micro-benchmarks exist (H.264 lower bandwidth, JPEG lower input latency here). WebRTC VP8 product frame delivery, TURN/WAN, packet-loss recovery and a cross-browser codec matrix remain blocked"
+    },
+    {
+      "id": "COMP-001",
+      "feature": "Windows 10/11 host process launch/capture/input",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "VERIFIED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [],
+      "remainingWork": "Windows Server/other builds not tested"
+    },
+    {
+      "id": "COMP-002",
+      "feature": "Chrome browser session",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "VERIFIED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [],
+      "remainingWork": "Edge/Firefox/Safari not tested"
+    },
+    {
+      "id": "COMP-003",
+      "feature": "Win32 applications (.NET/WPF/Office/Electron apps)",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "docs/WINDOWS_ACCEPTANCE_EVIDENCE.md; docs/evidence/phase6-real-app-acceptance-2026-12-04.md; docs/COMPATIBILITY_MATRIX.md"
+      ],
+      "remainingWork": "Office/.NET/WPF/UWP/single-instance matrix incomplete"
+    },
+    {
+      "id": "COMP-004",
+      "feature": "Windows Server/RDS compatibility",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "docs/WINDOWS_LAB_STATUS.md; docs/PHASE4_COMPATIBILITY_BENCHMARK.md; docs/COMPATIBILITY_MATRIX.md; docs/evidence/rds-two-sessions-2026-12-07.txt; .data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt (git-ignored)"
+      ],
+      "remainingWork": "Agent/reconnect/service-capture/resource evidence on Server absent; guest ~1-1.5 GiB and host 8 GB; no CALs, broker or production RDS; Datacenter/2025 not run; the matrix is not a pass"
+    },
+    {
+      "id": "REF-005",
+      "feature": "Universal/virtual printer",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "BLOCKED",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "docs.tsplus.net/tsplus/universal-printer; docs/PRINT_TO_PDF.md"
+      ],
+      "remainingWork": "No universal/virtual printer, print-dialog capture, queue/preview/cancel, printer discovery or RDP/Guacamole printing. A separate local print-to-PDF slice is PRINT-001; a signed printer driver/Session-0 spooler remains external."
+    },
+    {
+      "id": "REF-006",
+      "feature": "File transfer",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "docs.tsplus.net/tsplus/file-transfer; docs/FILE_TRANSFER.md; tests/integration/file-transfer.test.ts (11 passed); metadata-only admin transfer browser"
+      ],
+      "remainingWork": "Not drive redirection; no virtual drive/drive letters, per-org storage quota or shared spool. Resume is per-file re-selection, not a persisted file handle; preview is text/image only; an optional external fail-closed malware/DLP hook exists but no built-in scanner"
+    },
+    {
+      "id": "REF-007",
+      "feature": "Secured folder sharing / client-side file open",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "docs/SHARED_FOLDERS.md; tests/integration/shared-folders.test.ts (10 passed); tests/unit/shared-folder-policy.test.ts (8 passed)",
+        "tests/unit/shared-folder-policy.test.ts (8)",
+        "tests/integration/shared-folders.test.ts (10)"
+      ],
+      "remainingWork": "Server-side storage only; no drive letter, WebDAV/SMB, Explorer integration, Open/Save-dialog redirection, grant-editing UI, trash restore, AV/DLP engine or secure erase"
+    },
+    {
+      "id": "REF-008",
+      "feature": "Webcam bridge / audio redirection",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "docs/HOST_MEDIA.md; docs/evidence/phase5-media-2026-12-07/result.json; webcam-frame.jpg",
+        "tests/windows/real-agent-smoke.test.ts (opt-in, NETPLUS_REAL_MEDIA=1)"
+      ],
+      "remainingWork": "Preview only; applications cannot see a virtual camera; AVICap32/DirectShow ~3-5 fps on this host; Media Foundation path not built; webcam device selection is by numeric driver index (no in-product enumeration) and is untested on hardware; no audio/video device parity"
+    },
+    {
+      "id": "REF-009",
+      "feature": "Farm/gateway/load balancing/logon ticket",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "docs.tsplus.net/tsplus/farm-overview"
+      ],
+      "remainingWork": "Host registry/least-load selection; no gateway redundancy/farm sync"
+    },
+    {
+      "id": "FILE-001",
+      "feature": "Server-mediated session file transfer (upload/download) with policy enforcement",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "TESTED",
+      "verificationLevel": "LEVEL_1_2",
+      "evidence": [
+        "docs/FILE_TRANSFER.md; 6 integration + 12 unit + 1 real-Windows filesystem smoke",
+        "tests/unit/agent-file-transfer.test.ts; tests/unit/file-transfer-token.test.ts; tests/unit/file-transfer-validation.test.ts; tests/unit/file-transfer-policy.test.ts",
+        "tests/integration/file-transfer.test.ts"
+      ],
+      "remainingWork": "No drive redirection, malware/DLP/content scanning, file preview, resumable/cancel, admin transfer browser, per-org quota, shared spool/HA or real-application file-dialog acceptance"
+    },
+    {
+      "id": "REF-010",
+      "feature": "HTML5 clipboard/file transfer/audio",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "docs/HOST_MEDIA.md; docs/SHARED_FOLDERS.md; docs/FILE_TRANSFER.md"
+      ],
+      "remainingWork": "Text clipboard, server-mediated session transfer, secure shared folders, host audio loopback and webcam preview exist; no drive redirection, app microphone, audio-input-to-app, full rich clipboard or RDP/HTML5 parity"
+    },
+    {
+      "id": "REF-011",
+      "feature": "AD SSO / SAML portal / Web Credentials",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "BLOCKED",
+      "verificationLevel": "NONE",
+      "evidence": [],
+      "remainingWork": ""
+    },
+    {
+      "id": "REF-012",
+      "feature": "Session audit CSV journal",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IMPLEMENTED",
+      "verificationLevel": "PARTIAL",
+      "evidence": [],
+      "remainingWork": "On-demand CSV, not daily scheduled journal"
+    },
+    {
+      "id": "REF-013",
+      "feature": "Phone-to-session / mobile app / web app",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "docs/MOBILE_HANDOFF.md; tests/integration/mobile-handoff.test.ts (9 passed); tests/unit/session-handoff.test.ts (3 passed); tests/e2e/mobile-qr.spec.ts (3 passed); migration 014",
+        "tests/integration/mobile-handoff.test.ts (9)"
+      ],
+      "remainingWork": "No physical-phone camera scan, real mobile browser session or real host reconnect; no native mobile app; no cleanup job for expired/used handoff rows; PUBLIC_ORIGIN must be externally reachable"
+    },
+    {
+      "id": "REF-014",
+      "feature": "Advanced Security IP/geo/trusted device/hours/ransomware/firewall parity",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "BLOCKED",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "SEC-002/003/004 automated; SEC-005 tested slice; SEC-006/007 read-only readback; Advanced Security 7.5 product docs",
+        "component tests only",
+        "component tests only"
+      ],
+      "remainingWork": "SEC-005 has no attestation/hardware acceptance; SEC-006 has no EDR adapter/detection; SEC-007 has no enforcement/scheduler/lab apply-rollback evidence; REF-014 stays BLOCKED until row-by-row evidence exists"
+    },
+    {
+      "id": "REF-015",
+      "feature": "Remote support and server monitoring products",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "NOT_APPLICABLE",
+      "verificationLevel": "PARTIAL",
+      "evidence": [],
+      "remainingWork": "Separate products by design; only integration research remains"
+    },
+    {
+      "id": "REF-016",
+      "feature": "Multi-user concurrent Windows sessions / RDS licensing parity",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "BLOCKED",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "docs/WINDOWS_LAB_STATUS.md; docs/evidence/rds-two-sessions-2026-12-07.txt; .data/windows-lab/evidence/rds-two-sessions-2026-12-07.txt (git-ignored)"
+      ],
+      "remainingWork": "RDS CALs and production licensing absent; single standalone host; no connection broker/deployment; evaluation terms only"
+    },
+    {
+      "id": "REF-017",
+      "feature": "Electron client/admin equivalents",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "sandboxed Electron shell (contextIsolation, sandbox, no nodeIntegration); tests/e2e/electron.spec.ts 3 passed (2026-12-07): setup-vs-portal preload split, portal print bridge keys, no require/process, trusted window.open child, admin menu route, netplus:// allowlist rejects an attacker URL, valid admin/session deep links resolve on the configured server; unsigned NSIS/portable artifacts exist"
+      ],
+      "remainingWork": "Code signing, auto-update apply/rollback, tray acceptance, packaged protocol registration, real printer smoke, full admin/native multi-window/printing parity and clean-VM install remain incomplete; source cold-start argv is tested"
+    },
+    {
+      "id": "REF-018",
+      "feature": "Installers / signed updates / rollback",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "IN_PROGRESS",
+      "verificationLevel": "NONE",
+      "evidence": [
+        "installer/windows/README.md; installer/windows/BUILD_EVIDENCE.md; installer/windows/SHA256SUMS; apps/host-agent/src/update-apply.ts; tests/unit/agent-update-apply.test.ts"
+      ],
+      "remainingWork": "Unsigned; no real MSI apply/service wiring or Authenticode trusted chain; the x64 0.1.0→0.1.1 clean-lifecycle matrix passed on the Server 2022 eval VM, but the shipped MSI is the older 32-bit artifact and operator must supply the previous MSI for rollback"
+    },
+    {
+      "id": "REF-019",
+      "feature": "Full parity audit against reference product",
+      "tsplusEdition": "Trial/Enterprise (documented)",
+      "netplusStatus": "BLOCKED",
+      "verificationLevel": "NONE",
+      "evidence": [],
+      "remainingWork": "Inventory and public-documentation delta only; no runtime reference observation or comparative performance"
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-09T16:31:06.919293+00:00",
+  "blockers": [
+    {
+      "id": "B-RDP-TARGET",
+      "severity": "critical",
+      "state": "BLOCKED_EXTERNAL",
+      "summary": "No authorized Windows RDP target for real NetPlus↔guacd acceptance",
+      "needed": "Disposable Windows Server 2022 Eval VM or licensed host; credentials; network access"
+    },
+    {
+      "id": "B-TSPLUS-LAB",
+      "severity": "critical",
+      "state": "BLOCKED_EXTERNAL",
+      "summary": "No TSplus runtime baseline; host 7.9 GB / 2 physical cores cannot produce citable comparison",
+      "needed": "16 GB / 4 physical cores / 40 GB free; human accepts trial terms"
+    },
+    {
+      "id": "B-RDS-CAL",
+      "severity": "critical",
+      "state": "BLOCKED_EXTERNAL",
+      "summary": "No licensed multi-user RDS/CAL environment",
+      "needed": "Licensed Windows RDS host and CALs"
+    },
+    {
+      "id": "B-F001",
+      "severity": "critical",
+      "state": "IN_PROGRESS",
+      "summary": "No private desktop/session worker; OpenInputDesktop residual",
+      "needed": "S0 private-desktop spike, service/worker, multi-user tests"
+    },
+    {
+      "id": "B-SIGN",
+      "severity": "high",
+      "state": "BLOCKED_EXTERNAL",
+      "summary": "No CA-issued Authenticode certificate/HSM; delivery binaries unsigned",
+      "needed": "Production certificate/HSM"
+    },
+    {
+      "id": "B-PENTEST",
+      "severity": "high",
+      "state": "BLOCKED_EXTERNAL",
+      "summary": "No independent penetration test",
+      "needed": "External security assessment"
+    },
+    {
+      "id": "B-IDP",
+      "severity": "high",
+      "state": "BLOCKED_EXTERNAL",
+      "summary": "No real AD/Entra/SAML tenant/domain",
+      "needed": "Test tenant/domain and credentials"
+    },
+    {
+      "id": "B-DEVICES",
+      "severity": "high",
+      "state": "BLOCKED_EXTERNAL",
+      "summary": "No physical printer/drive/multi-monitor/webcam test hardware",
+      "needed": "Physical devices and signed driver/printing path"
+    },
+    {
+      "id": "B-H264",
+      "severity": "medium",
+      "state": "IN_PROGRESS",
+      "summary": "H.264 P50 ~397 ms vs JPEG ~104 ms; input→capture/startup stalls remain",
+      "needed": "Continuous-motion instrumentation and direct-raw H.264"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-09T16:31:06.919293+00:00",
+  "status": "MISSION_ACTIVE",
+  "branch": "competitive/tsplus-parity-autonomous",
+  "head": "5156486",
+  "reference": "TSplus Remote Access 19.50.0.0 / Advanced Security 7.5.0.0",
+  "features": 128,
+  "parityVerified": false,
+  "tests": "821 passed + 3 skipped / 103 files",
+  "blockers": [
+    "B-RDP-TARGET",
+    "B-TSPLUS-LAB",
+    "B-RDS-CAL",
+    "B-F001",
+    "B-SIGN",
+    "B-PENTEST",
+    "B-IDP",
+    "B-DEVICES",
+    "B-H264"
+  ],
+  "next": [
+    "REA static evidence",
+    "F-001 S0 spike",
+    "real RDP target"
+  ]
+}

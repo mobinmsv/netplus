@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-09T16:31:06.919293+00:00",
+  "evidence": [
+    {
+      "id": "E-REA-001",
+      "type": "static-pe",
+      "path": "docs/competitive/parity/reverse-engineering/TSPLUS_BINARY_INVENTORY.md",
+      "summary": "TSplus installers are PE32 .NET IL-only x86; version/icon/manifest resources; embedded 7-Zip and language files",
+      "confidence": "CONFIRMED"
+    },
+    {
+      "id": "E-REA-002",
+      "type": "static-strings",
+      "path": "docs/competitive/parity/reverse-engineering/TSPLUS_TECH_STACK.md",
+      "summary": "WinForms .NET installer/updater; RemoteAccessInstallation and AdvancedSecurity* workflows; PDB names",
+      "confidence": "HIGH_CONFIDENCE"
+    },
+    {
+      "id": "E-RDP-001",
+      "type": "live-probe",
+      "path": "research/competitive/evidence/E-003/live-probe-1.6.log",
+      "summary": "guacd 1.6.0 live capability probe passed",
+      "confidence": "CONFIRMED"
+    },
+    {
+      "id": "E-H264-001",
+      "type": "benchmark",
+      "path": "research/competitive/evidence/E-002-trace-summary-refresh.json",
+      "summary": "Agent steady-state 24 ms; remaining H.264 gap input→capture/startup",
+      "confidence": "CONFIRMED"
+    },
+    {
+      "id": "E-CYCLE02",
+      "type": "test",
+      "path": "research/competitive/evidence/cycle02-full-test.log",
+      "summary": "821 passed + 3 skipped / 103 files",
+      "confidence": "CONFIRMED"
+    }
+  ]
+}
