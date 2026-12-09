@@ -42,8 +42,11 @@ export interface WgcFrame {
 }
 
 export interface WgcCaptureOptions {
-  hwnd: number;
-  pid: number;
+  /** Window capture. Exactly one of window or monitor must be supplied. */
+  hwnd?: number;
+  pid?: number;
+  /** HMONITOR handle for a full-display capture (desktop sessions). */
+  monitor?: number;
   fps?: number;
   /** Test-only override; production resolves a fixed candidate list. */
   helperPath?: string | null;
@@ -98,6 +101,7 @@ export class WgcCaptureSession {
     readonly helperPath: string,
     readonly hwnd: number,
     readonly pid: number,
+    readonly monitor: number,
   ) {
     this.readyPromise = new Promise<WgcCaptureSession>((resolve, reject) => {
       this.readyResolve = resolve;
@@ -124,7 +128,15 @@ export class WgcCaptureSession {
       throw new WgcUnavailableError("helper_missing", "WGC helper is not built or not found");
     }
 
-    const session = new WgcCaptureSession(helperPath, options.hwnd, options.pid);
+    const monitor = options.monitor ?? 0;
+    const hwnd = options.hwnd ?? 0;
+    const pid = options.pid ?? 0;
+    const hasMonitor = Number.isInteger(monitor) && monitor > 0;
+    const hasWindow = Number.isInteger(hwnd) && hwnd > 0 && Number.isInteger(pid) && pid > 0;
+    if (hasMonitor === hasWindow) {
+      throw new WgcUnavailableError("helper_rejected", "WGC requires exactly one of a window or a monitor");
+    }
+    const session = new WgcCaptureSession(helperPath, hwnd, pid, monitor);
     const pipeName = `netplus-wgc-${process.pid}-${randomBytes(12).toString("hex")}`;
     const pipePath = `\\\\.\\pipe\\${pipeName}`;
 
@@ -159,9 +171,11 @@ export class WgcCaptureSession {
     }
 
     const fps = Math.max(5, Math.min(60, Math.round(options.fps ?? 30)));
+    const targetArgs = hasMonitor
+      ? ["--monitor", monitor.toString(16)]
+      : ["--hwnd", hwnd.toString(16), "--pid", String(pid)];
     const child = spawn(helperPath, [
-      "--hwnd", options.hwnd.toString(16),
-      "--pid", String(options.pid),
+      ...targetArgs,
       "--pipe", pipeName,
       "--fps", String(fps),
     ], {
@@ -199,14 +213,23 @@ export class WgcCaptureSession {
     if (type === "ready") {
       const width = Number(header.width);
       const height = Number(header.height);
-      const pid = Number(header.pid);
-      const hwnd = typeof header.hwnd === "string" ? Number.parseInt(header.hwnd, 16) : NaN;
-      if (
-        !Number.isInteger(width) || !Number.isInteger(height) || width < 2 || height < 2 ||
-        pid !== this.pid || hwnd !== this.hwnd || header.format !== "rgb"
-      ) {
+      if (!Number.isInteger(width) || !Number.isInteger(height) || width < 2 || height < 2 || header.format !== "rgb") {
         this.fail("helper_rejected", "WGC helper returned an invalid ready message");
         return;
+      }
+      if (this.monitor > 0) {
+        const monitor = typeof header.monitor === "string" ? Number.parseInt(header.monitor, 16) : NaN;
+        if (monitor !== this.monitor) {
+          this.fail("helper_rejected", "WGC helper returned the wrong monitor");
+          return;
+        }
+      } else {
+        const pid = Number(header.pid);
+        const hwnd = typeof header.hwnd === "string" ? Number.parseInt(header.hwnd, 16) : NaN;
+        if (pid !== this.pid || hwnd !== this.hwnd) {
+          this.fail("helper_rejected", "WGC helper returned the wrong window");
+          return;
+        }
       }
       this.frameWidthValue = width;
       this.frameHeightValue = height;

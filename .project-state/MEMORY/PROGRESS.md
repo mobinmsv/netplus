@@ -220,3 +220,17 @@ Do not treat the installer/authorization matrix as production-ready.
   target); it was copied from the repo for this host. Future installer builds
   include the current source.
 - Not verified: clean-VM upgrade, HTTPS/Caddy pairing origin, UI-driven step-up.
+
+## 2026-12-10 - desktop capture speed pass
+
+- Added WGC monitor capture (`CreateForMonitor`) for full desktop sessions,
+  labelled `wgc-monitor`, with GDI fallback. Same-host 1600x900:
+  GDI capture+encode P50 65.6 ms -> WGC encode P50 15.5 ms; live encodeMs 69 -> 19.
+- Replaced the fixed 70 ms `Atomics.wait` focus stall with a 2 ms poll and added
+  a 250 ms capture burst after discrete input. Mouse moves do not hold the burst.
+- Fixed an unhandled stdin EPIPE that could crash the agent when a hardware
+  H.264 encoder exits. Tested encoders: AMF runtime missing, QSV no device,
+  MF ~4.8 fps; libx264 remains latency-worse than JPEG.
+- WebRTC not enabled: the current bridge re-encodes JPEG->VP8 in the API at a
+  15 fps cap, which adds a hop; no native agent->browser WebRTC exists.
+- Evidence under `research/competitive/evidence/E-004-*`, `E-005-*`.

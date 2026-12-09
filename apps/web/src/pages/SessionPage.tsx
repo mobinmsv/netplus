@@ -133,6 +133,8 @@ function captureSourceLabel(source: CaptureSource, locale: string): string {
   switch (source) {
     case "wgc":
       return fa ? "ضبط WGC" : "WGC";
+    case "wgc-monitor":
+      return fa ? "ضبط WGC نمایشگر" : "WGC monitor";
     case "composited-screen":
       return fa ? "صفحه ترکیبی" : "Composited screen";
     case "window":

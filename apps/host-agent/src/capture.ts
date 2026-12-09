@@ -21,7 +21,7 @@ export type CaptureTarget =
  * `composited-screen` is a DWM desktop crop (not WGC); `window` is XCap's
  * PrintWindow/GDI window capture; `desktop` is XCap's monitor capture.
  */
-export type CaptureSource = "wgc" | "window" | "desktop" | "composited-screen";
+export type CaptureSource = "wgc" | "wgc-monitor" | "window" | "desktop" | "composited-screen";
 
 export interface CaptureResult {
   jpeg: Buffer;

@@ -18,3 +18,46 @@
 ## TSplus comparison
 
 **None.** No TSplus runtime measurement exists; host has 7.9 GB RAM and 2 physical cores. The matrix stays empty and no superiority claim is valid.
+
+## 2026-12-10 desktop speed pass
+
+Same host (Windows 11 22000, i5-3360M 2C/4T, 7.9 GB RAM, 1600×900, Radeon HD 7570M).
+
+| Path | Result | Evidence |
+|---|---:|---|
+| GDI monitor capture + JPEG encode P50 | **65.6 ms** | `research/competitive/evidence/E-004-wgc-monitor-2026-12-10.log` |
+| WGC monitor JPEG encode P50 | **15.5 ms** | same |
+| WGC monitor helper ready | 287 ms | same |
+| Live desktop session, GDI encodeMs | 69 ms | session metadata (previous run) |
+| Live desktop session, WGC monitor encodeMs | **19 ms** | `E-004-wgc-monitor-live-2026-12-10.log` |
+| Live desktop trace, capture P50 | 15.5 ms | same |
+| Live desktop trace, frame interval P50/P95 | 96.7 / 460.6 ms | includes static-screen dedup |
+| H.264 libx264 first access unit | 141 ms | `E-005-h264-encoders-2026-12-10.log` |
+| h264_amf / h264_qsv / h264_mf | unusable / no device / 4.8 fps | same |
+
+Changes in this pass:
+
+- Full desktop sessions now use Windows Graphics Capture `CreateForMonitor`
+  (`captureSource: wgc-monitor`), with the GDI monitor path as fallback. The
+  helper reuses its RGB row/frame buffers instead of allocating 4.3 MB per
+  1600×900 frame.
+- `focusWindow` no longer blocks the event loop for a fixed 70 ms; it polls
+  every 2 ms and returns as soon as the target is foreground.
+- The capture loop wakes immediately for 250 ms after a discrete key/click
+  instead of waiting for the next 30 fps timer tick. Mouse-move streams do not
+  keep the fast-poll window open.
+- H.264 stdin EPIPE is handled; a failed hardware encoder falls back instead of
+  crashing the agent.
+
+Not used for speed, with reasons:
+
+- **WebRTC:** the existing bridge decodes JPEG in the API and re-encodes VP8 at
+  a 15 fps cap. On this LAN it adds a server hop; no native agent→browser
+  WebRTC exists. Not a latency win without a rewrite.
+- **Hardware encoders:** AMF runtime DLL is missing, there is no Intel QSV
+  device, and Media Foundation is slower than software x264. libx264 remains
+  bandwidth-optimal but latency-worse than JPEG.
+
+Honest limits: the host was in active use, the browser check was headless, and
+there is still no TSplus/RDP or WAN comparison. These are point measurements,
+not a maintained benchmark.

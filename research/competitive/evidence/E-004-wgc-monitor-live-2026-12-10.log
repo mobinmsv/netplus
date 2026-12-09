@@ -1,0 +1,42 @@
+NetPlus WGC monitor acceptance - 2026-12-10
+Host: Windows 11 22000, Intel i5-3360M (2C/4T), 7.9 GB RAM, Radeon HD 7570M
+Session: 39316e65-4047-43ee-b12c-dd92e3e1436a (kind=desktop, monitor 65537, 1600x900)
+
+1) Agent log
+   Windows Graphics Capture active (monitor 1600x900)
+   capture source wgc-monitor
+
+2) Session metadata while the desktop was in active use (chess video visible)
+   captureSource: wgc-monitor
+   width/height: 1600x900
+   encodeMs: 19 (agent-side capture->encode; GDI path measured 69 on the previous run)
+   codec: jpeg
+
+3) Frame trace (2868 frames, 1600x900)
+   capture p50: 15.4 ms
+   frame interval p50: 96.2 ms
+   frame interval p95: 478.4 ms
+   The interval includes static-screen deduplication, not just capture cost.
+
+4) Microbenchmark (same host, static desktop, 15 samples)
+   GDI monitor capture+encode p50: 65.6 ms
+   WGC monitor encode p50: 15.5 ms (capture occurs in the helper)
+   WGC helper ready: 287 ms
+   WGC frames observed: 33 in 5 s (static desktop; WGC only emits on change)
+   Evidence: E-004-wgc-monitor-2026-12-10.log
+
+5) Browser check
+   Remote desktop rendered at 1600x900, codec JPEG, source wgc-monitor.
+   The headless browser's FPS counter was 2-6 FPS and is not a controlled
+   benchmark; the agent trace above is the primary measurement. No desktop
+   screenshot was retained (it contained the operator's personal content).
+
+Honest limits:
+- Host was in active use; no quiet baseline and no TSplus/RDP comparison.
+- WGC monitor is not Desktop Duplication. Protected/DRM surfaces and some
+  GPU/video paths may fail or show a capture indicator on older Windows 11.
+- Only one monitor and one session were exercised.
+- WebRTC was not used: the existing bridge re-encodes JPEG->VP8 in the API and
+  caps at 15 fps, so it adds a hop on this LAN. H.264 hardware encoders are not
+  available: h264_amf cannot load amfrt64.dll, h264_qsv has no Intel MFX
+  device, h264_mf is ~4.8 fps; libx264 is latency-worse than JPEG here.

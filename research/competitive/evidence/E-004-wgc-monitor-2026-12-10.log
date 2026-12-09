@@ -1,0 +1,4 @@
+monitor 65537 1600x900
+gdi capture+encode p50 65.6 ms
+wgc ready in 287 ms 1600x900
+wgc frames 33 fps 6.6 encoded 33 avgEncodeMs 15.5

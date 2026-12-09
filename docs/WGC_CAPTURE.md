@@ -1,8 +1,8 @@
 # Windows Graphics Capture (WGC) for the host agent
 
-**Status:** IMPLEMENTED for agent-mode window sessions and shipped inside the Windows
-installer; **NOT** a claim of RDP, Desktop Duplication for full desktops, OS isolation,
-audio or protected-content capture.
+**Status:** IMPLEMENTED for agent-mode window sessions and (since 2026-12-10)
+full-desktop monitor sessions via `CreateForMonitor`; **NOT** a claim of RDP,
+Desktop Duplication, OS isolation, audio or protected-content capture.
 
 **Date:** 2026-12-04
 
@@ -29,7 +29,7 @@ Now:
 | Session type | Preferred path | Fallback |
 |---|---|---|
 | Window app | **Windows Graphics Capture** (real per-window WGC) | DWM composited-desktop crop while the window is foreground; otherwise XCap window capture |
-| Full desktop | XCap monitor capture (GDI BitBlt) | none; **Desktop Duplication API is not implemented** |
+| Full desktop | **Windows Graphics Capture monitor** (`CreateForMonitor`, source `wgc-monitor`) | XCap monitor capture (GDI BitBlt); Desktop Duplication API is still not implemented |
 
 The DWM crop is no longer limited to black frames or the primary monitor. It
 selects the monitor with the largest overlap with the target window, handles
@@ -37,9 +37,9 @@ negative-origin secondary monitors and maps DPI-scaled bitmap pixels back to the
 agent's coordinate space. It is still a stopgap, not WGC, and is labelled
 `composited-screen` everywhere.
 
-The agent reports the actual source (`wgc`, `composited-screen`, `window` or
-`desktop`) in `session.metrics.captureSource`; the browser session header and
-the agent log show it. The label is derived from the code path that produced the
+The agent reports the actual source (`wgc`, `wgc-monitor`, `composited-screen`,
+`window` or `desktop`) in `session.metrics.captureSource`; the browser session
+header and the agent log show it. The label is derived from the code path that produced the
 frame, not from a static configuration flag.
 
 ## 2. Architecture
@@ -50,8 +50,9 @@ Node host agent (trusted)
   │  creates a random named pipe + spawns the helper
   ▼
 NetPlusWgcCapture.exe (C#, in-box .NET Framework, GUI subsystem)
-  │  validates HWND belongs to the expected PID
-  │  Windows.Graphics.Capture per-window item (CreateForWindow)
+  │  window mode: validates HWND belongs to the expected PID
+  │  monitor mode: accepts an HMONITOR supplied by the agent (never the browser)
+  │  Windows.Graphics.Capture (CreateForWindow / CreateForMonitor)
   │  D3D11 staging texture -> compact RGB
   │  u32 headerLen | u32 payloadLen | JSON | RGB
   ▼
@@ -195,9 +196,13 @@ Detail: `docs/evidence/phase6-real-app-acceptance-2026-12-04.md`.
 
 ## 6. Honest limitations
 
-1. **Desktop sessions do not use WGC or Desktop Duplication.** `apps/host-agent`
-   still calls XCap `Monitor.captureImage()` (GDI BitBlt) for `kind: "desktop"`.
-   Desktop Duplication API is not implemented in this worktree.
+1. **Desktop sessions use WGC monitor capture, not Desktop Duplication.**
+   `apps/host-agent` starts `CreateForMonitor` for `kind: "desktop"` and labels
+   the source `wgc-monitor`; if the helper is missing or fails, it falls back to
+   XCap `Monitor.captureImage()` (GDI BitBlt) and labels it `desktop`. Desktop
+   Duplication (dirty rectangles, GPU scaling) is still not implemented. WGC
+   monitor is full-frame readback, so 1600×900 still costs CPU; measured
+   capture+encode was 15.5 ms versus 65.6 ms for the GDI path on this host.
 2. **WGC is Windows-only** and requires Windows 10 1809+ and a working D3D11
    device. It can fail on protected/DRM surfaces, some remote/virtual display
    drivers and unusual capture-blocking software.
@@ -209,8 +214,10 @@ Detail: `docs/evidence/phase6-real-app-acceptance-2026-12-04.md`.
 4. **No audio, printing, drive redirection or H.264/WebRTC.** This document only
    covers window pixels.
 5. **Software JPEG/WebP remains.** The helper sends raw RGB and Node uses sharp;
-   there is no hardware encoder. Measured FPS is lower than the old GDI path at
-   1600×900 because WGC readback plus RGB conversion costs more CPU.
+   there is no usable hardware encoder on the acceptance host (AMF runtime DLL
+   missing, no Intel QSV device, Media Foundation ~4.8 fps). WGC monitor removes
+   the ~65 ms GDI monitor capture, but full-frame readback and RGB conversion
+   still cost CPU; H.264/libx264 remains higher latency than JPEG here.
 6. **WGC captures window content, not an OS security boundary.** A compromised
    target process can still draw whatever it wants; app-only capture does not
    isolate processes or desktops.
@@ -223,6 +230,6 @@ Detail: `docs/evidence/phase6-real-app-acceptance-2026-12-04.md`.
 9. **Window resize path is best-effort.** `Recreate` is tested manually, but a
    rapid resize may produce a few stale/blank frames before the next successful
    frame.
-10. **No server-side feature-matrix claim of WGC for desktop sessions.** The
-    feature matrix should continue to describe app-only capture and desktop
-    limitations exactly as this document does.
+10. **No RDP claim for the WGC monitor path.** WGC monitor is a full-display
+    capture source, not a per-user RDP session, not OS isolation and not a
+    virtual display. Feature-matrix claims must keep those limits explicit.

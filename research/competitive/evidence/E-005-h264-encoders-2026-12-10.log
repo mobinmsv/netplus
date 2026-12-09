@@ -1,0 +1,24 @@
+NetPlus H.264 encoder availability - 2026-12-10
+Host: Windows 11 22000, Intel i5-3360M (2C/4T), 7.9 GB RAM, Radeon HD 7570M
+ffmpeg: 9.1 essentials build (libx264, h264_amf, h264_qsv, h264_mf listed)
+
+Results (scripts/bench/h264-encoders.ts, 60 frames at 1280x752):
+
+| Encoder | Result |
+|---|---|
+| libx264 ultrafast/zerolatency | 57/60 access units, first AU 141 ms |
+| h264_amf | unusable: amfrt64.dll missing (manual ffmpeg test) |
+| h264_qsv | no Intel MFX device (session creation error -9) |
+| h264_mf | 53/60 access units, first AU 197 ms, ~4.8 fps |
+
+The libx264 `fps` field in the raw benchmark is not comparable when fewer
+than 58 units arrive: the harness waits out its 10 s deadline. Use the first-AU
+number, not that fps field.
+
+Conclusion: no usable hardware H.264 encoder exists on this host. libx264
+remains the only working encoder and its end-to-end input-to-display latency is
+still worse than JPEG (see PERFORMANCE_BENCHMARKS.md). JPEG remains the
+interactive default; H.264 stays available for bandwidth-constrained links.
+
+Raw run: .data/h264-encoders-2026-12-10.json (local, not committed because the
+fps field is misleading for incomplete runs).

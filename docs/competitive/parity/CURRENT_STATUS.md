@@ -83,3 +83,25 @@ signing, pentest, real IdP, devices.
   `research/competitive/evidence/host-pairings-page.png`.
 - Not verified: clean-VM installer upgrade, and pairing through a Caddy HTTPS
   origin (the demo used plain LAN HTTP).
+
+## Desktop speed pass (2026-12-10)
+
+- Full desktop sessions now use Windows Graphics Capture monitor capture
+  (`CreateForMonitor`, source `wgc-monitor`) instead of GDI-only capture, with
+  the GDI path as an explicit fallback.
+- Measured on the acceptance host at 1600×900: GDI capture+encode P50 **65.6
+  ms** vs WGC monitor encode P50 **15.5 ms**; a live desktop session reported
+  `encodeMs 19` with source `wgc-monitor` (previous GDI run: 69).
+- `focusWindow` no longer blocks 70 ms per input; it polls for foreground and
+  returns early. The capture loop gets a 250 ms fast-poll burst after discrete
+  input. A failed H.264 hardware encoder no longer crashes the agent (stdin
+  EPIPE is handled and falls back).
+- Hardware encoders were tested and are not usable here: `h264_amf` cannot load
+  `amfrt64.dll`, `h264_qsv` has no MFX device, `h264_mf` is ~4.8 fps. `libx264`
+  is bandwidth-optimal but latency-worse than JPEG; JPEG stays the interactive
+  default.
+- The existing WebRTC bridge re-encodes JPEG→VP8 in the API with a 15 fps cap,
+  so it is not a latency win on this LAN and was not enabled. No native
+  agent→browser WebRTC exists.
+- Evidence: `research/competitive/evidence/E-004-wgc-monitor-2026-12-10.log`,
+  `E-004-wgc-monitor-live-2026-12-10.log`, `E-005-h264-encoders-2026-12-10.log`.

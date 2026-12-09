@@ -218,6 +218,7 @@ internal static class NetPlusWgcCapture
     private sealed class Options
     {
         public IntPtr Hwnd;
+        public IntPtr Monitor;
         public int Pid;
         public string PipeName;
         public int Fps = DefaultFps;
@@ -244,6 +245,12 @@ internal static class NetPlusWgcCapture
         public UnmapDelegate Unmap;
         public uint LastFrameHash;
         public bool HasLastFrameHash;
+        // Reused across frames: a 1600x900 frame allocates 4.3 MB per call
+        // otherwise, which dominates the helper on a low-end CPU.
+        public byte[] RgbBuffer;
+        public byte[] BgraRow;
+        public int BufferWidth;
+        public int BufferHeight;
     }
 
     private static int Main(string[] args)
@@ -260,21 +267,24 @@ internal static class NetPlusWgcCapture
         NamedPipeClientStream pipe = null;
         try
         {
-            bool validWindow = IsWindow(options.Hwnd);
-            if (options.Verbose) Console.Error.WriteLine("[wgc] IsWindow=" + validWindow + " hwndInt=" + options.Hwnd.ToInt64());
-            if (!validWindow)
+            if (options.Monitor == IntPtr.Zero)
             {
-                Console.Error.WriteLine("target window is not valid");
-                return 3;
+                bool validWindow = IsWindow(options.Hwnd);
+                if (options.Verbose) Console.Error.WriteLine("[wgc] IsWindow=" + validWindow + " hwndInt=" + options.Hwnd.ToInt64());
+                if (!validWindow)
+                {
+                    Console.Error.WriteLine("target window is not valid");
+                    return 3;
+                }
+                uint owner;
+                GetWindowThreadProcessId(options.Hwnd, out owner);
+                if (owner != (uint)options.Pid)
+                {
+                    Console.Error.WriteLine("target window does not belong to the expected process");
+                    return 3;
+                }
+                if (options.Verbose) Console.Error.WriteLine("[wgc] window validation passed");
             }
-            uint owner;
-            GetWindowThreadProcessId(options.Hwnd, out owner);
-            if (owner != (uint)options.Pid)
-            {
-                Console.Error.WriteLine("target window does not belong to the expected process");
-                return 3;
-            }
-            if (options.Verbose) Console.Error.WriteLine("[wgc] window validation passed");
 
             return Capture(options);
         }
@@ -313,6 +323,13 @@ internal static class NetPlusWgcCapture
                 case "--pid":
                     options.Pid = int.Parse(value, CultureInfo.InvariantCulture);
                     break;
+                case "--monitor":
+                    long monitor;
+                    if (!long.TryParse(value, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out monitor) &&
+                        !long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out monitor))
+                        throw new ArgumentException("invalid monitor");
+                    options.Monitor = new IntPtr(monitor);
+                    break;
                 case "--pipe":
                     if (value.Length < 1 || value.Length > 200 || value.IndexOfAny(new[] { '\\', '/' }) >= 0)
                         throw new ArgumentException("invalid pipe name");
@@ -334,8 +351,10 @@ internal static class NetPlusWgcCapture
                     throw new ArgumentException("unknown argument " + name);
             }
         }
-        if (options.Hwnd == IntPtr.Zero || options.Pid <= 0 || string.IsNullOrEmpty(options.PipeName))
-            throw new ArgumentException("usage: --hwnd <handle> --pid <pid> --pipe <name> [--fps 20] [--cursor 0]");
+        bool hasWindow = options.Hwnd != IntPtr.Zero && options.Pid > 0;
+        bool hasMonitor = options.Monitor != IntPtr.Zero;
+        if ((!hasWindow && !hasMonitor) || (hasWindow && hasMonitor) || string.IsNullOrEmpty(options.PipeName))
+            throw new ArgumentException("usage: --hwnd <handle> --pid <pid> --pipe <name> | --monitor <handle> --pipe <name> [--fps 20] [--cursor 0]");
         return options;
     }
 
@@ -364,7 +383,10 @@ internal static class NetPlusWgcCapture
             pipe = pipeClient;
             if (options.Verbose) Console.Error.WriteLine("[wgc] pipe connected");
 
-            WriteMessage(pipe, "{\"type\":\"ready\",\"source\":\"wgc\",\"version\":\"" + HelperVersion + "\",\"width\":" + state.ItemSize.Width + ",\"height\":" + state.ItemSize.Height + ",\"format\":\"rgb\",\"pid\":" + options.Pid + ",\"hwnd\":\"0x" + options.Hwnd.ToInt64().ToString("x") + "\",\"cursorEmbedded\":false}", null);
+            string readyTarget = options.Monitor != IntPtr.Zero
+                ? "\"pid\":0,\"hwnd\":\"0x0\",\"monitor\":\"0x" + options.Monitor.ToInt64().ToString("x") + "\""
+                : "\"pid\":" + options.Pid + ",\"hwnd\":\"0x" + options.Hwnd.ToInt64().ToString("x") + "\"";
+            WriteMessage(pipe, "{\"type\":\"ready\",\"source\":\"wgc\",\"version\":\"" + HelperVersion + "\",\"width\":" + state.ItemSize.Width + ",\"height\":" + state.ItemSize.Height + ",\"format\":\"rgb\"," + readyTarget + ",\"cursorEmbedded\":false}", null);
 
             long sequence = 0;
             double minFrameIntervalMs = 1000.0 / options.Fps;
@@ -375,20 +397,23 @@ internal static class NetPlusWgcCapture
 
             while (true)
             {
-                if (!IsWindow(options.Hwnd))
+                if (options.Monitor == IntPtr.Zero)
                 {
-                    WriteMessage(pipe, "{\"type\":\"closed\",\"reason\":\"window_destroyed\"}", null);
-                    return 0;
-                }
-                if (IsIconic(options.Hwnd) || !IsWindowVisible(options.Hwnd))
-                {
-                    if (lastState != "minimized")
+                    if (!IsWindow(options.Hwnd))
                     {
-                        lastState = "minimized";
-                        WriteMessage(pipe, "{\"type\":\"status\",\"state\":\"minimized\"}", null);
+                        WriteMessage(pipe, "{\"type\":\"closed\",\"reason\":\"window_destroyed\"}", null);
+                        return 0;
                     }
-                    Thread.Sleep(150);
-                    continue;
+                    if (IsIconic(options.Hwnd) || !IsWindowVisible(options.Hwnd))
+                    {
+                        if (lastState != "minimized")
+                        {
+                            lastState = "minimized";
+                            WriteMessage(pipe, "{\"type\":\"status\",\"state\":\"minimized\"}", null);
+                        }
+                        Thread.Sleep(150);
+                        continue;
+                    }
                 }
                 if (lastState != "running")
                 {
@@ -483,8 +508,11 @@ internal static class NetPlusWgcCapture
             if (options.Verbose) Console.Error.WriteLine("[wgc] item factory activated");
             IntPtr itemPtr;
             Guid iidItem = new Guid("79c3f95b-31f7-4ec2-a464-632ef5d30760");
-            int hr = ((IGraphicsCaptureItemInterop)Marshal.GetObjectForIUnknown(factory)).CreateForWindow(options.Hwnd, ref iidItem, out itemPtr);
-            if (hr != 0) throw new InvalidOperationException("CreateForWindow failed 0x" + hr.ToString("x"));
+            IGraphicsCaptureItemInterop interop = (IGraphicsCaptureItemInterop)Marshal.GetObjectForIUnknown(factory);
+            int hr = options.Monitor != IntPtr.Zero
+                ? interop.CreateForMonitor(options.Monitor, ref iidItem, out itemPtr)
+                : interop.CreateForWindow(options.Hwnd, ref iidItem, out itemPtr);
+            if (hr != 0) throw new InvalidOperationException((options.Monitor != IntPtr.Zero ? "CreateForMonitor" : "CreateForWindow") + " failed 0x" + hr.ToString("x"));
             state.Item = itemPtr;
             if (options.Verbose) Console.Error.WriteLine("[wgc] capture item created");
             SizeInt32 size;
@@ -667,8 +695,15 @@ internal static class NetPlusWgcCapture
     {
         int bundle = width * height * 3;
         if (bundle <= 0 || bundle > MaxFramePayload) throw new InvalidOperationException("frame is too large");
-        byte[] rgb = new byte[bundle];
-        byte[] bgraRow = new byte[width * 4];
+        if (state.RgbBuffer == null || state.BufferWidth != width || state.BufferHeight != height)
+        {
+            state.RgbBuffer = new byte[bundle];
+            state.BgraRow = new byte[width * 4];
+            state.BufferWidth = width;
+            state.BufferHeight = height;
+        }
+        byte[] rgb = state.RgbBuffer;
+        byte[] bgraRow = state.BgraRow;
         uint hash = 2166136261;
         for (int y = 0; y < height; y++)
         {

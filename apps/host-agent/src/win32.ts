@@ -426,9 +426,17 @@ function asNumber(value: unknown): number {
 
 /** Waits briefly for a foreground transition. This only runs when focus actually
  * changes, so steady-state input is never delayed. */
-function waitForFocus(ms = 70): void {
+function waitForFocus(ms = 70, hwnd?: number): void {
   try {
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+    const buffer = new Int32Array(new SharedArrayBuffer(4));
+    const deadline = Date.now() + ms;
+    while (Date.now() < deadline) {
+      // A successful SetForegroundWindow is normally effective immediately;
+      // polling avoids a fixed 70 ms stall on every key/click. If focus is
+      // refused, wait the full budget once rather than silently misdelivering.
+      if (hwnd && asNumber(GetForegroundWindow()) === hwnd) return;
+      Atomics.wait(buffer, 0, 0, 2);
+    }
   } catch {
     /* Atomics may be unavailable on unusual runtimes; the click still proceeds. */
   }
@@ -439,7 +447,7 @@ export function focusWindow(hwnd: number): void {
     const current = asNumber(GetForegroundWindow());
     if (current !== hwnd) {
       SetForegroundWindow(hwnd);
-      waitForFocus(70);
+      waitForFocus(70, hwnd);
     }
   } catch {
     /* focus is best-effort; input still gets delivered to the captured window when active */

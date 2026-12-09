@@ -131,6 +131,11 @@ interface RunningSession {
   lastInputAt: number;
   stopped: boolean;
   captureTimer: NodeJS.Timeout | null;
+  /** The capture loop, kept so an input event can wake it immediately. */
+  captureLoop: (() => void) | null;
+  captureRunning: boolean;
+  /** Fast WGC polling window after input; 0 when idle. */
+  captureBurstUntil: number;
   watchdog: NodeJS.Timeout | null;
   seq: number;
   frames: number;
@@ -387,6 +392,7 @@ export class HostAgent {
     key = false,
     trace: FrameTrace | null = null,
   ): void {
+    session.captureBurstUntil = 0;
     if (this.ws?.readyState !== WebSocket.OPEN) return;
     if (this.ws.bufferedAmount > MAX_BUFFERED) return;
     const data = encodeAgentFrame(
@@ -1205,6 +1211,9 @@ export class HostAgent {
         lastInputAt: Date.now(),
         stopped: false,
         captureTimer: null,
+        captureLoop: null,
+        captureRunning: false,
+        captureBurstUntil: 0,
         watchdog: null,
         seq: 0,
         frames: 0,
@@ -1293,13 +1302,24 @@ export class HostAgent {
 
   private startWgc(session: RunningSession): void {
     if (session.stopped || session.wgc || session.wgcStarting) return;
-    if (session.target.kind !== "window") return;
+    const target = session.target;
+    const isWindow = target.kind === "window";
+    const hwnd = isWindow ? target.hwnd : 0;
+    const pid = isWindow ? target.pid : 0;
+    const monitorId = target.kind === "desktop" ? target.monitor.id() : 0;
     session.wgcStarting = true;
-    const hwnd = session.target.hwnd;
-    const pid = session.target.pid;
-    void WgcCaptureSession.start({ hwnd, pid, fps: 60 })
+    const options = isWindow ? { hwnd, pid, fps: 60 } : { monitor: monitorId, fps: 60 };
+    void WgcCaptureSession.start(options)
       .then((wgc) => {
-        if (session.stopped || this.sessions.get(session.id) !== session || session.target.kind !== "window" || session.target.hwnd !== hwnd) {
+        if (session.stopped || this.sessions.get(session.id) !== session) {
+          void wgc.stop();
+          return;
+        }
+        if (isWindow && (session.target.kind !== "window" || session.target.hwnd !== hwnd)) {
+          void wgc.stop();
+          return;
+        }
+        if (!isWindow && (session.target.kind !== "desktop" || session.target.monitor.id() !== monitorId)) {
           void wgc.stop();
           return;
         }
@@ -1311,13 +1331,13 @@ export class HostAgent {
             console.info(`[agent] session ${session.id}: WGC ended; continuing with composited/window capture`);
           }
         });
-        console.info(`[agent] session ${session.id}: Windows Graphics Capture active (${wgc.frameWidth}x${wgc.frameHeight})`);
+        console.info(
+          `[agent] session ${session.id}: Windows Graphics Capture active (${isWindow ? "window" : "monitor"} ${wgc.frameWidth}x${wgc.frameHeight})`,
+        );
       })
       .catch((error: unknown) => {
         if (session.stopped) return;
         const code = error instanceof WgcUnavailableError ? error.code : "helper_rejected";
-        // This is informational: the composited/window path below is the
-        // documented fallback and remains exact and honestly labelled.
         console.info(`[agent] session ${session.id}: WGC unavailable (${code}); using composited/window capture`);
       })
       .finally(() => {
@@ -1325,9 +1345,22 @@ export class HostAgent {
       });
   }
 
+  /** Wakes the capture loop for a short burst after real input. */
+  private wakeCapture(session: RunningSession): void {
+    if (session.stopped || !session.wgc) return;
+    session.captureBurstUntil = performance.now() + 250;
+    if (session.captureTimer) {
+      clearTimeout(session.captureTimer);
+      session.captureTimer = null;
+    }
+    if (!session.captureRunning && session.captureLoop) void session.captureLoop();
+  }
+
   private startCapture(session: RunningSession): void {
     const loop = async () => {
       if (session.stopped || this.sessions.get(session.id) !== session) return;
+      if (session.captureRunning) return;
+      session.captureRunning = true;
       const started = performance.now();
       const trace: FrameTrace | null = frameTraceEnabled()
         ? {
@@ -1372,7 +1405,7 @@ export class HostAgent {
         if (session.wgc) {
           const frame = session.wgc.takeFrame();
           if (!frame) {
-            // WGC only emits a frame when the window content changes. Do not
+            // WGC only emits a frame when the captured content changes. Do not
             // fall back to screen capture just because this tick has no frame:
             // the browser already has the last frame and the cursor updates
             // continue on their own timer. H.264 still needs input to flush
@@ -1381,26 +1414,36 @@ export class HostAgent {
             schedule();
             return;
           }
-          if (session.target.kind !== "window") {
-            schedule();
-            return;
+          if (session.target.kind === "window") {
+            const windowRect = {
+              x: session.target.window.x(),
+              y: session.target.window.y(),
+              width: session.target.window.width(),
+              height: session.target.window.height(),
+            };
+            result = await encodeRawFrame(
+              frame.pixels,
+              frame.width,
+              frame.height,
+              session.quality.quality,
+              session.quality.scale,
+              windowRect,
+              "wgc",
+              3,
+            );
+          } else {
+            const monitor = session.target.monitor;
+            result = await encodeRawFrame(
+              frame.pixels,
+              frame.width,
+              frame.height,
+              session.quality.quality,
+              session.quality.scale,
+              { x: monitor.x(), y: monitor.y(), width: frame.width, height: frame.height },
+              "wgc-monitor",
+              3,
+            );
           }
-          const windowRect = {
-            x: session.target.window.x(),
-            y: session.target.window.y(),
-            width: session.target.window.width(),
-            height: session.target.window.height(),
-          };
-          result = await encodeRawFrame(
-            frame.pixels,
-            frame.width,
-            frame.height,
-            session.quality.quality,
-            session.quality.scale,
-            windowRect,
-            "wgc",
-            3,
-          );
         } else {
           result = await capture(session.target, session.quality.quality, session.quality.scale);
         }
@@ -1456,17 +1499,27 @@ export class HostAgent {
         if (!/closed|invalid/i.test((error as Error).message)) {
           console.warn(`[agent] capture ${session.id} failed:`, (error as Error).message);
         }
+      } finally {
+        session.captureRunning = false;
       }
       schedule();
 
       function schedule() {
         if (session.stopped) return;
+        // After input, poll WGC four times faster than the 60 Hz helper
+        // instead of waiting for the 30 fps tick. This removes most of one
+        // frame interval from the input-to-capture path without a busy loop.
+        if (performance.now() < session.captureBurstUntil) {
+          session.captureTimer = setTimeout(loop, 4);
+          return;
+        }
         const fps = Math.max(1, session.quality.maxFps);
         const elapsed = performance.now() - started;
         const delay = Math.max(0, 1000 / fps - elapsed);
         session.captureTimer = setTimeout(loop, delay);
       }
     };
+    session.captureLoop = loop;
     void loop();
     session.metricsTimer = setInterval(() => {
       if (session.stopped) return;
@@ -1588,6 +1641,9 @@ export class HostAgent {
     }
     session.lastInputAt = Date.now();
     session.lastInputPerf = performance.now();
+    // A continuous mouse-move stream must not keep the fast poll permanently
+    // active; wake only for discrete actions that can change the screen.
+    if (!(event.kind === "mouse" && event.action === "move")) this.wakeCapture(session);
     const targetRect =
       session.target.kind === "window"
         ? { x: session.target.window.x(), y: session.target.window.y(), width: session.target.window.width(), height: session.target.window.height(), hwnd: session.target.hwnd }

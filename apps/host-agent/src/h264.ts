@@ -234,6 +234,10 @@ export class H264Encoder {
     this.child.stdin.on("drain", () => {
       this.backpressured = false;
     });
+    // A hardware encoder can exit before it accepts stdin (no device, old
+    // driver). Without this handler the EPIPE is an unhandled 'error' event
+    // and takes the whole agent down instead of falling back to libx264.
+    this.child.stdin.on("error", (error) => this.fail(`encoder stdin: ${error.message}`));
     this.child.on("error", (error) => this.fail(error.message));
     this.child.on("exit", (code) => {
       if (!this.closed && !this.failed) this.fail(`encoder exited with code ${code ?? "unknown"}`);
@@ -251,7 +255,13 @@ export class H264Encoder {
   /** Queues one captured JPEG. Returns false when the encoder is behind. */
   push(jpeg: Buffer): boolean {
     if (!this.usable || !this.child.stdin.writable) return false;
-    const accepted = this.child.stdin.write(jpeg);
+    let accepted = false;
+    try {
+      accepted = this.child.stdin.write(jpeg);
+    } catch (error) {
+      this.fail(`encoder stdin: ${(error as Error).message}`);
+      return false;
+    }
     if (!accepted) {
       // The pipe is full: drop new frames until ffmpeg drains, instead of
       // growing an unbounded latency queue.
