@@ -7,7 +7,7 @@
 
 ## NetPlus baseline (verified)
 
-- Full suite: **821 passed + 3 skipped / 103 files, 0 failed** (668.08 s).
+- Full suite: **826 passed + 3 skipped / 105 files, 0 failed** (618.59 s, 2026-12-10).
 - RC2: 66 files, 65/65 checksums, SBOM 192, 0 advisories; unsigned.
 - Windows isolation opt-in suite: **6/6 passed** (restricted token, Job,
   private desktop launch, ACL, foreground query, AppContainer health).

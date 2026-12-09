@@ -234,3 +234,13 @@ Do not treat the installer/authorization matrix as production-ready.
 - WebRTC not enabled: the current bridge re-encodes JPEG->VP8 in the API at a
   15 fps cap, which adds a hop; no native agent->browser WebRTC exists.
 - Evidence under `research/competitive/evidence/E-004-*`, `E-005-*`.
+
+## 2026-12-10 - full suite after the speed pass
+
+- `pnpm test`: **826 passed + 3 skipped, 104 passed + 1 skipped files, 0 failed**
+  in 618.59 s. Includes the 3 host-pairing integration tests and the 2 WGC
+  targeting tests.
+- Typecheck (api/web/host-agent/shared) and the web/host-agent builds are green.
+- The WGC monitor change is manually verified on this host; the full suite does
+  not exercise a real monitor capture (Windows-only, manual evidence in
+  `research/competitive/evidence/E-004-*`).
