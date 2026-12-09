@@ -4,6 +4,10 @@ const baseURL = process.env.E2E_BASE_URL ?? "http://127.0.0.1:8080";
 
 export default defineConfig({
   testDir: "tests/e2e",
+  // The trusted-browser key test needs the Vite TypeScript source module;
+  // it has its own config (`pnpm e2e:device-key`) and is not run against the
+  // built production bundle.
+  testIgnore: ["**/device-key.spec.ts"],
   timeout: 45_000,
   fullyParallel: false,
   workers: 1,

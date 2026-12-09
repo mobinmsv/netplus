@@ -1,3 +1,5 @@
+> **Historical audit: this is the 2026-12-07 parity-program Phase 7 (T0.1–T7.5) report, not the current Stable 1.0 Phase 7 signing/GA audit.** Current evidence: `docs/execution/PHASE_7_REPORT_FA.md`, `docs/RELEASE_AUDIT_2026-12-09.md`, `docs/execution/STABLE_RELEASE_LEDGER.json`, `docs/STABLE_RELEASE_CHECKLIST.md`. Its test/matrix/SBOM counts are superseded.
+
 # گزارش نهایی آمادگی انتشار NetPlus — فاز ۷
 
 **تاریخ:** ۲۰۲۶-۱۲-۰۷ (Asia/Tehran)  

@@ -8,7 +8,7 @@ compiling scaffold.
 ## Gate A — truth and baseline (end of Phase 0)
 
 - [x] `pnpm -r typecheck` green.
-- [x] Full `pnpm test` green (769 passed + 2 skipped / 94 files); failures documented, not skipped.
+- [x] Full `pnpm test` green (801 passed + 3 skipped / 99 files, 2026-12-09); failures documented, not skipped.
 - [x] `pnpm --filter @netplus/web build` green.
 - [x] Accessibility E2E: 0 serious/critical on 15 admin routes + session/mobile baseline; physical screen-reader remains E2.
 - [x] Desktop shell E2E green 9/9, including the Vite-preview CI flow.
@@ -64,10 +64,10 @@ compiling scaffold.
 | Check | Result | Evidence |
 |---|---|---|
 | Typecheck | PASS | `pnpm -r typecheck`, 2026-12-08 |
-| Full test suite | 769 passed + 2 skipped / 94 files (412 s) | `.data/phase7-demo/phase2-worker-full-test.log` |
+| Full test suite | 801 passed + 3 skipped / 99 files (491.03 s) | `.data/phase7-final2.log` |
 | Web build | PASS | `pnpm --filter @netplus/web build`, 2026-12-08 |
 | Accessibility | PASS 5 + 1 gated skip | `tests/e2e/accessibility.spec.ts`, 0 serious/critical |
-| Desktop shell | PASS 9/9 | `tests/e2e/desktop-shell.spec.ts` |
+| Desktop shell | PASS 9/9 | `tests/e2e/desktop-shell.spec.ts`; generic E2E 20 passed + 4 skipped, device-key 1 passed |
 | H.264 recording guard | PASS | `tests/integration/recording.test.ts` (H.264 frame not archived) |
 | H.264 real Chromium | 81 frames, codec badge `H.264`; HTTP `JPEG` | `docs/H264_TRANSPORT.md` |
 | Transport sample | H.264 ~33 KB/s vs JPEG ~210 KB/s (same sweep) | `docs/PERFORMANCE_METHOD.md` |
@@ -75,6 +75,25 @@ compiling scaffold.
 | pnpm audit --prod | PASS; 0 high/critical, 1 moderate, 261 prod entries | `.data/phase0-audit.json` |
 | OSV | PASS; 0 high/critical, 1 moderate, 193 components | `.data/phase0-osv.json` |
 | Secrets/untracked review | PASS | `docs/UNTRACKED_REVIEW_2026-12-08.md` |
+
+## Phase 7 evidence (2026-12-09)
+
+| Check | Result | Evidence |
+|---|---|---|
+| Full unit/integration | **801 passed + 3 skipped / 99 files, 0 failed** (491.03 s) | `.data/phase7-final2.log` |
+| Typecheck/build | PASS (api, host-agent, web; WGC helper) | `pnpm typecheck`, `pnpm build` |
+| Browser E2E | **20 passed + 4 skipped**; dedicated device-key **1 passed** | `.data/phase7-e2e2.log`, `.data/phase7-device-key.log` |
+| Health load | 19,456 req, 0 errors, p95 64.1 ms, 647.5 req/s (30 s) | `.data/phase7-load-health.json` |
+| Health soak | 59,594 req, 0 errors, p95 46.8 ms, 496.6 req/s (120 s) | `.data/phase7-soak-health.json` |
+| Encrypted DB backup/restore | PASS, counts match | `docs/evidence/phase7-release-2026-12-09/backup-restore.json` |
+| Signing pipeline | Lab untrusted cert + RFC3161 timestamp verified; delivery **NotSigned** | `docs/evidence/phase7-release-2026-12-09/signing/` |
+| Production signing | **BLOCKED** — no CA certificate/HSM | `docs/CODE_SIGNING.md` |
+| Clean-VM install/upgrade/rollback | **BLOCKED** — no clean VM; delivery MSI unsigned/stale | `docs/INSTALLATION_TEST_REPORT.md` |
+| Licensed multi-user/session load | **BLOCKED** — no RDS CALs | `docs/COMPATIBILITY_MATRIX.md` |
+| Independent pentest | **OUTSTANDING** | `docs/PHASE6_INTERNAL_SECURITY_REVIEW.md` |
+
+The health load/soak is a control-plane endpoint only; it is **not** a
+multi-user session/RDS benchmark.
 
 ## External gates (start procurement now)
 

@@ -1,3 +1,5 @@
+> **Historical bootstrap snapshot (2026-12-02).** Current lab/status is in `AGENTS.md`, `docs/COMPATIBILITY_MATRIX.md`, `docs/WINDOWS_LAB_STATUS.md` and `.project-state/`. The Server 2022 Evaluation VM (`NP-LAB-BASE`) and RDS grace exist; Inno Setup/WiX build tools are present under `.data/installer-tools`; the repo has 150+ commits and GitHub workflows; Electron EXEs are stale and unsigned. The bullets below describe the bootstrap day and are not all current.
+
 # Environment
 
 Captured: 2026-12-02
@@ -49,12 +51,12 @@ Captured: 2026-12-02
 
 ## Missing capabilities relevant to the project
 
-- Isolated Windows VM (blocks TSplus runtime analysis, OS isolation, RDP/printing tests).
-- Windows Server/RDS or VM licensing/lab.
+- Isolated/clean Windows VM image for production acceptance (the Evaluation RDS lab exists but is not a licensed/clean production image; TSplus runtime, OS isolation and RDP/printing acceptance remain blocked).
+- Windows Server/RDS CALs and a licensed production host (the Evaluation RDS lab exists in grace only).
 - Code-signing certificate (blocks signed installers/updates; the Electron NSIS/portable EXEs are `NotSigned`).
-- Windows service/session-worker packaging and a host-agent MSI (no WiX/Inno Setup; no isolated host for service tests).
+- Windows service/session-worker packaging and a trusted, signed host-agent MSI (Inno/WiX tools and an unsigned MSI exist; clean-VM/trusted-signing acceptance is missing).
 - SMTP/IdP/AD lab for federation tests.
 - GPU/current hardware for performance work.
 - No MSVC/Windows SDK/CMake/Ninja; host-agent native deps (`koffi`, `node-screenshots`, `sharp`) use prebuilt binaries.
-- No WiX/Inno Setup; electron-builder's cached NSIS 3.0.4.1 can build Electron NSIS targets, not the host-agent MSI.
-- No Git remote/CI; 4 local commits only.
+- Inno Setup/WiX are available under `.data/installer-tools`; the host-agent MSI is unsigned and the Electron artifacts are stale.
+- No Git remote configured; local GitHub workflows exist but no hosted CI run was observed. The repo has 150+ local commits.

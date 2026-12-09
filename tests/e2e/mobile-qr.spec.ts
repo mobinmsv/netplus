@@ -123,6 +123,24 @@ test("active session shows a locally rendered QR with a 120-second countdown", a
 
 test("handoff page strips the fragment, redeems once, and opens the session", async ({ page }) => {
   let redeemBody: unknown = null;
+  // The session page may consume/remove np.ws.* when its real WebSocket closes.
+  // Record the handoff page's storage write so the assertion does not race it.
+  await page.addInitScript(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key !== "__npStorageWrites") {
+        let writes: { key: string; value: string }[] = [];
+        try {
+          writes = JSON.parse(sessionStorage.getItem("__npStorageWrites") ?? "[]") as { key: string; value: string }[];
+        } catch {
+          writes = [];
+        }
+        writes.push({ key, value });
+        original.call(sessionStorage, "__npStorageWrites", JSON.stringify(writes));
+      }
+      return original.call(this, key, value);
+    };
+  });
   await mockPortal(page, { authenticated: true });
   await page.route("**/api/v1/portal/handoffs/redeem", async (route) => {
     redeemBody = route.request().postDataJSON();
@@ -140,9 +158,12 @@ test("handoff page strips the fragment, redeems once, and opens the session", as
   expect(redeemBody).toEqual({ token: TOKEN });
   const storage = await page.evaluate(() => ({
     pending: sessionStorage.getItem("np.handoff.token"),
-    ws: sessionStorage.getItem("np.ws.session-1"),
+    writes: JSON.parse(sessionStorage.getItem("__npStorageWrites") ?? "[]") as { key: string; value: string }[],
   }));
-  expect(storage).toEqual({ pending: null, ws: "np1.header.signature" });
+  expect(storage.pending).toBeNull();
+  expect(storage.writes).toEqual(
+    expect.arrayContaining([{ key: "np.ws.session-1", value: "np1.header.signature" }]),
+  );
   await expect(page.getByText(TOKEN)).toHaveCount(0);
 });
 

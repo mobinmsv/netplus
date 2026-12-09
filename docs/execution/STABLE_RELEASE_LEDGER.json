@@ -3,9 +3,9 @@
   "target": "Stable 1.0",
   "plan": "docs/superpowers/plans/2026-12-08-netplus-stable-release.md",
   "planCommit": "69afe96",
-  "updatedAt": "2026-12-09T03:05:00+03:30",
+  "updatedAt": "2026-12-09T03:45:00+03:30",
   "branch": "main",
-  "currentPhase": "6",
+  "currentPhase": "7",
   "phaseGate": {
     "id": "A",
     "name": "Truth and baseline",
@@ -554,7 +554,7 @@
         {
           "id": "S5.7",
           "title": "Branding, custom domains and role editor",
-          "status": "VERIFIED",
+          "status": "TESTED",
           "evidence": [
             "tests/integration/branding-roles.test.ts (3)",
             "tests/integration/network-settings.test.ts (5)",
@@ -640,7 +640,7 @@
         {
           "id": "S6.5",
           "title": "Session shadowing consent",
-          "status": "VERIFIED",
+          "status": "TESTED",
           "evidence": [
             "docs/SESSION_SHADOWING_CONSENT.md",
             "migration 022_observer_consent.sql",
@@ -656,13 +656,85 @@
     {
       "id": "7",
       "name": "Signing, release audit and GA",
-      "status": "NOT_STARTED",
+      "status": "IN_PROGRESS",
       "tasks": [
-        "S7.1",
-        "S7.2",
-        "S7.3",
-        "S7.4",
-        "S7.5"
+        {
+          "id": "S7.1",
+          "title": "Code signing",
+          "status": "IN_PROGRESS",
+          "evidence": [
+            "docs/CODE_SIGNING.md",
+            "docs/evidence/phase7-release-2026-12-09/signing/lab-sign-report.json",
+            "docs/evidence/phase7-release-2026-12-09/signing/lab-verify-report.json"
+          ],
+          "acceptance": "Existing pipeline signed and RFC3161-timestamped a disposable EXE with the untrusted lab certificate; verify-only accepted the untrusted chain only under -AllowUntrustedLab; delivery EXE/MSI remain NotSigned.",
+          "limitations": [
+            "No CA-issued production certificate/HSM; production signing BLOCKED.",
+            "Test certificate is explicitly NOT production; no trusted chain.",
+            "Certificate rotation/expiry procedures documented but not production-exercised."
+          ]
+        },
+        {
+          "id": "S7.2",
+          "title": "Release and parity audit",
+          "status": "IN_PROGRESS",
+          "evidence": [
+            "docs/PHASE6_INTERNAL_SECURITY_REVIEW.md",
+            "docs/RELEASE_AUDIT_2026-12-09.md",
+            "docs/FEATURE_MATRIX.md",
+            "docs/REQUIREMENTS_TRACEABILITY.csv"
+          ],
+          "acceptance": "Internal evidence/parity/security audit and matrix regeneration; fresh-context internal reviews; external independent pentest remains absent.",
+          "limitations": [
+            "Independent external audit/pentest not funded/available; no TSplus runtime comparison."
+          ]
+        },
+        {
+          "id": "S7.3",
+          "title": "Full regression, load and disaster recovery",
+          "status": "IN_PROGRESS",
+          "evidence": [
+            ".data/phase6-full-test.log",
+            ".data/phase7-e2e2.log",
+            ".data/phase7-device-key.log",
+            ".data/phase7-load-health.json",
+            ".data/phase7-soak-health.json",
+            "docs/evidence/phase7-release-2026-12-09/backup-restore.json"
+          ],
+          "acceptance": "Full suite 798/3, typecheck/build green, browser E2E 20 passed + 4 skipped plus device-key 1 passed, health load/soak 0 errors, encrypted DB backup+restore counts matched.",
+          "limitations": [
+            "No clean-VM install/upgrade/rollback; no licensed multi-user/RDS; no session load; no full-host DR/HA; no independent failure injection beyond the automated suite."
+          ]
+        },
+        {
+          "id": "S7.4",
+          "title": "Documentation and known limitations",
+          "status": "IN_PROGRESS",
+          "evidence": [
+            "docs/KNOWN_LIMITATIONS.md",
+            "docs/INSTALLATION_GUIDE_FA.md",
+            "docs/INSTALLATION_GUIDE_EN.md",
+            "docs/COMPATIBILITY_MATRIX.md",
+            "docs/RELEASE_NOTES.md"
+          ],
+          "acceptance": "Release/security/installation/compatibility docs reconciled to the 2026-12-09 snapshot; historical banners added.",
+          "limitations": [
+            "Some old reports remain historical snapshots; production procedures (signing custody, clean-VM, DR) still need external execution."
+          ]
+        },
+        {
+          "id": "S7.5",
+          "title": "GA release gate",
+          "status": "NOT_PASSED",
+          "evidence": [
+            "docs/RELEASE_AUDIT_2026-12-09.md",
+            "docs/STABLE_RELEASE_CHECKLIST.md"
+          ],
+          "acceptance": "Go/no-go evaluation completed: RC only; no GA/tag.",
+          "limitations": [
+            "Production signing, clean-VM lifecycle, independent pentest, real AD/Entra, licensed RDS/load/soak, F-001, F-020 and F-019 remain blockers."
+          ]
+        }
       ]
     }
   ],
@@ -677,7 +749,7 @@
     "Docker/WSL guacd + TURN/public IP",
     "Disposable VM resources for ENF-010"
   ],
-  "nextAction": "Gate C NOT PASSED. Do not release Stable/GA. Close F-020 (real step-up + UI + federated test), F-001 isolation, F-019 atomic revocation, the i18next moderate upgrade, run an independent pentest and a licensed RDS load/soak, and test a real Entra tenant/AD domain before any enterprise/parity claim.",
+  "nextAction": "Do not tag or declare GA. Publish only an explicitly unsigned RC. Close F-020, F-001 and F-019; obtain a CA signing certificate/HSM; run clean-VM install/upgrade/rollback; run licensed RDS load/soak; commission independent pentest; test real Entra/AD; reconcile any remaining historical docs before a GA decision.",
   "phase1Gate": {
     "status": "NOT_PASSED",
     "note": "Phase 1 remains IN_PROGRESS: raw-frame/NVENC/QSV/AMF untested, SAML/HA/clipboard missing, RDP blocked, Electron/device acceptance partial."
@@ -701,5 +773,16 @@
   "phase6Gate": {
     "status": "NOT_PASSED",
     "note": "Internal security/identity review and explicit shadowing consent are implemented; real AD/Entra tenant, independent pentest, licensed load/soak, F-001 OS isolation and F-020 step-up remain blocked/release-blocking."
+  },
+  "currentSnapshot": {
+    "date": "2026-12-09",
+    "tests": "798 passed + 3 skipped / 98 files, 0 failed (456.84 s)",
+    "matrix": "129 rows: 20 VERIFIED / 48 TESTED / 25 IMPLEMENTED / 24 IN_PROGRESS / 10 BLOCKED / 1 DISCOVERED / 1 N/A; 52.7% evidence coverage, not parity",
+    "signing": "delivery artifacts NotSigned; lab pipeline tested with untrusted self-signed certificate and RFC3161 timestamp only",
+    "verdict": "Stable 1.0 RC only; GA NOT APPROVED; no tag"
+  },
+  "phase7Gate": {
+    "status": "NOT_PASSED",
+    "note": "Unit/integration, typecheck/build, browser E2E, short load, encrypted backup/restore and lab signing pipeline were exercised. Production signing, clean-VM install/upgrade/rollback, licensed multi-user load/soak, independent pentest, real AD/Entra, F-001 OS isolation and F-020 step-up remain blockers. No GA tag."
   }
 }

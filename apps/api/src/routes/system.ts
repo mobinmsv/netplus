@@ -401,7 +401,7 @@ export async function registerSystemRoutes(
   });
 
   app.get("/api/v1/admin/alerts", async (req, reply) => {
-    const auth = requireAuth(req);
+    const auth = requirePermission(req, "security.read");
     const rows = await db.query(
       "SELECT id, severity, title, detail, acknowledged_at, created_at FROM alerts WHERE org_id=$1 ORDER BY created_at DESC LIMIT 100",
       [auth.user.orgId],
@@ -412,7 +412,7 @@ export async function registerSystemRoutes(
   // Runtime capabilities are explicit so the UI never presents a feature as
   // working when its native/enterprise dependency is not installed.
   app.get("/api/v1/admin/capabilities", async (req, reply) => {
-    requirePasswordCurrent(req);
+    requirePermission(req, "settings.read");
     return reply.send({
       capabilities: {
         websocketFrameTransport: true,
@@ -420,7 +420,7 @@ export async function registerSystemRoutes(
         rdpCompatibilityTransport: false,
         remotePrinting: false,
         sessionRecording: true,
-        sessionShadowing: false,
+        sessionShadowing: true,
         nativeApplicationIsolation: false,
         multiHostBroker: true,
         loadBalancing: true,

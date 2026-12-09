@@ -1,5 +1,5 @@
 
-> **Historical snapshot (2026-12-07 Phase 7):** the current authoritative test/matrix numbers are in `AGENTS.md` (726 passed + 2 skipped) and `docs/FEATURE_MATRIX.md` (129 rows, 20 VERIFIED / 47 TESTED / 27 IMPLEMENTED / 21 IN_PROGRESS / 12 BLOCKED / 1 DISCOVERED / 1 N/A). This document is retained for the date it describes and is not a current release claim.
+> **Current authoritative numbers (2026-12-09):** 801 passed + 3 skipped / 99 files; 129 matrix rows: 20 VERIFIED / 48 TESTED / 25 IMPLEMENTED / 24 IN_PROGRESS / 10 BLOCKED / 1 DISCOVERED / 1 N/A (52.7% evidence coverage, not parity). The body below is the 2026-12-02 snapshot. Gate B/C remain NOT PASSED; see `AGENTS.md`.
 # Project status
 
 **Status: INCOMPLETE — core vertical slice works, enterprise scope is not complete.**
@@ -28,7 +28,7 @@ A real control plane, portal, admin center, Windows host agent and sandboxed Ele
 | Session file transfer | 6 integration + 12 unit + 1 real-Windows filesystem test; one-time HMAC URLs, policy intersection, agent path confinement, audit; not drive redirection/malware scanning. |
 | Authorized session recording | opt-in throttled frames, retention, admin list/download, audit; integration test. |
 | Windows isolation primitives + fail-closed gate | 29+13+3 unit and 6/6 real-Windows tests; restricted token, Job, private desktop, protected DACL, AppLocker/WDAC documents; AppContainer launch/session worker remain lab-gated. |
-| Supply-chain inventory | `docs/SBOM.json` (CycloneDX 1.5, 147 production components, lockfile SHA-256 `555efe24…`); `pnpm audit --prod` reported 0 advisories across 183 production deps at point-in-time. No maintained CVE programme/pentest. |
+| Supply-chain inventory | `docs/SBOM.json` (CycloneDX 1.5, 193 production components, lockfile SHA-256 `85fd480b…`); `pnpm audit --prod` reports 0 high/0 critical/1 moderate across 261 production entries at the 2026-12-09 checkpoint. No maintained CVE programme or independent pentest. |
 | Signed host enrollment and agent handshake | real enrollment; test fake agent verifies ticket |
 | Real app-only capture | live Character Map frames in Chrome (`docs/evidence/`) |
 | Real mouse + keyboard delivery | advanced-view toggle and typed character into the real app |
@@ -42,7 +42,7 @@ A real control plane, portal, admin center, Windows host agent and sandboxed Ele
 - Browser E2E: portal **1 passed at 19:36**; accessibility/mobile **5 passed, 1 skipped at 19:40** with 0 serious/critical axe violations; Electron source shell **1 passed at 20:06** after the dependency upgrade. The packaged `win-unpacked` Electron app passed the smoke with the current unsigned EXEs; the final Phase 4 bundle includes them.
 - Real Windows host: manual/scripted evidence, not CI. Mode B smoke after the DPAPI migration passed (474×381 frame, 43,431 B, post-input hash changed, root PID reaped); see `docs/WINDOWS_ACCEPTANCE_EVIDENCE.md` and `docs/WINDOWS_REAL_AGENT_TEST.md`.
 - Reference runtime parity: **not measured**; no isolated VM/trial execution.
-- Feature matrix: 128 tracked features — 20 VERIFIED, 30 TESTED, 33 IMPLEMENTED, 12 IN_PROGRESS, 29 BLOCKED, 3 DISCOVERED, 1 NOT_APPLICABLE. Verified/tested = 39.1% of tracked scope. This is **not** a TSplus parity percentage.
+- Current feature matrix (2026-12-09): 129 tracked rows — 20 VERIFIED, 48 TESTED, 25 IMPLEMENTED, 24 IN_PROGRESS, 10 BLOCKED, 1 DISCOVERED, 1 NOT_APPLICABLE. Verified/tested = 52.7% of tracked scope. This is **not** a TSplus parity percentage.
 
 ## What is not complete
 
@@ -52,7 +52,7 @@ A real control plane, portal, admin center, Windows host agent and sandboxed Ele
 - Drive/device redirection, malware scanning, file preview, admin transfer history and shared spool/HA. Server-mediated session file transfer is implemented and tested but is not drive redirection or an OS file boundary (`docs/FILE_TRANSFER.md`).
 - Full Electron-client parity, code signing/auto-update, clean-VM service/install/upgrade tests. An unsigned server EXE and host-agent MSI exist as BUILD_ONLY; the host-agent session-worker architecture remains incomplete.
 - LDAP/AD/SAML and vendor-specific OIDC/Entra claim mapping. Generic OIDC Authorization Code + PKCE is implemented and tested against a local mock IdP; WebAuthn/passkeys are implemented and virtual-authenticator tested. Physical-authenticator acceptance and attestation trust policy remain.
-- IP/geo/trusted-device policies, EDR/firewall integrations, session shadowing (recording is implemented).
+- IP/geo/working-hours and trusted-browser policies exist as tested partial slices; EDR/firewall enforcement is absent. Explicit-consent session shadowing is tested (SES-007).
 - Full farm/gateway redundancy and live-session migration.
 - Maintained dependency CVE programme and independent penetration test, and screen-reader/physical-device accessibility testing (the supplemental 14-route axe sweep passed). `pnpm audit --prod` reports 0 advisories at this point-in-time, but the SBOM/license inventory and one-off audit are not a maintained vulnerability programme or a pentest.
 - TSplus runtime behavioral analysis and performance baseline (no isolated VM).

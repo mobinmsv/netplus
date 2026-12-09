@@ -12,10 +12,12 @@ services, were not tested on a clean machine, and are not production-ready.
 | Host-agent MSI | `installer/windows/NetPlus-Host-Agent-x64.msi` | WiX per-machine MSI: host agent, portable Node.js, WinSW service registration, Start Menu configure/uninstall shortcuts |
 | Existing Electron client | `release/.../artifacts/electron/NetPlus-Client-Setup-x64.exe`, `NetPlus-Client-Portable-x64.exe` | Kept unchanged; not rebuilt by this work |
 
-`SHA256SUMS` lists the two new local installers and can be verified from
-`installer/windows`. The existing Electron artifacts are listed with
-repository-relative locations in `installer-manifest.json` (they are not copied
-into `installer/windows`).
+`SHA256SUMS` lists the three installer files currently in
+`installer/windows` and now matches their actual bytes. The existing Electron
+artifacts are listed with repository-relative locations in
+`installer-manifest.json` (they are not copied into `installer/windows`).
+**The Beta EXE, Server EXE and Host MSI are mixed historical builds, all
+unsigned; this is not a production release and was not clean-VM accepted.**
 
 This workspace absolute paths:
 

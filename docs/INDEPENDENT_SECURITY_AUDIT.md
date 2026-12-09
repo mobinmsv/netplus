@@ -1,6 +1,8 @@
 # Independent security audit - NetPlus / RemoteAccess Enterprise
 
-> **Latest addendum (2026-12-07, Phase 6 final):** the trusted-browser (`SEC-005`) and read-only posture (`SEC-006/007`) audit of **HEAD `1466a7d`** is in **Addendum - 2026-12-07 (Phase 6 final)** at the end of this file. The earlier `Addendum - 2026-12-07` audited the pre-SEC-005 snapshot `e25481c`; it is historical and its "SEC-005 does not exist" statement is no longer true at HEAD. The 2026-12-02 findings remain historical too.
+> **Latest addendum (2026-12-09, HEAD `ce41423`):** the Phase 6 claim re-verification, artifact/signing check and release decision are in **Independent security audit - 2026-12-09 - HEAD `ce41423`** at the end of this file. The 2026-12-07 addenda below are historical for their snapshots.
+>
+> **Earlier addendum (2026-12-07, Phase 6 final):** the trusted-browser (`SEC-005`) and read-only posture (`SEC-006/007`) audit of **HEAD `1466a7d`** is in **Addendum - 2026-12-07 (Phase 6 final)** at the end of this file. The earlier `Addendum - 2026-12-07` audited the pre-SEC-005 snapshot `e25481c`; it is historical and its "SEC-005 does not exist" statement is no longer true at HEAD. The 2026-12-02 findings remain historical too.
 
 Date: 2026-12-02  
 Auditor: independent subagent review (read-only source audit, local test database, no external systems)  
@@ -1170,3 +1172,300 @@ The findings above were captured before the Phase 7 fixes. The current state:
 - Backup encryption/retention and restore were executed; see `docs/BACKUP_RESTORE_GUIDE.md`.
 - SBOM/audit/OSV numbers are 185/253/185, not the older figures above.
 - The final release verdict remains **NOT PRODUCTION READY**: F-001 isolation, TLS/signing, stale shipped MSI, no independent pentest and LGPL/WebRTC notice work remain.
+
+---
+
+# Independent security audit - 2026-12-09 - HEAD `ce41423`
+
+Auditor: independent read-only subagent. Snapshot: `HEAD ce41423` (`docs(phase6): record verification counts and commit`), initial worktree clean; parallel uncommitted release-doc/test changes appeared during the audit (`FEATURE_MATRIX`, traceability, Playwright/mobile tests) and were not fully audited. This section is an addendum; the 2026-12-02 and 2026-12-07 sections above are preserved as historical audits. No production source, migration, production database row, host setting, Defender/Firewall setting or delivery artifact was modified. The only database changed was the disposable `netplus_test` schema used by the repository's own tests.
+
+## Verdict
+
+**A Stable/GA release is NOT supportable at this snapshot.** The repository's latest release documents themselves say `Gate C: NOT PASSED` and `NOT PRODUCTION READY`; this pass confirms that verdict and finds no document that validly claims Stable/GA. The release blockers are real and independently reproducible: the OS-isolation gap (F-001), the step-up gap (F-020/F6-01), external TLS (F-003), unsigned/unverifiable installer artifacts, and the absence of an independent penetration test and real IdP/AD/RDS acceptance.
+
+The overstatements that do exist are narrower but material to release operations:
+
+1. `installer/windows/SHA256SUMS` does not match the current installer bytes, and `installer/windows/README.md` / `BUILD_EVIDENCE.md` claim a verification that fails.
+2. Some stale documents still say "0 advisories / 253 / 185" while the current production tree reports **1 moderate / 261 / 193**.
+3. `docs/FEATURE_MATRIX.md` still says all control-plane queries are org-scoped, which is false for login, health/metrics, capabilities and the posture endpoints.
+4. A few historical counters and a capability flag are stale.
+
+No evidence was found that any delivery artifact carries a CA/trusted Authenticode signature, or that the lab certificate was represented as production trust. The delivery installers are `NotSigned`; the lab certificate is untrusted and explicitly documented as such.
+
+## Findings ordered by severity
+
+| ID | Severity | Finding | Blocks Stable/GA? |
+|---|---|---|---|
+| AU-01 | **Critical** | App-only capture/input is not OS isolation; published apps execute with the agent's Windows token (F-001) | **Yes** |
+| AU-02 | **High** | `reauth_at` is set at login; fresh single-factor/stolen sessions can mint passkeys/recovery codes/TOTP (F-020/F6-01) | **Yes** for any MFA-gated credential-enrollment or Stable/GA claim |
+| AU-03 | **High** | Installer checksums/manifests do not match shipped bytes; docs claim a passing check that fails | **Yes** for distributing the installers; no for source-only internal alpha |
+| AU-04 | **High** | TLS is external; no non-loopback plain-HTTP refusal in production (F-003) | **Yes** for public deployment |
+| AU-05 | **Important** | No independent penetration test, no real Entra/AD/OIDC acceptance, no licensed RDS load/soak (F-008/E3) | **Yes** for Stable/GA evidence; not a code vulnerability |
+| AU-06 | **Important** | AUTH-012 "all queries org-scoped" is false; login/health/metrics/posture are global (multi-tenant claim) | **Yes** for any multi-tenant claim; no for the single-org beta |
+| AU-07 | **Important** | Directory login bypasses the local lockout counter and the org network-policy resolution | Conditional: yes if LDAP is offered with those claims |
+| AU-08 | **Important** | Admin reset/suspend revocation is not atomic; observer sockets are outside the logout registry (F-019/P6-04) | Conditional: yes for "immediate/atomic revocation" claims |
+| AU-09 | **Important** | A `users.write` holder can add themselves to any org group and gain group-assigned application access (A-02 residual) | No; least-privilege issue |
+| AU-10 | **Important** | `/auth/mfa/disable` and `/auth/change-password` verify secrets without a per-account failure counter | No; harden before broad exposure |
+| AU-11 | **Important** | Launch tickets do not bind executable path/arguments/environment/policy hash (A-18) | No; defense-in-depth, disclose |
+| AU-12 | **Minor** | Admin GETs (`alerts`, `capabilities`, `permissions`) require only authentication; `sessionShadowing:false` is stale | No |
+| AU-13 | **Minor** | Security-document drift: advisory counts, scrypt cost, bundle count, historical test counts, old hash claim | No |
+| AU-14 | **Minor** | Untrusted lab PFX and password remain on disk under `.data` | No; hygiene |
+
+## AU-01 - Critical - App-only capture and input are not an OS isolation boundary (F-001 confirmed)
+
+**Release blocking: YES.**
+
+Evidence (current HEAD):
+
+- `apps/host-agent/src/process.ts:165-172`: the launched executable is spawned with `env: { ...process.env, ...spec.environment }`, `shell: false`, but with the agent's own Windows token, no restricted token, no private desktop and no NTFS/DACL containment. The Job Object is lifecycle cleanup, not containment.
+- `apps/host-agent/src/capture.ts:72-86` and `:100-108`: application-only capture selects windows by PID/descendant or, after four seconds, by executable name. It is a presentation/privacy filter, not a security boundary; it does not verify process creation time or foreground ownership.
+- `apps/host-agent/src/win32.ts:209-211`, `:437-446`, `:559-563`: keyboard/mouse are injected with global `SendInput`/`mouse_event`; `focusWindow()` is best-effort and ignores `SetForegroundWindow` failure; the clipboard is the host-global OS clipboard through PowerShell.
+- `apps/api/src/config.ts:379` and `apps/host-agent/src/agent.ts:1122-1168`: a production isolation gate and an optional AppContainer path exist, but AppContainer is limited to compatible apps, runs on the interactive desktop and has no per-user desktop/session worker. `docs/KNOWN_LIMITATIONS.md:6`, `docs/SECURITY_FINDINGS.md:7` and `docs/THREAT_MODEL.md:70` already disclose this.
+
+Impact: any user authorized to launch a published application can use that application's own privileges to read/write host files, reach the network and act as the agent's Windows account. Publishing `cmd.exe`, PowerShell, Explorer, a browser or a file manager is effectively remote code execution as the agent account. Remote input can also reach an unrelated foreground window. This is a hard blocker for any isolation or multi-user claim.
+
+Verification: source review only. No adversarial Windows lab test was run in this pass. The finding is a code/design result, not an escape demonstration.
+
+Minimum fix: Windows service plus per-user session worker, restricted token, private desktop, AppLocker/WDAC, NTFS ACLs, process creation-time and foreground-window ownership checks, and adversarial real-host tests. AppContainer alone does not close this.
+
+## AU-02 - High - Recent-auth is login age, not a step-up (F-020/F6-01 confirmed)
+
+**Release blocking: YES for any passkey/SSO/MFA-gated enrollment claim and for Stable/GA.**
+
+Evidence:
+
+- `apps/api/src/auth/service.ts:258-266`: password/passkey/trusted-device logins set `reauth_at` at session creation; OIDC/LDAP sessions leave it NULL.
+- `apps/api/src/auth/context.ts:160-170`: `requireRecentAuth()` only compares `Date.now()` with `reauth_at`; it does not ask for a password, TOTP, passkey assertion or any new proof.
+- `apps/api/src/routes/auth-webauthn.ts:121-131`: passkey registration requires only `requireRecentAuth` + CSRF, not `requireMultiFactor` and not a password re-check.
+- `apps/api/src/routes/auth.ts:268-300` and `:355-359`: MFA setup/enable and recovery-code regeneration require only `requireRecentAuth`.
+- `apps/api/src/auth/service.ts:258-263`: a passkey login is labelled `multi_factor`, which unlocks trusted-browser enrollment (`apps/api/src/routes/auth-devices.ts`).
+- `tests/integration/trusted-devices.test.ts:583-601`: the regression test only backdates `reauth_at` by 11 minutes; it does not test a fresh single-factor or stolen session minting a passkey/recovery code/TOTP.
+
+Impact: an attacker with a fresh single-factor password session (or a stolen `np_session` within ten minutes of login) can register a passkey and/or recovery codes and enable a TOTP secret they control. The passkey then creates a `multi_factor` session and unlocks trusted-browser enrollment. A user password change does not delete passkeys or recovery codes; an administrator reset does clear TOTP, passkeys, recovery codes, devices and sessions (verified in `apps/api/src/routes/admin-identity.ts:312-326` and `apps/api/src/auth/security-credentials.ts:8-11`). This is not a pre-authentication bypass, but it defeats the stated step-up intent. F-018 is only PARTIALLY MITIGATED.
+
+Verification: code review; the flow was not executed in this read-only pass. The existing test only proves that an 11-minute-old `reauth_at` is rejected.
+
+Minimum fix: store an explicit `step_up_at` set only by a fresh password/TOTP or trusted-credential assertion, and require it for passkey add/remove, recovery-code regeneration, TOTP setup/enable and trusted-device enrollment. Add a federated/fresh-session test. Do not describe `reauth_at` as proof of user presence.
+
+## AU-03 - High - Installer checksums/manifests do not match the shipped bytes, and the docs claim they do
+
+**Release blocking: YES for distributing the installers; not for a source-only internal alpha.**
+
+Verified commands and results:
+
+```text
+cd installer/windows
+sha256sum -c SHA256SUMS
+# NetPlus-Beta-Setup-x64.exe: FAILED
+# WARNING: 1 computed checksum did NOT match
+
+sha256sum NetPlus-Beta-Setup-x64.exe NetPlus-Host-Agent-x64.msi NetPlus-Server-Setup-x64.exe
+# 75bf7e50...  NetPlus-Beta-Setup-x64.exe (137,661,420 bytes)
+# 379d0096...  NetPlus-Host-Agent-x64.msi (53,249,806 bytes)
+# 2d1a279b...  NetPlus-Server-Setup-x64.exe (65,555,862 bytes)
+
+Get-AuthenticodeSignature <the three files>
+# NotSigned on all three
+```
+
+The mismatch is concrete:
+
+- `installer/windows/SHA256SUMS:1` records `4eb86ff7...` for the Beta EXE; the file on disk is `75bf7e50...`.
+- `installer/windows/README.md:15-18` says `SHA256SUMS` lists "the two new local installers"; it contains one line and does not list the current Server EXE or MSI.
+- `installer/windows/README.md:31-32` records `01b999da...` / `56cf645f...` with sizes 65,508,263 / 53,237,518; the actual files are `2d1a279b...` / `379d0096...` with sizes 65,555,862 / 53,249,806.
+- `installer/windows/BUILD_EVIDENCE.md:97-100` records the same old hashes and states "`sha256sum -c installer/windows/SHA256SUMS` passes for both new installers." It does not.
+- `installer/windows/installer-manifest.json` records the Beta at 137,661,031 bytes / `4eb86ff7...`; the actual Beta in `installer/windows` is 137,661,420 bytes / `75bf7e50...`.
+- `release/netplus-0.1.0-beta.1/RELEASE_MANIFEST.json` records `setup.sha256 = 6f18e059...` and 137,411,938 bytes; the shipped file in that bundle is `faba7c00...` and 137,448,018 bytes. The bundle's own `SHA256SUMS.txt` says `faba7c00...`.
+- `docs/RELEASE_ARTIFACTS.md:22` says "Only this bundle ... remain under `release/`; stale earlier bundles were removed." The workspace currently has 16 `netplus-*` bundle directories plus `release/docker`, including the Beta and several older builds.
+- `docs/CODE_SIGNING.md:228-229` says the `faba7c00...` build is "no longer on disk"; it is present in `release/netplus-0.1.0-beta.1`.
+
+There is **no** overclaim of a trusted signature: `docs/CODE_SIGNING.md:3-7,213-225`, `docs/RELEASE_ARTIFACTS.md:3,19,81`, `docs/RELEASE_NOTES.md:3` and the installer manifests all state UNSIGNED/NotSigned. The overclaim is about artifact verification, not signing.
+
+Impact: an operator cannot verify which installer bytes are being distributed; a stale or wrong bundle can be shipped as if it were the verified artifact. This is a release-integrity failure, not a remote vulnerability.
+
+Minimum fix: after the final build/sign step, regenerate `SHA256SUMS` and `installer-manifest.json` from the actual bytes, update or delete the stale README/BUILD_EVIDENCE tables, and add a CI check that fails on a mismatch. Remove or clearly label old bundles under `release/`.
+
+## AU-04 - High - TLS is still external and the production listener does not refuse plain HTTP (F-003)
+
+**Release blocking: YES for public deployment.**
+
+Evidence:
+
+- `apps/api/src/index.ts:5-7` listens on `config.HOST`/`config.PORT` with no non-loopback HTTPS refusal.
+- `apps/api/src/config.ts:352-354` rejects `COOKIE_SECURE=false` in production, but does not prevent `HOST=0.0.0.0` with plain HTTP.
+- `apps/api/src/routes/auth.ts:37-50` sets `Secure` only when `config.secureCookies`; `apps/api/src/app.ts:148-172` sends HSTS only when secure cookies are configured.
+- `docs/SECURITY_FINDINGS.md:9` and `docs/THREAT_MODEL.md:71` already state the deployment requirement.
+
+Impact: exposing the HTTP listener beyond loopback leaks session cookies, CSRF tokens, WebSocket tokens and launch material; a reverse proxy with a valid certificate and WSS is mandatory. Deployment-dependent, but a direct production exposure is a confidentiality break.
+
+Verification: source review; no live TLS/proxy test was run.
+
+Minimum fix: keep the reverse-proxy/TLS requirement mandatory; add a startup refusal or hard warning for a non-loopback production listener without an explicit TLS-terminating proxy acknowledgment; document proxy query redaction.
+
+## AU-05 - Important release-gate finding - No independent pentest, no real IdP/AD, no licensed RDS/load evidence
+
+The repository does **not** falsely claim a pentest: `docs/SECURITY_FINDINGS.md:14,93`, `docs/PHASE6_INTERNAL_SECURITY_REVIEW.md:23,75-83`, `docs/STABLE_RELEASE_CHECKLIST.md:50` and `docs/execution/PHASE_6_REPORT_FA.md:88-89` all state it is absent. The Phase 6 identity tests are explicitly against a local OIDC mock and an injected fake LDAP client; no real Entra/AD tenant is present. The RDS evidence is an Evaluation VM in grace with no CALs/broker (`docs/KNOWN_LIMITATIONS.md:2`).
+
+Impact: this is a release-evidence gap, not a code vulnerability. Mock/fake IdP, a self-signed lab certificate, a single-host lab and a read-only source audit are not production acceptance evidence. Stable/GA cannot be supported without an independent pentest and real tenant/RDS acceptance.
+
+Minimum fix: commission an external penetration test covering auth, sessions/WS, file transfer, admin/RBAC and secrets; run an Entra/AD acceptance and offboarding test; run a licensed multi-user RDS/load-and-soak test. Keep the current non-claims until then.
+
+## AU-06 - Important (multi-tenant) - AUTH-012 "all control-plane queries are org-scoped" is false
+
+Evidence:
+
+- `docs/FEATURE_MATRIX.md:50` marks AUTH-012 IMPLEMENTED with "All control-plane queries are org-scoped."
+- `apps/api/src/auth/service.ts:64-74`: login resolves `lower(email) OR lower(username)` across all organizations with `ORDER BY created_at ASC LIMIT 1`; there is no tenant selector or globally unique identifier.
+- `apps/api/src/routes/system.ts:67-95`: `/health` is unauthenticated and global; `/metrics` is global (token/loopback-gated, not org-scoped).
+- `apps/api/src/routes/admin-security-endpoint.ts:12-20`: the Defender/firewall posture endpoints are control-plane-global and require only `security.read`; there is no org parameter.
+- `apps/api/src/routes/system.ts:414-436`: `/api/v1/admin/capabilities` is global and requires only authentication.
+
+Impact: in a multi-organization deployment, duplicate identifiers can select the wrong account, and global endpoints expose cross-tenant operational/security metadata. The current single seeded organization limits practical impact; the documented isolation claim is still too strong.
+
+Minimum fix: authenticate with an explicit tenant, make identifiers globally unique or tenant-scoped, org-scope or gate the global endpoints, and mark AUTH-012 PARTIAL until a multi-org test exists.
+
+## AU-07 - Important (conditional) - Directory login bypasses local lockout and the network policy
+
+Evidence:
+
+- `apps/api/src/routes/auth-directory.ts:42-54`: directory login is a separate public endpoint with the login rate limit, sitting before `issueSessionForUser` with method `directory`.
+- `apps/api/src/auth/directory/ldap.ts:700-709`: `failLogin` only audits; it does not increment `failed_login_count` or set `locked_until`. The only counter write is the reset on success at `:1110`.
+- `apps/api/src/security/network-access.ts:441-503`: the guard resolves an org for password/WebAuthn login, WebAuthn verify, device assert, OIDC callback and authenticated requests, but not `/api/v1/auth/directory/login` or `GET /api/v1/auth/oidc/start`.
+- `apps/api/src/auth/directory/ldap.ts:661-668`: a disabled/locked/TOTP-enabled local account decision is checked, but wrong directory passwords never feed the local lockout.
+
+Impact: if LDAP/AD sign-in is enabled, an attacker can check directory passwords from an IP/geo-denied network at the per-IP login rate without any local account penalty; unknown/known identifiers have distinguishable responses. Subsequent API calls are still blocked by the network guard, so this is not a full access bypass. Directory acceptance is not proven against real AD anyway.
+
+Minimum fix: include directory login and OIDC start in the network-policy resolution; increment a local failure counter/lockout for directory failures (or explicitly document that the directory's own policy is authoritative); keep responses generic.
+
+## AU-08 - Important (conditional) - Revocation is not atomic; observers are outside the immediate-close registry
+
+Evidence:
+
+- `apps/api/src/routes/admin-identity.ts:312-328`: password update, trusted-device revocation, user-session revocation, credential deletion, socket close and remote-session termination are separate statements with no user-row lock or auth epoch.
+- `apps/api/src/routes/auth-webauthn.ts` passkey login and `apps/api/src/auth/service.ts:216-222` recovery login can insert a session while a reset is in flight; `issueSessionForUser` re-checks status/lock but not a reset epoch. This is F-019; the race was not reproduced.
+- `apps/api/src/ws/gateway.ts:854-861` registers an observer socket, but `apps/api/src/ws/session-sockets.ts:9-31` only registers owner and RDP sockets. `apps/api/src/ws/gateway.ts:883-894` re-checks the observer's auth session every 30 seconds; there is no immediate close on logout and the registry is process-local.
+
+Impact: an "atomic/immediate revocation" claim is too strong for in-flight passkey/recovery logins and for observer sockets (up to 30 seconds). The rest of the owner/RDP path closes registered sockets on logout/password/reset (`apps/api/src/routes/auth.ts:138-139,233-235`). The single-instance boundary is already disclosed (F-007).
+
+Minimum fix: add a per-user auth epoch/transaction checked at session insertion; register observer sockets with the revocation registry or publish a shared revocation event. Until then, scope the revocation claim and test the race.
+
+## AU-09 - Important - A `users.write` holder can add themselves to any group and gain group-assigned app access
+
+Evidence:
+
+- `apps/api/src/routes/admin-identity.ts:228`: `assertCanManageTarget` is skipped when the target is the actor.
+- `:240-244`: group IDs are checked only for existence in the org, not for whether the actor may grant that group's assignments or whether the group's application access is within the actor's own access.
+- `:256-260`: group membership is replaced; a self-PATCH can add the actor to any org group.
+- `apps/api/src/routes/admin-identity.ts:92-99`: `assertCanManageTarget` only compares the target user's permission set; it does not constrain group-assigned application access.
+
+Impact: an administrator/helpdesk user with `users.write` can grant themselves access to applications assigned to a group they were not intended to join. This is the known A-02 residual; it is a least-privilege/application-authorization gap, not an unauthenticated bypass. It is not block-level for the single-org beta but should be fixed before claiming strict role separation.
+
+Minimum fix: require `groups.write`/assignment-management permission and reject self group changes, or verify every added group's effective application access is within the actor's own access; audit old/new group membership.
+
+## AU-10 - Important - MFA disable and password change have no per-account failure counter
+
+Evidence:
+
+- `apps/api/src/routes/auth.ts:224-233`: `/auth/change-password` verifies the current password and returns a generic failure; it does not increment `failed_login_count` or set `locked_until`.
+- `apps/api/src/routes/auth.ts:312-327`: `/auth/mfa/disable` verifies a 6-digit TOTP and returns 400; the route has a 10/minute per-IP limit (`:314`) but no per-account failure counter.
+- `apps/api/src/auth/service.ts:99-110`: only the login path increments the lockout counter.
+
+Impact: an attacker with a stolen authenticated session and CSRF token can brute-force the current password or the TOTP second factor across source IPs without an account penalty. The TOTP window and 10/minute limit make this non-trivial but not negligible. This is F6-03/V-03.
+
+Minimum fix: apply the same per-account failure counter/lockout and audit events to both routes; keep the route rate limit as defense-in-depth.
+
+## AU-11 - Important (defense-in-depth) - Launch tickets do not bind the executable/arguments/environment/policy hash (A-18)
+
+Evidence:
+
+- `apps/api/src/services/sessions.ts:199-213`: the signed ticket contains `typ,jti,sid,sub,app,host,policy,iat,exp`; the policy value is a hash.
+- `apps/api/src/services/sessions.ts:214-247`: the executable path, arguments, environment, working directory and limits travel in the separate `app`/`limits` fields of the launch message.
+- `apps/host-agent/src/agent.ts:1056-1071`: the agent verifies `typ/sid/app/host/jti` and the signature/expiry, but never compares the `policy` hash or binds the launch specification.
+- The JTI replay store is durable (`apps/host-agent/src/jti-store.ts:79-116`) and the agent tests cover replay (`tests/unit/jti-store.test.ts`, 4 passed).
+
+Impact: a TLS-terminating proxy or a compromised control-plane-to-agent path could alter the executable/arguments/environment or policy while the ticket still verifies. This is consistent with the documented external-TLS trust assumption and is not a browser bypass; A-18 remains open/disclosed.
+
+Minimum fix: include a hash of the full launch specification and effective policy in the ticket and have the agent recompute/compare it; keep the 60-second expiry and durable JTI store.
+
+## AU-12 - Minor - Admin GETs are authentication-only, and the capability flag is stale
+
+Evidence:
+
+- `apps/api/src/routes/system.ts:403-410`: `/api/v1/admin/alerts` calls `requireAuth` only; any authenticated user can read org alerts.
+- `apps/api/src/routes/system.ts:414-416`: `/api/v1/admin/capabilities` calls `requirePasswordCurrent` (which is `requireAuth`) only.
+- `apps/api/src/routes/admin-identity.ts:540-543`: `/api/v1/admin/permissions` calls `requireAuth` only and returns the permission vocabulary.
+- `apps/api/src/routes/system.ts:423`: `sessionShadowing: false` while shadowing is implemented and tested.
+
+Impact: low information disclosure today (the alerts table has no writer in the reviewed code; capabilities is feature flags), but the routes violate the documented "every admin route requires a permission" expectation and the false flag can hide/mislabel a shipped feature.
+
+Minimum fix: add explicit read permissions to the admin routes; set `sessionShadowing` from the actual implementation or remove it.
+
+## AU-13 - Minor - Security-document drift and stale counters
+
+These do not change the runtime verdict but must be corrected before a security dossier is published:
+
+- `docs/SECURITY_FINDINGS.md:14,36-40,122` and `docs/KNOWN_LIMITATIONS.md:6` say 0 advisories / 253 production entries / 185 SBOM components; the current run is **1 moderate / 261 / 193** (see the command output below).
+- `docs/SECURITY_ARCHITECTURE.md:7` says scrypt `N=16384`; the code uses `N=32768` (`apps/api/src/lib/crypto.ts:40`).
+- `docs/KNOWN_LIMITATIONS.md:24` says there are no IP/geo/trusted-device policies or EDR/firewall integration, which contradicts the Phase 6 implementation; this is an underclaim, not a security overclaim.
+- `docs/THREAT_MODEL.md:41` still says open sockets are not force-closed on logout and there is no device binding; both statements are stale.
+- `docs/RELEASE_ARTIFACTS.md:22` says only one bundle remains under `release/`; 16 `netplus-*` bundle directories plus `release/docker` are present.
+- `docs/CODE_SIGNING.md:228-229` says the `faba7c00...` beta build is no longer on disk; it is present in `release/netplus-0.1.0-beta.1`.
+- `docs/PROJECT_STATUS.md:2` and `docs/RELEASE_CHECKLIST.md:4` call 726+2 the current AGENTS.md count; AGENTS.md now says 798+3.
+- `installer/windows/README.md:24-25` references a `release/netplus-...-28160024899e-...` bundle that is not present.
+
+Minimum fix: update or mark these sections historical; do not use stale counts as current evidence.
+
+## AU-14 - Minor - The untrusted lab signing key remains on disk
+
+`docs/CODE_SIGNING.md:104-127,371-389` documents the lab certificate as untrusted. The actual workspace still contains `.data/code-signing/netplus-lab-codesign.pfx`, the PFX password file, the PEM and the certificate; `icacls` restricts the directory to the current user, `SYSTEM` and `Administrators`, and `.data/` is git-ignored. The certificate is self-signed (`CN=NetPlus Lab Code Signing (UNTRUSTED)`), valid until 2026-12-12, and is not installed as a trust anchor. Delivery artifacts are `NotSigned`.
+
+Impact: no trusted production signature exists and no delivery artifact is affected. The residual risk is lab-key misuse or accidental reuse with `-AllowUntrustedLab`; the signing script refuses an untrusted chain unless that explicit switch is passed. This is secret hygiene, not a release claim.
+
+Minimum fix: delete the PFX/password after lab work, or retain only the public certificate; rotate/remove the key material before sharing the workspace.
+
+## Accepted/known residuals not re-counted as new blockers
+
+These are real but already disclosed; they should remain scoped in any release statement:
+
+- RDP one-time ticket accepted in the URL query (`apps/api/src/ws/rdp.ts:244-263`); use the subprotocol or proxy query redaction (P6-08).
+- `/health` is unauthenticated and DB-backed with a rate-limit exemption (`apps/api/src/routes/system.ts:67-80`, `apps/api/src/app.ts:174-179`); `/metrics` loopback detection uses `req.ip` and `TRUST_PROXY` is a deployment footgun (`apps/api/src/app.ts:117`).
+- Agent-controlled log text is written unbounded (`apps/api/src/ws/gateway.ts:708-711`); 500-handler logging can include DB detail (`apps/api/src/app.ts:241`).
+- Host deletion checks active sessions before the org filter, creating a cross-org existence/activity oracle (`apps/api/src/routes/hosts.ts:171-180`).
+- Session WebSocket tokens are reusable for multiple sockets until their 15-minute expiry; no JTI/one-time token (A-26).
+- Session cookies have no `__Host-` prefix; the CSRF cookie is intentionally JavaScript-readable; `SameSite=Lax` (`apps/api/src/routes/auth.ts:37-50`).
+- CSP has `style-src 'unsafe-inline'`; Helmet also emits `form-action 'self'` and `script-src-attr 'none'` (`apps/api/src/app.ts:148-165`). No XSS sink was found.
+- Observer consent/socket registries are process-local; observer logout revocation is up to 30 seconds.
+- No physical WebAuthn attestation, no multi-instance HA, no distributed rate limiter.
+
+## Positive controls independently confirmed
+
+- **Full suite:** `pnpm test` re-ran to completion: **798 passed + 3 skipped across 98 files (97 passed + 1 skipped file), 0 failed**, exit 0, 820.37 s under load. This verifies the repository's 798+3 count at this snapshot; the duration differs from the recorded 456.84 s.
+- **Shadowing consent:** `tests/integration/session-shadowing.test.ts` was re-run: **12/12 passed**. It asserts no frame before consent, approve/deny, ticket replay rejection, read-only control rejection, clipboard isolation, org 404, observer cap/DELETE, expiry, owner stop and owner disconnect. The migration `022_observer_consent.sql` adds `consent_at`/`consent_by_user_id`; `markObserverConnected` is single-use and `approveObserverConsent` is a conditional update (`apps/api/src/services/session-observer.ts:272-339`). Residual: the 60-second consent timeout path is code-only (no test), and timers/registries are process-local.
+- **CSRF/cookies:** double-submit plus stored CSRF hash (`apps/api/src/auth/context.ts:173-184`); session cookie HttpOnly/SameSite=Lax/Secure-when-configured (`apps/api/src/routes/auth.ts:37-50`).
+- **WebSocket token handling:** token is read from `Sec-WebSocket-Protocol` as `npv1.<token>`, not the URL; origin allowlist; session/sid binding (`apps/api/src/ws/gateway.ts:782-808`).
+- **Launch tickets/JTI:** Ed25519-signed, 60-second expiry, bound to sid/sub/app/host/jti; durable replay store (`apps/host-agent/src/jti-store.ts`); 4 unit tests passed.
+- **Org scoping in reviewed paths:** session/observer/file-transfer/player routes filter owner/org and return 404 for cross-org; shadow cross-org test passed.
+- **Read-only posture:** endpoint-protection/firewall services only read; no mutation route (`apps/api/src/routes/admin-security-endpoint.ts:6-20`). The only mutation path is `scripts/windows/netplus-firewall-policy.ps1`, which requires elevation and explicit `-Execute` (`:24-38,61-87`).
+- **CSP/headers:** `script-src 'self'`, pinned `connect-src`, `object-src 'none'`, `frame-ancestors 'none'`, HSTS only with secure cookies (`apps/api/src/app.ts:148-172`).
+- **No shell injection found** in reviewed launch paths: `spawn(..., shell: false)` (`apps/host-agent/src/process.ts:165-172`); PowerShell scripts are constants; clipboard writes are base64; `execFile` scanner args are config-supplied.
+- **Secrets:** host private key DPAPI-sealed and legacy migration tested (`agent-config-secrets` 3, `jti-store` 4 unit tests); MFA secrets AES-256-GCM; log redaction list (`apps/api/src/app.ts:92-120`).
+- **Dependencies/SBOM:** `node scripts/release/audit-prod.mjs` -> 261 production entries, 0 high/critical, **1 moderate** (i18next 25.10.10); `node scripts/release/generate-sbom.mjs --check` -> PASS, 193 components. The moderate is not currently reachable in NetPlus's call path; it is not a waiver (Phase 6 report: `docs/PHASE6_INTERNAL_SECURITY_REVIEW.md:42-47`).
+
+## What could not be verified
+
+- No adversarial OS-isolation escape test, restricted-token/private-desktop test or real Windows multi-user acceptance was run; F-001 remains a code/design finding.
+- The F-020 credential-minting flow was not executed; it is established from the route/code path. A fresh single-factor session test does not exist.
+- No real Defender/Windows Firewall execution; only source review and unit tests. The Defender/firewall state in Phase 6 is a point-in-time host readback, not EDR or enforcement.
+- No real Entra/AD tenant and no commercial OIDC provider; the identity evidence is a local mock IdP and an injected fake LDAP client. No SCIM/offboarding/nested groups.
+- No independent penetration test; no external exploit validation.
+- No TLS/reverse-proxy deployment test, no real-client-IP/proxy-query test and no cookie-tossing test.
+- No multi-organization deployment; AUTH-012 and the posture endpoints were reviewed, not multi-tenant exercised.
+- No clean-VM installer/upgrade/rollback acceptance; the shipped MSI is still the older 32-bit artifact and the installers are unsigned.
+- No licensed RDS/load-and-soak test; the RDS evidence is an Evaluation VM in grace.
+- No live host-agent malformed-message crash test in this pass; the gateway/agent validation tests from the earlier audits were not re-executed here.
+
+## Release decision
+
+**No Stable/GA release is supportable at HEAD `ce41423`.** The repository's own latest documents already say `Gate C: NOT PASSED` and `NOT PRODUCTION READY`; this audit confirms the reasons and does not find a valid Stable/GA claim. An internal alpha/beta may continue only with the existing explicit labels: ALPHA / INTERNAL EVALUATION / UNSIGNED / NOT STABLE, and without isolation, multi-tenant, MFA-gated-enrollment, signed-artifact or independent-security claims.
+
+Before any Stable/GA decision: close or formally accept F-001 with real OS isolation, implement true step-up (AU-02), fix the artifact checksums/manifests and signing channel (AU-03), require TLS/proxy deployment (AU-04), complete an independent pentest and real IdP/AD acceptance (AU-05), and close the atomic-revocation and directory-policy gaps (AU-07/AU-08). The remaining Important findings should be fixed or explicitly accepted with owner/date. Mock IdP, fake directory, lab certificates and single-host lab evidence are not production evidence.

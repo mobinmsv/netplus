@@ -1,5 +1,8 @@
 # Release notes — 0.1.0-pre (Phase 4)
 
+> **Current candidate (2026-12-09): 0.1.0 release candidate — UNSIGNED, NOT GA.**
+> Full suite 801 passed + 3 skipped / 99 files; generic browser E2E 20 passed + 4 skipped; dedicated device-key 1 passed; typecheck/build green; encrypted DB backup/restore drill passed. The candidate bundle is unsigned; production code signing, clean-VM install/upgrade/rollback, licensed multi-user load/soak, independent pentest, real AD/Entra, F-001 OS isolation and F-020 step-up remain blockers. Do not treat this as Stable/GA. See `docs/RELEASE_ARTIFACTS.md`, `docs/STABLE_RELEASE_CHECKLIST.md`, `docs/KNOWN_LIMITATIONS.md`.
+
 **Release type:** ALPHA / internal evaluation, source plus unsigned Windows installers. **No signed release; no stable-release claim.**  
 **Date:** 2026-12-03.
 
@@ -39,7 +42,7 @@ Unsigned BUILD_ONLY installers are in `installer/windows/` with `SHA256SUMS` and
 
 ## Security notice
 
-This is **not** production-hardened. Do not expose it publicly. Missing: verified AppContainer/session-worker isolation, browser RDP/WebRTC integration, printing/audio/device redirection, SAML/LDAP, code signing/auto-update, clean-machine acceptance, independent pentest. Read `SECURITY_FINDINGS.md`, `KNOWN_LIMITATIONS.md`, `docs/INDEPENDENT_SECURITY_AUDIT.md`.
+This is **not** production-hardened. Do not expose it publicly. Missing: verified AppContainer/session-worker isolation, browser RDP/WebRTC integration, printing/audio/device redirection, real AD/Entra/SAML acceptance, code signing/auto-update, clean-machine acceptance, independent pentest. Read `SECURITY_FINDINGS.md`, `KNOWN_LIMITATIONS.md`, `docs/INDEPENDENT_SECURITY_AUDIT.md`.
 
 ## Breaking changes
 

@@ -18,7 +18,7 @@ Status meanings: VERIFIED (real evidence), PARTIAL (some evidence/limits), BLOCK
 |---|---|---|---|---|
 | Chrome (current) | Yes | Yes (real frames) | Mouse + keyboard verified | VERIFIED |
 | Edge | Not tested | Not tested | Not tested | NOT TESTED |
-| Firefox | Not tested | Not tested | Not tested | NOT TESTED |
+| Firefox | Partial | Partial (real session evidence 2026-12-04) | Basic | PARTIAL (not re-run in 2026-12-09 pass) |
 | Safari/iOS | Not tested | Not tested | Touch only code path | NOT TESTED |
 
 ## Applications
@@ -28,7 +28,7 @@ Status meanings: VERIFIED (real evidence), PARTIAL (some evidence/limits), BLOCK
 | Single-instance apps that reuse a process | PARTIAL/FAIL | Notepad produced `no_visible_window`; no unsafe fallback |
 | Apps with child-process popups | PARTIAL | Only launched PID windows are captured |
 | .NET/WPF/WinForms | NOT TESTED | expected to work if normal Win32 window, needs lab |
-| Electron desktop apps | NOT TESTED | multi-process window ownership needs compatibility test |
+| Electron desktop apps | PARTIAL | OpenCode/Electron window ownership recorded 2026-12-04; packaged-client parity still incomplete |
 | Microsoft Office | NOT TESTED | requires licensed lab, printing/file compatibility |
 | UWP/Store apps | NOT TESTED | process/window model differs |
 | Console-only apps | NOT APPLICABLE | no visible window; do not publish |

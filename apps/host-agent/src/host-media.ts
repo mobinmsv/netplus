@@ -104,13 +104,21 @@ export interface WebcamSessionCallbacks {
   onFatal: (error: MediaUnavailableError) => void;
 }
 
+export function webcamArgs(options: { maxFps?: number; device?: number } = {}): string[] {
+  const fps = Math.max(1, Math.min(15, Math.round(options.maxFps ?? 5)));
+  const device = typeof options.device === "number" && Number.isInteger(options.device) && options.device >= 0 && options.device <= 9
+    ? options.device
+    : 0;
+  return ["--fps", String(fps), "--width", "640", "--height", "480", "--device", String(device)];
+}
+
 export class WebcamSession {
   private child: ChildProcessWithoutNullStreams | null = null;
   private seq = 0;
   private stopped = false;
 
   static async start(
-    options: { maxFps?: number; helperPath?: string | null; timeoutMs?: number },
+    options: { maxFps?: number; device?: number; helperPath?: string | null; timeoutMs?: number },
     callbacks: WebcamSessionCallbacks,
   ): Promise<WebcamSession> {
     const helperPath = findMediaHelperPath("NetPlusWebcamCapture.exe", options.helperPath);
@@ -122,11 +130,10 @@ export class WebcamSession {
 
   private async spawn(
     helperPath: string,
-    options: { maxFps?: number; timeoutMs?: number },
+    options: { maxFps?: number; device?: number; timeoutMs?: number },
     callbacks: WebcamSessionCallbacks,
   ): Promise<void> {
-    const fps = Math.max(1, Math.min(15, Math.round(options.maxFps ?? 5)));
-    const child = spawn(helperPath, ["--fps", String(fps), "--width", "640", "--height", "480"], {
+    const child = spawn(helperPath, webcamArgs(options), {
       windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
     });

@@ -480,7 +480,7 @@ export class HostAgent {
       current?.stop();
       try {
         const webcam = await WebcamSession.start(
-          { maxFps: message.maxFps },
+          { maxFps: message.maxFps, device: message.device },
           {
             onFrame: (frame) => this.sendWebcamFrame(session, frame),
             onFatal: (error) => {
@@ -490,7 +490,7 @@ export class HostAgent {
           },
         );
         session.webcam = webcam;
-        this.send({ type: "session.media.result", sessionId: message.sessionId, channel: "webcam", state: "active", device: "camera 0", width: 640, height: 480 });
+        this.send({ type: "session.media.result", sessionId: message.sessionId, channel: "webcam", state: "active", device: `camera ${message.device ?? 0}`, width: 640, height: 480 });
       } catch (error) {
         fail(error instanceof MediaUnavailableError ? error.code : "WEBCAM_FAILED");
       }

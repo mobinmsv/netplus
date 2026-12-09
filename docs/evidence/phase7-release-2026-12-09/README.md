@@ -1,0 +1,39 @@
+# Phase 7 release evidence — 2026-12-09
+
+All runs are on the authorized Windows 11 lab host. This is an **unsigned
+release candidate**, not a GA/signed release.
+
+## Tests
+
+- `e2e-generic.log` — generic browser E2E: **20 passed + 4 skipped**, 0 failed.
+  The dedicated trusted-browser key spec is excluded here and run separately.
+- `e2e-device-key.log` — dedicated trusted-browser key test: **1 passed**.
+- `load-health.json` — 30 s / 20 workers / `/health`: 19,456 requests, 0 errors,
+  p95 64.1 ms, 647.5 req/s.
+- `soak-health.json` — 120 s / 10 workers / `/health`: 59,594 requests, 0
+  errors, p95 46.8 ms, 496.6 req/s.
+- `backup-restore.json` — encrypted GPG AES-256 dump and real restore into a
+  disposable database; counts match (3 users / 9 apps / 455 audit / 21
+  migrations).
+
+The health load/soak is a control-plane endpoint only. It is **not** a
+multi-user session, RDS or WAN benchmark.
+
+## Signing
+
+- `signing/lab-sign-report.json` and `signing/lab-verify-report.json` prove the
+  existing signing pipeline can sign and RFC3161-timestamp a disposable EXE
+  with a **self-signed lab certificate**. The status is
+  `SIGNED_UNTRUSTED_LAB`, `trusted=false`, `timestamped=true`.
+- The lab certificate is **not** a production certificate and is not trusted
+  by Windows.
+- Delivery `NetPlus-Server-Setup-x64.exe` and `NetPlus-Host-Agent-x64.msi` are
+  **NotSigned**. Production signing remains BLOCKED until a CA certificate/HSM
+  is available.
+
+## Not evidenced here
+
+Clean-VM install/upgrade/rollback, licensed multi-user RDS load/soak, real
+AD/Entra, independent pentest, real TURN/WAN, drive redirection, virtual printer
+driver, real webcam/app-level media and physical multi-display. See
+`docs/RELEASE_AUDIT_2026-12-09.md` and `docs/KNOWN_LIMITATIONS.md`.

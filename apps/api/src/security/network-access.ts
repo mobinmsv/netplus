@@ -484,6 +484,22 @@ export class NetworkAccessService {
       if (!row) return;
       orgId = row.org_id;
       actor = { id: row.id, label: row.email };
+    } else if (req.method === "POST" && path === "/api/v1/auth/directory/login") {
+      const body = req.body as { identifier?: unknown } | null | undefined;
+      if (typeof body?.identifier !== "string" || !body.identifier.trim()) return;
+      const user = await this.userForIdentifier(body.identifier.trim());
+      if (user) {
+        orgId = user.orgId;
+        actor = { id: user.id, label: user.email };
+      } else {
+        const provider = (
+          await this.db.query<{ org_id: string }>(
+            "SELECT org_id FROM directory_providers WHERE enabled=true ORDER BY org_id LIMIT 1",
+          )
+        ).rows[0];
+        if (!provider) return;
+        orgId = provider.org_id;
+      }
     } else if (req.method === "GET" && path === "/api/v1/auth/oidc/callback") {
       const query = req.query as { state?: unknown } | null | undefined;
       if (typeof query?.state !== "string" || query.state.length > 512) return;

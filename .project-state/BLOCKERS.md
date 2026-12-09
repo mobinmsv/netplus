@@ -4,6 +4,18 @@ Updated: 2026-12-07
 
 Status meanings: **BLOCKED** means the required work cannot be completed in this environment, not that it is partially working. **IN_PROGRESS** means code exists but acceptance evidence is incomplete.
 
+## Phase 7 release blockers (2026-12-09)
+
+- **Production signing:** no CA certificate/HSM; delivery EXE/MSI are NotSigned. Lab self-signed test is not production.
+- **Clean-VM lifecycle:** install/upgrade/repair/uninstall/rollback and updater apply are not accepted; delivery MSI is stale/unsigned.
+- **Independent pentest:** outstanding.
+- **Real AD/Entra/SAML and group/SCIM lifecycle:** absent; mock/fake only.
+- **Licensed RDS/CAL and multi-user session load/soak:** absent.
+- **F-001 Critical, F-020 High, F-019 Medium:** open/release-blocking.
+- **RDP/WAN TURN/drive/virtual printer/real webcam/app media/physical multi-display:** blocked/default-off.
+- **Moderate dependency advisory:** i18next CVE-2026-63402 via file-manager; upgrade/replace.
+- **Hosted CI/scheduled supply-chain run:** not observed; no Git remote.
+
 ## Phase 6 blockers (2026-12-09)
 
 - **B-14 — real AD/Entra tenant:** no test tenant/domain; generic OIDC/LDAP is mock/fake-tested only. Group sync/SCIM, nested groups, IdP logout and automatic deprovisioning are absent.

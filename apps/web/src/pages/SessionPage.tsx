@@ -312,6 +312,7 @@ export function SessionPage() {
   const [webcamState, setWebcamState] = React.useState<"idle" | "starting" | "active" | "stopped" | "failed">("idle");
   const [webcamError, setWebcamError] = React.useState<string | null>(null);
   const [webcamFps, setWebcamFps] = React.useState(0);
+  const [webcamDevice, setWebcamDevice] = React.useState(0);
   const webcamCanvasRef = React.useRef<HTMLCanvasElement>(null);
   const webcamWindowRef = React.useRef({ at: Date.now(), frames: 0 });
   const [audioState, setAudioState] = React.useState<"idle" | "starting" | "active" | "stopped" | "failed">("idle");
@@ -1089,6 +1090,24 @@ export function SessionPage() {
     }
   };
 
+  const refreshDisplays = React.useCallback(async () => {
+    if (!isDesktop || !id) return;
+    setMonitorBusy(true);
+    try {
+      const result = await getSessionDisplay(id);
+      setMonitors(result.monitors);
+      setMonitorId(result.monitorId);
+    } catch (cause) {
+      toast({
+        title: "تازه‌سازی نمایشگرها ناموفق بود",
+        description: cause instanceof Error ? cause.message : "خطای نامشخص",
+        variant: "error",
+      });
+    } finally {
+      setMonitorBusy(false);
+    }
+  }, [id, isDesktop, toast]);
+
   React.useEffect(() => {
     if (!isDesktop || status !== "connected" || !id) return;
     let cancelled = false;
@@ -1541,11 +1560,11 @@ export function SessionPage() {
     }
     setWebcamError(null);
     setWebcamState("starting");
-    send({ type: "media.start", channel: "webcam", maxFps: 5 });
+    send({ type: "media.start", channel: "webcam", maxFps: 5, device: webcamDevice });
     return () => {
       send({ type: "media.stop", channel: "webcam" });
     };
-  }, [mediaPolicy?.webcam, send, webcamOpen]);
+  }, [mediaPolicy?.webcam, send, webcamDevice, webcamOpen]);
 
   React.useEffect(() => {
     return () => {
@@ -1755,6 +1774,16 @@ export function SessionPage() {
                 }))}
                 className="h-7 w-40 text-xs"
               />
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-7"
+                onClick={() => void refreshDisplays()}
+                aria-label="تازه‌سازی نمایشگرها"
+                disabled={monitorBusy || status !== "connected"}
+              >
+                <RefreshCw className="size-3.5" />
+              </Button>
             </label>
           )}
           <Separator orientation="vertical" className="hidden h-5 sm:block" />
@@ -2206,6 +2235,20 @@ export function SessionPage() {
         }
       >
         <div className="space-y-3">
+          <label className="flex flex-wrap items-center gap-2 text-xs">
+            <span>دستگاه دوربین</span>
+            <Select
+              aria-label="دستگاه دوربین"
+              value={String(webcamDevice)}
+              onChange={(event) => setWebcamDevice(Number(event.target.value))}
+              options={[0, 1, 2, 3, 4].map((index) => ({
+                value: String(index),
+                label: index === 0 ? "دوربین ۰ (پیش‌فرض)" : `دوربین ${index}`,
+              }))}
+              className="h-7 w-40 text-xs"
+            />
+            <span className="text-muted-foreground">شمارهٔ دستگاه DirectShow؛ تغییر آن هنگام باز بودن، جریان را دوباره آغاز می‌کند.</span>
+          </label>
           <div className="flex min-h-48 items-center justify-center overflow-hidden rounded-control border border-line bg-black/40">
             <canvas ref={webcamCanvasRef} className="max-h-[60vh] w-full object-contain" aria-label="پیش‌نمایش دوربین میزبان" />
           </div>

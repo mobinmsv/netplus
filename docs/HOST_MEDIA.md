@@ -11,7 +11,7 @@ remains BLOCKED (E2).
 
 | Channel | Path | Evidence |
 |---|---|---|
-| **Host webcam preview** | `NetPlusWebcamCapture.exe` (in-box DirectShow/AVICap32) → length-prefixed JPEG on stdout → agent `WebcamSession` → owner-only binary frame (`channel:"webcam"`) → browser dialog canvas | `docs/evidence/phase5-media-2026-12-07/result.json` (`webcam.frames=3`, `distinct=3`, 640×480); `webcam-frame.jpg` |
+| **Host webcam preview** | `NetPlusWebcamCapture.exe` (in-box DirectShow/AVICap32) → length-prefixed JPEG on stdout → agent `WebcamSession` → owner-only binary frame (`channel:"webcam"`) → browser dialog canvas; numeric device index 0–9 is passed end-to-end | `docs/evidence/phase5-media-2026-12-07/result.json` (`webcam.frames=3`, `distinct=3`, 640×480); `webcam-frame.jpg`; 2026-12-09 device selection is typechecked/unit-tested and **not hardware-tested** (no camera) |
 | **Host audio output** | `NetPlusAudioClient.exe --mode loopback` (WASAPI loopback, NAudio 2.2.1 MIT) → float32 PCM frames → agent `AudioCaptureSession` → owner-only `audio` binary header → browser `PcmPlayer` (same-origin AudioWorklet; ScriptProcessor fallback on HTTP) | `docs/evidence/phase5-media-2026-12-07/result.json` (5 chunks/122,880 B, peak RMS 0.018; earlier 86 chunks/2,146,560 B, peak RMS 0.115) and `docs/evidence/phase5-media-2026-12-09/audio-devices-*.json` (audio state active over HTTP and HTTPS) |
 | **Browser audio devices** | `enumerateDevices()` → input/output selects → `getUserMedia({deviceId})` / `AudioContext.setSinkId` → device-change and track-ended recovery | `docs/evidence/phase5-media-2026-12-09/audio-devices-real-mic.json` (real mic, 35 chunks, RMS 137; speaker selected in UI, routing not asserted), `audio-devices-fake-input.json` (tone, 27 chunks, RMS 5,792), `audio-devices-http-secure-context.json` (HTTP audio active; mic correctly reports HTTPS-only) |
 | **Browser microphone monitor** | `getUserMedia` → same-origin AudioWorklet or ScriptProcessor fallback → PCM16 48 kHz mono → `mic.chunk` → agent `AudioRenderSession` → host speakers | Real Chromium microphone device selected → `mic.state active` → non-silent when the input has signal; fake tone 27 chunks, RMS 5,792. **Not an app microphone and not acoustically measured.** |
@@ -66,8 +66,9 @@ host. NAudio license: `apps/host-agent/native/audio/lib/NAudio-LICENSE.txt`.
   BLOCKED; the 2026-12-07 frames remain historical evidence.
 - Audio is **whole-system mix**, not app-scoped; it may capture unrelated
   system sounds. No Opus/encoder; PCM f32 is ~1.5 Mbps at 48 kHz stereo.
-- Device selection is browser-side only; the host helper still uses its default
-  camera/audio endpoints. Webcam device selection is not implemented.
+- Audio device selection is browser-side; the webcam helper now accepts a numeric
+  DirectShow driver index (0–9) through the protocol/UI, but there is no in-product
+  camera-name enumeration and the selection is untested on hardware.
 - No physical unplug/device-loss E2E; the track-ended/devicechange recovery
   path is implemented and unit-covered only for device normalization/error
   mapping.

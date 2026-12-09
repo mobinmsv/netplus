@@ -1,3 +1,5 @@
+> **Current status (2026-12-09): clean-VM install/upgrade/rollback is BLOCKED and not claimed.** The delivery EXE/MSI are unsigned; `installer/windows/SHA256SUMS` now matches the current bytes but is not a clean-VM acceptance. The x64 MSI lifecycle was accepted on the Server 2022 Evaluation VM (not a clean production image) and Electron artifacts are stale. See `docs/RELEASE_AUDIT_2026-12-09.md` and `docs/KNOWN_LIMITATIONS.md`.
+
 # Phase 6.1 — LAN HTTP, installer repair and UI acceptance (2026-12-05)
 
 **Installer:** `installer/windows/NetPlus-Beta-Setup-x64.exe` (137,448,018 bytes)  

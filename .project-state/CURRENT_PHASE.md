@@ -1,3 +1,12 @@
+## Phase 7 — Final stable release / GA (2026-12-09): NO-GO, UNSIGNED RC ONLY
+
+- Gate B/C remain NOT PASSED; no GA and no release tag.
+- Full suite/typecheck/build, generic browser E2E 20 passed + 4 skipped, dedicated device-key 1 passed, short health load and 2-minute soak (0 errors), encrypted DB backup/restore drill passed.
+- Lab signing pipeline signed/RFC3161-timestamped a disposable EXE with an untrusted self-signed cert; delivery EXE/MSI remain NotSigned. Production signing is BLOCKED.
+- Clean-VM install/upgrade/rollback, licensed RDS load/soak, real Entra/AD, independent pentest, TURN/WAN, drive/virtual printer, real webcam/app media and physical multi-display remain BLOCKED.
+- F-001 (Critical), F-020 (High) and F-019 (Medium) remain release-blocking.
+- Reports: docs/RELEASE_AUDIT_2026-12-09.md, docs/execution/PHASE_7_REPORT_FA.md, docs/STABLE_RELEASE_CHECKLIST.md, docs/evidence/phase7-release-2026-12-09/.
+
 ## Phase 6 — Enterprise security and identity (2026-12-09): GATE C NOT PASSED
 
 - S6.5 explicit shadowing consent implemented: observer receives no ready/status/frame before owner approve; deny/timeout closes 4008; 12 integration tests; docs/SESSION_SHADOWING_CONSENT.md.
@@ -12,7 +21,7 @@
 - S5.1 audio: browser input/output device selection, real HTTPS microphone (35 chunks, RMS 137 ambient; fake tone 27 chunks/RMS 5,792) and HTTP/HTTPS host-audio playback, device-change/track-ended recovery; 15 unit + 3 integration tests. Microphone is still a host monitor, not an app virtual device.
 - S5.7 branding/custom domain/role editor: 3 integration tests; backend permission enforcement, audit without values, custom role CRUD/inheritance, system-role immutability; custom domain via PUBLIC_ORIGIN/TLS proxy.
 - S5.2 print-to-PDF re-verified (6,738-byte PDF); app print dialog/virtual driver BLOCKED. S5.3 webcam BLOCKED (no camera). S5.4 drive redirection BLOCKED. S5.5 coturn REST credentials + deployment doc, real TURN/WAN BLOCKED. S5.6 code/tests pass, real multi-display BLOCKED (one monitor).
-- Matrix: 129 rows, 20 VERIFIED / 48 TESTED / 26 IMPLEMENTED / 23 IN_PROGRESS / 10 BLOCKED / 1 DISCOVERED / 1 N/A = 52.7% evidence coverage, not parity.
+- Matrix: 129 rows, 20 VERIFIED / 48 TESTED / 25 IMPLEMENTED / 24 IN_PROGRESS / 10 BLOCKED / 1 DISCOVERED / 1 N/A = 52.7% evidence coverage, not parity.
 - Reports: `docs/execution/PHASE_5_REPORT_FA.md`, `docs/PHASE5_MEDIA_DEVICES.md`, `docs/HOST_MEDIA.md`, `docs/TURN_DEPLOYMENT.md`, `docs/evidence/phase5-media-2026-12-09/`.
 
 ## Phase 4 — Multi-user, HA and performance (2026-12-09): GATE NOT PASSED

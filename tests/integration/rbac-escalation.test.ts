@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestServer, createUserViaAdmin, type TestServer } from "../helpers/server.js";
 import { TestClient } from "../helpers/http.js";
@@ -73,6 +74,9 @@ describe("delegated administrator cannot escalate to super_admin", () => {
     });
     expect(createRole.status).toBe(403);
     expect((createRole.data as { error?: { code?: string } }).error?.code).toBe("ROLE_ESCALATION_DENIED");
+    const selfGroup = await delegated.patch(`/api/v1/admin/users/${delegatedId}`, { groupIds: [randomUUID()] });
+    expect(selfGroup.status).toBe(403);
+    expect((selfGroup.data as { error?: { code?: string } }).error?.code).toBe("SELF_GROUP_CHANGE_DENIED");
   });
 
   it("cannot reset, suspend, or unlock a higher-privileged super_admin", async () => {

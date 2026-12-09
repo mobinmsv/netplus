@@ -1,3 +1,5 @@
+> **Historical snapshot (2026-12-02).** Current internal security evidence: `docs/PHASE6_INTERNAL_SECURITY_REVIEW.md`, `docs/RELEASE_AUDIT_2026-12-09.md`, full suite 801/3 (after the final run) and 98 targeted identity/security tests. This is not an independent penetration test.
+
 # Security test report
 
 Date: 2026-12-02  

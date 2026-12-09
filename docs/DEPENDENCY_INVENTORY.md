@@ -1,6 +1,6 @@
 # Dependency inventory
 
-Refreshed 2026-12-07 from `scripts/release/generate-sbom.mjs --summary` after the LDAP directory and QR handoff dependencies were added. Runtime dependencies are declared in workspace `package.json` files; the lockfile is the reproducible source. Full CycloneDX 1.5 inventory: `docs/SBOM.json` (**181 production components**, lockfile SHA-256 `9ae6a6cc28895a54`). License distribution: `docs/THIRD_PARTY_LICENSES.md`. On 2026-12-07, `scripts/release/audit-prod.mjs` (equivalent to `pnpm audit --prod --audit-level high`) reported **0 advisories** across its **253 production dependency entries**, and the OSV scan of the SBOM reported **0 advisories** across **185 components**. CI enforces both on push, PR and a weekly schedule (`.github/workflows/supply-chain.yml`); these are point-in-time results, not a guarantee.
+**Current baseline (2026-12-09):** `docs/SBOM.json` has **193 production components** (lockfile SHA-256 `85fd480b32fe8ef6…`), `pnpm audit --prod` has **0 high / 0 critical / 1 moderate** across **261 production entries**, and the OSV scan has **0 high / 0 critical / 1 moderate** across **193 components**. CI is configured for audit/OSV/SBOM drift on push, PR and a weekly schedule (`.github/workflows/supply-chain.yml`), but a green scheduled GitHub run has **not** been observed in this session. The older 2026-12-07 figures below (181/253/185) are historical. These are point-in-time results, not a maintained CVE guarantee.
 
 ## Control plane (`apps/api`)
 
@@ -34,7 +34,7 @@ Zod 4.6.7; React 19.2/lucide-react for vendored VibeFarsi components. VibeFarsi 
 
 ## Desktop client (`apps/electron-client`)
 
-Electron 45.6.0 and electron-builder 26.0.12 (dev dependencies of the private workspace package). The sandboxed shell and its unsigned NSIS/portable EXEs are built from this workspace; the EXEs were rebuilt after the dependency upgrade (20:10), and the final final Phase 4 bundle includes them. Electron is not part of the API/web/host-agent runtime.
+Electron 45.6.0 and electron-builder 26.0.12 (dev dependencies of the private workspace package). The sandboxed shell and its unsigned NSIS/portable EXEs are built from this workspace; the EXEs are dated 2026-12-02 and are **stale vs current HEAD**; they are unsigned and must be rebuilt before any client release. Electron is not part of the API/web/host-agent runtime.
 
 ## Dev/test
 
@@ -43,12 +43,12 @@ Vitest 3.2.4, @playwright/test (Chrome channel), tsx 4.21.0, tsup 8.5.1, TypeScr
 ## Supply-chain notes
 
 - Lockfile committed (pnpm). Current lockfile SHA-256: `8dd01e37081cbe4c17bcf0b51c94f1f8747a723dc0d4808b66e3c761d0ed88d9`.
-- `node scripts/release/audit-prod.mjs` wraps `pnpm audit --prod --audit-level high --json`, fails on unapproved high/critical advisories and applies the versioned exception file. 2026-12-05 result: **0 advisories** across 253 production dependency entries.
-- `node scripts/release/osv-scan.mjs` scans the production SBOM against the free OSV API (`api.osv.dev`, no account or token) and applies the same exceptions. 2026-12-07 result: **0 advisories** across 185 production components.
+- `node scripts/release/audit-prod.mjs` wraps `pnpm audit --prod --audit-level high --json`, fails on unapproved high/critical advisories and applies the versioned exception file. 2026-12-09 result: **0 high/0 critical/1 moderate** across 261 production dependency entries.
+- `node scripts/release/osv-scan.mjs` scans the production SBOM against the free OSV API (`api.osv.dev`, no account or token) and applies the same exceptions. 2026-12-09 result: **0 high/0 critical/1 moderate** across 193 production components.
 - CI: `.github/workflows/supply-chain.yml` runs on push to `main`, pull requests, a weekly schedule and manual dispatch. It validates the exception file, runs both scans, regenerates the SBOM and fails if `docs/SBOM.json` is stale. Audit, OSV and SBOM-diff reports are uploaded as artifacts (90-day retention). No secrets are used.
 - Exceptions live in `scripts/release/audit-exceptions.json`. Each entry needs `package`, `advisoryIds`, `owner`, `reason`, `approvedOn` and a future `expires`; expired or malformed entries fail the validator and never suppress a finding. See `docs/SECURITY_FINDINGS.md`.
 - Regenerate the SBOM and the figures above only with `node scripts/release/generate-sbom.mjs --summary` after a dependency change; verify with `--check`. Do not hand-edit `docs/SBOM.json`.
-- `pnpm audit` reports its own count of production dependency entries (253); the SBOM/licence inventory contains 185 unique `name@version` production components. The two counts are not interchangeable.
+- `pnpm audit` reports its own count of production dependency entries (261); the SBOM/licence inventory contains 193 unique `name@version` production components. The two counts are not interchangeable.
 - `node-screenshots` and `sharp` ship platform-native optional packages; verify the exact Windows x64 binary in release SBOM.
 - `koffi` is used for Win32 FFI; review before packaging/signing.
 - Do not add a dependency without license review and an update to this inventory/SBOM.

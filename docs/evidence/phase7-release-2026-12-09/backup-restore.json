@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "generatedAtUtc": "2026-12-08T23:52:47.220Z",
+  "sourceDatabase": "netplus_demo",
+  "targetDatabase": "netplus_phase7_restore",
+  "encrypted": true,
+  "cipher": "GPG AES-256",
+  "dumpFile": "netplus_demo-20261209-032219.dump.gpg",
+  "dumpBytes": 85533,
+  "dumpSha256": "b221da6e6f3ab728b81bdeb234e26e08658e1b855377f4665659f7c50b488793",
+  "sourceCounts": {
+    "users": 3,
+    "applications": 9,
+    "audit_events": 455,
+    "schema_migrations": 21
+  },
+  "restoredCounts": {
+    "users": 3,
+    "applications": 9,
+    "audit_events": 455,
+    "schema_migrations": 21
+  },
+  "countsMatch": true,
+  "passphrasePersisted": false,
+  "scope": "Database-only drill; no off-host copy, scheduled job, full-host disaster recovery or multi-instance failover."
+}

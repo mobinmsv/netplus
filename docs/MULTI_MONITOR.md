@@ -40,7 +40,7 @@ Status: **implemented vertical slice, tested at unit/API/protocol level; real mo
 ## UI
 
 - Portal: launching a desktop application with more than one display opens a small dialog listing every reported display, marked primary, with resolution and position. Cancel returns to the portal.
-- Session page: desktop sessions show a monitor selector in the header; changing it sends `display.set` and reflects the agent's acknowledgment. The selector is hidden for application sessions and single-display hosts.
+- Session page: desktop sessions show a monitor selector in the header; changing it sends `display.set` and reflects the agent's acknowledgment. A refresh button re-reads the reported display list from the API. The selector is hidden for application sessions and single-display hosts. This manual refresh is not a hot-plug event and is untested on physical multi-display hardware.
 - Persian-first copy; remote pixels are never mirrored for RTL.
 
 ## Evidence
@@ -55,5 +55,5 @@ Status: **implemented vertical slice, tested at unit/API/protocol level; real mo
 - Monitor ids are HMONITOR values valid for the current agent process/session. A display changed while the agent stays connected is not reported until the agent reconnects; a stale id fails closed (`DISPLAY_MONITOR_NOT_FOUND`), it does not fall back.
 - Applications are still captured by window; choosing a monitor does not move an application window to that display.
 - No per-monitor quality/DPI scaling controls; capture is at the monitor's native pixel geometry.
-- No virtual desktop spanning all displays, no display hot-plug event, no display configuration changes from the portal.
+- No virtual desktop spanning all displays, no display hot-plug event, no display configuration changes from the portal. The manual refresh re-reads the last reported host list; it does not make the agent re-enumerate live topology.
 - Auto-routed desktop launches can select a different host between the display-list request and the launch; a stale monitor id then returns `400`, and the user must relaunch. Pinning the application to a host avoids this.

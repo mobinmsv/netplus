@@ -133,7 +133,7 @@ export type ServerToAgent =
    */
   | { type: "session.display"; sessionId: string; monitorId: number }
   /** Start/stop a host media helper. The gateway enforces the session policy. */
-  | { type: "session.media"; sessionId: string; channel: MediaChannel; action: "start" | "stop"; maxFps?: number }
+  | { type: "session.media"; sessionId: string; channel: MediaChannel; action: "start" | "stop"; maxFps?: number; device?: number }
   /** Browser microphone monitor: start/stop, then bounded PCM16 chunks. */
   | { type: "session.mic"; sessionId: string; action: "start" | "stop" }
   | { type: "session.mic.chunk"; sessionId: string; seq: number; sampleRate: number; channels: number; data: string }
@@ -348,7 +348,7 @@ export interface QualitySettings {
 export type ClientToServer =
   | { type: "input"; event: InputEvent }
   | { type: "quality"; quality: QualitySettings }
-  | { type: "media.start"; channel: MediaChannel; maxFps?: number }
+  | { type: "media.start"; channel: MediaChannel; maxFps?: number; device?: number }
   | { type: "media.stop"; channel: MediaChannel }
   | { type: "mic.start" }
   | { type: "mic.stop" }

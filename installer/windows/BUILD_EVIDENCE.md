@@ -1,3 +1,5 @@
+> **Historical build evidence (2026-12-02) and current delivery artifacts are mixed.** The files currently in `installer/windows` are unsigned and their actual SHA-256 hashes are in `SHA256SUMS` (Beta `75bf7e50…`, Server `2d1a279b…`, Host MSI `379d0096…`). The hashes below describe an older build and must not be used to verify the current delivery files. No clean-VM or production acceptance is claimed.
+
 # Installer Build Evidence (2026-12-03)
 
 This file records what was actually executed for the BUILD ONLY installers.
@@ -94,10 +96,10 @@ Get-AuthenticodeSignature installer\windows\NetPlus-Host-Agent-x64.msi
 
 | Artifact | Bytes | SHA-256 | Authenticode |
 |---|---:|---|---|
-| `NetPlus-Server-Setup-x64.exe` | 65,508,263 | `01b999da67c8c7d4546899722141ef6623431b2bf4aecfc2d27d64ff9e104521` | NotSigned |
-| `NetPlus-Host-Agent-x64.msi` | 53,237,518 | `56cf645ff410e8216771e19e23009199008e8f273eaf328929f57a19ade05886` | NotSigned |
+| `NetPlus-Server-Setup-x64.exe` (current delivery) | 65,555,862 | `2d1a279b75553de9d1de00e93cda4538f23c4e911e19f06f4b6960b59f496ea0` | NotSigned |
+| `NetPlus-Host-Agent-x64.msi` (current delivery) | 53,249,806 | `379d00961559394ff50bf8a5eb55f372a56180f9f22f571e71de312a8dba23db` | NotSigned |
 
-`sha256sum -c installer/windows/SHA256SUMS` passes for both new installers.
+`sha256sum -c installer/windows/SHA256SUMS` now passes for the three current installer files, but they are unsigned and mixed-build; passing checksums does not imply a release.
 `installer-manifest.json` also records the existing Electron installers with
 repository-relative paths and hashes. No services were created by this work
 (`Get-Service NetPlus*` returned nothing), and the temporary test installers and

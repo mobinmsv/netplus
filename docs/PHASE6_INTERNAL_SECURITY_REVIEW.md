@@ -37,7 +37,7 @@ Do not ship Stable/GA on this review.
 | Identity suites | **98 passed / 8 files** (OIDC mock 10, LDAP 48 unit/fake, trusted devices 24, posture 3, plus integration) | targeted Vitest run |
 | Shadowing consent suites | **12 passed** | `tests/integration/session-shadowing.test.ts` |
 | Audio/TURN/media suites | **26 passed** (audio 16, TURN 7, session media 3) | targeted Vitest run |
-| Full suite | **798 passed + 3 skipped / 98 files, 0 failed** (456.84 s) | `pnpm test` |
+| Full suite | **801 passed + 3 skipped / 99 files, 0 failed** (491.03 s) | `pnpm test` |
 
 The moderate advisory is **GHSA-6jcc-5g8w-32mx / CVE-2026-63402** in
 `i18next@25.10.10`, reached through `@cubone/react-file-manager@1.37.0`. The

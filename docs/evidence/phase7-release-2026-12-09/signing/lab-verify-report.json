@@ -1,0 +1,30 @@
+{
+    "schemaVersion":  1,
+    "generatedAtUtc":  "2026-12-08T23:21:54.5154295Z",
+    "mode":  "verify",
+    "signtoolPath":  "D:\\Desktop\\Codes\\Projects\\netplus\\.data\\code-signing\\tools\\microsoft.windows.sdk.buildtools\\10.0.26100.9457\\bin\\10.0.26100.0\\x64\\signtool.exe",
+    "signtoolVersion":  "10.0.26100.9457",
+    "timestampUrl":  null,
+    "allowUntrustedLab":  true,
+    "skipTimestamp":  false,
+    "files":  [
+                  {
+                      "file":  "D:\\Desktop\\Codes\\Projects\\netplus\\.data\\phase7-signing\\netplus-phase7-test-sign.exe",
+                      "sizeBytes":  30904,
+                      "sha256":  "5fde47876f00047f4ad9455d1f55c06c30d8213f166047619f9502c5af95e967",
+                      "getAuthenticodeStatus":  "UnknownError",
+                      "getAuthenticodeMessage":  "A certificate chain processed, but terminated in a root certificate which is not trusted by the trust provider",
+                      "trusted":  false,
+                      "status":  "SIGNED_UNTRUSTED_LAB",
+                      "signerSubject":  "CN=NetPlus Lab Code Signing (UNTRUSTED)",
+                      "signerThumbprint":  "2BD5C3521A77D94F854249C3638EBD0B9215075D",
+                      "signerNotBefore":  "2026-12-05T04:26:18.0000000Z",
+                      "signerNotAfter":  "2026-12-12T04:36:16.0000000Z",
+                      "timestamped":  true,
+                      "timestampSubject":  "CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1, O=\"DigiCert, Inc.\", C=US",
+                      "timestampUrl":  "http://timestamp.digicert.com",
+                      "signtoolExitCode":  1,
+                      "signtoolVerified":  false
+                  }
+              ]
+}

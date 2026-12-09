@@ -238,6 +238,9 @@ export async function registerAdminIdentityRoutes(
     }
     const previousPrivileges = await loadUserPrivileges(db, auth.user.orgId, params.id);
     if (body.groupIds) {
+      if (params.id === auth.user.id) {
+        throw forbidden("تغییر گروه‌های حساب خودتان مجاز نیست", "SELF_GROUP_CHANGE_DENIED");
+      }
       for (const groupId of body.groupIds) {
         const exists = await db.query("SELECT 1 FROM groups WHERE id=$1 AND org_id=$2", [groupId, auth.user.orgId]);
         if (!exists.rows[0]) throw badRequest("گروه انتخاب‌شده معتبر نیست");
@@ -538,7 +541,7 @@ export async function registerAdminIdentityRoutes(
 
   // ---------------- Roles ----------------
   app.get("/api/v1/admin/permissions", async (req, reply) => {
-    requireAuth(req);
+    requirePermission(req, "roles.write");
     return reply.send({ permissions: PERMISSIONS });
   });
 

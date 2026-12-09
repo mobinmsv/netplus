@@ -1,0 +1,87 @@
+# Release audit — NetPlus 0.1.0 RC (2026-12-09)
+
+**Verdict: NO-GO for Stable 1.0 / GA.** This is an **unsigned release
+candidate**, not a stable release. No GA tag is created.
+
+## 1. Release identity
+
+- Source commit at audit start: `ce41423` plus the Phase 7 release-candidate
+  changes (the bundle manifest records the exact build commit).
+- Product version: `0.1.0` (pre-release candidate).
+- Channel: internal / evaluation only.
+- Signing: **UNSIGNED** for all delivery Windows binaries.
+
+## 2. Stable 1.0 criteria
+
+| # | Criterion | Result | Evidence |
+|---:|---|---|---|
+| 1 | Reproducible production builds | PARTIAL | `pnpm build` + `scripts/release/build-release.ps1`; unsigned; build script refuses to invent results |
+| 2 | Green mandatory CI | PARTIAL | Local suite green; no hosted CI run observed (no remote configured) |
+| 3 | No unresolved release-blocking defects | **FAIL** | F-001 Critical, F-020 High, F-019 Medium open; see `docs/SECURITY_FINDINGS.md` |
+| 4 | Verified security-critical functionality | PARTIAL | Auth/RBAC/CSRF/WS/shadowing consent tested; F-001/F-020 remain |
+| 5 | Reliable Windows installation/lifecycle | **FAIL** | No clean-VM install/upgrade/rollback; delivery MSI stale/unsigned |
+| 6 | Tested session management | PARTIAL | Real host session, broker, reconnect; no licensed multi-user/RDS |
+| 7 | Verified remote desktop transport | PARTIAL | JPEG/H.264 WS verified; RDP and WAN WebRTC/TURN blocked |
+| 8 | Documented/tested operational recovery | PARTIAL | Encrypted DB backup/restore drill PASS; off-host/scheduled/full-host DR absent |
+| 9 | Release artifacts with checksums | PARTIAL | RC bundle checksums/SBOM; signing missing |
+| 10 | SBOM and dependency/licence inventory | PARTIAL | 193 components; 0 high/0 critical/1 moderate; no maintained CVE programme/pentest |
+| 11 | Production signing | **FAIL/BLOCKED** | No CA certificate/HSM; lab self-signed test only |
+| 12 | Complete release documentation | PARTIAL | Runbooks/guides exist; historical snapshots and external prerequisites still need review |
+| 13 | Explicit known limitations | PASS | `docs/KNOWN_LIMITATIONS.md`, matrix and gate reports |
+| 14 | Independent release audit | **OUTSTANDING** | Fresh-context internal reviews only; no external firm/pentest |
+
+## 3. Executed evidence
+
+| Check | Result |
+|---|---|
+| Full unit/integration | **801 passed + 3 skipped / 99 files, 0 failed** (491.03 s) |
+| Typecheck / production build | PASS (API, host-agent, web, WGC helper) |
+| Browser E2E (generic) | **20 passed + 4 skipped**, 0 failed |
+| Trusted-browser key E2E (dedicated) | **1 passed** |
+| Health load (30 s, 20 workers) | 19,456 requests, 0 errors, p95 64.1 ms, 647.5 req/s |
+| Health soak (120 s, 10 workers) | 59,594 requests, 0 errors, p95 46.8 ms, 496.6 req/s |
+| Encrypted DB backup + restore | PASS; 3 users / 9 applications / 455 audit / 21 migrations both sides; GPG AES-256 |
+| Signing pipeline (lab) | EXE signed + DigiCert RFC3161 timestamp; `SIGNED_UNTRUSTED_LAB`, `trusted=False`; delivery artifacts `NotSigned` |
+| Dependency audit | 0 high / 0 critical / 1 moderate across 261 production entries |
+| OSV scan | 0 high / 0 critical / 1 moderate across 193 SBOM components |
+| SBOM freshness | PASS, 193 components, lock `85fd480b…` |
+
+The health load/soak is a **control-plane endpoint only**; it is not a
+multi-user session, RDS or WAN benchmark.
+
+## 4. Release blockers
+
+1. **F-001 (Critical):** no OS-level isolation; app-only capture is not a
+   boundary.
+2. **F-020 / F6-01 (High):** `reauth_at` is set at login, not by a fresh
+   step-up; durable credential minting is not MFA-gated.
+3. **F-019 (Medium):** admin reset/suspend revocation is not fully atomic.
+4. **Production code signing:** no CA certificate/HSM; all delivery Windows
+   binaries are `NotSigned`.
+5. **Clean-VM installer/updater lifecycle:** install/upgrade/repair/uninstall/
+   rollback not accepted; delivery MSI is stale/unsigned; updater apply is not
+   wired to the real MSI/service.
+6. **Independent pentest:** outstanding.
+7. **Real AD/Entra/SAML:** absent; generic OIDC/LDAP mock/fake only, no group
+   synchronization/SCIM/real offboarding.
+8. **Licensed multi-user RDS/CAL and session load/soak:** absent.
+9. **RDP / WAN WebRTC / TURN:** blocked; no real TURN/TLS/WAN or guacd/RDS.
+10. **Drive redirection, virtual printer driver, real webcam/app-level media,
+    physical multi-display:** blocked/default-off.
+11. **Moderate dependency advisory:** `i18next` CVE-2026-63402 via
+    `@cubone/react-file-manager`; precondition not used by NetPlus, but upgrade/
+    replace before GA.
+12. **Hosted CI/scheduled supply-chain run:** not observed; no Git remote.
+
+## 5. What is supportable
+
+An internal/evaluation **unsigned RC** with the documented test, security,
+compatibility and recovery evidence is supportable. It must not be described as
+Stable, GA, signed, enterprise-ready, multi-user-capable, RDP-equivalent or
+TSplus-parity. No GA tag is created.
+
+## 6. Exit decision
+
+**NO-GO.** Re-run this audit after closing the blockers, obtaining a CA
+certificate/HSM, a clean Windows VM lifecycle matrix, a licensed RDS load/soak
+and an independent pentest. Only then can a signed GA decision be considered.

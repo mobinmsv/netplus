@@ -1111,12 +1111,20 @@ export async function registerGateway(
               const maxFps = typeof message.maxFps === "number" && Number.isFinite(message.maxFps)
                 ? Math.max(1, Math.min(15, Math.round(message.maxFps)))
                 : undefined;
+              const device = message.channel === "webcam" &&
+                typeof message.device === "number" &&
+                Number.isInteger(message.device) &&
+                message.device >= 0 &&
+                message.device <= 9
+                ? message.device
+                : undefined;
               const sent = hub.sendToAgent(session.host_id, {
                 type: "session.media",
                 sessionId: session.id,
                 channel: message.channel,
                 action: "start",
                 ...(maxFps !== undefined ? { maxFps } : {}),
+                ...(device !== undefined ? { device } : {}),
               });
               if (!sent) {
                 sendJson(socket, { type: "error", code: "HOST_OFFLINE", message: "میزبان این نشست آفلاین است" } satisfies ServerToClient);

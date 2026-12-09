@@ -1,5 +1,5 @@
 
-> **Historical snapshot (2026-12-07 Phase 7):** the current authoritative test/matrix numbers are in `AGENTS.md` (726 passed + 2 skipped) and `docs/FEATURE_MATRIX.md` (129 rows, 20 VERIFIED / 47 TESTED / 27 IMPLEMENTED / 21 IN_PROGRESS / 12 BLOCKED / 1 DISCOVERED / 1 N/A). This document is retained for the date it describes and is not a current release claim.
+> **Current authoritative numbers (2026-12-09):** 801 passed + 3 skipped / 99 files; 129 matrix rows: 20 VERIFIED / 48 TESTED / 25 IMPLEMENTED / 24 IN_PROGRESS / 10 BLOCKED / 1 DISCOVERED / 1 N/A (52.7% evidence coverage, not parity). The body below is the 2026-12-03 snapshot and is not a current release claim.
 # Parity report
 
 Date: 2026-12-03  

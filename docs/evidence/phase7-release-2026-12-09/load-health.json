@@ -1,0 +1,21 @@
+{
+  "target": "http://127.0.0.1:8080/health",
+  "durationSeconds": 30.05,
+  "concurrency": 20,
+  "timeoutMs": 5000,
+  "requests": 19456,
+  "errors": 0,
+  "non2xx": 0,
+  "rps": 647.52,
+  "p50Ms": 25.447800000001735,
+  "p95Ms": 64.09020000000055,
+  "p99Ms": 99.31209999999919,
+  "maxMs": 778.6919,
+  "host": {
+    "platform": "win32",
+    "release": "10.0.22000",
+    "arch": "x64",
+    "cpu": "Intel(R) Core(TM) i5-3360M CPU @ 2.80GHz"
+  },
+  "note": "Control-plane HTTP endpoint only. Not a multi-user/session/RDS benchmark and not a WAN measurement."
+}

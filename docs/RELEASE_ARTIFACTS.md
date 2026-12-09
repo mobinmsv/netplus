@@ -19,7 +19,7 @@
 | Signing | **UNSIGNED** |
 | Checksums | 42/42 entries OK, `sha256sum -c` exit 0 |
 
-Only this bundle and `NetPlus-Docker-Deployment.zip` remain under `release/`; stale earlier bundles were removed. `release/` is Git-ignored. This is a local artifact, not a published release.
+**The `release/` directory contains multiple historical bundles, not only this Phase 4 bundle.** The 2026-12-09 candidate is the current one; older bundles are historical. `release/` is Git-ignored. `installer/windows/SHA256SUMS` and `installer-manifest.json` are stale and must not be used to verify the current EXE. This is a local artifact, not a published release.
 
 ## 2. Provenance
 

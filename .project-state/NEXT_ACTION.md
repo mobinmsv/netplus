@@ -1,3 +1,11 @@
+## Next executable — release blockers (2026-12-09)
+
+- Do not tag/GA. Publish only the unsigned RC if the owner accepts an internal evaluation artifact.
+- Close F-020 (real step-up + UI + federated test), F-001 (isolation) and F-019 (atomic revocation).
+- Obtain a CA certificate/HSM and sign all Windows artifacts; run clean-VM install/upgrade/rollback and updater apply/rollback.
+- Run licensed RDS load/soak and an independent pentest; test real Entra/AD; upgrade the i18next moderate.
+- Re-run docs/traceability and the GA audit only after every release-blocking item is closed.
+
 ## Next executable — Gate C (2026-12-09)
 
 - Gate C is NOT PASSED. Do not claim enterprise identity, EDR/firewall enforcement, step-up completeness or GA.
