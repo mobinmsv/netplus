@@ -205,3 +205,18 @@ Do not treat the installer/authorization matrix as production-ready.
   (git-ignored).
 - Honest gaps: evaluation OS + RDS grace, no CALs, single standalone host, two
   users, no per-user app isolation -> lab TESTED, not VERIFIED.
+
+## 2026-12-10 - one-click host pairing (operator request)
+
+- Replaced token entry in the per-session Start Menu launcher with an
+  agent-initiated pairing request: `--pair` archives the old config, opens
+  `/admin/host-pairings/<id>` and polls for approval.
+- Approval needs `hosts.enroll` plus fresh step-up; same-hostname re-pair
+  replaces the host row in place (stable hostId, new public key).
+- Verified by integration test 3/3 and one real installed-launcher run against
+  the demo API (`agentsOnline=1`). Evidence:
+  `research/competitive/evidence/host-pairing-2026-12-10.log`.
+- The installed artifact lacked `scripts/start-host-agent.ps1` (the Start Menu
+  target); it was copied from the repo for this host. Future installer builds
+  include the current source.
+- Not verified: clean-VM upgrade, HTTPS/Caddy pairing origin, UI-driven step-up.
