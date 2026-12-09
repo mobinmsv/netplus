@@ -42,6 +42,8 @@ export interface GuacdConnectOptions {
   readonly connectTimeoutMs?: number;
   readonly maxInstructionBytes?: number;
   readonly maxSocketBufferBytes?: number;
+  /** Security arguments the RDP plugin must advertise (e.g. cert-fingerprints). */
+  readonly requiredArgumentNames?: readonly string[];
 }
 
 export interface GuacdConnection {
@@ -409,6 +411,15 @@ export function connectToGuacd(
         throw new RdpGatewayError(
           "rdp_guacd_protocol_error",
           "guacd did not start with an args instruction",
+        );
+      }
+      const missing = (options.requiredArgumentNames ?? []).filter(
+        (name) => !argsInstruction.args.includes(name),
+      );
+      if (missing.length > 0) {
+        throw new RdpGatewayError(
+          "rdp_guacd_capability_missing",
+          `guacd RDP plugin does not advertise: ${missing.join(", ")}; deploy a certificate-pinning-capable guacd (1.6.x)`,
         );
       }
       const values = buildConnectValues(

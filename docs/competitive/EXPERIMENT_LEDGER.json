@@ -1,0 +1,170 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-09T13:20:00+03:30",
+  "baselineCommit": "243f54e73d5425453ba6027f277f8a5c2b057897",
+  "experiments": [
+    {
+      "id": "E-001",
+      "title": "Live guacd RDP plugin contract",
+      "state": "REJECTED",
+      "hypothesis": "A real guacd 1.3.0 RDP plugin on this host advertises hostname/security/cert-fingerprints and supports printing/audio/microphone/drive, so the gateway is talking to a real protocol implementation rather than a fake.",
+      "baseline": "Fake-guacd protocol tests only; no live plugin probe in the current cycle.",
+      "change": "Start guacd from WSL Ubuntu on 127.0.0.1:4822 and run the opt-in live probe.",
+      "environment": "Windows 11 host + WSL2 Ubuntu + guacd 1.3.0; no RDP target yet.",
+      "measurement": "probeGuacdRdpArguments result: argument names, supports flags, version.",
+      "expected": "argumentNames contain hostname/security/cert-fingerprints; supports match the gateway contract.",
+      "actual": "guacd 1.3.0 advertises 76 RDP args but not cert-fingerprints/cert-tofu; certificate pinning cannot be satisfied; live probe fails at the cert-fingerprints assertion.",
+      "decision": "Rejected for guacd 1.3.0; the gateway now fails fast with rdp_guacd_capability_missing. Require guacd 1.6.x for the RDP product path.",
+      "evidence": [
+        "research/competitive/evidence/E-001/README.md",
+        "research/competitive/evidence/E-001/live-probe.log",
+        "research/competitive/evidence/E-001/probe-args.json"
+      ]
+    },
+    {
+      "id": "E-002",
+      "title": "H.264 input-to-display latency breakdown",
+      "state": "NOT_STARTED",
+      "hypothesis": "The 448.9 ms H.264 P50 is dominated by one pipeline stage (capture, ffmpeg input, encoder, WebSocket, browser decode, canvas), not by the codec itself.",
+      "baseline": "H.264/WebCodecs P50 448.9 ms / P95 595.9 ms; JPEG P50 106.6 / P95 136.6 ms (2026-12-09 sample).",
+      "change": "Instrument timestamps at capture, encoder output, gateway forward, browser decode and canvas paint.",
+      "environment": "Same host, same Character Map/marker workload, HTTPS for WebCodecs.",
+      "measurement": "Per-stage deltas over 20+ samples; median/P95; repeat 3 times.",
+      "expected": "One stage accounts for the majority; a targeted fix brings H.264 P50 below 150 ms.",
+      "actual": null,
+      "decision": null,
+      "evidence": []
+    },
+    {
+      "id": "E-003",
+      "title": "Content-aware JPEG quality",
+      "state": "NOT_STARTED",
+      "hypothesis": "Lowering quality on static/text-heavy regions and keeping it on motion reduces bandwidth by at least 25% with no visible regression.",
+      "baseline": "JPEG ~210 KB/s on the Character Map sweep.",
+      "change": "Region/content heuristic plus per-frame quality selection.",
+      "environment": "Local session; SSIM/visual check plus bytes.",
+      "measurement": "Bytes, encode time, SSIM or visual review.",
+      "expected": "≥25% fewer bytes at equal perceived quality.",
+      "actual": null,
+      "decision": null,
+      "evidence": []
+    },
+    {
+      "id": "E-004",
+      "title": "Private desktop for AppContainer",
+      "state": "NOT_STARTED",
+      "hypothesis": "A private desktop created with the AppContainer SID closes the interactive-desktop gap without breaking window capture.",
+      "baseline": "AppContainer probe 5/5; OpenInputDesktop still allowed; no private desktop.",
+      "change": "Create a desktop with the package SID and launch with lpDesktop; verify capture and input.",
+      "environment": "Windows 11 host, opt-in Windows tests.",
+      "measurement": "Desktop creation/attach, capture success, cross-desktop access denials, app compatibility.",
+      "expected": "App runs on its private desktop; host captures it; other desktops inaccessible.",
+      "actual": null,
+      "decision": null,
+      "evidence": []
+    },
+    {
+      "id": "E-005",
+      "title": "Backpressure-aware frame dropping",
+      "state": "NOT_STARTED",
+      "hypothesis": "Dropping stale frames earlier under client backpressure lowers P95 without reducing perceived FPS.",
+      "baseline": "Gateway drops above 512 KiB buffered; browser keeps only the latest pending frame.",
+      "change": "Tune thresholds and add per-stage counters.",
+      "environment": "Local session with artificial client delay.",
+      "measurement": "P50/P95 latency, dropped frames, FPS.",
+      "expected": "P95 improves under load.",
+      "actual": null,
+      "decision": null,
+      "evidence": []
+    },
+    {
+      "id": "E-006",
+      "title": "Session setup time breakdown",
+      "state": "NOT_STARTED",
+      "hypothesis": "Ticket + WS + first-frame setup contains removable waits.",
+      "baseline": "No product-level connection-time metric.",
+      "change": "Timestamp launch request, ticket, WS open, ready, first frame.",
+      "environment": "Local API + fake/real agent.",
+      "measurement": "Setup stage deltas over 20 runs.",
+      "expected": "≥20% reduction after removing waits.",
+      "actual": null,
+      "decision": null,
+      "evidence": []
+    },
+    {
+      "id": "E-007",
+      "title": "File-transfer throughput",
+      "state": "NOT_STARTED",
+      "hypothesis": "Chunk sizing/parallelism improves LAN throughput by at least 1.5×.",
+      "baseline": "Integration tests verify correctness, not throughput.",
+      "change": "Benchmark 256 KiB–4 MiB chunks, sequential vs pipelined.",
+      "environment": "Local API + fake agent, loopback.",
+      "measurement": "MiB/s, CPU, integrity hash.",
+      "expected": "≥1.5× on loopback without integrity loss.",
+      "actual": null,
+      "decision": null,
+      "evidence": []
+    },
+    {
+      "id": "E-008",
+      "title": "API/agent memory profile",
+      "state": "NOT_STARTED",
+      "hypothesis": "RSS under multiple concurrent sessions can be reduced by at least 10% with pooling/tuning.",
+      "baseline": "No controlled RSS profile.",
+      "change": "Profile idle, 1 session, 5 fake sessions; identify buffers.",
+      "environment": "Local API + fake agents.",
+      "measurement": "RSS/heap before/after, GC.",
+      "expected": "≥10% reduction or no actionable hotspot.",
+      "actual": null,
+      "decision": null,
+      "evidence": []
+    },
+    {
+      "id": "E-009",
+      "title": "Dirty-rectangle/ROI encoding",
+      "state": "NOT_STARTED",
+      "hypothesis": "Encoding only changed regions reduces static-screen bytes by at least 30%.",
+      "baseline": "Full-frame JPEG/H.264.",
+      "change": "Capture diff, ROI encode, browser compositing.",
+      "environment": "Local session.",
+      "measurement": "Bytes, latency, visual correctness.",
+      "expected": "≥30% fewer bytes on static UI.",
+      "actual": null,
+      "decision": null,
+      "evidence": []
+    },
+    {
+      "id": "E-010",
+      "title": "TSplus baseline harness",
+      "state": "BLOCKED",
+      "hypothesis": "A same-host TSplus trial produces comparable latency/bandwidth/CPU numbers.",
+      "baseline": "No TSplus runtime baseline.",
+      "change": "Install TSplus trial in an isolated VM and run the same workloads.",
+      "environment": "Needs a second VM/RAM or a larger host.",
+      "measurement": "Same metrics as the NetPlus harness.",
+      "expected": "A valid baseline for the superiority gate.",
+      "actual": null,
+      "decision": null,
+      "evidence": [
+        "docs/REFERENCE_LAB.md"
+      ]
+    },
+    {
+      "id": "E-011",
+      "title": "Fail-fast guacd capability check",
+      "state": "VERIFIED",
+      "hypothesis": "The gateway should reject a guacd that cannot advertise the certificate-pinning argument before sending RDP parameters, with a clear error code.",
+      "baseline": "The gateway sent cert-fingerprints unconditionally; a guacd 1.3.0 target failed later with a generic RDP/TLS error.",
+      "change": "Add requiredArgumentNames to connectToGuacd and pass cert-fingerprints/cert-tofu from the target certificate mode.",
+      "environment": "Fake guacd unit test + live guacd 1.3.0 on WSL port 4823.",
+      "measurement": "Error code from a live connect, and the transport test suite.",
+      "expected": "rdp_guacd_capability_missing before any RDP parameter is sent.",
+      "actual": "Live guacd 1.3.0 returned rdp_guacd_capability_missing; 8/8 guacd handshake tests and 48/48 transport tests pass; API typecheck green.",
+      "decision": "Keep. The RDP product path remains BLOCKED until a certificate-pinning-capable guacd (1.6.x) is available.",
+      "evidence": [
+        "research/competitive/evidence/E-001/fail-fast.log",
+        "tests/transport/rdp-gateway-guacd.test.ts"
+      ]
+    }
+  ]
+}

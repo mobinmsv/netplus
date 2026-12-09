@@ -202,6 +202,8 @@ export async function openRdpGateway(
       ...(input.config.timezone ? { timezone: input.config.timezone } : {}),
       maxInstructionBytes: input.config.maxInstructionBytes,
       connectTimeoutMs: 10_000,
+      requiredArgumentNames:
+        input.target.certificateMode === "pinned" ? ["cert-fingerprints"] : ["cert-tofu"],
     });
   } catch (error) {
     release();

@@ -106,6 +106,15 @@ afterEach(async () => {
 });
 
 describe("guacd RDP handshake", () => {
+  it("fails fast when the plugin lacks a required security argument", async () => {
+    current = await startFakeGuacd({
+      argNames: GUACD_160_RDP_ARG_NAMES.filter((name) => name !== "cert-fingerprints"),
+    });
+    await expect(
+      connect(current, { requiredArgumentNames: ["cert-fingerprints"] }),
+    ).rejects.toMatchObject({ code: "rdp_guacd_capability_missing" });
+  });
+
   it("selects only the RDP protocol and completes args -> connect -> ready", async () => {
     current = await startFakeGuacd({
       afterReady: [{ opcode: "sync", args: ["123", "1"] }],

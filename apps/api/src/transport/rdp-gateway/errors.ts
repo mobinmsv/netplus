@@ -19,6 +19,7 @@ export type RdpGatewayErrorCode =
   | "rdp_guacd_unavailable"
   | "rdp_guacd_timeout"
   | "rdp_guacd_protocol_error"
+  | "rdp_guacd_capability_missing"
   | "rdp_protocol_error"
   | "rdp_connect_failed"
   | "rdp_printing_unavailable"

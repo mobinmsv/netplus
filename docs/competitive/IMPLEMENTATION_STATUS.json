@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-09T12:45:00+03:30",
+  "baselineCommit": "243f54e73d5425453ba6027f277f8a5c2b057897",
+  "releaseCandidate": "netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09",
+  "capabilities": [
+    {
+      "id": "TR-003",
+      "area": "RDP transport",
+      "status": "IN_PROGRESS",
+      "evidence": "Fake-guacd gateway/ticket/protocol tests; live guacd 1.3.0 probe rejected (no cert-fingerprints); fail-fast check E-011 verified",
+      "blocker": "guacd 1.6.x with cert pinning + authorized RDP target"
+    },
+    {
+      "id": "REF-005",
+      "area": "Printer redirection",
+      "status": "BLOCKED",
+      "evidence": "Local print-to-PDF slice only",
+      "blocker": "virtual printer driver/PDF path acceptance"
+    },
+    {
+      "id": "REF-007",
+      "area": "Drive redirection",
+      "status": "IN_PROGRESS",
+      "evidence": "Server-mediated file transfer and shared folders",
+      "blocker": "client-side filesystem bridge"
+    },
+    {
+      "id": "AUTH-009",
+      "area": "Enterprise identity",
+      "status": "IN_PROGRESS",
+      "evidence": "Mock OIDC/LDAP; real AD/Entra/SAML absent",
+      "blocker": "test tenant/domain"
+    },
+    {
+      "id": "ENF-009",
+      "area": "Multi-user RDS/CAL",
+      "status": "BLOCKED",
+      "evidence": "No licensed multi-user load",
+      "blocker": "RDS/CAL host"
+    },
+    {
+      "id": "HOST-010",
+      "area": "Signed installers",
+      "status": "BLOCKED",
+      "evidence": "All four Windows binaries NotSigned",
+      "blocker": "CA-issued certificate/HSM"
+    },
+    {
+      "id": "F-001",
+      "area": "OS isolation",
+      "status": "IN_PROGRESS",
+      "evidence": "AppContainer probe 5/5 on 2026-12-09; no private desktop/session worker",
+      "blocker": "private desktop + HOST-009 worker"
+    },
+    {
+      "id": "OPS-006",
+      "area": "HA/farm",
+      "status": "IN_PROGRESS",
+      "evidence": "Sticky-session/failover tests; no multi-server HA",
+      "blocker": "second instance/lab"
+    },
+    {
+      "id": "UI-011",
+      "area": "Accessibility",
+      "status": "IN_PROGRESS",
+      "evidence": "axe 15 routes + session/mobile; no physical screen reader",
+      "blocker": "reviewer/hardware"
+    },
+    {
+      "id": "SEC-013",
+      "area": "Supply chain",
+      "status": "IN_PROGRESS",
+      "evidence": "SBOM 192, audit/OSV 0, local gates; no hosted CI run",
+      "blocker": "Git remote/scheduled CI"
+    },
+    {
+      "id": "REF-004",
+      "area": "TSplus baseline",
+      "status": "BLOCKED",
+      "evidence": "No authorized runtime comparison",
+      "blocker": "second VM/RAM"
+    },
+    {
+      "id": "REF-019",
+      "area": "Independent parity audit",
+      "status": "BLOCKED",
+      "evidence": "Internal reviews only",
+      "blocker": "independent auditor/pentest"
+    }
+  ]
+}
