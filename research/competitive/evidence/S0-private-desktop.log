@@ -1,0 +1,14 @@
+
+[1m[46m RUN [49m[22m [36mv3.2.4 [39m[90mD:/Desktop/Codes/Projects/netplus[39m
+
+[90mstdout[2m | tests/windows/private-desktop-capture.test.ts[2m > [22m[2mprivate desktop capture probe (opt-in)[2m > [22m[2mcaptures a window created on a non-input private desktop
+[22m[39mprivate-desktop-probe {"desktopName":"NetPlus-5a6778148edc","printWindowOk":true,"printWindowNonBlack":18854,"screenNonBlack":0,"openInputDesktop":true}
+
+ [32m✓[39m tests/windows/private-desktop-capture.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 2096[2mms[22m[39m
+   [33m[2m✓[22m[39m private desktop capture probe (opt-in)[2m > [22mcaptures a window created on a non-input private desktop [33m 2085[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m   Start at [22m 20:35:26
+[2m   Duration [22m 5.24s[2m (transform 714ms, setup 0ms, collect 1.46s, tests 2.10s, environment 1ms, prepare 1.11s)[22m
+

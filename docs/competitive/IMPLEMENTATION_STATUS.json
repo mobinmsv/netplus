@@ -50,8 +50,8 @@
       "id": "F-001",
       "area": "OS isolation",
       "status": "IN_PROGRESS",
-      "evidence": "AppContainer probe 5/5 on 2026-12-09; no private desktop/session worker",
-      "blocker": "private desktop + HOST-009 worker"
+      "evidence": "AppContainer probe 5/5; S0 private-desktop probe: PrintWindow captured a window on a non-input desktop (18,854 non-black samples), screen BitBlt returned 0, OpenInputDesktop handle still opens. Input posting untested.",
+      "blocker": "Private-desktop input posting, WGC/GPU capture, service/worker and multi-user tests remain; OpenInputDesktop residual."
     },
     {
       "id": "OPS-006",
