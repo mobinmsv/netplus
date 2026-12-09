@@ -76,3 +76,36 @@ encoder output inside the agent (WGC vs composited capture, capture FPS,
 
 The WGC-disabled test was inconclusive: the agent did not stay connected with
 the invalid helper path, so no comparison was recorded.
+
+## Cycle 02 instrumentation (2026-12-09)
+
+`NETPLUS_FRAME_TRACE=1` now emits JSON lines at capture start, capture end,
+encoder push, encoder output and send. `summarize-trace.mjs` reports the stages.
+
+| Stage (H.264, WGC, default path) | P50 | P95 |
+|---|---:|---:|
+| input (agent receive) → capture start | 81.2 ms | 220.3 ms |
+| capture (WGC) | 6.5 ms | 136.8 ms |
+| capture end → encoder push | **0.2 ms** | 13.4 ms |
+| encoder push → output | **5.6 ms** | 635.7 ms |
+| output → send | 0.4 ms | 1.3 ms |
+| agent total (capture start → send) | **24.3 ms** | 696.4 ms |
+| end-to-end input→canvas | 397.1 ms | 534.5 ms |
+
+Root cause of the earlier 200–600 ms stalls: `availableH264Encoders()` ran
+`ffmpeg -encoders` synchronously on every encoder creation/resize. After caching
+the capability probes, capture→push fell from ~234 ms to 0.2 ms and end-to-end
+P95 fell from 897/1291 ms to 534.5 ms (failures 6→3). The remaining ~300 ms is
+before `captureStart` (input/capture scheduling or WGC frame acquisition), not
+in capture, encode, socket or browser.
+
+Limits:
+- `inputToCaptureMs` is the time from the last agent input, not a paired
+  keydown-to-frame measurement; it can be 0–350 ms depending on the F9 cadence.
+- WGC-off (composited-screen) flapped between capture sources and was unstable;
+  it was not adopted.
+- A continuous-motion workload is needed to measure input→capture without the
+  F9 quantization.
+
+Encoder after removing `threads=1` (keeping sliced threads/zero lookahead):
+first access unit 147.9 ms, 17 units, no failures.

@@ -23,6 +23,7 @@ import {
 } from "@netplus/shared";
 import type { AgentConfig } from "./config.js";
 import { signHandshake } from "./config.js";
+import { frameTraceEnabled, writeFrameTrace, type FrameTrace } from "./frame-trace.js";
 import { verifyCompactToken } from "./token.js";
 import {
   capture,
@@ -173,6 +174,10 @@ interface RunningSession {
   lastH264PushAt: number;
   /** Format of the last screen frame actually sent. */
   codec: "jpeg" | "webp" | "h264";
+  /** Opt-in frame trace sequence and H.264 output queue. */
+  traceSeq: number;
+  h264Traces: FrameTrace[];
+  lastInputPerf: number;
 }
 
 function safeWindowSize(
@@ -380,6 +385,7 @@ export class HostAgent {
     channel: "screen" | "webcam" = "screen",
     format: "jpeg" | "webp" | "h264" = "jpeg",
     key = false,
+    trace: FrameTrace | null = null,
   ): void {
     if (this.ws?.readyState !== WebSocket.OPEN) return;
     if (this.ws.bufferedAmount > MAX_BUFFERED) return;
@@ -400,6 +406,11 @@ export class HostAgent {
     );
     try {
       this.ws.send(Buffer.from(data), { binary: true });
+      if (trace) {
+        trace.sendAt = performance.now();
+        trace.bytes = payload.length;
+        writeFrameTrace(trace);
+      }
       if (channel === "screen") {
         session.frames++;
         session.bytes += payload.length;
@@ -1226,6 +1237,9 @@ export class HostAgent {
         h264LastJpeg: null,
         lastH264PushAt: 0,
         codec: "jpeg",
+        traceSeq: 0,
+        h264Traces: [],
+        lastInputPerf: 0,
       };
       this.sessions.set(sessionId, session);
       process?.onExit((code) => {
@@ -1256,7 +1270,7 @@ export class HostAgent {
       this.startCapture(session);
       this.startCursor(session);
       this.startWindowState(session);
-      this.startWgc(session);
+      if (globalThis.process.env.NETPLUS_DISABLE_WGC !== "1") this.startWgc(session);
     } catch (error) {
       const reason = error instanceof IsolationError ? error.code : (error as Error).message.slice(0, 300);
       this.failSession(sessionId, reason);
@@ -1315,9 +1329,28 @@ export class HostAgent {
     const loop = async () => {
       if (session.stopped || this.sessions.get(session.id) !== session) return;
       const started = performance.now();
+      const trace: FrameTrace | null = frameTraceEnabled()
+        ? {
+            id: `${session.id}:${++session.traceSeq}`,
+            sessionId: session.id,
+            format: session.quality.preferredFormat,
+            source: session.captureSource,
+            captureStart: started,
+            loopStart: started,
+          }
+        : null;
       try {
         if (session.target.kind === "window") {
+          if (trace) trace.refreshStart = performance.now();
           session.target = refreshWindow(session.target);
+          if (trace) {
+            trace.refreshEnd = performance.now();
+            trace.captureStart = trace.refreshEnd;
+            trace.inputToCaptureMs =
+              session.lastInputPerf > 0 && trace.captureStart - session.lastInputPerf < 2000
+                ? trace.captureStart - session.lastInputPerf
+                : undefined;
+          }
           if (session.target.kind === "window" && !isWindowVisible(session.target.hwnd)) {
             void this.stopSession(session.id, "window_closed", true);
             return;
@@ -1327,7 +1360,7 @@ export class HostAgent {
             const previous = session.wgc;
             session.wgc = null;
             void previous.stop();
-            this.startWgc(session);
+            if (globalThis.process.env.NETPLUS_DISABLE_WGC !== "1") this.startWgc(session);
           }
         }
         if (this.ws?.readyState !== WebSocket.OPEN || (this.ws?.bufferedAmount ?? 0) > MAX_BUFFERED) {
@@ -1372,6 +1405,10 @@ export class HostAgent {
           result = await capture(session.target, session.quality.quality, session.quality.scale);
         }
         if (result) {
+          if (trace) {
+            trace.captureEnd = performance.now();
+            trace.encodeEnd = trace.captureEnd;
+          }
           session.sourceRect = result.sourceRect;
           if (result.source !== session.captureSource) {
             session.captureSource = result.source;
@@ -1390,10 +1427,14 @@ export class HostAgent {
           const now = Date.now();
           const unchanged = hash === session.lastFrameHash;
           if (unchanged && now - session.lastFrameSentAt < 2000) {
+            if (trace) {
+              trace.dropped = "unchanged";
+              writeFrameTrace(trace);
+            }
             schedule();
             return;
           }
-          if (session.quality.preferredFormat === "h264" && this.pushH264(session, result)) {
+          if (session.quality.preferredFormat === "h264" && this.pushH264(session, result, trace)) {
             // H.264 frames are counted and sent by the encoder callback.
             schedule();
             return;
@@ -1404,6 +1445,10 @@ export class HostAgent {
             session,
             { width: result.width, height: result.height, sourceRect: result.sourceRect },
             result.jpeg,
+            "screen",
+            "jpeg",
+            false,
+            trace,
           );
         }
       } catch (error) {
@@ -1542,6 +1587,7 @@ export class HostAgent {
       }
     }
     session.lastInputAt = Date.now();
+    session.lastInputPerf = performance.now();
     const targetRect =
       session.target.kind === "window"
         ? { x: session.target.window.x(), y: session.target.window.y(), width: session.target.window.width(), height: session.target.window.height(), hwnd: session.target.hwnd }
@@ -1588,7 +1634,7 @@ export class HostAgent {
    * must use the JPEG path instead (no encoder, encoder failed, or a resize is
    * still being applied). The first output of a new encoder is an IDR.
    */
-  private pushH264(session: RunningSession, result: CaptureResult): boolean {
+  private pushH264(session: RunningSession, result: CaptureResult, trace: FrameTrace | null = null): boolean {
     // libx264 requires even dimensions; the ffmpeg scale filter makes the
     // encoded frame even, so the header must describe those same pixels.
     const width = result.width - (result.width % 2);
@@ -1626,6 +1672,8 @@ export class HostAgent {
           if (session.h264 !== encoder || session.stopped) return;
           const meta = session.h264Meta;
           if (!meta) return;
+          const trace = session.h264Traces.shift() ?? null;
+          if (trace) trace.outputAt = performance.now();
           this.sendFrame(
             session,
             { width: meta.width, height: meta.height, sourceRect: meta.sourceRect },
@@ -1633,6 +1681,7 @@ export class HostAgent {
             "screen",
             "h264",
             unit.key,
+            trace,
           );
         },
         onFailure: (reason) => {
@@ -1662,9 +1711,19 @@ export class HostAgent {
     session.h264Meta = { width, height, sourceRect: result.sourceRect };
     session.h264LastJpeg = result.jpeg;
     session.lastH264PushAt = Date.now();
+    if (trace) {
+      trace.pushAt = performance.now();
+      session.h264Traces.push(trace);
+      if (session.h264Traces.length > 60) session.h264Traces.shift();
+    }
     // Backpressure drops the frame but keeps the encoder; returning true
     // prevents a JPEG frame from entering the H.264 stream order.
-    session.h264.push(result.jpeg);
+    const accepted = session.h264.push(result.jpeg);
+    if (!accepted && trace) {
+      session.h264Traces.pop();
+      trace.dropped = "encoder_backpressure";
+      writeFrameTrace(trace);
+    }
     return true;
   }
 

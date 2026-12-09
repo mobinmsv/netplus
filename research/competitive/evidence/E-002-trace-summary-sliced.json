@@ -1,0 +1,62 @@
+{
+  "file": ".data/phase7-demo/agent-nowgc-trace2.log",
+  "traces": 7,
+  "sent": 2,
+  "dropped": 5,
+  "sources": [
+    "window",
+    "composited-screen"
+  ],
+  "byFormat": {
+    "h264": {
+      "frames": 2,
+      "stages": [
+        {
+          "stage": "captureMs",
+          "count": 2,
+          "p50": 88.59469999999419,
+          "p95": 175.7016999999978,
+          "p99": 175.7016999999978,
+          "min": 88.59469999999419,
+          "max": 175.7016999999978
+        },
+        {
+          "stage": "pushWaitMs",
+          "count": 0,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "min": null,
+          "max": null
+        },
+        {
+          "stage": "encodeMs",
+          "count": 0,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "min": null,
+          "max": null
+        },
+        {
+          "stage": "sendQueueMs",
+          "count": 0,
+          "p50": null,
+          "p95": null,
+          "p99": null,
+          "min": null,
+          "max": null
+        },
+        {
+          "stage": "agentTotalMs",
+          "count": 2,
+          "p50": 91.6336999999985,
+          "p95": 177.50830000000133,
+          "p99": 177.50830000000133,
+          "min": 91.6336999999985,
+          "max": 177.50830000000133
+        }
+      ]
+    }
+  }
+}

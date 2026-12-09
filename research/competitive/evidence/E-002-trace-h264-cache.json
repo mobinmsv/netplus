@@ -1,0 +1,98 @@
+{
+  "baseUrl": "https://192.168.1.74:8443",
+  "secureContext": true,
+  "codec": "H.264",
+  "canvas": {
+    "width": 930,
+    "height": 558
+  },
+  "iterations": 7,
+  "failures": 3,
+  "p50": 397.09999999403954,
+  "p95": 534.5,
+  "p99": 534.5,
+  "min": 278.80000001192093,
+  "max": 534.5,
+  "mean": 407.88571429252625,
+  "samples": [
+    534.5,
+    278.80000001192093,
+    507.5,
+    397.09999999403954,
+    367.5,
+    367.7000000178814,
+    402.10000002384186
+  ],
+  "timings": [
+    {
+      "format": "h264",
+      "seq": 4,
+      "capturedAt": 1796813516235,
+      "receivedAt": 1796813516238,
+      "displayedAt": 1796813516249,
+      "transportAndDecodeMs": 14,
+      "receiveToDisplayMs": 11
+    },
+    {
+      "format": "h264",
+      "seq": 10,
+      "capturedAt": 1796813516855,
+      "receivedAt": 1796813516857,
+      "displayedAt": 1796813516861,
+      "transportAndDecodeMs": 6,
+      "receiveToDisplayMs": 4
+    },
+    {
+      "format": "h264",
+      "seq": 14,
+      "capturedAt": 1796813517758,
+      "receivedAt": 1796813517760,
+      "displayedAt": 1796813517767,
+      "transportAndDecodeMs": 9,
+      "receiveToDisplayMs": 7
+    },
+    {
+      "format": "h264",
+      "seq": 20,
+      "capturedAt": 1796813518532,
+      "receivedAt": 1796813518533,
+      "displayedAt": 1796813518536,
+      "transportAndDecodeMs": 4,
+      "receiveToDisplayMs": 3
+    },
+    {
+      "format": "h264",
+      "seq": 26,
+      "capturedAt": 1796813519258,
+      "receivedAt": 1796813519261,
+      "displayedAt": 1796813519265,
+      "transportAndDecodeMs": 7,
+      "receiveToDisplayMs": 4
+    },
+    {
+      "format": "h264",
+      "seq": 32,
+      "capturedAt": 1796813520001,
+      "receivedAt": 1796813520003,
+      "displayedAt": 1796813520007,
+      "transportAndDecodeMs": 6,
+      "receiveToDisplayMs": 4
+    },
+    {
+      "format": "h264",
+      "seq": 38,
+      "capturedAt": 1796813520777,
+      "receivedAt": 1796813520779,
+      "displayedAt": 1796813520782,
+      "transportAndDecodeMs": 5,
+      "receiveToDisplayMs": 3
+    }
+  ],
+  "host": {
+    "platform": "win32",
+    "release": "10.0.22000",
+    "arch": "x64",
+    "cpu": "Intel(R) Core(TM) i5-3360M CPU @ 2.80GHz"
+  },
+  "note": "Input -> software display (canvas) only. Not camera/photon and not an RDP/TSplus comparison."
+}
