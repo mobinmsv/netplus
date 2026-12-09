@@ -6,6 +6,8 @@ Status meanings: **BLOCKED** means the required work cannot be completed in this
 
 ## Phase 7 release blockers (2026-12-09)
 
+- **Reference benchmark lab:** host has 7.9 GB RAM total / 0.8 GB free and one 2-vCPU `NP-LAB-BASE` VM (Off); a same-host TSplus-vs-NetPlus run needs more RAM or a second VM. Runbook is in `docs/REFERENCE_LAB.md`; no speed/parity number may be claimed until it runs.
+
 - **Production signing:** no CA certificate/HSM; delivery EXE/MSI are NotSigned. Lab self-signed test is not production.
 - **Clean-VM lifecycle:** install/upgrade/repair/uninstall/rollback and updater apply are not accepted; delivery MSI is stale/unsigned.
 - **Independent pentest:** outstanding.

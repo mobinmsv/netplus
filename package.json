@@ -23,6 +23,7 @@
     "test:windows:disposable": "node --import tsx scripts/windows/run-real-agent-smoke.mts",
     "test:watch": "vitest",
     "verify:matrix": "node scripts/docs/check-matrix.mjs",
+    "bench:reference": "node scripts/bench/reference-compare.mjs",
     "e2e": "playwright test",
     "e2e:webauthn": "playwright test --config playwright.webauthn.config.ts",
     "e2e:device-key": "playwright test --config playwright.device-key.config.ts",
