@@ -4,6 +4,7 @@ import { CheckCircle2, Copy, Fingerprint, KeyRound, Link2, Loader2, RefreshCw, S
 import { Badge, Button, Card, Dialog, Field, Input, Separator, useToast } from "@netplus/ui";
 import { ApiError, del, get, post } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { useStepUp, withStepUp } from "../lib/step-up";
 import { useI18n } from "../lib/i18n";
 import { useTheme } from "../lib/theme";
 import { CopyButton, PageHeader, StatusBadge } from "../components/common";
@@ -13,6 +14,7 @@ import { enrollPasskey, listPasskeys, passkeyErrorMessage, passkeysSupported, re
 
 export function ProfilePage() {
   const { user, refresh, logout } = useAuth();
+  const { stepUp } = useStepUp();
   const { t, locale, setLocale, digits } = useI18n();
   const { theme, setTheme } = useTheme();
   const { toast } = useToast();
@@ -90,7 +92,7 @@ export function ProfilePage() {
     setPasskeyBusy(true);
     setPasskeyError(null);
     try {
-      const credential = await enrollPasskey(passkeyLabel);
+      const credential = await withStepUp(stepUp, () => enrollPasskey(passkeyLabel));
       setPasskeys((current) => [credential, ...current]);
       setPasskeyLabel("");
       toast({ title: t("profile.passkeyAdded"), variant: "success" });
@@ -105,7 +107,7 @@ export function ProfilePage() {
     if (!passkeyToRemove) return;
     setPasskeyBusy(true);
     try {
-      await removePasskey(passkeyToRemove.id);
+      await withStepUp(stepUp, () => removePasskey(passkeyToRemove.id));
       setPasskeys((current) => current.filter((item) => item.id !== passkeyToRemove.id));
       setPasskeyToRemove(null);
       toast({ title: t("profile.passkeyRemoved"), variant: "default" });
@@ -128,7 +130,7 @@ export function ProfilePage() {
     }
     setPasswordBusy(true);
     try {
-      await post("/auth/change-password", { currentPassword, newPassword });
+      await withStepUp(stepUp, () => post("/auth/change-password", { currentPassword, newPassword }));
       toast({ title: "رمز عبور به‌روزرسانی شد", variant: "success" });
       setCurrentPassword("");
       setNewPassword("");
@@ -144,7 +146,7 @@ export function ProfilePage() {
   const startMfa = async () => {
     setMfaBusy(true);
     try {
-      const result = await post<{ secret: string; otpauthUri: string }>("/auth/mfa/setup");
+      const result = await withStepUp(stepUp, () => post<{ secret: string; otpauthUri: string }>("/auth/mfa/setup"));
       setMfaSetup(result);
     } catch (err) {
       toast({ title: err instanceof Error ? err.message : "راه‌اندازی دومرحله‌ای ناموفق بود", variant: "error" });
@@ -156,7 +158,7 @@ export function ProfilePage() {
   const enableMfa = async () => {
     setMfaBusy(true);
     try {
-      const result = await post<{ recoveryCodes: string[] }>("/auth/mfa/enable", { code: mfaCode });
+      const result = await withStepUp(stepUp, () => post<{ recoveryCodes: string[] }>("/auth/mfa/enable", { code: mfaCode }));
       setRecoveryCodes(result.recoveryCodes);
       setMfaSetup(null);
       setMfaCode("");
@@ -174,7 +176,7 @@ export function ProfilePage() {
     if (!code) return;
     setMfaBusy(true);
     try {
-      await post("/auth/mfa/disable", { code });
+      await withStepUp(stepUp, () => post("/auth/mfa/disable", { code }));
       await refresh();
       setDisableOpen(false);
       toast({ title: "ورود دومرحله‌ای غیرفعال شد", variant: "default" });

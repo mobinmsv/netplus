@@ -29,7 +29,7 @@ export interface AuthContext {
   deviceId: string | null;
   /** When this login was issued. */
   authenticatedAt: Date;
-  /** Last explicit password/TOTP step-up; NULL for federation sessions. */
+  /** Last explicit password/TOTP step-up; NULL until /auth/reauth, for every login method. */
   reauthAt: Date | null;
 }
 
@@ -165,8 +165,9 @@ export function requireMultiFactor(req: FastifyRequest): AuthContext {
 
 /**
  * Sensitive credential changes require an explicit re-authentication proof.
- * Password/passkey/trusted-device logins set reauth_at at creation; OIDC/LDAP
- * sessions leave it NULL and must call /auth/reauth or use a local login.
+ * Every login leaves reauth_at NULL. A sensitive operation must call the
+ * /auth/reauth endpoint with a fresh password/TOTP proof first; a stale or
+ * stolen session alone cannot mint durable credentials.
  */
 export function requireRecentAuth(req: FastifyRequest, windowMs = RECENT_AUTH_WINDOW_MS): AuthContext {
   const auth = requireAuth(req);

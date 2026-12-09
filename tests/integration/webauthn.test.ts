@@ -3,6 +3,7 @@ import { totpCode } from "../../apps/api/src/lib/totp.js";
 import { createTestServer, createUserViaAdmin, type TestServer } from "../helpers/server.js";
 import { TestClient } from "../helpers/http.js";
 import { SoftAuthenticator } from "../helpers/soft-authenticator.js";
+import { forceRecentAuthByEmail } from "../helpers/auth.js";
 
 const PASSWORD = "Passkey!Pass2026";
 
@@ -55,6 +56,7 @@ describe("WebAuthn / passkeys", () => {
     const client = new TestClient(server.baseUrl);
     const result = await client.login(email, PASSWORD);
     expect(result.status, JSON.stringify(result.data)).toBe(200);
+    await forceRecentAuthByEmail(server, email);
     return client;
   }
 

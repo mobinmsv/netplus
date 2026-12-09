@@ -5,7 +5,7 @@ import { HostEnrollSchema, HostUpdateSchema, PaginationSchema } from "@netplus/s
 import type { Db } from "../db/index.js";
 import type { RuntimeConfig } from "../config.js";
 import type { AgentHub } from "../services/agent-hub.js";
-import { assertCsrf, clientIp, requirePermission, userAgent } from "../auth/context.js";
+import { assertCsrf, clientIp, requirePermission, requireRecentAuth, userAgent } from "../auth/context.js";
 import { badRequest, conflict, notFound, parseBody } from "../lib/errors.js";
 import { recordAudit } from "../lib/audit.js";
 import { randomToken, sha256Hex } from "../lib/crypto.js";
@@ -85,6 +85,7 @@ export async function registerHostRoutes(
   app.post("/api/v1/admin/hosts/enrollment-tokens", async (req, reply) => {
     const auth = requirePermission(req, "hosts.enroll");
     assertCsrf(req);
+    requireRecentAuth(req);
     const body = parseBody(TokenCreateSchema, req.body ?? {});
     const token = randomToken(32);
     const expiresAt = new Date(Date.now() + body.expiresMinutes * 60_000);

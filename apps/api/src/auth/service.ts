@@ -262,9 +262,10 @@ export async function issueSessionForUser(
   if (method === "trusted_device" && (assurance !== "multi_factor" || !options.deviceId)) {
     throw new Error("trusted_device sessions require multi_factor assurance and a device binding");
   }
-  // OIDC/LDAP prove an upstream identity, not a local password/TOTP step-up.
-  // Sensitive local credential changes therefore require /auth/reauth.
-  const reauthAt = method === "oidc" || method === "directory" ? null : new Date();
+  // A login is not a step-up: every session starts with no recent-auth proof.
+  // Sensitive credential changes require an explicit /auth/reauth with a fresh
+  // local factor, even when this login itself used a password or passkey.
+  const reauthAt = null;
   await db.query(
     `INSERT INTO auth_sessions (user_id, token_hash, csrf_hash, ip, user_agent, expires_at, assurance, device_id, reauth_at, session_epoch)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,

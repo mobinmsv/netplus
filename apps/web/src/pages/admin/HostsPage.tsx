@@ -4,6 +4,7 @@ import { Badge, Button, Dialog, Field, Input, Select, useToast } from "@netplus/
 import { del, get, patch, post } from "../../lib/api";
 import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../lib/auth";
+import { useStepUp, withStepUp } from "../../lib/step-up";
 import { useI18n } from "../../lib/i18n";
 import { formatDate } from "../../lib/format";
 import type { HostIsolationHealth, HostRow } from "../../lib/types";
@@ -19,6 +20,7 @@ interface InventoryApp {
 export function HostsPage() {
   const { t, locale, digits } = useI18n();
   const { can } = useAuth();
+  const { stepUp } = useStepUp();
   const { toast } = useToast();
   const { data, loading, error, reload } = useApi<{ hosts: HostRow[] }>("/admin/hosts?pageSize=100");
   const [tokenDialog, setTokenDialog] = React.useState<{ token: string; expiresAt: string } | null>(null);
@@ -32,7 +34,7 @@ export function HostsPage() {
   const createToken = async () => {
     setTokenBusy(true);
     try {
-      const result = await post<{ token: string; expiresAt: string }>("/admin/hosts/enrollment-tokens", { expiresMinutes: 15 });
+      const result = await withStepUp(stepUp, () => post<{ token: string; expiresAt: string }>("/admin/hosts/enrollment-tokens", { expiresMinutes: 15 }));
       setTokenDialog(result);
     } catch (err) {
       toast({ title: err instanceof Error ? err.message : "ساخت نشانه‌ی ثبت ناموفق بود", variant: "error" });

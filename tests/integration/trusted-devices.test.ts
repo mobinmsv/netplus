@@ -6,6 +6,7 @@ import { createTestServer, createUserViaAdmin, type TestServer } from "../helper
 import { TestClient, type ApiResult } from "../helpers/http.js";
 import { SoftDeviceKey } from "../helpers/soft-device.js";
 import { SoftAuthenticator } from "../helpers/soft-authenticator.js";
+import { forceRecentAuth } from "../helpers/auth.js";
 
 const PASSWORD = "Device!Pass2026";
 const DEVICE_LIMIT = 10;
@@ -80,6 +81,7 @@ describe("SEC-005 trusted browser devices", () => {
     });
     const bootstrap = new TestClient(server.baseUrl);
     expect((await bootstrap.login(email, PASSWORD)).status).toBe(200);
+    await forceRecentAuth(server, userId);
     const setup = await bootstrap.post<{ secret: string }>("/api/v1/auth/mfa/setup", {});
     expect(setup.status).toBe(200);
     const enable = await bootstrap.post("/api/v1/auth/mfa/enable", {
@@ -93,6 +95,7 @@ describe("SEC-005 trusted browser devices", () => {
       totp: await nextTotp(userId, setup.data.secret),
     });
     expect(login.status, JSON.stringify(login.data)).toBe(200);
+    await forceRecentAuth(server, userId);
     return { userId, secret: setup.data.secret, client };
   }
 
@@ -100,6 +103,7 @@ describe("SEC-005 trusted browser devices", () => {
     const client = new TestClient(server.baseUrl);
     const login = await client.login(email, PASSWORD, { totp: await nextTotp(userId, secret) });
     expect(login.status, JSON.stringify(login.data)).toBe(200);
+    await forceRecentAuth(server, userId);
     return client;
   }
 

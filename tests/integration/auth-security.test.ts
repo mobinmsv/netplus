@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { totpCode } from "../../apps/api/src/lib/totp.js";
 import { createTestServer, createUserViaAdmin, type TestServer } from "../helpers/server.js";
 import { TestClient } from "../helpers/http.js";
+import { forceRecentAuthByEmail } from "../helpers/auth.js";
 
 const PASSWORD = "Auth!Pass2026";
 
@@ -62,6 +63,7 @@ describe("authentication and session security", () => {
     const client = new TestClient(server.baseUrl);
     const login = await client.login(email, PASSWORD);
     expect(login.status).toBe(200);
+    await forceRecentAuthByEmail(server, email);
     const setup = await client.post<{ secret: string; otpauthUri: string }>("/api/v1/auth/mfa/setup", {});
     expect(setup.status).toBe(200);
     expect(setup.data.otpauthUri).toContain("otpauth://totp/");
@@ -91,6 +93,7 @@ describe("authentication and session security", () => {
     await createUserViaAdmin(admin, { email, displayName: "MFA Recovery", roleId: userRoleId, password: PASSWORD });
     const client = new TestClient(server.baseUrl);
     expect((await client.login(email, PASSWORD)).status).toBe(200);
+    await forceRecentAuthByEmail(server, email);
     const setup = await client.post<{ secret: string }>("/api/v1/auth/mfa/setup", {});
     const step = Math.floor(Date.now() / 30_000);
     const enable = await client.post<{ recoveryCodes: string[] }>("/api/v1/auth/mfa/enable", {
@@ -124,6 +127,7 @@ describe("authentication and session security", () => {
     await createUserViaAdmin(admin, { email, displayName: "MFA Race", roleId: userRoleId, password: PASSWORD });
     const setupClient = new TestClient(server.baseUrl);
     expect((await setupClient.login(email, PASSWORD)).status).toBe(200);
+    await forceRecentAuthByEmail(server, email);
     const setup = await setupClient.post<{ secret: string }>("/api/v1/auth/mfa/setup", {});
     const step = Math.floor(Date.now() / 30_000);
     expect((await setupClient.post("/api/v1/auth/mfa/enable", { code: totpCode(setup.data.secret, step) })).status).toBe(200);
@@ -146,6 +150,7 @@ describe("authentication and session security", () => {
     await createUserViaAdmin(admin, { email, displayName: "MFA Lock Test", roleId: userRoleId, password: PASSWORD });
     const client = new TestClient(server.baseUrl);
     expect((await client.login(email, PASSWORD)).status).toBe(200);
+    await forceRecentAuthByEmail(server, email);
     const setup = await client.post<{ secret: string }>("/api/v1/auth/mfa/setup", {});
     const step = Math.floor(Date.now() / 30_000);
     const enable = await client.post("/api/v1/auth/mfa/enable", { code: totpCode(setup.data.secret, step) });

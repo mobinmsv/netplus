@@ -4,6 +4,7 @@ import { Laptop, Loader2, ShieldCheck, Trash2 } from "lucide-react";
 import { Badge, Button, Card, useToast } from "@netplus/ui";
 import { ApiError, del, get, post } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { useStepUp, withStepUp } from "../lib/step-up";
 import { useI18n } from "../lib/i18n";
 import { formatDate } from "../lib/format";
 import type { TrustedDevice } from "../lib/types";
@@ -35,6 +36,7 @@ function enrollError(error: unknown): string {
 
 export function TrustedBrowsersCard(): React.ReactElement {
   const { user, logout } = useAuth();
+  const { stepUp } = useStepUp();
   const { locale } = useI18n();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -65,17 +67,19 @@ export function TrustedBrowsersCard(): React.ReactElement {
     setBusy(true);
     setError(null);
     try {
-      const options = await post<{ challengeId: string; challenge: string; expiresAt: string }>(
-        "/auth/devices/register/options",
+      const options = await withStepUp(stepUp, () =>
+        post<{ challengeId: string; challenge: string; expiresAt: string }>(
+          "/auth/devices/register/options",
+        ),
       );
       const publicKeyJwk = await createOrGetDeviceKey(user.id);
       const signature = await signDeviceChallenge(user.id, options.challenge);
-      await post("/auth/devices/register/verify", {
+      await withStepUp(stepUp, () => post("/auth/devices/register/verify", {
         challengeId: options.challengeId,
         publicKeyJwk,
         signature,
         label: "این مرورگر",
-      });
+      }));
       toast({ title: "این مرورگر مورد اعتماد شد", variant: "success" });
       await load();
     } catch (cause) {
@@ -91,7 +95,7 @@ export function TrustedBrowsersCard(): React.ReactElement {
     setBusy(true);
     setError(null);
     try {
-      const result = await del<{ ok: boolean; signedOut: boolean }>(`/auth/devices/${device.id}`);
+      const result = await withStepUp(stepUp, () => del<{ ok: boolean; signedOut: boolean }>(`/auth/devices/${device.id}`));
       if (result.signedOut) {
         await forgetDeviceKey(user.id).catch(() => undefined);
         await logout();

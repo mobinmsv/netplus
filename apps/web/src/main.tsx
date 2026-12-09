@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import { ToastProvider } from "@netplus/ui";
 import { App } from "./App";
 import { AuthProvider } from "./lib/auth";
+import { StepUpProvider } from "./lib/step-up";
 import { I18nProvider } from "./lib/i18n";
 import { ThemeProvider } from "./lib/theme";
 import "./styles.css";
@@ -14,9 +15,11 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
       <I18nProvider>
         <ThemeProvider>
           <AuthProvider>
-            <ToastProvider position="bottom-start">
-              <App />
-            </ToastProvider>
+            <StepUpProvider>
+              <ToastProvider position="bottom-start">
+                <App />
+              </ToastProvider>
+            </StepUpProvider>
           </AuthProvider>
         </ThemeProvider>
       </I18nProvider>
