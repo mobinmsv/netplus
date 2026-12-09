@@ -48,6 +48,7 @@ interface UserRow {
   totp_last_step: string | null;
   failed_login_count: number;
   locked_until: Date | null;
+  session_epoch: number;
 }
 
 const MAX_FAILED = 5;
@@ -64,7 +65,7 @@ export async function login(
   const user = (
     await db.query<UserRow>(
       `SELECT id, org_id, email, username, display_name, password_hash, status, must_change_password,
-              totp_secret, totp_enabled, totp_last_step::text, failed_login_count, locked_until
+              totp_secret, totp_enabled, totp_last_step::text, failed_login_count, locked_until, session_epoch
          FROM users
         WHERE lower(email) = lower($1) OR lower(username) = lower($1)
         ORDER BY created_at ASC
@@ -238,7 +239,7 @@ export async function issueSessionForUser(
   const user = (
     await db.query<UserRow>(
       `SELECT id, org_id, email, username, display_name, password_hash, status, must_change_password,
-              totp_secret, totp_enabled, totp_last_step::text, failed_login_count, locked_until
+              totp_secret, totp_enabled, totp_last_step::text, failed_login_count, locked_until, session_epoch
          FROM users
         WHERE id = $1`,
       [userId],
@@ -265,8 +266,8 @@ export async function issueSessionForUser(
   // Sensitive local credential changes therefore require /auth/reauth.
   const reauthAt = method === "oidc" || method === "directory" ? null : new Date();
   await db.query(
-    `INSERT INTO auth_sessions (user_id, token_hash, csrf_hash, ip, user_agent, expires_at, assurance, device_id, reauth_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    `INSERT INTO auth_sessions (user_id, token_hash, csrf_hash, ip, user_agent, expires_at, assurance, device_id, reauth_at, session_epoch)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
     [
       user.id,
       sha256Hex(sessionToken),
@@ -277,6 +278,7 @@ export async function issueSessionForUser(
       assurance,
       options.deviceId ?? null,
       reauthAt,
+      user.session_epoch,
     ],
   );
   const { roleKeys, permissions } = await loadPermissions(db, user.id);

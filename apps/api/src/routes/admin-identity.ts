@@ -251,7 +251,12 @@ export async function registerAdminIdentityRoutes(
       await client.query("BEGIN");
       if (body.displayName !== undefined) await client.query("UPDATE users SET display_name=$2, updated_at=now() WHERE id=$1", [params.id, body.displayName]);
       if (body.email !== undefined) await client.query("UPDATE users SET email=$2, updated_at=now() WHERE id=$1", [params.id, body.email.toLowerCase()]);
-      if (body.status !== undefined) await client.query("UPDATE users SET status=$2, updated_at=now() WHERE id=$1", [params.id, body.status]);
+      if (body.status !== undefined) {
+        await client.query(
+          `UPDATE users SET status=$2, updated_at=now()${body.status === "suspended" ? ", session_epoch = session_epoch + 1" : ""} WHERE id=$1`,
+          [params.id, body.status],
+        );
+      }
       if (body.roleId) {
         await client.query("DELETE FROM user_roles WHERE user_id=$1", [params.id]);
         await client.query("INSERT INTO user_roles (user_id, role_id) VALUES ($1,$2)", [params.id, body.roleId]);
@@ -315,7 +320,8 @@ export async function registerAdminIdentityRoutes(
     await db.query(
       `UPDATE users
           SET password_hash=$2, must_change_password=false, failed_login_count=0, locked_until=NULL,
-              totp_enabled=false, totp_secret=NULL, totp_last_step=NULL, updated_at=now()
+              totp_enabled=false, totp_secret=NULL, totp_last_step=NULL, updated_at=now(),
+              session_epoch = session_epoch + 1
         WHERE id=$1`,
       [params.id, await hashPassword(temporaryPassword)],
     );
@@ -373,7 +379,7 @@ export async function registerAdminIdentityRoutes(
     const params = req.params as { id: string };
     if (params.id === auth.user.id) throw badRequest("نمی‌توانید حساب خودتان را غیرفعال کنید");
     await assertCanManageTarget(db, auth, auth.user.orgId, params.id);
-    const result = await db.query("UPDATE users SET status='suspended', updated_at=now() WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
+    const result = await db.query("UPDATE users SET status='suspended', session_epoch = session_epoch + 1, updated_at=now() WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
     if (!result.rowCount) throw notFound("کاربر یافت نشد");
     const devices = await revokeAllTrustedDevices(db, {
       orgId: auth.user.orgId,

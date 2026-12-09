@@ -47,6 +47,8 @@ interface SessionRow {
   last_seen_at: Date;
   created_at: Date;
   reauth_at: Date | null;
+  session_epoch: number;
+  user_epoch: number;
   assurance: string;
   device_id: string | null;
   user_id: string;
@@ -87,9 +89,9 @@ export async function getAuthContext(req: FastifyRequest, db: Queryable, config:
   const row = (
     await db.query<SessionRow>(
       `SELECT s.id AS session_id, s.csrf_hash, s.expires_at, s.revoked_at, s.last_seen_at,
-              s.created_at, s.reauth_at, s.assurance, s.device_id,
+              s.created_at, s.reauth_at, s.session_epoch, s.assurance, s.device_id,
               u.id AS user_id, u.org_id, u.email, u.username, u.display_name, u.status,
-              u.must_change_password, u.totp_enabled
+              u.must_change_password, u.totp_enabled, u.session_epoch AS user_epoch
          FROM auth_sessions s
          JOIN users u ON u.id = s.user_id
         WHERE s.token_hash = $1
@@ -99,6 +101,10 @@ export async function getAuthContext(req: FastifyRequest, db: Queryable, config:
   ).rows[0];
   if (!row) return null;
   if (row.revoked_at || new Date(row.expires_at).getTime() <= Date.now()) return null;
+  if (row.session_epoch !== row.user_epoch) {
+    void db.query("UPDATE auth_sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL", [row.session_id]).catch(() => undefined);
+    return null;
+  }
   if (row.status !== "active") return null;
   // Throttle last-seen writes to one per minute per session.
   if (Date.now() - new Date(row.last_seen_at).getTime() > 60_000) {
