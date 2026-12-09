@@ -1,7 +1,7 @@
 # DECISION D-004 — RDP: guacd 1.6.0 user-local build, fingerprint prefix fixed
 
 **Date:** 2026-12-09
-**State:** `BLOCKED` (no compatible guacd binary on this host), code fix `VERIFIED`
+**State:** guacd 1.6.0 capability build `VERIFIED`; real RDP target `BLOCKED`
 
 ## Findings
 
@@ -20,11 +20,11 @@
 
 1. Keep the fail-fast `rdp_guacd_capability_missing` behavior; never use
    `ignore-cert` as a production workaround.
-2. Attempt the documented user-local guacd 1.6.0 build in WSL on port 14822;
-   run the live probe. If the build fails, record the precise blocker (no root,
-   no container runtime, no compatible binary) and keep RDP `BLOCKED`.
-3. After the probe, test a real RDP target. Until then, do not claim a real RDP
-   session; `RDP_GATEWAY_CAPABILITY_TRUTH.realGuacdAcceptance` stays false.
+2. Built guacd 1.6.0 user-local on port 14822; the live capability probe passes
+   and `strings` confirms `cert-tofu`/`cert-fingerprints`. The build needed the
+   multiarch `jconfig.h` include and a local `libssl-dev` extraction.
+3. A real RDP target is still missing. Do not claim a real RDP session;
+   `RDP_GATEWAY_CAPABILITY_TRUTH.realGuacdAcceptance` stays false.
 4. Retire guacd 1.3.0 from any product documentation as unsupported.
 
 ## Evidence
@@ -32,4 +32,5 @@
 - Live guacd 1.3.0 probe: `research/competitive/evidence/E-001/`.
 - Fingerprint fix: `apps/api/src/transport/rdp-gateway/guacd-params.ts`,
   `tests/transport/rdp-gateway-params.test.ts` (18 passed).
+- `research/competitive/evidence/E-003/README.md` and `live-probe-1.6.log`.
 - Read-only guacd/FreeRDP research with primary-source citations (2026-12-09).

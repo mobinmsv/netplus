@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-09T14:30:00+03:30",
+  "updatedAt": "2026-12-09T15:00:00+03:30",
   "baselineCommit": "243f54e73d5425453ba6027f277f8a5c2b057897",
   "experiments": [
     {
@@ -177,6 +177,24 @@
       "evidence": [
         "research/competitive/evidence/E-001/fail-fast.log",
         "tests/transport/rdp-gateway-guacd.test.ts"
+      ]
+    },
+    {
+      "id": "E-012",
+      "title": "guacd 1.6.0 user-local build",
+      "state": "VERIFIED (capability probe)",
+      "hypothesis": "A user-local guacd 1.6.0 build on glibc 2.35 exposes cert-fingerprints/cert-tofu and passes the live plugin probe.",
+      "baseline": "guacd 1.3.0 lacks both parameters; live probe failed.",
+      "change": "Build guacamole-server 1.6.0 RDP-only with local FreeRDP 2.6.1 headers/libs; start on port 14822.",
+      "environment": "WSL Ubuntu 22.04, no sudo, guacd 1.6.0 at ~/.local/guacd-1.6.0.",
+      "measurement": "Live probe + strings on libguac-client-rdp.so.",
+      "expected": "probe passes; both arguments present.",
+      "actual": "Build succeeded after jconfig/libssl fixes; strings show cert-tofu and cert-fingerprints; live probe 1/1 passed on port 14822.",
+      "decision": "Keep the build script and probe. Real RDP target acceptance remains BLOCKED; no product claim.",
+      "evidence": [
+        "research/competitive/experiments/E-003/guacd-build.sh",
+        "research/competitive/evidence/E-003/README.md",
+        "research/competitive/evidence/E-003/live-probe-1.6.log"
       ]
     }
   ]

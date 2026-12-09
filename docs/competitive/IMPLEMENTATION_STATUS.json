@@ -8,8 +8,8 @@
       "id": "TR-003",
       "area": "RDP transport",
       "status": "IN_PROGRESS",
-      "evidence": "Fake-guacd gateway/ticket/protocol tests; live guacd 1.3.0 probe rejected (no cert-fingerprints); fail-fast check E-011 verified",
-      "blocker": "guacd 1.6.x with cert pinning + authorized RDP target"
+      "evidence": "Fake-guacd tests; guacd 1.3.0 rejected (no cert pinning); user-local guacd 1.6.0 built and live capability probe PASS (cert-tofu/cert-fingerprints); fingerprint wire format fixed.",
+      "blocker": "Real RDP target acceptance (authentication/render/input/reconnect) and deployment packaging remain BLOCKED."
     },
     {
       "id": "REF-005",

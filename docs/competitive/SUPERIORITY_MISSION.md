@@ -73,10 +73,10 @@ pentest and the TSplus baseline itself.
   897/1291→534.5 ms. Remaining ~300 ms is input→captureStart / encoder
   startup-resize stalls, not transport/browser. Encoder first AU 147.9 ms with
   sliced threads and no frame-thread cap.
-- **RDP:** guacd 1.3.0 remains rejected; guacd 1.6.0 is the first compatible
-  version. A user-local build is documented; no binary exists for glibc 2.35.
-  Fixed the pinned fingerprint wire format (`sha256:<hex>`) that would have
-  rejected a valid target even with 1.6.0.
+- **RDP:** guacd 1.3.0 remains rejected; guacd 1.6.0 was built user-local in WSL
+  and the live capability probe **passes** (`cert-tofu`/`cert-fingerprints`).
+  The pinned fingerprint wire format was fixed (`sha256:<hex>`). A real RDP
+  target acceptance remains BLOCKED.
 - **F-001:** architecture decision is S0 private-desktop spike first, service
   second; private desktop is not full isolation. No implementation yet.
 - **TSplus:** installer is present and signature-verified; the host (7.93 GB,
