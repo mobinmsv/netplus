@@ -573,7 +573,7 @@ export function buildRdpConnectionParameters(
     // first-use trust for a lab.
     "ignore-cert": "false",
     "cert-tofu": target.certificateMode === "tofu" ? "true" : "false",
-    "cert-fingerprints": target.certificateFingerprints.join(","),
+    "cert-fingerprints": target.certificateFingerprints.map((fingerprint) => `sha256:${fingerprint}`).join(","),
     "disable-auth": "false",
     "client-name": "NetPlus",
     "disable-audio": audioEnabled ? "false" : "true",

@@ -148,7 +148,7 @@ describe("RDP channel parameters", () => {
       dpi: "96",
       "ignore-cert": "false",
       "cert-tofu": "false",
-      "cert-fingerprints": FINGERPRINT,
+      "cert-fingerprints": `sha256:${FINGERPRINT}`,
       "disable-auth": "false",
       "disable-audio": "true",
       "enable-audio-input": "false",
