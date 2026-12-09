@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:85fd480b-32fe-5ef6-a375-00f21b523277",
+  "serialNumber": "urn:uuid:6a9c88fa-6830-5d11-a3b0-b41b4db97302",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-07T19:39:03.474Z",
+    "timestamp": "2026-12-09T08:37:22.868Z",
     "tools": [
       {
         "vendor": "NetPlus",
@@ -21,7 +21,7 @@
     "properties": [
       {
         "name": "netplus:pnpmLockSha256",
-        "value": "85fd480b32fe8ef6537500f21b523277319c48cc23efb2e08adeb6b809daad63"
+        "value": "6a9c88fa6830bd11c3b0b41b4db97302229efdb5c1f45157c3c790c4119d78f0"
       },
       {
         "name": "netplus:scope",
@@ -30,33 +30,6 @@
     ]
   },
   "components": [
-    {
-      "type": "library",
-      "bom-ref": "pkg:npm/%40babel%2Fruntime@7.29.17",
-      "name": "@babel/runtime",
-      "version": "7.29.17",
-      "purl": "pkg:npm/%40babel%2Fruntime@7.29.17",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ],
-      "description": "babel's modular runtime helpers",
-      "externalReferences": [
-        {
-          "type": "website",
-          "url": "https://babel.dev/docs/en/next/babel-runtime"
-        }
-      ],
-      "properties": [
-        {
-          "name": "netplus:licenseSource",
-          "value": "pnpm licenses list --json --prod"
-        }
-      ]
-    },
     {
       "type": "library",
       "bom-ref": "pkg:npm/%40cubone%2Freact-file-manager@1.37.0",
@@ -2428,10 +2401,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/i18next@25.10.10",
+      "bom-ref": "pkg:npm/i18next@26.3.4",
       "name": "i18next",
-      "version": "25.10.10",
-      "purl": "pkg:npm/i18next@25.10.10",
+      "version": "26.3.4",
+      "purl": "pkg:npm/i18next@26.3.4",
       "licenses": [
         {
           "license": {

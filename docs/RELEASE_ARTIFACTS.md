@@ -19,7 +19,7 @@
 | `checksums.sha256` SHA-256 | `2078437495781cafb81ac29055dba512c539819bc1aa62c0863d47c5d8898947` |
 | Build | `pnpm build` exit 0; Node v22.20.0, pnpm 8.6.11, PowerShell 5.1.22000.2538 |
 | Lockfile / SBOM | lock `85fd480b32fe8ef6537500f21b523277319c48cc23efb2e08adeb6b809daad63`; SBOM 193 components |
-| Dependency audit | 261 production entries: 0 high / 0 critical / 1 moderate ([OPEN] triage) |
+| Dependency audit | 261 production entries: 0 high / 0 critical / 1 moderate at bundle time; the current tree overrides i18next to 26.3.4 (0 advisories / 260 entries) and must be rebuilt into a new RC |
 | Bundle blockers | `code-signing`, `electron-artifacts-stale`, `installer-test-matrix`, `dependency-cve-triage`, `stable-release` |
 
 Windows binaries in this bundle (all `Authenticode=NotSigned`):

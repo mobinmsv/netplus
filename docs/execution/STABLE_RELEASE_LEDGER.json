@@ -634,7 +634,7 @@
           ],
           "acceptance": "Internal audit, OSV, SBOM freshness, Defender/firewall posture and targeted authentication/authorization/session/API/WS/file/input/secrets suites executed.",
           "limitations": [
-            "No independent penetration test; F-001 critical OS isolation remains open/release-blocking; F-020 is mitigated by the fresh step-up; one moderate i18next advisory untriaged to upgrade.",
+            "No independent penetration test; F-001 critical OS isolation remains open/release-blocking (partially mitigated by the AppContainer probe); F-020 is mitigated by the fresh step-up; the i18next moderate is resolved by the 26.3.4 override.",
             "No licensed load/soak."
           ]
         },
@@ -696,15 +696,15 @@
           "title": "Full regression, load and disaster recovery",
           "status": "IN_PROGRESS",
           "evidence": [
-            ".data/phase7-final2.log",
-            "docs/evidence/phase7-release-2026-12-09/full-test.log",
+            ".data/phase7-final4.log",
+            "docs/evidence/phase7-release-2026-12-09/full-test-818.log",
             ".data/phase7-e2e2.log",
             ".data/phase7-device-key.log",
             ".data/phase7-load-health.json",
             ".data/phase7-soak-health.json",
             "docs/evidence/phase7-release-2026-12-09/backup-restore.json"
           ],
-          "acceptance": "Full suite 801/3, typecheck/build green, browser E2E 20 passed + 4 skipped plus device-key 1 passed, health load/soak 0 errors, encrypted DB backup+restore counts matched.",
+          "acceptance": "Full suite 818/3, typecheck/build green, browser E2E 20 passed + 4 skipped plus device-key 1 passed, health load/soak 0 errors, encrypted DB backup+restore counts matched.",
           "limitations": [
             "No clean-VM install/upgrade/rollback; no licensed multi-user/RDS; no session load; no full-host DR/HA; no independent failure injection beyond the automated suite."
           ]
@@ -780,7 +780,7 @@
   },
   "currentSnapshot": {
     "date": "2026-12-09",
-    "tests": "801 passed + 3 skipped / 99 files, 0 failed (491.03 s)",
+    "tests": "818 passed + 3 skipped / 103 files, 0 failed (539.08 s)",
     "matrix": "129 rows: 20 VERIFIED / 48 TESTED / 25 IMPLEMENTED / 24 IN_PROGRESS / 10 BLOCKED / 1 DISCOVERED / 1 N/A; 52.7% evidence coverage, not parity",
     "signing": "delivery artifacts NotSigned; lab pipeline tested with untrusted self-signed certificate and RFC3161 timestamp only",
     "verdict": "Stable 1.0 NO-GO; unsigned RC only; no tag",

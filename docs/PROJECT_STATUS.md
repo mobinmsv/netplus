@@ -1,5 +1,5 @@
 
-> **Current authoritative numbers (2026-12-09):** 801 passed + 3 skipped / 99 files; 129 matrix rows: 20 VERIFIED / 48 TESTED / 25 IMPLEMENTED / 24 IN_PROGRESS / 10 BLOCKED / 1 DISCOVERED / 1 N/A (52.7% evidence coverage, not parity). The body below is the 2026-12-02 snapshot. Gate B/C remain NOT PASSED; see `AGENTS.md`.
+> **Current authoritative numbers (2026-12-09):** 818 passed + 3 skipped / 103 files; 129 matrix rows: 20 VERIFIED / 48 TESTED / 25 IMPLEMENTED / 24 IN_PROGRESS / 10 BLOCKED / 1 DISCOVERED / 1 N/A (52.7% evidence coverage, not parity). The body below is the 2026-12-02 snapshot. Gate B/C remain NOT PASSED; see `AGENTS.md`.
 # Project status
 
 **Status: INCOMPLETE — core vertical slice works, enterprise scope is not complete.**
@@ -28,7 +28,7 @@ A real control plane, portal, admin center, Windows host agent and sandboxed Ele
 | Session file transfer | 6 integration + 12 unit + 1 real-Windows filesystem test; one-time HMAC URLs, policy intersection, agent path confinement, audit; not drive redirection/malware scanning. |
 | Authorized session recording | opt-in throttled frames, retention, admin list/download, audit; integration test. |
 | Windows isolation primitives + fail-closed gate | 29+13+3 unit and 6/6 real-Windows tests; restricted token, Job, private desktop, protected DACL, AppLocker/WDAC documents; AppContainer launch/session worker remain lab-gated. |
-| Supply-chain inventory | `docs/SBOM.json` (CycloneDX 1.5, 193 production components, lockfile SHA-256 `85fd480b…`); `pnpm audit --prod` reports 0 high/0 critical/1 moderate across 261 production entries at the 2026-12-09 checkpoint. No maintained CVE programme or independent pentest. |
+| Supply-chain inventory | `docs/SBOM.json` (CycloneDX 1.5, 192 production components, lockfile SHA-256 `6a9c88fa…`); `pnpm audit --prod` reports 0 advisories across 260 production entries after the 2026-12-09 i18next 26.3.4 upgrade. No maintained CVE programme or independent pentest. |
 | Signed host enrollment and agent handshake | real enrollment; test fake agent verifies ticket |
 | Real app-only capture | live Character Map frames in Chrome (`docs/evidence/`) |
 | Real mouse + keyboard delivery | advanced-view toggle and typed character into the real app |

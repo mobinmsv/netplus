@@ -1,0 +1,261 @@
+
+> netplus@0.1.0 test D:\Desktop\Codes\Projects\netplus
+> vitest run
+
+
+[1m[46m RUN [49m[22m [36mv3.2.4 [39m[90mD:/Desktop/Codes/Projects/netplus[39m
+
+(node:18360) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/working-hours.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 4772[2mms[22m[39m
+(node:21176) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/schedule-enforcement.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 4744[2mms[22m[39m
+(node:14208) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/session-shadowing.test.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 7319[2mms[22m[39m
+   [33m[2m✓[22m[39m session shadowing requires explicit owner consent and is read-only/org-scoped[2m > [22mstreams frames and cursor state while rejecting every observer control message [33m 319[2mms[22m[39m
+   [33m[2m✓[22m[39m session shadowing requires explicit owner consent and is read-only/org-scoped[2m > [22mreturns 404 when an administrator from another organization tries to shadow [33m 393[2mms[22m[39m
+(node:17648) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/mobile-handoff.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 5458[2mms[22m[39m
+(node:12488) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/file-transfer.test.ts [2m([22m[2m11 tests[22m[2m)[22m[33m 7998[2mms[22m[39m
+   [33m[2m✓[22m[39m server-mediated session file transfer[2m > [22muploads a file through the API, one-time agent URL and audit trail [33m 348[2mms[22m[39m
+   [33m[2m✓[22m[39m server-mediated session file transfer[2m > [22mrejects replay of the one-time upload and download tokens [33m 351[2mms[22m[39m
+   [33m[2m✓[22m[39m server-mediated session file transfer[2m > [22mdoes not expose a session file history or content to a different user [33m 478[2mms[22m[39m
+   [33m[2m✓[22m[39m server-mediated session file transfer[2m > [22mpastes uploaded files into the remote clipboard and returns the remote file list [33m 645[2mms[22m[39m
+   [33m[2m✓[22m[39m server-mediated session file transfer[2m > [22mresumes a multi-chunk upload at the server-confirmed offset [33m 476[2mms[22m[39m
+   [33m[2m✓[22m[39m server-mediated session file transfer[2m > [22mdenies file clipboard paste when the clipboard policy is disabled [33m 422[2mms[22m[39m
+(node:11088) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/instance-limit.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 5500[2mms[22m[39m
+(node:17364) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/host-binding.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 5544[2mms[22m[39m
+   [33m[2m✓[22m[39m host binding for agent-originated session messages[2m > [22mdrops clipboard text from a different host and accepts it from the owning host [33m 518[2mms[22m[39m
+(node:20992) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/ws-validation.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 4440[2mms[22m[39m
+(node:17572) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/recording.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 5203[2mms[22m[39m
+   [33m[2m✓[22m[39m authorized session recording[2m > [22mrecords frames only for a session whose effective policy enables recording [33m 1158[2mms[22m[39m
+(node:15344) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/session-messaging.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 4176[2mms[22m[39m
+(node:15352) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/network-access.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 4951[2mms[22m[39m
+   [33m[2m✓[22m[39m network access policy (SEC-002/SEC-003)[2m > [22mrefuses a lockout save without explicit confirmation, then denies the blocked login and audits it [33m 508[2mms[22m[39m
+(node:1296) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/trusted-devices.test.ts [2m([22m[2m13 tests[22m[2m)[22m[33m 22631[2mms[22m[39m
+   [33m[2m✓[22m[39m SEC-005 trusted browser devices[2m > [22mrequires policy on, TOTP, multi-factor and a recent login for enrollment [33m 1103[2mms[22m[39m
+   [33m[2m✓[22m[39m SEC-005 trusted browser devices[2m > [22mregisters a strict public JWK and sets an HttpOnly, SameSite=Lax, scoped cookie [33m 716[2mms[22m[39m
+   [33m[2m✓[22m[39m SEC-005 trusted browser devices[2m > [22mcompletes password + device assertion, rotates the cookie, and rejects replay and unknown devices [33m 2131[2mms[22m[39m
+   [33m[2m✓[22m[39m SEC-005 trusted browser devices[2m > [22mrevokes device-bound sessions and wins the assert/revoke race [33m 1713[2mms[22m[39m
+   [33m[2m✓[22m[39m SEC-005 trusted browser devices[2m > [22mfalls back to MFA on policy off, user-agent change, expiry and skipDevice [33m 1560[2mms[22m[39m
+   [33m[2m✓[22m[39m SEC-005 trusted browser devices[2m > [22menforces the per-user cap and serializes concurrent registrations [33m 2020[2mms[22m[39m
+   [33m[2m✓[22m[39m SEC-005 trusted browser devices[2m > [22mrevokes devices on password change, recovery-code rotation and MFA disable [33m 3327[2mms[22m[39m
+   [33m[2m✓[22m[39m SEC-005 trusted browser devices[2m > [22mrevokes devices on admin password reset, suspension and delete [33m 2218[2mms[22m[39m
+   [33m[2m✓[22m[39m SEC-005 trusted browser devices[2m > [22mrequires an explicit re-authentication proof before a credential change [33m 824[2mms[22m[39m
+   [33m[2m✓[22m[39m SEC-005 trusted browser devices[2m > [22mrevokes devices on passkey add and remove [33m 769[2mms[22m[39m
+   [33m[2m✓[22m[39m SEC-005 trusted browser devices[2m > [22mkeeps the device on logout but signs out and clears it on self-removal [33m 965[2mms[22m[39m
+   [33m[2m✓[22m[39m SEC-005 trusted browser devices[2m > [22mgates admin policy/listing and audits device mutations [33m 1650[2mms[22m[39m
+(node:18968) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:18968) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+ [32m✓[39m tests/integration/shared-folders.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 14746[2mms[22m[39m
+   [33m[2m✓[22m[39m shared folders: ACL, quota and lifecycle[2m > [22mresolves the ACL matrix: owner, org read, direct/group grants, admin override, read-only and 404s [33m 868[2mms[22m[39m
+   [33m[2m✓[22m[39m shared folders: ACL, quota and lifecycle[2m > [22muploads, resumes at a 409 offset, downloads and previews [33m 345[2mms[22m[39m
+   [33m[2m✓[22m[39m shared folders: ACL, quota and lifecycle[2m > [22mrejects over-file, over-folder and concurrent uploads deterministically [33m 1576[2mms[22m[39m
+   [33m[2m✓[22m[39m shared folders: ACL, quota and lifecycle[2m > [22menforces overwrite off/on, rename collisions and delete 410 [33m 383[2mms[22m[39m
+(node:6464) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/security-posture.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 10257[2mms[22m[39m
+   [33m[2m✓[22m[39m endpoint protection and firewall status are read-only (SEC-006/007)[2m > [22mreturns honest, parseable status without claiming EDR or enforcement [33m 5484[2mms[22m[39m
+(node:5896) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/auth-security.test.ts [2m([22m[2m12 tests[22m[2m)[22m[33m 10835[2mms[22m[39m
+   [33m[2m✓[22m[39m authentication and session security[2m > [22mlocks an account after five failed passwords and audits every failure [33m 1200[2mms[22m[39m
+   [33m[2m✓[22m[39m authentication and session security[2m > [22menrolls TOTP, requires it at login, and rejects code replay [33m 1105[2mms[22m[39m
+   [33m[2m✓[22m[39m authentication and session security[2m > [22mlogs in with a single-use recovery code and rejects the replay [33m 761[2mms[22m[39m
+   [33m[2m✓[22m[39m authentication and session security[2m > [22mallows only one of two concurrent logins with the same TOTP step [33m 677[2mms[22m[39m
+   [33m[2m✓[22m[39m authentication and session security[2m > [22mcounts wrong second-factor codes toward lockout and audits them [33m 1791[2mms[22m[39m
+   [33m[2m✓[22m[39m authentication and session security[2m > [22mrevokes the cookie session immediately when an administrator suspends the user [33m 490[2mms[22m[39m
+   [33m[2m✓[22m[39m authentication and session security[2m > [22mrejects admin reads for a normal user [33m 382[2mms[22m[39m
+   [33m[2m✓[22m[39m authentication and session security[2m > [22menforces custom role permissions and prevents deleting an assigned role [33m 450[2mms[22m[39m
+(node:13884) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/webauthn.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 8700[2mms[22m[39m
+   [33m[2m✓[22m[39m WebAuthn / passkeys[2m > [22mregisters a real attestation and signs in with a real assertion [33m 561[2mms[22m[39m
+   [33m[2m✓[22m[39m WebAuthn / passkeys[2m > [22mrejects a replayed registration challenge and an unbound challenge [33m 954[2mms[22m[39m
+   [33m[2m✓[22m[39m WebAuthn / passkeys[2m > [22mrejects a replayed login challenge [33m 620[2mms[22m[39m
+   [33m[2m✓[22m[39m WebAuthn / passkeys[2m > [22mrejects a cloned authenticator whose signature counter regressed or repeated [33m 738[2mms[22m[39m
+   [33m[2m✓[22m[39m WebAuthn / passkeys[2m > [22mrequires CSRF for enrolment and credential deletion [33m 438[2mms[22m[39m
+   [33m[2m✓[22m[39m WebAuthn / passkeys[2m > [22mlists and removes only the signed-in user's credentials [33m 928[2mms[22m[39m
+   [33m[2m✓[22m[39m WebAuthn / passkeys[2m > [22mkeeps TOTP enforced for password login while a passkey remains an alternative [33m 809[2mms[22m[39m
+   [33m[2m✓[22m[39m WebAuthn / passkeys[2m > [22mdoes not authenticate a disabled account even with a valid assertion [33m 438[2mms[22m[39m
+(node:17772) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:17772) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+ [32m✓[39m tests/integration/oidc.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 5794[2mms[22m[39m
+   [33m[2m✓[22m[39m generic OIDC SSO[2m > [22mhonours admin auto-provisioning disable and explicit email linking [33m 339[2mms[22m[39m
+   [33m[2m✓[22m[39m generic OIDC SSO[2m > [22mrequires a verified email and protects the last remaining sign-in method [33m 717[2mms[22m[39m
+(node:12576) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/acceptance.test.ts [2m([22m[2m8 tests[22m[2m)[22m[33m 6251[2mms[22m[39m
+   [33m[2m✓[22m[39m USER_A / USER_B / USER_C application access scenario (real API + real Postgres)[2m > [22mUSER_A launches App_A; the fake agent receives a signed ticket and frames reach the browser [33m 465[2mms[22m[39m
+(node:7944) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/step-up.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 7311[2mms[22m[39m
+   [33m[2m✓[22m[39m fresh step-up for sensitive operations (F-020)[2m > [22mdoes not accept a fresh login as a step-up [33m 1349[2mms[22m[39m
+   [33m[2m✓[22m[39m fresh step-up for sensitive operations (F-020)[2m > [22mrequires the current TOTP code for an MFA user's step-up [33m 1585[2mms[22m[39m
+(node:16416) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/session-media.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 5322[2mms[22m[39m
+   [33m[2m✓[22m[39m session media policy and protocol[2m > [22mstarts and stops audio only when the assignment policy allows it [33m 329[2mms[22m[39m
+   [33m[2m✓[22m[39m session media policy and protocol[2m > [22mdenies webcam and microphone when the policy is false, without contacting the agent [33m 318[2mms[22m[39m
+   [33m[2m✓[22m[39m session media policy and protocol[2m > [22mforwards only bounded microphone chunks for an allowed session [33m 362[2mms[22m[39m
+(node:15528) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/multi-monitor.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 4730[2mms[22m[39m
+   [33m[2m✓[22m[39m multi-monitor desktop session placement[2m > [22mswitches a running desktop session to another reported monitor over the session socket [33m 334[2mms[22m[39m
+(node:6224) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/network-settings.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 3721[2mms[22m[39m
+(node:820) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/branding-roles.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 4049[2mms[22m[39m
+(node:5940) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/session-epoch.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 5303[2mms[22m[39m
+   [33m[2m✓[22m[39m session epoch revocation guard (F-019)[2m > [22mbumps the epoch on an admin password reset and invalidates the old session [33m 428[2mms[22m[39m
+(node:10308) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/host-folders.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 5664[2mms[22m[39m
+(node:12968) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/updates.test.ts [2m([22m[2m17 tests[22m[2m)[22m[33m 3880[2mms[22m[39m
+   [33m[2m✓[22m[39m P-016 signed update releases[2m > [22mrejects admin publish and list for a user without settings permissions [33m 442[2mms[22m[39m
+(node:13488) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/notifications.test.ts [2m([22m[2m10 tests[22m[2m)[22m[33m 3744[2mms[22m[39m
+(node:18560) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/rbac-escalation.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 4140[2mms[22m[39m
+(node:7132) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/ip-denials.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 4206[2mms[22m[39m
+(node:21176) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/application-patch.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 3461[2mms[22m[39m
+(node:16504) [FSTDEP023] FastifyDeprecation: disableRequestLogging option is deprecated. Use the logController option with disableRequestLogging or isLogDisabled override instead. The disableRequestLogging top-level option will be removed in `fastify@6`.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [32m✓[39m tests/integration/directory-auth.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 3302[2mms[22m[39m
+ [32m✓[39m tests/unit/crypto.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 1352[2mms[22m[39m
+   [33m[2m✓[22m[39m password hashing[2m > [22mverifies the correct password and rejects a wrong one [33m 557[2mms[22m[39m
+   [33m[2m✓[22m[39m password hashing[2m > [22mmarks legacy N=16384 hashes for upgrade and current hashes as current [33m 439[2mms[22m[39m
+   [33m[2m✓[22m[39m password hashing[2m > [22mproduces unique salts [33m 318[2mms[22m[39m
+ [32m✓[39m tests/unit/agent-update-apply.test.ts [2m([22m[2m38 tests[22m[2m)[22m[33m 2007[2mms[22m[39m
+ [32m✓[39m tests/transport/rdp-route.test.ts [2m([22m[2m11 tests[22m[2m)[22m[33m 871[2mms[22m[39m
+   [33m[2m✓[22m[39m RDP launch ticket route[2m > [22mmints a one-time ticket for an assigned target and rejects a missing CSRF token [33m 583[2mms[22m[39m
+ [32m✓[39m tests/unit/sign-update-script.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 571[2mms[22m[39m
+ [32m✓[39m tests/unit/file-scan.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 590[2mms[22m[39m
+[90mstderr[2m | tests/unit/agent-file-transfer.test.ts[2m > [22m[2mhost-agent file-transfer message gate[2m > [22m[2mfails closed on a missing transfer URL and on a download outside allowed directories
+[22m[39m[agent] file transfer transfer-outside failed: FILE_PATH_DENIED
+
+ [32m✓[39m tests/unit/agent-file-transfer.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 1112[2mms[22m[39m
+   [33m[2m✓[22m[39m host-agent file-transfer path confinement[2m > [22mfetches and posts only on the pinned control-plane origin with size and hash checks [33m 428[2mms[22m[39m
+ [32m✓[39m tests/unit/agent-updater.test.ts [2m([22m[2m13 tests[22m[2m)[22m[33m 1115[2mms[22m[39m
+ [32m✓[39m tests/unit/jti-store.test.ts [2m([22m[2m4 tests[22m[2m)[22m[33m 851[2mms[22m[39m
+   [33m[2m✓[22m[39m launch-ticket replay store[2m > [22mpersists a consumed jti and rejects a replay after a simulated restart [33m 392[2mms[22m[39m
+   [33m[2m✓[22m[39m launch-ticket replay store[2m > [22mprunes expired identifiers so the state file stays small [33m 432[2mms[22m[39m
+[90mstderr[2m | tests/unit/agent-config-secrets.test.ts[2m > [22m[2mhost-agent private key at rest[2m > [22m[2mmigrates a legacy plaintext config on load and removes the PEM from disk
+[22m[39m[config] migrated the plaintext host private key to protected storage
+
+ [32m✓[39m tests/unit/agent-config-secrets.test.ts [2m([22m[2m3 tests[22m[2m)[22m[33m 610[2mms[22m[39m
+ [32m✓[39m tests/transport/rdp-gateway-guacd.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 419[2mms[22m[39m
+ [32m✓[39m tests/transport/freerdp-adapter.test.ts [2m([22m[2m7 tests[22m[2m | [22m[33m1 skipped[39m[2m)[22m[32m 176[2mms[22m[39m
+ [32m✓[39m tests/unit/isolation-policy-generation.test.ts [2m([22m[2m13 tests[22m[2m)[22m[33m 427[2mms[22m[39m
+   [33m[2m✓[22m[39m AppLocker/WDAC intent generation[2m > [22mwrites review documents with no secrets and sample content [33m 332[2mms[22m[39m
+ [32m✓[39m tests/unit/network-policy.test.ts [2m([22m[2m27 tests[22m[2m)[22m[32m 173[2mms[22m[39m
+ [32m✓[39m tests/integration/smtp-sink.test.ts [2m([22m[2m1 test[22m[2m)[22m[33m 349[2mms[22m[39m
+[90mstderr[2m | tests/unit/agent-isolation-gate.test.ts[2m > [22m[2mhost-agent isolation launch gate[2m > [22m[2mrefuses a restricted launch when measured health is unhealthy
+[22m[39m[agent] isolated launch refused for session-unhealthy: ISOLATION_RESTRICTED_TOKEN_FAILED
+
+[90mstderr[2m | tests/unit/agent-isolation-gate.test.ts[2m > [22m[2mhost-agent isolation launch gate[2m > [22m[2mrefuses a restricted launch when the host has no health report
+[22m[39m[agent] isolated launch refused for session-unreported: ISOLATION_HOST_UNREPORTED
+
+[90mstderr[2m | tests/unit/agent-isolation-gate.test.ts[2m > [22m[2mhost-agent isolation launch gate[2m > [22m[2mpreserves explicit non-isolated demo behavior
+[22m[39m[agent] launch failed for session-demo: Executable does not exist: C:\__netplus_isolation_test_missing__\missing.exe
+
+ [32m✓[39m tests/unit/agent-isolation-gate.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 237[2mms[22m[39m
+ [32m✓[39m tests/unit/smtp-transport.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 131[2mms[22m[39m
+ [32m✓[39m tests/unit/reference-benchmark.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 233[2mms[22m[39m
+ [32m✓[39m tests/unit/clipboard-files.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 131[2mms[22m[39m
+ [32m✓[39m tests/unit/network-settings.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 135[2mms[22m[39m
+ [32m✓[39m tests/unit/access.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 111[2mms[22m[39m
+ [32m✓[39m tests/unit/electron-updater.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 119[2mms[22m[39m
+ [32m✓[39m tests/unit/host-folders.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 108[2mms[22m[39m
+ [32m✓[39m tests/unit/update-manifest.test.ts [2m([22m[2m26 tests[22m[2m)[22m[32m 133[2mms[22m[39m
+[90mstderr[2m | tests/unit/agent-control-validation.test.ts[2m > [22m[2mhost-agent control message runtime validation[2m > [22m[2mkeeps the agent alive when the private dispatcher receives malformed messages
+[22m[39m[agent] rejected invalid control message (quality:invalid_type); total=1
+
+ [32m✓[39m tests/unit/agent-control-validation.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 171[2mms[22m[39m
+ [32m✓[39m tests/unit/appcontainer-policy.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 66[2mms[22m[39m
+ [32m✓[39m tests/unit/agent-appcontainer-cleanup.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 51[2mms[22m[39m
+ [32m✓[39m tests/unit/trusted-devices.test.ts [2m([22m[2m24 tests[22m[2m)[22m[32m 65[2mms[22m[39m
+ [32m✓[39m tests/unit/working-hours.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 69[2mms[22m[39m
+ [32m✓[39m tests/unit/rdp-gateway-config.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 64[2mms[22m[39m
+ [32m✓[39m tests/unit/lan-http-config.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 31[2mms[22m[39m
+ [32m✓[39m tests/unit/ldap-adapter.test.ts [2m([22m[2m18 tests[22m[2m)[22m[32m 67[2mms[22m[39m
+ [32m✓[39m tests/unit/notifications.test.ts [2m([22m[2m18 tests[22m[2m)[22m[32m 116[2mms[22m[39m
+ [32m✓[39m tests/unit/oidc-config.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 81[2mms[22m[39m
+ [32m✓[39m tests/unit/isolation-policy.test.ts [2m([22m[2m29 tests[22m[2m)[22m[32m 52[2mms[22m[39m
+ [32m✓[39m tests/unit/session-shadow-policy.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 36[2mms[22m[39m
+ [32m✓[39m tests/unit/ldap-config.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 35[2mms[22m[39m
+ [32m✓[39m tests/transport/rdp-gateway-gateway.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 79[2mms[22m[39m
+ [32m✓[39m tests/unit/security-posture.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 99[2mms[22m[39m
+ [32m✓[39m tests/unit/broker.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 26[2mms[22m[39m
+ [32m✓[39m tests/transport/rdp-gateway-tunnel.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+ [32m✓[39m tests/unit/webauthn-config.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 31[2mms[22m[39m
+ [32m✓[39m tests/unit/geoip-download.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+ [32m✓[39m tests/transport/rdp-gateway-params.test.ts [2m([22m[2m18 tests[22m[2m)[22m[32m 32[2mms[22m[39m
+ [32m✓[39m tests/unit/frame-analysis.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 27[2mms[22m[39m
+ [32m✓[39m tests/transport/rdp-gateway-protocol.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 27[2mms[22m[39m
+ [32m✓[39m tests/unit/webrtc-ice.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 29[2mms[22m[39m
+ [32m✓[39m tests/unit/h264-encoder.test.ts [2m([22m[2m7 tests[22m[2m | [22m[33m1 skipped[39m[2m)[22m[32m 39[2mms[22m[39m
+ [32m✓[39m tests/transport/rdp-gateway-ticket.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 44[2mms[22m[39m
+ [32m✓[39m tests/unit/ldap-filter.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 35[2mms[22m[39m
+ [32m✓[39m tests/unit/wgc-protocol.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 36[2mms[22m[39m
+ [32m✓[39m tests/unit/capture-geometry.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 22[2mms[22m[39m
+ [32m✓[39m tests/unit/audio-devices.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+ [32m✓[39m tests/unit/file-transfer-validation.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m tests/transport/transport-contract.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 24[2mms[22m[39m
+ [32m✓[39m tests/unit/remote-pointer.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 29[2mms[22m[39m
+ [32m✓[39m tests/unit/file-transfer-token.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 33[2mms[22m[39m
+ [32m✓[39m tests/unit/display-selection.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 50[2mms[22m[39m
+ [32m✓[39m tests/unit/worker-protocol.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 35[2mms[22m[39m
+ [32m✓[39m tests/unit/ip-denials.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 36[2mms[22m[39m
+ [32m✓[39m tests/unit/shared-folder-policy.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 24[2mms[22m[39m
+ [32m✓[39m tests/unit/clipboard-service.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 30[2mms[22m[39m
+ [32m✓[39m tests/unit/adaptive-quality.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 26[2mms[22m[39m
+ [32m✓[39m tests/unit/isolation-effective-policy.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 16[2mms[22m[39m
+ [32m✓[39m tests/unit/session-handoff.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m tests/unit/update-keys.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m tests/unit/cursor-shape.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 23[2mms[22m[39m
+ [32m✓[39m tests/unit/matrix-consistency.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32m✓[39m tests/unit/host-media.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+ [32m✓[39m tests/unit/agent-hub-backpressure.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 20[2mms[22m[39m
+ [32m✓[39m tests/unit/app-icon.test.ts [2m([22m[2m3 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+ [32m✓[39m tests/unit/file-transfer-policy.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 9[2mms[22m[39m
+ [2m[90m↓[39m[22m tests/transport/rdp-gateway-guacd-live.test.ts [2m([22m[2m1 test[22m[2m | [22m[33m1 skipped[39m[2m)[22m
+
+[2m Test Files [22m [1m[32m102 passed[39m[22m[2m | [22m[33m1 skipped[39m[90m (103)[39m
+[2m      Tests [22m [1m[32m818 passed[39m[22m[2m | [22m[33m3 skipped[39m[90m (821)[39m
+[2m   Start at [22m 12:20:29
+[2m   Duration [22m 539.08s[2m (transform 7.70s, setup 0ms, collect 181.05s, tests 212.05s, environment 110ms, prepare 73.33s)[22m
+

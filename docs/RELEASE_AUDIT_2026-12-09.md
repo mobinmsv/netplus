@@ -29,7 +29,7 @@ candidate**, not a stable release. No GA tag is created.
 | 7 | Verified remote desktop transport | PARTIAL | JPEG/H.264 WS verified; RDP and WAN WebRTC/TURN blocked |
 | 8 | Documented/tested operational recovery | PARTIAL | Encrypted DB backup/restore drill PASS; off-host/scheduled/full-host DR absent |
 | 9 | Release artifacts with checksums | PARTIAL | RC bundle `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09`, checksums 64/64 OK, SBOM 193 components; signing missing |
-| 10 | SBOM and dependency/licence inventory | PARTIAL | 193 components; 0 high/0 critical/1 moderate; no maintained CVE programme/pentest |
+| 10 | SBOM and dependency/licence inventory | PARTIAL | current tree: 192 components, 0 advisories after the i18next 26.3.4 upgrade; the RC bundle predates it (193/1 moderate); no maintained CVE programme/pentest |
 | 11 | Production signing | **FAIL/BLOCKED** | No CA certificate/HSM; lab self-signed test only |
 | 12 | Complete release documentation | PARTIAL | Runbooks/guides exist; historical snapshots and external prerequisites still need review |
 | 13 | Explicit known limitations | PASS | `docs/KNOWN_LIMITATIONS.md`, matrix and gate reports |
@@ -39,7 +39,7 @@ candidate**, not a stable release. No GA tag is created.
 
 | Check | Result |
 |---|---|
-| Full unit/integration | **801 passed + 3 skipped / 99 files, 0 failed** (491.03 s) |
+| Full unit/integration | **818 passed + 3 skipped / 103 files, 0 failed** (539.08 s) |
 | Typecheck / production build | PASS (API, host-agent, web, WGC helper) |
 | Browser E2E (generic) | **20 passed + 4 skipped**, 0 failed |
 | Trusted-browser key E2E (dedicated) | **1 passed** |
@@ -47,7 +47,7 @@ candidate**, not a stable release. No GA tag is created.
 | Health soak (120 s, 10 workers) | 59,594 requests, 0 errors, p95 46.8 ms, 496.6 req/s |
 | Encrypted DB backup + restore | PASS; 3 users / 9 applications / 455 audit / 21 migrations both sides; GPG AES-256 |
 | Signing pipeline (lab) | EXE signed + DigiCert RFC3161 timestamp; `SIGNED_UNTRUSTED_LAB`, `trusted=False`; delivery artifacts `NotSigned` |
-| Dependency audit | 0 high / 0 critical / 1 moderate across 261 production entries |
+| Dependency audit (current tree) | 0 advisories across 260 production entries; OSV 0 across 192 components. The `e359fd5` RC bundle predates the i18next upgrade. |
 | OSV scan | 0 high / 0 critical / 1 moderate across 193 SBOM components |
 | SBOM freshness | PASS, 193 components, lock `85fd480b…` |
 
@@ -74,9 +74,9 @@ multi-user session, RDS or WAN benchmark.
 9. **RDP / WAN WebRTC / TURN:** blocked; no real TURN/TLS/WAN or guacd/RDS.
 10. **Drive redirection, virtual printer driver, real webcam/app-level media,
     physical multi-display:** blocked/default-off.
-11. **Moderate dependency advisory:** `i18next` CVE-2026-63402 via
-    `@cubone/react-file-manager`; precondition not used by NetPlus, but upgrade/
-    replace before GA.
+11. **Moderate dependency advisory:** resolved on 2026-12-09 by overriding
+    `i18next` to 26.3.4; audit and OSV now report 0 advisories. Rebuild the RC
+    bundle to include it.
 12. **Hosted CI/scheduled supply-chain run:** not observed; no Git remote.
 
 ## 5. What is supportable

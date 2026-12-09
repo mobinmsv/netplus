@@ -6,6 +6,7 @@
 - Lab signing pipeline signed/RFC3161-timestamped a disposable EXE with an untrusted self-signed cert; delivery EXE/MSI remain NotSigned. Production signing is BLOCKED.
 - Clean-VM install/upgrade/rollback, licensed RDS load/soak, real Entra/AD, independent pentest, TURN/WAN, drive/virtual printer, real webcam/app media and physical multi-display remain BLOCKED.
 - F-001 (Critical) remains release-blocking; F-020 and F-019 are mitigated by the 2026-12-09 step-up and session-epoch guards.
+- Current tree: i18next 26.3.4 override, 0 advisories / 260 production entries / 192 SBOM components; the `e359fd5` RC bundle predates this upgrade.
 - Reports: docs/RELEASE_AUDIT_2026-12-09.md, docs/execution/PHASE_7_REPORT_FA.md, docs/STABLE_RELEASE_CHECKLIST.md, docs/evidence/phase7-release-2026-12-09/.
 
 ## Phase 6 — Enterprise security and identity (2026-12-09): GATE C NOT PASSED

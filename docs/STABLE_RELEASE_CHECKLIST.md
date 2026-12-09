@@ -15,7 +15,7 @@ compiling scaffold.
 - [x] Matrix/traceability regenerated and consistent with code (including H.264 and admin transfer browser).
 - [x] H.264 HTTP→JPEG and HTTPS→H.264 evidence recorded; recording policy tested.
 - [x] Encrypted DB backup + restore row-count drill and encrypted config restore drill recorded (`docs/BACKUP_RESTORE.md`).
-- [x] Dependency audit/OSV: no unapproved high/critical (1 moderate each).
+- [x] Dependency audit/OSV: no unapproved high/critical (Gate A snapshot had 1 moderate; the current tree has 0 after the i18next 26.3.4 upgrade).
 - [x] Secrets scan, untracked-file review and license review recorded.
 - [x] Release checklist, architecture truth and known limitations updated.
 
@@ -80,13 +80,14 @@ compiling scaffold.
 
 | Check | Result | Evidence |
 |---|---|---|
-| Full unit/integration | **801 passed + 3 skipped / 99 files, 0 failed** (491.03 s) | `.data/phase7-final2.log` |
+| Full unit/integration | **818 passed + 3 skipped / 103 files, 0 failed** (539.08 s) | `.data/phase7-final4.log` |
 | Typecheck/build | PASS (api, host-agent, web; WGC helper) | `pnpm typecheck`, `pnpm build` |
 | Browser E2E | **20 passed + 4 skipped** (Electron 3 + WebAuthn 1 skipped); dedicated device-key **1 passed** | `.data/phase7-e2e2.log`, `.data/phase7-device-key.log` |
 | Health load | 19,456 req, 0 errors, p95 64.1 ms, 647.5 req/s (30 s) | `.data/phase7-load-health.json` |
 | Health soak | 59,594 req, 0 errors, p95 46.8 ms, 496.6 req/s (120 s) | `.data/phase7-soak-health.json` |
 | Encrypted DB backup/restore | PASS; 3 users / 9 applications / 455 audit / 21 migrations both sides | `docs/evidence/phase7-release-2026-12-09/backup-restore.json` |
-| Release candidate bundle | `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09`, 65 files, 353,161,120 bytes on disk, `sha256sum -c` 64/64 OK, commit `e359fd5` | `release/`; `docs/RELEASE_ARTIFACTS.md` |
+| Release candidate bundle | `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09`, 65 files, 353,161,120 bytes on disk, `sha256sum -c` 64/64 OK, commit `e359fd5` (predates the i18next upgrade) | `release/`; `docs/RELEASE_ARTIFACTS.md` |
+| Dependency audit after upgrade | 0 advisories / 260 production entries; OSV 0 / 192 components | `node scripts/release/audit-prod.mjs`, `node scripts/release/osv-scan.mjs`, 2026-12-09 |
 | Signing pipeline | Lab untrusted cert + RFC3161 timestamp verified; all four delivery binaries **NotSigned** | `docs/evidence/phase7-release-2026-12-09/signing/` |
 | Production signing | **BLOCKED** — no CA certificate/HSM | `docs/CODE_SIGNING.md` |
 | Clean-VM install/upgrade/rollback | **BLOCKED** — no clean VM; delivery MSI unsigned/stale | `docs/INSTALLATION_TEST_REPORT.md` |

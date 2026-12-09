@@ -1,7 +1,7 @@
 > Current Stable 1.0 gate checklist: `docs/STABLE_RELEASE_CHECKLIST.md`.
 
 
-> **Current authoritative numbers (2026-12-09):** 801 passed + 3 skipped / 99 files; 129 matrix rows: 20 VERIFIED / 48 TESTED / 25 IMPLEMENTED / 24 IN_PROGRESS / 10 BLOCKED / 1 DISCOVERED / 1 N/A. The body below is the 2026-12-02 Phase 4 checklist and is not a current release claim.
+> **Current authoritative numbers (2026-12-09):** 818 passed + 3 skipped / 103 files; 129 matrix rows: 20 VERIFIED / 48 TESTED / 25 IMPLEMENTED / 24 IN_PROGRESS / 10 BLOCKED / 1 DISCOVERED / 1 N/A. The body below is the 2026-12-02 Phase 4 checklist and is not a current release claim.
 # Release checklist — NetPlus 0.1.0-pre (Phase 4)
 
 > **VERDICT: NOT APPROVED FOR STABLE.** A clean, checksum-verified ALPHA bundle exists. Code signing, clean-VM installer acceptance, verified OS isolation and the remaining product features are incomplete.

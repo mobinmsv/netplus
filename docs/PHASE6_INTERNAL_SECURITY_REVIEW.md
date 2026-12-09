@@ -46,6 +46,11 @@ impact requires attacker-controlled content passed to `addResourceBundle` with
 dependency-upgrade item, not accepted as a high/critical waiver. Upgrade to
 i18next >= 26.3.4 or replace the file-manager dependency before GA.
 
+**Post-review (2026-12-09):** the repository now overrides `i18next` to
+26.3.4; `pnpm audit --prod` and the OSV scan report 0 advisories across 260
+production entries / 192 SBOM components. This addendum does not change the
+Gate C verdict.
+
 ## Test coverage map
 
 | Area | Representative tests | Result |

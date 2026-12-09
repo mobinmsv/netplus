@@ -91,6 +91,7 @@ export class FakeAgent {
     const { privateKey, publicKey } = generateKeyPairSync("ed25519");
     const privateKeyPem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
     const publicKeyPem = publicKey.export({ type: "spki", format: "pem" }).toString();
+    admin.expectOk(await admin.stepUp());
     const tokenResult = await admin.post<{ token: string }>("/api/v1/admin/hosts/enrollment-tokens", { expiresMinutes: 15 });
     admin.expectOk(tokenResult);
     const enrollResponse = await fetch(`${baseUrl}/api/v1/hosts/enroll`, {

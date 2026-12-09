@@ -1,6 +1,6 @@
 # Dependency inventory
 
-**Current baseline (2026-12-09):** `docs/SBOM.json` has **193 production components** (lockfile SHA-256 `85fd480b32fe8ef6…`), `pnpm audit --prod` has **0 high / 0 critical / 1 moderate** across **261 production entries**, and the OSV scan has **0 high / 0 critical / 1 moderate** across **193 components**. CI is configured for audit/OSV/SBOM drift on push, PR and a weekly schedule (`.github/workflows/supply-chain.yml`), but a green scheduled GitHub run has **not** been observed in this session. The older 2026-12-07 figures below (181/253/185) are historical. These are point-in-time results, not a maintained CVE guarantee.
+**Current baseline (2026-12-09, after the i18next 26.3.4 override):** `docs/SBOM.json` has **192 production components** (lockfile SHA-256 `6a9c88fa6830bd11…`), `pnpm audit --prod` has **0 advisories** across **260 production entries**, and the OSV scan has **0 advisories** across **192 components**. CI is configured for audit/OSV/SBOM drift on push, PR and a weekly schedule (`.github/workflows/supply-chain.yml`), but a green scheduled GitHub run has **not** been observed in this session. The older 2026-12-07 figures below (181/253/185) are historical. These are point-in-time results, not a maintained CVE guarantee.
 
 ## Control plane (`apps/api`)
 
@@ -42,13 +42,13 @@ Vitest 3.2.4, @playwright/test (Chrome channel), tsx 4.21.0, tsup 8.5.1, TypeScr
 
 ## Supply-chain notes
 
-- Lockfile committed (pnpm). Current lockfile SHA-256: `85fd480b32fe8ef6537500f21b523277319c48cc23efb2e08adeb6b809daad63`.
-- `node scripts/release/audit-prod.mjs` wraps `pnpm audit --prod --audit-level high --json`, fails on unapproved high/critical advisories and applies the versioned exception file. 2026-12-09 result: **0 high/0 critical/1 moderate** across 261 production dependency entries.
-- `node scripts/release/osv-scan.mjs` scans the production SBOM against the free OSV API (`api.osv.dev`, no account or token) and applies the same exceptions. 2026-12-09 result: **0 high/0 critical/1 moderate** across 193 production components.
+- Lockfile committed (pnpm). Current lockfile SHA-256: `6a9c88fa6830bd11c3b0b41b4db97302229efdb5c1f45157c3c790c4119d78f0`.
+- `node scripts/release/audit-prod.mjs` wraps `pnpm audit --prod --audit-level high --json`, fails on unapproved high/critical advisories and applies the versioned exception file. 2026-12-09 result: **0 advisories** across 260 production dependency entries.
+- `node scripts/release/osv-scan.mjs` scans the production SBOM against the free OSV API (`api.osv.dev`, no account or token) and applies the same exceptions. 2026-12-09 result: **0 advisories** across 192 production components.
 - CI: `.github/workflows/supply-chain.yml` runs on push to `main`, pull requests, a weekly schedule and manual dispatch. It validates the exception file, runs both scans, regenerates the SBOM and fails if `docs/SBOM.json` is stale. Audit, OSV and SBOM-diff reports are uploaded as artifacts (90-day retention). No secrets are used.
 - Exceptions live in `scripts/release/audit-exceptions.json`. Each entry needs `package`, `advisoryIds`, `owner`, `reason`, `approvedOn` and a future `expires`; expired or malformed entries fail the validator and never suppress a finding. See `docs/SECURITY_FINDINGS.md`.
 - Regenerate the SBOM and the figures above only with `node scripts/release/generate-sbom.mjs --summary` after a dependency change; verify with `--check`. Do not hand-edit `docs/SBOM.json`.
-- `pnpm audit` reports its own count of production dependency entries (261); the SBOM/licence inventory contains 193 unique `name@version` production components. The two counts are not interchangeable.
+- `pnpm audit` reports its own count of production dependency entries (260); the SBOM/licence inventory contains 192 unique `name@version` production components. The two counts are not interchangeable.
 - `node-screenshots` and `sharp` ship platform-native optional packages; verify the exact Windows x64 binary in release SBOM.
 - `koffi` is used for Win32 FFI; review before packaging/signing.
 - Do not add a dependency without license review and an update to this inventory/SBOM.

@@ -80,7 +80,7 @@ grep -RInE "(SESSION_SECRET|BEGIN (RSA|OPENSSH|EC|PGP) PRIVATE KEY|np_csrf|autho
 - Contains SBOM (193 components), dependency/licence inventory, lockfile,
   audit evidence/manifest and known limitations.
 - **Unsigned**, Electron artifacts older than source, installer clean-VM matrix
-  not run, 1 moderate advisory pending triage. It is a pre-release candidate,
+  not run. The current tree has upgraded i18next to 26.3.4 (0 advisories); this historical bundle predates that change. It is a pre-release candidate,
   **not Gate B**.
 
 ## 7. Resource limits

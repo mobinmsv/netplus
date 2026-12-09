@@ -70,7 +70,7 @@ NOT PASSED هستند؛ F-001 (Critical) باز و release-blocking است و F-
 
 | آزمون | نتیجه | شاهد |
 |---|---|---|
-| واحد/یکپارچه | ۸۰۱ موفق + ۳ ردشده / ۹۹ فایل، ۰ شکست (۴۹۱ ثانیه) | `.data/phase7-final2.log`؛ کپی در `docs/evidence/phase7-release-2026-12-09/full-test.log` |
+| واحد/یکپارچه | ۸۱۸ موفق + ۳ ردشده / ۱۰۳ فایل، ۰ شکست (۵۳۹ ثانیه) | `.data/phase7-final4.log`؛ کپی در `docs/evidence/phase7-release-2026-12-09/full-test-818.log` |
 | نوع‌ها و build | سبز | `pnpm typecheck`, `pnpm build` |
 | E2E مرورگر | ۲۰ موفق + ۴ ردشده | `.data/phase7-e2e2.log` |
 | کلید مرورگر | ۱ موفق | `.data/phase7-device-key.log` |
@@ -84,8 +84,7 @@ NOT PASSED هستند؛ F-001 (Critical) باز و release-blocking است و F-
 
 - F-001 Critical باز است؛ F-020 و F-019 با آزمون یکپارچه کاهش یافتند.
 - F-008 (pentest مستقل) و F-003 (TLS خارجی) باز/مسدود هستند.
-- یک آسیب‌پذیری moderate در `i18next` از طریق file-manager وجود دارد؛
-  precondition آن در NetPlus استفاده نمی‌شود، اما upgrade/replace لازم است.
+- هشدار moderate در `i18next` با override به ۲۶.۳.۴ رفع شد؛ `pnpm audit` و OSV اکنون صفر هشدار گزارش می‌کنند. بستهٔ RC فعلی پیش از این ارتقا ساخته شده است.
 - رضایت صریح shadowing، CSRF، cookie flags، محدودیت نرخ، مسیر فایل و
   اعتبارسنجی پیام‌ها تست شده‌اند.
 - **هیچ ادعای امنیت تأییدشده یا GA وجود ندارد.**
@@ -129,7 +128,7 @@ NOT PASSED هستند؛ F-001 (Critical) باز و release-blocking است و F-
 5. pentest مستقل
 6. Entra/AD واقعی
 7. RDP/WAN TURN/drive/چاپگر مجازی
-8. moderately vulnerable dependency
+8. بازسازی بستهٔ RC با نسخهٔ ارتقایافتهٔ i18next
 9. hosted CI/scheduled supply-chain run
 10. بازبینی نهایی مستندات تاریخی
 

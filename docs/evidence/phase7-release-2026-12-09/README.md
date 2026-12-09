@@ -5,6 +5,8 @@ release candidate**, not a GA/signed release.
 
 ## Tests
 
+- `full-test.log` — full suite at bundle time: **801 passed + 3 skipped / 99 files** (491.03 s).
+- `full-test-818.log` — post-fix full suite (F-019/F-020, i18next, AppContainer evidence): **818 passed + 3 skipped / 103 files** (539.08 s), 0 failed.
 - `e2e-generic.log` — generic browser E2E: **20 passed + 4 skipped**, 0 failed.
   The dedicated trusted-browser key spec is excluded here and run separately.
 - `e2e-device-key.log` — dedicated trusted-browser key test: **1 passed**.
@@ -45,4 +47,4 @@ driver, real webcam/app-level media and physical multi-display. See
 - Location: `release/` (gitignored); manifest/checksums copied under `bundle/`
 - 65 files, 353,161,120 bytes on disk (353,154,306 excluding `checksums.sha256`); `sha256sum -c` 64/64 OK
 - All four Windows binaries `Authenticode=NotSigned`
-- Audit: 0 high / 0 critical / 1 moderate (OPEN triage)
+- Audit at bundle time: 0 high / 0 critical / 1 moderate. The current tree upgraded i18next to 26.3.4 (0 advisories); this bundle predates it.

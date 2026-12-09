@@ -1,8 +1,11 @@
 # AppContainer launch adapter and file boundary (P-040)
 
-Updated: 2026-12-06. Measured on the Windows 11 host `win32 10.0.22000` as the
+Updated: 2026-12-09. Measured on the Windows 11 host `win32 10.0.22000` as the
 non-administrator user `MOBIN\khattesabz`. This document records what P-040
-actually implements and measures. It does not claim OS-level or RDS isolation.
+actually implements and measures. It does not claim full OS-level or RDS
+isolation: the app still runs on the interactive desktop and there is no
+session worker. The 2026-12-09 re-run (5/5) is recorded in
+`docs/evidence/appcontainer-2026-12-09/`.
 
 ## Scope
 

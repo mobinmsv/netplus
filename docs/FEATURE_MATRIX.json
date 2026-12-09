@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-09T11:55:22+03:30",
+  "generatedAt": "2026-12-09T12:10:24+03:30",
   "referenceProduct": "TSplus Remote Access",
   "referenceVersion": "19.50.0.0 (docs v19)",
   "securityReference": "TSplus Advanced Security 7.5.0.0",
@@ -687,7 +687,7 @@
       "referenceProduct": "TSplus Remote Access",
       "referenceEdition": "Trial/Enterprise (documented)",
       "referenceVersion": "19.50.0.0 (docs v19)",
-      "evidence": "docs/APPCONTAINER_ISOLATION.md; docs/PHASE2_ISOLATION_ACCEPTANCE.md; tests/windows/appcontainer.test.ts (5 passed opt-in: token, capability, visible window, privilege/integrity/parent/pipe/SCM/clipboard/junction boundary, Job-limit distinction); tests/unit/agent-appcontainer-cleanup.test.ts (2 passed); tests/unit/appcontainer-policy.test.ts; tests/windows/isolation.test.ts (6 passed)",
+      "evidence": "docs/APPCONTAINER_ISOLATION.md; docs/PHASE2_ISOLATION_ACCEPTANCE.md; tests/windows/appcontainer.test.ts (5 passed opt-in: token, capability, visible window, privilege/integrity/parent/pipe/SCM/clipboard/junction boundary, Job-limit distinction); tests/unit/agent-appcontainer-cleanup.test.ts (2 passed); tests/unit/appcontainer-policy.test.ts; tests/windows/isolation.test.ts (6 passed); docs/evidence/appcontainer-2026-12-09/README.md (5/5 re-run)",
       "feature": "OS-level restricted session/desktop/shell isolation",
       "priority": "P1",
       "spec": "005-application-isolation",
@@ -1938,9 +1938,9 @@
       "integrationTest": "",
       "e2eTest": "",
       "securityTest": "",
-      "acceptance": "CycloneDX 1.5 SBOM refreshed 2026-12-09 (193 production components, lock 85fd480b… embedded) + licence inventory; local audit 0 high/0 critical/1 moderate across 261 production entries; OSV 0 high/0 critical/1 moderate across 193 components; SBOM check PASS; supply-chain workflow gates audit/OSV/SBOM on push/PR/weekly",
-      "limitations": "No green scheduled GitHub Actions run observed in this session; independent penetration test remains E3; one moderate i18next advisory should be upgraded/replaced; results are point-in-time",
-      "blocker": "E3 (independent pentest); moderate dependency",
+      "acceptance": "CycloneDX 1.5 SBOM refreshed 2026-12-09 (192 production components, lock 6a9c88fa… embedded) + licence inventory; local audit 0 advisories across 260 production entries; OSV 0 advisories across 192 components; SBOM check PASS; supply-chain workflow gates audit/OSV/SBOM on push/PR/weekly",
+      "limitations": "No green scheduled GitHub Actions run observed in this session; independent penetration test remains E3; the i18next 26.3.4 override removed the one moderate advisory; results are point-in-time",
+      "blocker": "E3 (independent pentest)",
       "parity": "Partial"
     },
     {

@@ -1,14 +1,14 @@
 ## Next executable — parity program (2026-12-09)
 
 - Master plan: `docs/superpowers/plans/2026-12-09-tsplus-parity-superiority.md`; Wave 0 plan: `docs/superpowers/plans/2026-12-09-parity-wave-0-truth-tools.md`.
-- Done: `pnpm verify:matrix`; `pnpm bench:reference`; `docs/REFERENCE_LAB.md`; F-019 session-epoch mitigation (`tests/integration/session-epoch.test.ts`).
-- Next: F-020 fresh step-up (backend semantics + UI reauth + host enrollment token gate), then W1.3 isolation.
+- Done: `pnpm verify:matrix`; `pnpm bench:reference`; `docs/REFERENCE_LAB.md`; F-019 session-epoch mitigation; F-020 fresh step-up + UI dialog; i18next 26.3.4 (0 advisories); AppContainer real-host probe 5/5 (`docs/evidence/appcontainer-2026-12-09/`).
+- Next: F-001 private desktop/session worker (HOST-009/P-041) and multi-user/RDS acceptance; then rebuild the RC with these changes.
 - Blocked: same-host TSplus benchmark needs more RAM/second VM; see `docs/REFERENCE_LAB.md`.
 
 ## Next executable — release blockers (2026-12-09)
 
 - Do not tag/GA. RC `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09` (commit `e359fd5`, checksums 64/64 OK) exists as an unsigned internal evaluation artifact.
-- Close F-020 (real step-up + UI + federated test), F-001 (isolation) and F-019 (atomic revocation).
+- F-020 and F-019 are mitigated with tests; close F-001 (private desktop/session worker + multi-user acceptance) next.
 - Obtain a CA certificate/HSM and sign all Windows artifacts; run clean-VM install/upgrade/rollback and updater apply/rollback.
 - Run licensed RDS load/soak and an independent pentest; test real Entra/AD; upgrade the i18next moderate.
 - Re-run docs/traceability and the GA audit only after every release-blocking item is closed.
@@ -39,7 +39,7 @@
 
 - Phase 3 Gate B is NOT PASSED. Do not ship the unsigned candidate as GA.
 - Required: trusted code-signing cert + timestamp, clean-VM MSI/updater matrix, real InstallerRunner/ServiceController for apply/rollback, and Phase 2 service/worker/isolation acceptance.
-- Independent next work: triage the 1 moderate advisory; rebuild Electron artifacts from current source; run the clean-VM matrix when a disposable VM is available.
+- Independent next work: rebuild the RC bundle with the i18next 26.3.4 override and the F-019/F-020/AppContainer changes; rebuild Electron artifacts from current source; run the clean-VM matrix when a disposable VM is available.
 - Do not claim stable packaging/updates, WDAC, service isolation or multi-user until these gates pass.
 
 ## Next executable — finish Phase 1, then close S2.1 (2026-12-09)

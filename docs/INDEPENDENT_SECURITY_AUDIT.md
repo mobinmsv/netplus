@@ -2,6 +2,8 @@
 
 > **Latest addendum (2026-12-09, HEAD `ce41423`):** the Phase 6 claim re-verification, artifact/signing check and release decision are in **Independent security audit - 2026-12-09 - HEAD `ce41423`** at the end of this file. The 2026-12-07 addenda below are historical for their snapshots.
 >
+> **Post-audit changes (2026-12-09, after `ce41423`):** F-019 session epoch, F-020 fresh step-up, the i18next 26.3.4 override (0 advisories) and a re-run of the AppContainer probe (5/5) are **not covered by this audit snapshot**. F-001 remains open because the app still runs on the interactive desktop with no session worker.
+>
 > **Earlier addendum (2026-12-07, Phase 6 final):** the trusted-browser (`SEC-005`) and read-only posture (`SEC-006/007`) audit of **HEAD `1466a7d`** is in **Addendum - 2026-12-07 (Phase 6 final)** at the end of this file. The earlier `Addendum - 2026-12-07` audited the pre-SEC-005 snapshot `e25481c`; it is historical and its "SEC-005 does not exist" statement is no longer true at HEAD. The 2026-12-02 findings remain historical too.
 
 Date: 2026-12-02  

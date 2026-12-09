@@ -9,6 +9,8 @@ export interface ApiResult<T = unknown> {
 export class TestClient {
   cookie = "";
   csrfCookie = "";
+  /** Last password used by login(); test-only convenience for step-up. */
+  lastPassword = "";
   csrf = "";
   webauthnCookie = "";
   oidcCookie = "";
@@ -168,11 +170,17 @@ export class TestClient {
     extras: Record<string, unknown> = {},
     headers: Record<string, string> = {},
   ): Promise<ApiResult> {
+    this.lastPassword = password;
     return this.request("/api/v1/auth/login", {
       method: "POST",
       body: { identifier, password, ...extras },
       headers,
     });
+  }
+
+  /** Complete the F-020 fresh step-up using the last login password. */
+  async stepUp(password = this.lastPassword, totp?: string): Promise<ApiResult> {
+    return this.post("/api/v1/auth/reauth", { password, ...(totp ? { totp } : {}) });
   }
 
   /** Cookie jar with no session, only the np_device cookie (assert flow). */
