@@ -2,34 +2,53 @@
 
 **Mission:** `MISSION_ACTIVE`
 **Branch:** `competitive/tsplus-parity-autonomous`
-**HEAD at creation:** `5156486`
+**Base HEAD:** `5156486`
 **Latest release baseline:** RC2 `netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09`
 
-## Verified NetPlus baseline
+## NetPlus baseline (verified)
 
-- Full suite: 821 passed + 3 skipped / 103 files, 0 failed (668.08 s).
+- Full suite: **821 passed + 3 skipped / 103 files, 0 failed** (668.08 s).
 - RC2: 66 files, 65/65 checksums, SBOM 192, 0 advisories; unsigned.
-- guacd 1.6.0 user-local build + live capability probe PASS.
+- Windows isolation opt-in suite: **6/6 passed** (restricted token, Job,
+  private desktop launch, ACL, foreground query, AppContainer health).
+- guacd 1.6.0 user-local build; live capability probe **1/1 passed**.
+- H.264 P50 ~397 ms; JPEG ~104 ms.
+- F-001: **OPEN / partially mitigated**; S0 private-desktop PrintWindow capture
+  succeeded (18,854 non-black), screen BitBlt was black, OpenInputDesktop still
+  opens, input posting and WGC/GPU capture are untested.
 - Real RDP target: **BLOCKED**.
-- F-001: **OPEN / partially mitigated**; no private desktop/session worker.
-- H.264 P50 ~397 ms, JPEG P50 ~104 ms.
-- TSplus runtime benchmark: **not run**; host capacity blocker.
+- TSplus runtime: **not observed**.
 
 ## Parity progress
 
-- Reference features inventoried: **128**.
-- Evidence-backed parity percentage: **not computed**; most rows are
-  documentation/unit/integration evidence, not product acceptance.
-- Engineering completion: **not a percentage claim** until the matrix is
-  reconciled row-by-row.
-- Critical blockers: real RDP acceptance, multi-user RDS/CAL, F-001 isolation,
-  device redirection, real identity providers, signing, clean-VM lifecycle,
-  independent pentest, TSplus comparison.
+- Reference: TSplus Remote Access 19.50.0.0 / Advanced Security 7.5.0.0.
+- Inventoried features: **128**.
+- Evidence levels: mostly Level 1–2 (unit/integration); no Level 3 product
+  acceptance for RDP, multi-user, devices or identity.
+- Verified parity percentage: **not computed**; the matrix is not yet reconciled
+  with runtime evidence.
+- No `FEATURE_PARITY_VERIFIED` claim.
+
+## REA static findings
+
+- Installers are PE32 .NET IL-only x86; CLI runtime 2.5; metadata malformed
+  (duplicate `#GUID`), so assemblies could not be enumerated.
+- Remote Access setup: WinForms, requireAdministrator, long-path/DPI aware,
+  embedded 7-Zip, language INIs, `RemoteAccessInstallation`,
+  `AdvancedSecurityEmbeddedInstallation/Update`.
+- Security setup: WinForms downloader/installer with `BaseSetupUrl`,
+  `downloadSetupUrl`, `LicenseFilePath`, update-code UI, embedded 7-Zip.
+- 2FA artifact is a 976-byte HTML 404 page, not a PE.
+- Runtime process/service/network/protocol behavior remains **UNKNOWN**.
+
+## Blockers
+
+See `blockers.json`; critical: real RDP target, TSplus lab host, RDS/CAL, F-001,
+signing, pentest, real IdP, devices.
 
 ## Next
 
-1. Complete REA static evidence index and architecture model.
-2. Run the TSplus runtime lab when a 16 GB/4-core host and human trial
-   acceptance are available.
-3. Implement F-001 S0 private-desktop spike.
-4. Connect a real RDP target to the guacd 1.6.0 path.
+1. S0 private-desktop capture/input go/no-go.
+2. Real RDP target acceptance with guacd 1.6.0.
+3. Continuous-motion H.264 trace and direct-raw path.
+4. TSplus runtime lab on a 16 GB/4-core host.

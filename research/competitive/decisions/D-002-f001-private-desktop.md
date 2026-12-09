@@ -50,3 +50,25 @@ remain required.
   abuse matrix and E0/E1/E2 split.
 - `docs/APPCONTAINER_ISOLATION.md` (AppContainer probe 5/5, 2026-12-09).
 - `docs/SECURITY_FINDINGS.md` F-001.
+
+## S0 result (2026-12-09, this host)
+
+`apps/host-agent/native/desktop-probe/DesktopProbe.cs` runs on a
+`NetPlus-<random>` private desktop and reports:
+
+```json
+{"desktopName":"NetPlus-5a6778148edc","printWindowOk":true,"printWindowNonBlack":18854,"screenNonBlack":0,"openInputDesktop":true}
+```
+
+- **PrintWindow capture of a window on the non-input desktop succeeded**
+  (18,854 non-black samples at a 4-pixel stride).
+- **Screen BitBlt from the private desktop returned 0 non-black samples**:
+  no desktop-wide screen capture; only per-window capture is demonstrated.
+- **OpenInputDesktop still returns a handle**: the F-001 residual is confirmed.
+- Input posting to the private window, WGC/GPU capture, service/worker and
+  multi-user tests were not run.
+
+Go/no-go for this slice: window capture is viable for GDI-compatible apps;
+full-screen capture and GPU apps are not proven. The worker/service design can
+proceed with a **per-window capture helper on the private desktop**, but F-001
+remains open until input and cross-session evidence exist.
