@@ -1,3 +1,10 @@
+## Next executable — parity program (2026-12-09)
+
+- Master plan: `docs/superpowers/plans/2026-12-09-tsplus-parity-superiority.md`; Wave 0 plan: `docs/superpowers/plans/2026-12-09-parity-wave-0-truth-tools.md`.
+- Done: `pnpm verify:matrix`; `pnpm bench:reference`; `docs/REFERENCE_LAB.md`; F-019 session-epoch mitigation (`tests/integration/session-epoch.test.ts`).
+- Next: F-020 fresh step-up (backend semantics + UI reauth + host enrollment token gate), then W1.3 isolation.
+- Blocked: same-host TSplus benchmark needs more RAM/second VM; see `docs/REFERENCE_LAB.md`.
+
 ## Next executable — release blockers (2026-12-09)
 
 - Do not tag/GA. RC `netplus-0.1.0-pre-e359fd508eee-20261209T002256Z-rc-2026-12-09` (commit `e359fd5`, checksums 64/64 OK) exists as an unsigned internal evaluation artifact.

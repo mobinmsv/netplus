@@ -1,3 +1,5 @@
+> **2026-12-09 supersession:** the execution view below is the 2026-12-05 board and is historical. The current program is `docs/superpowers/plans/2026-12-09-tsplus-parity-superiority.md`; Wave 0 is `docs/superpowers/plans/2026-12-09-parity-wave-0-truth-tools.md`. F-019 is mitigated by the session-epoch guard; F-001/F-020 remain release-blocking.
+
 # NetPlus ↔ TSplus parity program
 
 Updated: 2026-12-05. Owner of this board: parity architect agent. Integrator: parent session.
