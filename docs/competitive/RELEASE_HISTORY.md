@@ -24,3 +24,11 @@
 - Source: `git switch main` or `git checkout 243f54e` for the RC2 code baseline.
 - Docs: this branch (`competitive/superiority-cycle-01`) is separate from `main`.
 - No release tag was created for RC1 or RC2.
+
+## Competitive Cycle 01 (branch `competitive/superiority-cycle-01`)
+
+- `86231d8` — live guacd 1.3.0 rejected for missing `cert-fingerprints`; fail-fast `rdp_guacd_capability_missing`.
+- `cd5fcaa` — H.264 low-latency args: first access unit 695→165 ms; 1280×800 no-output fixed.
+- Full suite on the branch: 820 passed + 3 skipped / 103 files (626.47 s).
+- Clean current API/agent: JPEG P50 104 ms; H.264 P50 385.2 ms (6/20 failures). Remaining H.264 gap is upstream and not yet closed.
+- No release tag; RC2 remains the release baseline.

@@ -1,0 +1,31 @@
+{
+  "baseUrl": "https://192.168.1.74:8443",
+  "secureContext": true,
+  "codec": "H.264",
+  "canvas": {
+    "width": 928,
+    "height": 522
+  },
+  "iterations": 5,
+  "failures": 5,
+  "p50": 387.30000001192093,
+  "p95": 478.59999999403954,
+  "p99": 478.59999999403954,
+  "min": 200.80000001192093,
+  "max": 478.59999999403954,
+  "mean": 367.4200000047684,
+  "samples": [
+    200.80000001192093,
+    478.59999999403954,
+    380.60000002384186,
+    387.30000001192093,
+    389.7999999821186
+  ],
+  "host": {
+    "platform": "win32",
+    "release": "10.0.22000",
+    "arch": "x64",
+    "cpu": "Intel(R) Core(TM) i5-3360M CPU @ 2.80GHz"
+  },
+  "note": "Input -> software display (canvas) only. Not camera/photon and not an RDP/TSplus comparison."
+}

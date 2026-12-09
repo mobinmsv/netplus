@@ -37,7 +37,7 @@ if (!existsSync(markerExe)) {
   process.exit(2);
 }
 
-const browser = await chromium.launch({ channel: "chrome", headless: true });
+const browser = await chromium.launch({ channel: "chrome", headless: process.env.NETPLUS_BENCH_HEADLESS !== "0" });
 const context = await browser.newContext({
   viewport: { width: 1280, height: 800 },
   serviceWorkers: "block",

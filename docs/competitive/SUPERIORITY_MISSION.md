@@ -14,7 +14,7 @@
 | Latest RC | `netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09` |
 | RC files/bytes | 66 files; 353,156,484 bytes on disk |
 | RC checksums | 65/65 OK (`sha256sum -c` exit 0) |
-| Full suite | 818 passed + 3 skipped / 103 files, 0 failed (539.08 s) |
+| Full suite | 820 passed + 3 skipped / 103 files, 0 failed (626.47 s) on the competitive branch; RC2 bundle was 818/103 |
 | SBOM / audit | 192 components; `pnpm audit` and OSV 0 advisories |
 | Signing | all four Windows binaries `NotSigned` |
 | F-019 | mitigated: session epoch (migration 023) |
@@ -37,7 +37,7 @@ pentest and the TSplus baseline itself.
 |---|---|---|---|
 | E-001 | A real guacd RDP plugin on this host advertises the parameters the gateway needs | REJECTED (1.3.0 lacks cert-fingerprints) | `research/competitive/evidence/E-001/` |
 | E-011 | Fail fast with a clear error when guacd lacks certificate pinning | VERIFIED | `research/competitive/evidence/E-001/fail-fast.log` |
-| E-002 | H.264 input-to-display latency is dominated by a specific pipeline stage, not by the codec itself | VERIFIED at encoder stage (695→165 ms; 1280×800 no-output fixed) | `research/competitive/experiments/E-002/` |
+| E-002 | H.264 input-to-display latency is dominated by a specific pipeline stage, not by the codec itself | VERIFIED at encoder stage (695→165 ms); end-to-end 385 ms vs JPEG 104 ms, remaining gap upstream | `research/competitive/experiments/E-002/` |
 | E-003 | Adaptive JPEG quality/content-aware encoding lowers bandwidth without visible quality loss | NOT_STARTED | — |
 | E-004 | A private desktop for AppContainer closes the remaining F-001 desktop gap without breaking capture | NOT_STARTED | — |
 
@@ -53,7 +53,7 @@ pentest and the TSplus baseline itself.
 ## Next actions (ordered)
 
 1. E-001 is rejected for guacd 1.3.0; E-011 fail-fast is verified. The RDP public path stays blocked until guacd 1.6.x and an authorized target exist.
-2. E-002 is verified at the encoder stage; instrument `capturedAt` for the remaining capture/transport stage on a clean API/agent pair.
+2. Add `capturedAt` stage timestamps on a quiet session; the remaining H.264 gap is ~281 ms above JPEG.
 3. Keep the H.264 low-latency args; add the clean end-to-end measurement and CPU check.
 4. Update the scorecard and benchmark matrix; commit with evidence.
 5. Re-check the TSplus lab prerequisites (RAM/second VM) and record the blocker precisely.
