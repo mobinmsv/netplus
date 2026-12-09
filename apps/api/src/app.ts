@@ -28,6 +28,7 @@ import { registerPortalRoutes } from "./routes/portal.js";
 import { registerAdminIdentityRoutes } from "./routes/admin-identity.js";
 import { registerApplicationRoutes } from "./routes/admin-applications.js";
 import { registerHostRoutes } from "./routes/hosts.js";
+import { registerHostPairingRoutes } from "./routes/host-pairings.js";
 import { registerAdminSessionRoutes } from "./routes/admin-sessions.js";
 import { registerFileTransferRoutes } from "./routes/file-transfers.js";
 import { registerSharedFolderRoutes } from "./routes/shared-folders.js";
@@ -255,6 +256,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
   await registerAdminIdentityRoutes(app, deps);
   await registerApplicationRoutes(app, deps);
   await registerHostRoutes(app, deps);
+  await registerHostPairingRoutes(app, deps);
   await registerAdminSessionRoutes(app, deps);
   await registerFileTransferRoutes(app, deps);
   await registerSharedFolderRoutes(app, deps);

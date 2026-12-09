@@ -11,9 +11,10 @@
   per-user process. It never stores a Windows password and never enables
   automatic logon.
 
-  First run prompts for a one-time enrollment token created by an
-  administrator. The agent stores its Ed25519 key with DPAPI in the current
-  user's profile. Later runs reuse that config.
+  Manual runs start a one-click browser pairing: the agent opens an admin
+  approval link, archives any previous config and, once approved, replaces the
+  host identity on the server. No enrollment token is typed. The -Autostart
+  path reuses the existing config and never re-pairs.
 
   OS-level launch isolation is not complete in this beta. The launcher
   requires an explicit acknowledgement and starts the agent with
@@ -31,7 +32,6 @@
 [CmdletBinding()]
 param(
   [string]$ServerUrl = '',
-  [string]$Token = '',
   [string]$Name = '',
   [string]$ConfigPath = '',
   [switch]$AllowHttp,
@@ -82,18 +82,6 @@ function Quote-ProcessArgument {
     return '"' + ($Value.Replace('"', '\"')) + '"'
   }
   return $Value
-}
-
-function Get-ComparableOrigin {
-  param([string]$Value)
-  try {
-    $uri = [Uri]$Value
-    $hostName = $uri.Host.ToLowerInvariant()
-    if ($hostName -eq 'localhost' -or $hostName -eq '::1' -or $hostName -eq '[::1]') { $hostName = '127.0.0.1' }
-    return ('{0}://{1}:{2}' -f $uri.Scheme.ToLowerInvariant(), $hostName, $uri.Port)
-  } catch {
-    return $Value.TrimEnd('/').ToLowerInvariant()
-  }
 }
 
 function Show-Status {
@@ -150,10 +138,30 @@ if (-not (Test-Path -LiteralPath $AgentEntry -PathType Leaf)) { throw "Host agen
 
 $proc = Get-AgentProcess
 if ($null -ne $proc) {
-  Write-Host ("NetPlus Host Agent is already running (PID {0})." -f $proc.Id) -ForegroundColor Green
-  Show-Status
-  if (-not $Autostart -and -not $NoPrompt) { Read-Host 'Press Enter to close' | Out-Null }
-  exit 0
+  if ($Autostart) {
+    Write-Host ("NetPlus Host Agent is already running (PID {0})." -f $proc.Id) -ForegroundColor Green
+    exit 0
+  }
+  Write-Host ("Replacing the running NetPlus Host Agent (PID {0})..." -f $proc.Id)
+  & taskkill.exe /PID $proc.Id /T /F 2>&1 | ForEach-Object { Write-Host $_ }
+  Remove-Item -LiteralPath $PidPath -Force -ErrorAction SilentlyContinue
+  Write-AgentLog 'Stopped the running per-user agent before re-pairing.'
+}
+
+# Pairing replaces the previous host connection, so a stale Windows service
+# must not keep presenting the old identity. This needs elevation; without it
+# the service fails its handshake and the per-user agent still works.
+if (-not $Autostart) {
+  $svc = Get-Service -Name 'NetPlusHostAgent' -ErrorAction SilentlyContinue
+  if ($svc -and $svc.Status -ne 'Stopped') {
+    try {
+      Stop-Service -Name 'NetPlusHostAgent' -Force
+      Set-Service -Name 'NetPlusHostAgent' -StartupType Manual
+      Write-AgentLog 'Stopped the NetPlusHostAgent service before per-user pairing.'
+    } catch {
+      Write-Host 'Could not stop the NetPlusHostAgent service (run as Administrator to replace it).' -ForegroundColor Yellow
+    }
+  }
 }
 
 $configExists = Test-Path -LiteralPath $ConfigPath -PathType Leaf
@@ -174,69 +182,6 @@ if (Test-Path -LiteralPath $ManifestPath -PathType Leaf) {
   } catch { }
 }
 if ([string]::IsNullOrWhiteSpace($ServerUrl)) { $ServerUrl = 'http://127.0.0.1:8080' }
-
-# A config from an older installation may point at a different control plane.
-# Reusing it silently leaves the agent reconnecting forever with no host online.
-if ($configExists -and $manifestOrigin) {
-  $existing = $null
-  try { $existing = Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json } catch { }
-  $existingOrigin = if ($existing -and $existing.server) { ([string]$existing.server).TrimEnd('/') } else { '' }
-  if ($existingOrigin -and ((Get-ComparableOrigin $existingOrigin) -ne (Get-ComparableOrigin $manifestOrigin))) {
-    if ($Autostart -or $NoPrompt) {
-      Write-AgentLog ("Agent config points to " + $existingOrigin + " but installed server is " + $manifestOrigin + "; re-enrollment is required")
-      Write-Host 'The saved agent config points to a different NetPlus server. Delete the config or run the Start Menu launcher and re-enroll.' -ForegroundColor Yellow
-      exit 2
-    }
-    Write-Host ''
-    Write-Host 'The saved agent config points to a different NetPlus server:' -ForegroundColor Yellow
-    Write-Host ('  saved:     ' + $existingOrigin)
-    Write-Host ('  installed: ' + $manifestOrigin)
-    $answer = Read-Host 'Re-enroll this agent against the installed server? [Y/n]'
-    if ($answer -match '^(?i)n') { exit 1 }
-    Move-Item -LiteralPath $ConfigPath -Destination ($ConfigPath + '.old-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) -Force
-    Remove-Item -LiteralPath $PidPath -Force -ErrorAction SilentlyContinue
-    $configExists = $false
-    $Token = ''
-  }
-}
-
-if (-not $configExists -and -not $Token) {
-  if ($Autostart -or $NoPrompt) {
-    Write-AgentLog 'Agent is not enrolled and no token was supplied; not prompting in non-interactive mode.'
-    Write-Host 'NetPlus Host Agent is not enrolled. Run "NetPlus Host Agent (this Windows session)" from the Start Menu and enter a one-time token.' -ForegroundColor Yellow
-    exit 2
-  }
-
-  Write-Host ''
-  Write-Host 'NetPlus Host Agent - first-time enrollment' -ForegroundColor Cyan
-  Write-Host 'Create a one-time enrollment token in NetPlus Administration > Hosts.' -ForegroundColor Gray
-  Write-Host 'This agent runs in your interactive Windows session. It is not a Windows service.' -ForegroundColor Gray
-  Write-Host ''
-  Write-Host 'BETA SECURITY NOTICE' -ForegroundColor Yellow
-  Write-Host 'OS-level launch isolation is not complete. The agent will run with --isolation off.' -ForegroundColor Yellow
-  Write-Host 'Use this only on a dedicated, trusted evaluation machine. Do not expose it to the public internet.' -ForegroundColor Yellow
-  $ack = Read-Host 'Type YES to acknowledge and continue'
-  if ($ack -ne 'YES') {
-    Write-Host 'Cancelled.' -ForegroundColor Yellow
-    exit 1
-  }
-  $IsolationOff = $true
-
-  if ([string]::IsNullOrWhiteSpace($ServerUrl)) { $ServerUrl = Read-Host 'NetPlus server URL' }
-  if ([string]::IsNullOrWhiteSpace($Name)) {
-    $Name = Read-Host ('Host display name [' + $env:COMPUTERNAME + ']')
-    if ([string]::IsNullOrWhiteSpace($Name)) { $Name = $env:COMPUTERNAME }
-  }
-  $secure = Read-Host 'One-time enrollment token (input hidden)' -AsSecureString
-  $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
-  try { $Token = [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
-  if ([string]::IsNullOrWhiteSpace($Token)) { throw 'An enrollment token is required.' }
-} elseif (-not $configExists -and -not $IsolationOff) {
-  # Non-interactive callers must state the beta isolation decision explicitly.
-  Write-Host 'Refusing to start an unenrolled beta agent without -IsolationOff.' -ForegroundColor Yellow
-  Write-Host 'Pass -IsolationOff only on a dedicated internal evaluation machine.' -ForegroundColor Yellow
-  exit 2
-}
 
 $serverUri = $null
 try { $serverUri = [Uri]$ServerUrl } catch { throw "Invalid server URL: $ServerUrl" }
@@ -280,10 +225,14 @@ if ($serverUri.Scheme -eq 'https' -and (Test-Path -LiteralPath $caddyRoot -PathT
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $stdout = Join-Path $LogDir ('agent-' + $stamp + '.out.log')
 $stderr = Join-Path $LogDir ('agent-' + $stamp + '.err.log')
+# Manual launch always pairs and replaces the previous host identity.
+$pairing = -not $Autostart
+if ($pairing -and (Test-Path -LiteralPath $ConfigPath -PathType Leaf)) {
+  Move-Item -LiteralPath $ConfigPath -Destination ($ConfigPath + '.pre-pair-' + (Get-Date -Format 'yyyyMMdd-HHmmss')) -Force
+}
 $arguments = @('dist/index.js', '--config', $ConfigPath, '--isolation', 'off')
-if (-not $configExists) {
-  $arguments += @('--server', $ServerUrl)
-  $arguments += @('--token', $Token)
+if ($pairing) {
+  $arguments += @('--pair', '--server', $ServerUrl)
   if ($Name) { $arguments += @('--name', $Name) }
 }
 if ($AllowHttp -or $serverUri.Scheme -eq 'http') { $arguments += '--allow-http' }
@@ -293,8 +242,15 @@ $argumentLine = (($arguments | ForEach-Object { Quote-ProcessArgument ([string]$
 $started = Start-Process -FilePath $Node -ArgumentList $argumentLine -WorkingDirectory $AgentDir -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
 [System.IO.File]::WriteAllText($PidPath, [string]$started.Id, $Utf8NoBom)
 
-if (-not $configExists) {
-  $deadline = (Get-Date).AddSeconds(75)
+if ($pairing) {
+  Write-Host ''
+  Write-Host 'One-click enrollment: approve this host in the browser window that opens.' -ForegroundColor Cyan
+  Start-Sleep -Seconds 3
+  $urlFile = "$ConfigPath.pairing-url"
+  if (Test-Path -LiteralPath $urlFile -PathType Leaf) {
+    Write-Host ('Approval link: ' + (Get-Content -LiteralPath $urlFile -Raw).Trim()) -ForegroundColor Green
+  }
+  $deadline = (Get-Date).AddMinutes(10)
   while ((Get-Date) -lt $deadline -and -not (Test-Path -LiteralPath $ConfigPath -PathType Leaf)) {
     Start-Sleep -Seconds 2
     if ($started.HasExited) { break }

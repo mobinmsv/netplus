@@ -63,3 +63,23 @@ signing, pentest, real IdP, devices.
   returns `credential_unavailable` until credentials are supplied securely.
 - Browser check: page loads, warning visible, preset fills host/port (screenshot
   `research/competitive/evidence/rdp-panel.png`).
+
+## One-click host pairing (2026-12-10)
+
+- Requested because token enrollment kept failing for the operator. The host
+  agent now supports `--pair`: it generates its key, archives any previous
+  config, starts a 10-minute pairing request and opens the admin approval link.
+- `/admin/host-pairings` (`hosts.enroll` + fresh step-up) lists requests and
+  approves/denies them. Migration `024_host_pairings.sql`.
+- Approval of a hostname that already exists replaces the host in place: same
+  host ID (assignments preserved), new public key; the old key is rejected on
+  the next handshake.
+- The installed Start Menu launcher now starts pairing mode on every manual
+  run; `-Autostart` reuses the saved config and never re-pairs.
+- Verified: integration test 3/3; real installed launcher against the demo API
+  approved in the browser and connected (`agentsOnline=1`), replacing the
+  existing `Mobin` host row. Evidence:
+  `research/competitive/evidence/host-pairing-2026-12-10.log`,
+  `research/competitive/evidence/host-pairings-page.png`.
+- Not verified: clean-VM installer upgrade, and pairing through a Caddy HTTPS
+  origin (the demo used plain LAN HTTP).

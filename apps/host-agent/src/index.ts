@@ -1,5 +1,5 @@
 import { dirname, join, resolve } from "node:path";
-import { parseCli, HELP, loadConfig, enroll, validateServerTransport } from "./config.js";
+import { parseCli, HELP, loadConfig, enroll, pairEnroll, validateServerTransport } from "./config.js";
 import { HostAgent } from "./agent.js";
 import { getCurrentWindowsUserSid, runIsolationHealthCheck } from "./isolation.js";
 import {
@@ -47,7 +47,11 @@ async function main(): Promise<void> {
   }
 
   let config = await loadConfig(options.configPath);
-  if (!config || options.forceEnroll) {
+  if (options.pair) {
+    if (!options.server && config?.server) options.server = config.server;
+    const paired = await pairEnroll(options);
+    config = paired.config;
+  } else if (!config || options.forceEnroll) {
     if (!options.server || !options.token) {
       console.error("No agent config found. --server and --token are required for first enrollment.\n");
       console.error(HELP);

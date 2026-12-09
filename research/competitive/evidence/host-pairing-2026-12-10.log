@@ -1,0 +1,39 @@
+NetPlus one-click host pairing acceptance — 2026-12-10
+Environment: Windows 11, demo API http://127.0.0.1:8080, database netplus_demo
+
+1) Integration test (real Postgres/HTTP, netplus_test)
+   pnpm vitest run tests/integration/host-pairing.test.ts
+   Test Files  1 passed (1)
+   Tests       3 passed (3)
+   Covered: pending -> step-up required -> approve -> host identity;
+            wrong secret -> 404; same-hostname re-pair replaces the host row.
+
+2) Installed launcher (D:\Apps\NetPlus Server\scripts\start-host-agent.ps1)
+   Command: start-host-agent.ps1 -ServerUrl http://127.0.0.1:8080
+            -Name INSTALLED-PAIR -NoPrompt -NoAutostart -IsolationOff
+   Output:
+     One-click enrollment: approve this host in the browser window that opens.
+     Approval link: http://192.168.1.74:8080/admin/host-pairings/35f8cbb8-...
+   The launcher stopped NetPlusHostAgent (service now Stopped/Manual), archived
+   the old per-user config and started the agent in --pair mode.
+
+3) Approval through the real admin API (fresh login + reauth step-up)
+   approve 201 { ok: true, hostId: '2ec56c36-c6e1-45d6-9ab7-5bb119b0ae4a' }
+
+4) Agent log (%LOCALAPPDATA%\NetPlus\logs\agent-20261210-014549.out.log)
+   [agent] starting for host 2ec56c36-c6e1-45d6-9ab7-5bb119b0ae4a (INSTALLED-PAIR)
+   [agent] connected to control plane
+   [agent] host 2ec56c36-c6e1-45d6-9ab7-5bb119b0ae4a authenticated
+
+5) GET /health
+   { status: 'ok', version: '0.1.0', database: 'ok', agentsOnline: 1 }
+
+6) hosts table after approval (single row; the hostname Mobin was replaced)
+   { id: '2ec56c36-c6e1-45d6-9ab7-5bb119b0ae4a',
+     name: 'INSTALLED-PAIR', hostname: 'Mobin', status: 'online' }
+
+7) UI evidence: research/competitive/evidence/host-pairings-page.png
+   Pending request visible with the approve/deny controls.
+
+Limits: the demo used plain LAN HTTP and the local demo database. Pairing via a
+Caddy HTTPS origin and a clean-VM installer upgrade are not verified.

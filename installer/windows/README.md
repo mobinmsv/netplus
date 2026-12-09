@@ -227,14 +227,45 @@ Get-AuthenticodeSignature installer\windows\NetPlus-Server-Setup-x64.exe
 
 Do not describe these files as signed or production-ready.
 
+## One-click host pairing (no token)
+
+"NetPlus Host Agent (this Windows session)" in the Start Menu starts a browser
+pairing request:
+
+1. it stops a running per-user agent and, when elevated, the
+   `NetPlusHostAgent` service, and archives the old per-user `agent.json`;
+2. the agent opens `https://<server>/admin/host-pairings/<id>` and prints the
+   same link;
+3. an administrator with `hosts.enroll` approves it (a fresh password/TOTP
+   step-up is required);
+4. the agent writes a new config and connects automatically.
+
+On the server, pairing a machine whose hostname already exists **replaces that
+host in place**: the host ID stays stable (assignments survive) and the old
+public key stops working immediately. Manual launch always pairs again; the
+login autostart shortcut (`-Autostart`) reuses the saved config and never
+re-pairs.
+
+If the launcher is not elevated it cannot stop the installed service. The
+service then keeps presenting the old key and is rejected by the control plane.
+Stop it once from an elevated shell:
+
+```powershell
+Stop-Service NetPlusHostAgent -Force
+Set-Service NetPlusHostAgent -StartupType Manual
+```
+
+The agent log lives in `%LOCALAPPDATA%\NetPlus\logs`; the approval link is also
+written to `<config>.pairing-url` until it is approved.
+
 ## Troubleshooting: service says `unknown_host`
 
 If the agent service logs `disconnected (4004 unknown_host)` after the control
 plane database was reset or the host was deleted, the local `agent.json` is a
-stale enrollment. The agent identity is still valid locally, but the server no
-longer knows that host ID.
+stale enrollment. The per-session launcher above replaces it without a token.
 
-Re-enroll with a new one-time token (elevated PowerShell):
+For the Windows service identity, re-enroll with a new one-time token (elevated
+PowerShell):
 
 ```powershell
 cd <install-dir>\scripts
