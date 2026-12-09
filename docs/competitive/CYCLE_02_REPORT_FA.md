@@ -63,9 +63,10 @@ encoder؛ نه شبکه (۵–۱۶ms) و نه decoder مرورگر (۱–۳ms). 
 
 ## ۵. آزمون‌ها و شواهد
 
-- آزمون کامل: **۸۲۰ موفق + ۴ ردشده / ۱۰۳ فایل**؛ یک شکست flaky در
-  `schedule-enforcement` («bad port») که به‌تنهایی سبز می‌شود. اجرای سوم
-  برای تأیید در جریان است.
+- آزمون کامل: **۸۲۱ موفق + ۳ ردشده / ۱۰۳ فایل، ۰ شکست** (۶۶۸ ثانیه).
+  یک اجرای قبلی یک شکست flaky در `schedule-enforcement` («bad port») داشت که
+  به‌تنهایی و در اجرای نهایی سبز شد؛ لاگ در
+  `research/competitive/evidence/cycle02-full-test.log`.
 - typecheck API و host-agent سبز؛ آزمون واقعی ffmpeg ۸/۸؛ guacd probe ۱/۱؛
   transport ۴۸/۴۸.
 - شواهد: `research/competitive/evidence/E-002-*`، `E-003/`،

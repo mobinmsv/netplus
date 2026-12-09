@@ -14,7 +14,7 @@
 | Latest RC | `netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09` |
 | RC files/bytes | 66 files; 353,156,484 bytes on disk |
 | RC checksums | 65/65 OK (`sha256sum -c` exit 0) |
-| Full suite | 820 passed + 4 skipped / 103 files; 1 flaky `schedule-enforcement` port failure in the full run, passes alone; RC2 bundle was 818/3/103 |
+| Full suite | 821 passed + 3 skipped / 103 files, 0 failed (668.08 s); one earlier `schedule-enforcement` port flake was not reproducible. RC2 bundle was 818/3/103 |
 | SBOM / audit | 192 components; `pnpm audit` and OSV 0 advisories |
 | Signing | all four Windows binaries `NotSigned` |
 | F-019 | mitigated: session epoch (migration 023) |

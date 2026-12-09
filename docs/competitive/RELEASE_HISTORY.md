@@ -31,6 +31,7 @@
 - `cd5fcaa` — H.264 low-latency args: first access unit 695→165 ms; 1280×800 no-output fixed.
 - Full suite on the branch: 820 passed + 3 skipped / 103 files (626.47 s).
 - Clean current API/agent: JPEG P50 104 ms; H.264 P50 385.2 ms (6/20 failures). Remaining H.264 gap is upstream and not yet closed.
+- Full suite: 821 passed + 3 skipped / 103 files, 0 failed (668.08 s).
 - No release tag; RC2 remains the release baseline.
 
 ## Competitive Cycle 02 (branch `competitive/superiority-cycle-02`)
