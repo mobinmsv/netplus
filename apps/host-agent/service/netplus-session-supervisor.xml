@@ -1,0 +1,25 @@
+<service>
+  <id>NetPlusSessionSupervisor</id>
+  <name>NetPlus Session Supervisor</name>
+  <description>Supervises one NetPlus worker per active Windows session. LocalSystem requires WTSQueryUserToken privileges.</description>
+  <executable>__NODE_EXE__</executable>
+  <arguments>__SUPERVISOR_JS__ --config __AGENT_CONFIG__ --state-dir __STATE_DIR__ --log __LOG_DIR__\supervisor.log --max-restarts 5</arguments>
+  <workingdirectory>__INSTALL_DIR__</workingdirectory>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <serviceaccount>
+    <username>LocalSystem</username>
+    <allowservicelogon>true</allowservicelogon>
+  </serviceaccount>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <onfailure action="none"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>20 sec</stoptimeout>
+  <starttimeout>30 sec</starttimeout>
+  <log mode="roll-by-size">
+    <sizeThreshold>10485760</sizeThreshold>
+    <keepFiles>5</keepFiles>
+  </log>
+  <logpath>__LOG_DIR__</logpath>
+</service>

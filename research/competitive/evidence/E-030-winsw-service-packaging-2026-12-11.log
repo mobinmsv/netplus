@@ -1,0 +1,30 @@
+NetPlus MULTI-USER 10A WinSW service packaging - 2026-12-11
+
+Audit:
+- HEAD 694ec32, non-elevated (elevated=False).
+- .data/installer-build contains ONLY WinSW-LICENSE.txt (staging host-agent and
+  server notices). No WinSW.exe, no supervisor service XML, no version metadata.
+  Therefore the WinSW binary/version/path/MSI integration is NOT verifiable and
+  the service package cannot be installed from the repo as-is.
+- NetPlusPipeGuard.exe exists in apps/host-agent/native/bin.
+- Supervisor entry: dist/supervisor.js with --config/--session/--state-dir/--log.
+
+Delivered:
+- apps/host-agent/service/netplus-session-supervisor.xml (LocalSystem, auto/delayed,
+  restart 10s/30s, stop 20s, start 30s, roll-by-size 10MB x5; placeholders
+  substituted by the installer; no secrets).
+- scripts/windows/install-session-service.ps1 (elevation check, hash/path checks
+  for node/supervisor/template, writes config, WinSW install; refuses non-admin).
+- uninstall-session-service.ps1 and test-session-service.ps1 (status, WTS,
+  supervisor process; no tokens).
+- Syntax/XML validation: all scripts parse; XML parses.
+
+Status (separate):
+- Service package built: TEMPLATE + SCRIPTS ONLY; WinSW binary missing -> NOT
+  installable from repo yet.
+- Service installed: BLOCKED (no elevation; no vendored WinSW.exe).
+- Service started / LocalSystem / WTSQueryUserToken: BLOCKED.
+- One-session worker foundation: VERIFIED (E-029), not multi-user.
+
+Next admin actions: vendor a pinned WinSW.exe (with license), run the installer
+elevated, start/stop/restart/recovery, then verify WTSQueryUserToken/worker SID.
