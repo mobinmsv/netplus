@@ -29,6 +29,7 @@ interface UserListRow {
   group_ids: string[];
   group_names: string[];
   active_sessions: number;
+  windows_sid: string | null;
 }
 
 const GroupMembersSchema = z.object({ userIds: z.array(z.string().uuid()).max(1000) }).strict();
@@ -117,7 +118,8 @@ export async function registerAdminIdentityRoutes(
               coalesce((SELECT array_agg(r.key ORDER BY r.key) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id), '{}') AS role_keys,
               coalesce((SELECT array_agg(g.id::text) FROM group_members gm JOIN groups g ON g.id=gm.group_id WHERE gm.user_id=u.id), '{}') AS group_ids,
               coalesce((SELECT array_agg(g.name ORDER BY g.name) FROM group_members gm JOIN groups g ON g.id=gm.group_id WHERE gm.user_id=u.id), '{}') AS group_names,
-              (SELECT count(*)::int FROM sessions s WHERE s.user_id=u.id AND s.status IN ('requested','launching','running','disconnected')) AS active_sessions
+              (SELECT count(*)::int FROM sessions s WHERE s.user_id=u.id AND s.status IN ('requested','launching','running','disconnected')) AS active_sessions,
+              (SELECT wi.sid FROM windows_identities wi WHERE wi.user_id=u.id LIMIT 1) AS windows_sid
          FROM users u
         WHERE u.org_id=$1 AND ($2::text IS NULL OR u.email ILIKE $2 OR u.username ILIKE $2 OR u.display_name ILIKE $2)
         ORDER BY u.created_at DESC
@@ -144,6 +146,7 @@ export async function registerAdminIdentityRoutes(
         groupIds: r.group_ids,
         groupNames: r.group_names,
         activeSessions: r.active_sessions,
+        windowsSid: r.windows_sid,
       })),
       meta: { page: query.page, pageSize: query.pageSize, total: Number(total.rows[0]?.count ?? 0) },
     });

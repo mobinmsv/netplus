@@ -201,6 +201,7 @@ const ADMIN_GROUPS = [
       { to: "/admin/host-pairings", labelKey: "nav.hostPairings", icon: Monitor, permission: "hosts.enroll" },
       { to: "/admin/rdp", labelKey: "nav.rdp", icon: Monitor, permission: "applications.write" },
       { to: "/admin/sessions", labelKey: "nav.liveSessions", icon: Monitor, permission: "sessions.read" },
+      { to: "/admin/multi-user", labelKey: "nav.multiUser", icon: Users, permission: "hosts.discover" },
     ],
   },
   {

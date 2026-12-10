@@ -1,0 +1,15 @@
+NetPlus MULTI-USER 05 dashboard - 2026-12-10
+
+Implemented: /admin/multi-user page (host overview, Windows users + search,
+my broker sessions + attach/disconnect/reconnect/logoff with confirmation and
+backend refresh, selected-user effective apps), nav item gated by hosts.discover,
+admin users list windowsSid field. Uses existing discovery/broker APIs only.
+
+Build: pnpm --filter @netplus/web build -> success.
+Tests: pnpm exec playwright test tests/e2e/multi-user-dashboard.spec.ts
+  3 passed (load/search, permission denial, lifecycle confirmation).
+API: pnpm --filter @netplus/api typecheck -> success.
+
+Limits: two concurrent independent Windows sessions are BLOCKED_EXTERNAL on
+this host; the dashboard controls only the caller's own sessions (server rule),
+and app launch remains the existing portal flow (owner authorization).

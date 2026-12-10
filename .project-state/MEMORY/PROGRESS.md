@@ -483,3 +483,13 @@ Do not treat the installer/authorization matrix as production-ready.
   MULTI_USER_E2E_TESTS.md; E-024.
 - Broker concurrent-duplicate test de-flaked (accepts 201/409 loser, then a
   sequential reuse must be 201); 6/6 integration green.
+
+## 2026-12-10 - Multi-user dashboard (MULTI-USER 05)
+
+- /admin/multi-user: host capability overview, real Windows user discovery +
+  search, my broker sessions with attach/disconnect/reconnect/logoff
+  (confirmation + backend refresh), selected-user allowed apps.
+- Uses existing APIs; permission hosts.discover enforced server-side; admin
+  users list now returns windowsSid.
+- Tests: 3 mocked Playwright tests pass; web build + API typecheck pass.
+- Two-session real acceptance remains BLOCKED_EXTERNAL.

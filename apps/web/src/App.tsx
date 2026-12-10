@@ -23,6 +23,7 @@ import { HostsPage } from "./pages/admin/HostsPage";
 import { RdpTargetsPage } from "./pages/admin/RdpTargetsPage";
 import { HostPairingsPage } from "./pages/admin/HostPairingsPage";
 import { AdminSessionsPage } from "./pages/admin/AdminSessionsPage";
+import { AdminMultiUserPage } from "./pages/admin/AdminMultiUserPage";
 import { AuditPage } from "./pages/admin/AuditPage";
 import { SecurityPage } from "./pages/admin/SecurityPage";
 import { ReportsPage } from "./pages/admin/ReportsPage";
@@ -232,6 +233,14 @@ export function App() {
           element={
             <RequirePermission permission="sessions.read">
               <AdminSessionsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="multi-user"
+          element={
+            <RequirePermission permission="hosts.discover">
+              <AdminMultiUserPage />
             </RequirePermission>
           }
         />
