@@ -266,3 +266,8 @@ Do not treat the installer/authorization matrix as production-ready.
   motion-fixture harness 2.73 FPS / 97% CPU on the active host. Not a clean
   benchmark; WGC remains default; no FPS claim.
 - Evidence: E-009, E-008; docs/DXGI_DUPLICATION.md.
+
+## 2026-12-10 - full suite after partial frames
+
+- `pnpm test`: **829 passed + 3 skipped, 105 passed + 1 skipped files, 0 failed**
+  in 771.35 s. Includes the new partial-frame roundtrip test.
