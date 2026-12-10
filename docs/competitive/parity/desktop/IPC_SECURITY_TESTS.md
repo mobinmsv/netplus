@@ -72,4 +72,4 @@ the failure of any step fails the test.
 - **Timeout**: the live worker responds quickly; the supervisor timeout and
   cancel are proven in unit tests with a fake connection, and the worker's
   timer is code-reviewed.
-- **Input injection / frame streaming**: not implemented in this cycle.
+- **Worker input/frame**: cycle 03.5 adds capability-gated `frame`/`input`/`window` ops (supervisor flags default off); browser/control-plane streaming and browser input routing are not attached.

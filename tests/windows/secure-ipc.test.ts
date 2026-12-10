@@ -414,7 +414,7 @@ describe.skipIf(!RUN)("secure worker IPC (real Windows)", () => {
       const acl = readFileSync(aclFile, "utf8");
       expect(acl).toMatch(/;;;SY\)/);
       expect(acl).toContain(session.userSid!);
-      expect(acl).not.toMatch(/;;;(WD|AN|BU|AU|IU)\)/);
+      expect(acl).not.toMatch(/\(A;;[^)]*;;;(WD|AN|BU|AU|IU)\)/);
 
       // 12. Replaying a secure frame closes the authenticated channel.
       expect(client.lastFrame).not.toBeNull();

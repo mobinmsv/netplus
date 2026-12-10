@@ -167,6 +167,12 @@ function load(): NativeApi | null {
       SetNamedSecurityInfoW: advapi32.func(
         "uint32 __stdcall SetNamedSecurityInfoW(char16_t *pObjectName, int ObjectType, uint32 SecurityInfo, void *psidOwner, void *psidGroup, void *pDacl, void *pSacl)",
       ),
+      GetNamedSecurityInfoW: advapi32.func(
+        "uint32 __stdcall GetNamedSecurityInfoW(char16_t *pObjectName, int ObjectType, uint32 SecurityInfo, _Out_ void **ppSidOwner, _Out_ void **ppSidGroup, _Out_ void **ppDacl, _Out_ void **ppSacl, _Out_ void **ppSecurityDescriptor)",
+      ),
+      GetSecurityDescriptorOwner: advapi32.func(
+        "bool __stdcall GetSecurityDescriptorOwner(void *pSecurityDescriptor, _Out_ void **ppSidOwner, _Out_ bool *lpbOwnerDefaulted)",
+      ),
       LocalFree: kernel32.func("void* __stdcall LocalFree(void *hMem)"),
       CreateProcessAsUserW: advapi32.func(
         "bool __stdcall CreateProcessAsUserW(void *hToken, const char16_t *lpApplicationName, void *lpCommandLine, void *lpProcessAttributes, void *lpThreadAttributes, bool bInheritHandles, uint32 dwCreationFlags, void *lpEnvironment, const char16_t *lpCurrentDirectory, NP2_STARTUPINFOW *lpStartupInfo, NP2_PROCESS_INFORMATION *lpProcessInformation)",
@@ -463,6 +469,43 @@ export function protectDirectory(path: string, sids: string[]): void {
   }
 }
 
+/** Reads the owner SID of a directory; null when it cannot be read. */
+export function directoryOwnerSid(path: string): string | null {
+  const a = api();
+  const owner = [null] as unknown[];
+  const group = [null] as unknown[];
+  const dacl = [null] as unknown[];
+  const sacl = [null] as unknown[];
+  const descriptor = [null] as unknown[];
+  const result = Number(
+    a.fn.GetNamedSecurityInfoW!(
+      path,
+      1 /* SE_FILE_OBJECT */,
+      0x1 /* OWNER_SECURITY_INFORMATION */,
+      owner,
+      group,
+      dacl,
+      sacl,
+      descriptor,
+    ),
+  );
+  if (result !== 0 || !descriptor[0]) return null;
+  try {
+    const sid = [null] as unknown[];
+    const defaulted = [false] as boolean[];
+    if (!a.fn.GetSecurityDescriptorOwner!(descriptor[0], sid, defaulted) || !sid[0]) return null;
+    const text = [null] as unknown[];
+    if (!a.fn.ConvertSidToStringSidW!(sid[0], text) || !text[0]) return null;
+    try {
+      return decodeWide(text[0]);
+    } finally {
+      a.fn.LocalFree!(text[0]);
+    }
+  } finally {
+    a.fn.LocalFree!(descriptor[0]);
+  }
+}
+
 /** State directories drive a SYSTEM-level orphan kill; keep them admin-only. */
 export function protectDirectoryForSystem(path: string): void {
   protectDirectory(path, ["S-1-5-18", "S-1-5-32-544"]);
@@ -590,10 +633,9 @@ export function processAlive(pid: number, expectedCreationTime: bigint | null): 
     return true;
   }
   try {
-    if (expectedCreationTime !== null && expectedCreationTime !== 0n) {
-      const actual = creationTime(a, handle);
-      if (actual !== null && actual !== expectedCreationTime) return false;
-    }
+    if (expectedCreationTime === null || expectedCreationTime === 0n) return false;
+    const actual = creationTime(a, handle);
+    if (actual === null || actual !== expectedCreationTime) return false;
     return Number(a.fn.WaitForSingleObject!(handle, 0)) === WAIT_TIMEOUT;
   } finally {
     close(a, handle);
@@ -605,11 +647,20 @@ export function terminateProcess(pid: number, expectedCreationTime: bigint | nul
   const handle = a.fn.OpenProcess!(PROCESS_TERMINATE | SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
   if (!handle) return false;
   try {
-    if (expectedCreationTime !== null && expectedCreationTime !== 0n) {
-      const actual = creationTime(a, handle);
-      if (actual !== null && actual !== expectedCreationTime) return false;
-    }
+    if (expectedCreationTime === null || expectedCreationTime === 0n) return false;
+    const actual = creationTime(a, handle);
+    if (actual === null || actual !== expectedCreationTime) return false;
     return Boolean(a.fn.TerminateProcess!(handle, 1));
+  } finally {
+    close(a, handle);
+  }
+}
+
+function terminatePid(a: NativeApi, pid: number): void {
+  const handle = a.fn.OpenProcess!(PROCESS_TERMINATE, false, pid);
+  if (!handle) return;
+  try {
+    a.fn.TerminateProcess!(handle, 1);
   } finally {
     close(a, handle);
   }
@@ -762,9 +813,16 @@ export function spawnWorkerProcess(input: SpawnWorkerInput): SpawnedWorkerProces
       child.unref();
       if (!child.pid) throw new SessionSupervisorWin32Error("PROCESS_SPAWN_FAILED", "spawn failed");
       const creation = processCreationTime(child.pid);
+      if (!creation || creation === 0n) {
+        terminatePid(a, child.pid);
+        throw new SessionSupervisorWin32Error(
+          "CREATION_TIME_UNAVAILABLE",
+          "fallback worker has no stable creation time",
+        );
+      }
       const actualSession = processSessionId(child.pid);
       if (actualSession !== input.windowsSessionId) {
-        terminateProcess(child.pid, creation);
+        terminatePid(a, child.pid);
         throw new SessionSupervisorWin32Error(
           "WORKER_SESSION_MISMATCH",
           `fallback worker started in session ${actualSession ?? "unknown"}, expected ${input.windowsSessionId}`,
@@ -780,7 +838,7 @@ export function spawnWorkerProcess(input: SpawnWorkerInput): SpawnedWorkerProces
         }
       }
       if (!assigned) {
-        terminateProcess(child.pid, creation);
+        terminatePid(a, child.pid);
         throw new SessionSupervisorWin32Error(
           "JOB_ASSIGN_FAILED",
           "fallback worker could not be assigned to the kill-on-close job",
@@ -840,9 +898,17 @@ export function spawnWorkerProcess(input: SpawnWorkerInput): SpawnedWorkerProces
       close(a, info.hProcess);
     }
 
+    const creation = processCreationTime(pid);
+    if (!creation || creation === 0n) {
+      terminatePid(a, pid);
+      throw new SessionSupervisorWin32Error(
+        "CREATION_TIME_UNAVAILABLE",
+        "worker has no stable creation time; refusing to supervise it",
+      );
+    }
     return {
       pid,
-      creationTime: processCreationTime(pid) ?? 0n,
+      creationTime: creation,
       windowsSessionId: input.windowsSessionId,
       userSid: expectedSid,
       tokenSource,

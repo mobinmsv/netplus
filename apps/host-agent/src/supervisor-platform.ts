@@ -4,7 +4,7 @@ import type { WriteStream } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { dirname, join } from "node:path";
 import {
-  decodeWorkerFrames,
+  decodeWorkerFrame,
   encodeWorkerContext,
   encodeWorkerFrame,
   openWorkerMessages,
@@ -26,6 +26,7 @@ import {
   currentWindowsSessionId,
   enumerateWtsSessions,
   processAlive,
+  directoryOwnerSid,
   protectDirectoryForSystem,
   queryUserToken,
   readJobStats,
@@ -55,6 +56,9 @@ export interface WindowsSupervisorPlatformOptions {
   /** Optional worker-side JSON log (diagnostics; no secrets are ever written). */
   workerLogFile?: string | null;
   allowUsers?: string[] | null;
+  /** Sensitive worker capabilities; both default false (fail closed). */
+  allowCapture?: boolean;
+  allowInput?: boolean;
 }
 
 class SocketConnection implements WorkerConnection {
@@ -84,9 +88,10 @@ class SocketConnection implements WorkerConnection {
           this.buffer = rest;
           for (const message of messages) this.messageHandler?.(message);
         } else {
-          const { messages, rest } = decodeWorkerFrames(this.buffer);
-          this.buffer = rest;
-          for (const message of messages) this.messageHandler?.(message);
+          const decoded = decodeWorkerFrame(this.buffer);
+          if (!decoded) break;
+          this.buffer = decoded.rest;
+          this.messageHandler?.(decoded.message);
         }
         if (this.buffer.length === before) break;
       }
@@ -155,6 +160,12 @@ export class WindowsSupervisorPlatform implements SupervisorPlatform {
     // The state directory feeds a SYSTEM-level orphan kill. A standard user
     // must not be able to create records in it.
     if (this.isSystem) {
+      if (existsSync(this.stateDir)) {
+        const owner = directoryOwnerSid(this.stateDir);
+        if (owner !== "S-1-5-18" && owner !== "S-1-5-32-544") {
+          throw new Error(`supervisor state directory is not owned by SYSTEM/Administrators (owner ${owner ?? "unknown"})`);
+        }
+      }
       protectDirectoryForSystem(this.stateDir);
     }
     if (this.logFile) mkdirSync(dirname(this.logFile), { recursive: true });
@@ -348,6 +359,10 @@ export class WindowsSupervisorPlatform implements SupervisorPlatform {
       workerSecret: input.workerSecret,
       challenge: input.challenge,
       isolationRoots: [],
+      capabilities: {
+        capture: this.options.allowCapture === true,
+        input: this.options.allowInput === true,
+      },
     };
   }
 

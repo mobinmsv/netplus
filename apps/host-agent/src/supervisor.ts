@@ -49,6 +49,8 @@ function usage(): string {
     "--state-dir <path>     Worker registry/lock directory",
     "--log <path>           Append structured JSON lines to this file as well as stdout",
     "--max-restarts <n>     Consecutive failures before a session is marked failed (default 5)",
+    "--allow-capture        Enable worker full-desktop frame capture over IPC (default off)",
+    "--allow-input          Enable worker keyboard/mouse/window operations over IPC (default off)",
     "--print-sessions       Print discovered WTS sessions and exit",
     "--help                 Show this help",
   ].join("\n");
@@ -154,12 +156,16 @@ async function main(): Promise<void> {
   }
   process.once("exit", () => releaseSupervisorMutex(mutex));
 
+  const allowCapture = flags.has("allow-capture");
+  const allowInput = flags.has("allow-input");
   const platform = new WindowsSupervisorPlatform({
     config,
     workerScript,
     nodePath: process.execPath,
     stateDir,
     logFile: values.get("log") ? resolve(values.get("log")!) : null,
+    allowCapture,
+    allowInput,
   });
   const supervisor = new SessionSupervisor(platform, {
     sessionFilter,
@@ -173,6 +179,8 @@ async function main(): Promise<void> {
     sessionFilter,
     isSystem,
     maxRestarts,
+    allowCapture,
+    allowInput,
     consoleSessionId: activeConsoleSessionId(),
   });
   await supervisor.start();

@@ -398,6 +398,25 @@ export function resizeWindow(hwnd: number, width: number, height: number): boole
   return Boolean(SetWindowPos(hwnd, 0, rect.left, rect.top, outerWidth, outerHeight, 0x0004 | 0x0010));
 }
 
+/** Moves a session-owned top-level window without changing its size/z-order. */
+export function moveWindow(hwnd: number, x: number, y: number): boolean {
+  if (!hwnd || !Number.isFinite(x) || !Number.isFinite(y) || !IsWindow(hwnd)) return false;
+  if (IsZoomed(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+  return Boolean(SetWindowPos(hwnd, 0, Math.round(x), Math.round(y), 0, 0, 0x0001 | 0x0004));
+}
+
+/** Current OS cursor position in physical screen coordinates. */
+export function getCursorPosition(): { x: number; y: number } | null {
+  try {
+    const buffer = Buffer.allocUnsafe(koffi.sizeof(POINT));
+    if (!GetCursorPos(buffer)) return null;
+    const point = koffi.decode(buffer, POINT) as { x: number; y: number };
+    return { x: Number(point.x), y: Number(point.y) };
+  } catch {
+    return null;
+  }
+}
+
 export function mouseButton(button: number, action: "down" | "up"): void {
   const flag =
     button === 2

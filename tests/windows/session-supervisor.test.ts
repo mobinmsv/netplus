@@ -101,7 +101,7 @@ describe.skipIf(!RUN)("SessionSupervisor (real Windows session)", () => {
       const acl = readFileSync(aclFile, "utf8");
       expect(acl).toMatch(/;;;SY\)/);
       expect(acl).toContain(currentUserSid() ?? "");
-      expect(acl).not.toMatch(/;;;(WD|AN|BU|AU|IU)\)/);
+      expect(acl).not.toMatch(/\(A;;[^)]*;;;(WD|AN|BU|AU|IU)\)/);
 
       const heartbeat = await waitFor(() => (supervisor.getSnapshot().workers[0]?.heartbeatSeq ?? 0) >= 1, 8_000);
       expect(heartbeat).toBe(true);

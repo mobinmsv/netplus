@@ -69,8 +69,8 @@ Supervisor tests also assert:
 - worker kill -> restart; forced supervisor kill -> job kills worker, restart
   cleans the record; wrong SID/unknown session refused.
 
-Full default suite: see the companion run result (pnpm test); Windows suites are
-opt-in and excluded.
+Full default suite (2026-12-10): 856 passed + 3 skipped across 106 files,
+0 failed (721.74 s). Windows suites are opt-in and excluded.
 
 Not verified / residual
 -----------------------

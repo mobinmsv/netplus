@@ -21,7 +21,7 @@ session.
   portal-user → Windows-SID mapping (`service.json`, fail-closed).
 - Enumerates active sessions with `WTSEnumerateSessionsW` (SessionId > 0,
   WTSActive, non-empty user), obtains the user token with `WTSQueryUserToken`,
-  validates `TokenSessionId`/`TokenType`/`TokenUser`/`TokenIsAppContainer`, and
+  validates `TokenSessionId` and `TokenUser` (TokenType/AppContainer checks are pending), and
   spawns `dist/worker.js` with `CreateProcessAsUserW` on `winsta0\default`.
 - Never imports capture/input/AppContainer launch code. An import-guard test must
   enforce this; a Session-0 service must not capture the desktop.
@@ -56,7 +56,7 @@ session.
 - Node cannot set an explicit pipe SDDL or `FILE_FLAG_FIRST_PIPE_INSTANCE`.
   **Implemented:** `NetPlusPipeGuard.exe` creates the public pipe with an
   explicit SYSTEM + session-user SDDL and proxies to the worker's internal
-  pipe (AF_UNIX was attempted but returned EACCES on this Node/Windows host).
+  pipe (AF_UNIX was attempted but returned EACCES on this Node/Windows host; the unused branch was removed).
   See `docs/competitive/parity/desktop/SECURE_IPC_IMPLEMENTATION.md`. Do not
   accept a permissive DACL; the guard's internal pipe remains HMAC-protected,
   not ACL-scoped.

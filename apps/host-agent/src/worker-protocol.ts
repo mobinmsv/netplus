@@ -31,6 +31,16 @@ export interface WorkerContext {
   /** Random challenge for the mutual handshake, hex encoded. */
   challenge: string;
   isolationRoots: string[];
+  /**
+   * Sensitive operations are denied unless the supervisor explicitly enables
+   * them for an authorized session. Absent means deny.
+   */
+  capabilities?: {
+    /** Full-desktop frame capture; not app-only. */
+    capture: boolean;
+    /** Keyboard/mouse/window operations. */
+    input: boolean;
+  };
 }
 
 export type WorkerRole = "supervisor" | "worker";
@@ -39,20 +49,14 @@ const HEX_256 = /^[0-9a-f]{64}$/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SID = /^S-1-(?:[0-9]+-){1,14}[0-9]+$/i;
 const NAMED_PIPE = /^\\\\.\\pipe\\netplus-worker-[0-9]+-[0-9a-f]{16,32}$/i;
-const UNIX_SOCKET = /^[A-Za-z]:\\.*\\np-[0-9]+-[0-9a-f]{16}\.sock$/i;
 
 /**
- * The worker endpoint is either the legacy named pipe or an AF_UNIX socket
- * under a supervisor-created directory whose NTFS ACL is SYSTEM + the session
- * user only. Node cannot set a named-pipe SDDL, so AF_UNIX is the least-
- * privilege transport available without a native proxy.
+ * The only accepted worker endpoint is the guarded named pipe. The native
+ * pipe guard owns the ACL; the AF_UNIX experiment was removed because Node's
+ * AF_UNIX bind failed with EACCES on this host.
  */
 export function isWorkerEndpoint(value: string): boolean {
-  return (
-    value.length <= 260 &&
-    !value.includes("..") &&
-    (NAMED_PIPE.test(value) || UNIX_SOCKET.test(value))
-  );
+  return value.length <= 260 && NAMED_PIPE.test(value);
 }
 
 function isString(value: unknown, max: number): value is string {
@@ -101,7 +105,12 @@ export function isWorkerContext(value: unknown): value is WorkerContext {
     HEX_256.test(context.workerSecret) &&
     isString(context.challenge, 128) &&
     HEX_256.test(context.challenge) &&
-    isStringArray(context.isolationRoots, 32, 4096)
+    isStringArray(context.isolationRoots, 32, 4096) &&
+    (context.capabilities === undefined ||
+      (typeof context.capabilities === "object" &&
+        context.capabilities !== null &&
+        typeof (context.capabilities as Record<string, unknown>).capture === "boolean" &&
+        typeof (context.capabilities as Record<string, unknown>).input === "boolean"))
   );
 }
 
@@ -148,6 +157,20 @@ export function encodeWorkerFrame(message: unknown): Buffer {
   frame.writeUInt32BE(body.length, 0);
   body.copy(frame, 4);
   return frame;
+}
+
+/**
+ * Parses exactly one plain frame. The supervisor/worker switch to secure
+ * framing immediately after hello-ok; parsing the whole buffer at once could
+ * dispatch a plain frame that followed hello-ok before the switch.
+ */
+export function decodeWorkerFrame(buffer: Buffer): { message: unknown; rest: Buffer } | null {
+  if (buffer.length < 4) return null;
+  const length = buffer.readUInt32BE(0);
+  if (length < 2 || length > MAX_WORKER_FRAME_BYTES) throw new Error("worker frame length out of bounds");
+  if (buffer.length < 4 + length) return null;
+  const body = buffer.subarray(4, 4 + length);
+  return { message: JSON.parse(body.toString("utf8")), rest: buffer.subarray(4 + length) };
 }
 
 export function decodeWorkerFrames(buffer: Buffer): { messages: unknown[]; rest: Buffer } {

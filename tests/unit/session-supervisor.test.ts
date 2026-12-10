@@ -380,6 +380,7 @@ describe("SessionSupervisor", () => {
     const worker = [...platform.workers.values()][0]!;
     connection.emit({
       type: "hello-ok",
+      ipcVersion: 2,
       pid: worker.pid,
       windowsSessionId: 2,
       sessionId: context.sessionId,
@@ -598,6 +599,7 @@ describe("SessionSupervisor", () => {
       identity: {
         pid: worker.pid,
         windowsSessionId: 2,
+        userSid: USER_SID,
         station: "WinSta0",
         desktop: "Default",
         handleCount: 120,

@@ -1,0 +1,107 @@
+NetPlus worker capture and input - 2026-12-10
+
+Host: Windows 11 Pro 22000, x64, current interactive console session **1**
+(it was session 2 in earlier cycles; the machine/session changed), user
+MOBIN\khattesabz, Medium integrity, 1600x900. Worker runs in that session;
+WTSQueryUserToken/SYSTEM is not available.
+
+Capture from the worker (real WGC)
+----------------------------------
+The worker spawned NetPlusWgcCapture.exe itself, received a frame, encoded a
+bounded JPEG, and returned it over the authenticated IPC:
+  EVIDENCE_FRAME {"session":1,"source":"wgc-monitor","width":400,"height":225,"bytes":6437}
+JPEG magic ff d8 verified. This is WGC monitor capture executed inside the
+worker process/session, not the agent's separate pipeline.
+
+Capture fallback: if the WGC helper cannot start/produce a frame within 5 s, the
+worker uses the existing monitor capture (`source` "desktop") and reports it
+honestly. DXGI and per-window WGC are not wired to the worker in this cycle.
+
+Input from the worker (real SendInput/window operations)
+--------------------------------------------------------
+Sequence over the authenticated IPC:
+1. Win+R (MetaLeft down, KeyR, MetaLeft up), type "cmd", Enter.
+2. A real Windows Terminal/cmd window became foreground:
+   EVIDENCE_LAUNCH {"hwnd":"0xc0466","pid":3900,
+     "title":"C:\\Windows\\system32\\cmd.exe",
+     "className":"CASCADIA_HOSTING_WINDOW_CLASS",
+     "rect":{"x":18,"y":26,"width":1129,"height":635}}
+   The host process id 3900 existed in PowerShell, so this is not a simulated
+   window.
+3. Window state/control:
+   minimize -> state minimized; maximize -> maximized; restore -> normal.
+4. Move and resize:
+   EVIDENCE_WINDOW {"beforeMove":{"x":18,"y":26,"width":1129,"height":635},
+     "afterMove":{"x":118,"y":106,"width":1129,"height":635},
+     "afterResize":{"x":118,"y":106,"width":834,"height":627}}
+5. Mouse move to the target title bar: the returned OS cursor position matched
+   within 2 px; a left click was injected.
+6. Alt+Tab:
+   EVIDENCE_ALTTAB {"before":"0xc0466","after":"0x1034e"}
+   The real foreground window changed.
+7. The test-launched cmd window was closed via WM_CLOSE.
+
+Identity and session binding
+----------------------------
+- Frame and identity responses carry `windowsSessionId=1`.
+- Every window handle is resolved to its process and `ProcessIdToSessionId`;
+  the worker rejects a handle whose process is not in the worker's session
+  (`foreign_session`) or a nonexistent handle (`invalid_window`).
+- Keyboard/mouse use SendInput, which targets the worker's input desktop; a
+  Windows input injection cannot cross a session.
+- The worker verifies its own session/SID/pipe before listening and refuses
+  session 0.
+
+Reconnect
+---------
+The test closed the authenticated channel, the worker exited, a new worker was
+spawned and authenticated, and a new frame/identity returned the same session:
+  EVIDENCE_RECONNECT {"session":1}
+A browser reconnect/control-plane attach is a later cycle; this proves the
+worker/session side.
+
+Full default suite
+------------------
+  pnpm test
+  859 passed + 3 skipped across 106 files, 0 failed (538.64 s).
+  The Windows capture/input suites are opt-in and excluded from the default run.
+
+Required scenarios
+------------------
+1 capture from the worker: PASS (WGC 400x225, 6437 bytes)
+2 input from the worker: PASS (keyboard + mouse)
+3 window enumeration: PASS (real cmd/terminal + other windows)
+4 keyboard: PASS
+5 mouse: PASS
+6 minimize: PASS
+7 maximize: PASS
+8 restore: PASS
+9 move: PASS (18,26 -> 118,106; resize 834x627)
+10 Alt+Tab: PASS (foreground hwnd changed)
+11 reconnect: PASS (new worker, same session, frame again)
+12 no effect on a non-target session: **BLOCKED** — the host has one
+   interactive session (Windows 11 Pro, no RDS/VM). The worker's session guard
+   and SendInput's session boundary are the controls; a live second-session
+   attempt is not possible. A bogus/foreign window handle is rejected and the
+   worker remains alive.
+
+Limits
+------
+- Frames are returned as bounded base64 JPEGs for the authenticated test
+  channel; there is **no browser/control-plane frame streaming** yet. The
+  production browser path is still the existing per-user agent pipeline.
+- Input/frame are capability-gated (`capabilities.input`/`capture`); the
+  supervisor entry defaults both off (`--allow-input`/`--allow-capture`). The
+  test rig enables them. The worker trusts the authenticated supervisor; the
+  control plane must authorize the user before browser exposure. Capture is
+  full-desktop, not app-only.
+- Capture/input are on the shared console session; this is not a per-user
+  isolated desktop. A different Windows session/VM is required for that.
+- Clipboard content is not moved to the worker in this cycle; the existing
+  agent clipboard bridge remains.
+- Disconnected RDP sessions are not supervised (the supervisor filters
+  WTSActive), so capture during a disconnected session is not supported.
+- Notepad (packaged app) launched via the Run dialog produced a "Notepad.exe -
+  System Error" dialog on this host; the test switched to cmd/Windows Terminal
+  and dismissed the dialog. Do not treat that as a NetPlus input failure, but it
+  is recorded.

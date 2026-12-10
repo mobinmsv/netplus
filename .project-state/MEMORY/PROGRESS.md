@@ -392,3 +392,19 @@ Do not treat the installer/authorization matrix as production-ready.
 - Residual: same-user boundary, guard internal pipe, GetNamedPipeClientProcessId,
   SYSTEM/cross-user run, capture engine/input not attached.
 - Evidence: E-017; docs SECURE_IPC_IMPLEMENTATION.md, IPC_SECURITY_TESTS.md.
+
+## 2026-12-10 - worker capture/input (CYCLE 03.5)
+
+- Worker now runs real WGC monitor capture itself (helper spawned in the worker
+  session): 400x225 JPEG/6,437 bytes, source wgc-monitor, session-bound; GDI
+  monitor fallback.
+- Worker input ops over the authenticated IPC: Win+R/text/Enter launched a real
+  cmd/Windows Terminal (host process verified); mouse move/click; focus,
+  minimize/maximize/restore, move (18,26 -> 118,106), resize (834x627);
+  Alt+Tab changed the real foreground (0xc0466 -> 0x1034e).
+- Window handles are session-checked (ProcessIdToSessionId); a bogus/foreign
+  handle is rejected, worker stays alive. Reconnect spawns a new worker and
+  captures again in the same session.
+- Cross-session live test BLOCKED: one interactive session on Windows 11 Pro.
+  Browser/control-plane streaming and browser input routing are not attached.
+- Evidence: E-018; docs CAPTURE_INPUT_SESSION_RESULTS.md.

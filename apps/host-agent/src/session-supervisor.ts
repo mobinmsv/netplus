@@ -436,7 +436,7 @@ export class SessionSupervisor {
       return;
     }
     for (const record of records) {
-      if (!/^\d+$/.test(record.creationTime)) {
+      if (!/^[1-9]\d*$/.test(record.creationTime)) {
         this.platform.log({
           event: "orphan_record_invalid",
           windowsSessionId: record.windowsSessionId,
@@ -760,7 +760,8 @@ export class SessionSupervisor {
       if (
         !identity ||
         Number(identity.pid) !== record.worker.pid ||
-        Number(identity.windowsSessionId) !== record.session.windowsSessionId
+        Number(identity.windowsSessionId) !== record.session.windowsSessionId ||
+        String(identity.userSid ?? "").toUpperCase() !== record.worker.userSid.toUpperCase()
       ) {
         void this.fail(record, "status_identity_mismatch");
         return;

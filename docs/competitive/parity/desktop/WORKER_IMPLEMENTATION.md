@@ -18,8 +18,8 @@ users.**
 | Window state observation | flags and rects from the same enumeration | TESTED_LOCALLY |
 | Process lifecycle observation | Toolhelp32 snapshot + `ProcessIdToSessionId` | TESTED_LOCALLY (snapshot, not an event stream) |
 | Clipboard | `IsClipboardFormatAvailable(CF_UNICODETEXT)` + sequence number | TESTED_LOCALLY (**never reads or logs contents**) |
-| Capture integration | existing `capture()` monitor path, 0.25 scale, JPEG size/dimensions only | TESTED_LOCALLY (probe, not streaming) |
-| Input integration | foreground PID/desktop observation only | NOT_STARTED (no `SendInput` in this cycle) |
+| Capture integration | **WGC helper spawned by the worker**; bounded JPEG over IPC (`frame`); GDI monitor fallback | TESTED_LOCALLY (400×225, 6,437 B, `wgc-monitor`) |
+| Input integration | `SendInput` keyboard/mouse and real window focus/move/minimize/maximize/restore/resize, session-guarded | TESTED_LOCALLY |
 | Reconnect | worker exits when the authenticated supervisor pipe closes; the supervisor spawns a new worker | TESTED_LOCALLY (supervisor restart) |
 | Structured diagnostics | JSON logs + authenticated `status` message | TESTED_LOCALLY |
 
@@ -84,6 +84,15 @@ logs window titles or clipboard contents.
 
 ## Verification (2026-12-10)
 
+`tests/windows/worker-capture-input.test.ts` — 1/1 end-to-end:
+- worker WGC frame 400×225 / 6,437 bytes / source `wgc-monitor`, session-bound;
+- Win+R + text + Enter launched a real cmd/Windows Terminal; host process id
+  verified;
+- minimize/maximize/restore/move/resize; mouse move/click; Alt+Tab;
+- invalid window handle rejected; worker alive; reconnect spawns a new worker
+  and captures again in the same session.
+Evidence: `E-018-worker-capture-input-2026-12-10.log`.
+
 `tests/windows/worker-diagnostics.test.ts` — 8/8:
 - real identity: session 2, SID `S-1-5-21-...-1001`, `WinSta0\Default`,
   elevation false/type 3, handle count 229;
@@ -106,6 +115,13 @@ Evidence: `E-016-worker-diagnostics-2026-12-10.log`.
 
 - The worker sees the **shared interactive console**; this is not a per-user
   isolated desktop. Real isolation needs Windows Server RDS + CALs or a VM.
+- Frames are returned as bounded base64 JPEGs for the authenticated diagnostic
+  channel; the worker is **not yet streaming to the browser/control plane**.
+  The existing per-user agent still serves the browser.
+- Input ops (`input`, `window`) are privileged/sensitive and are accepted only
+  from the authenticated supervisor. The API/portal does not route browser
+  events to them yet; that authorization/wiring is the next cycle.
+- Clipboard content is not moved to the worker; only availability is reported.
 - Input injection, frame streaming, recording and browser routing are **not**
   attached to this worker yet. The capture probe discards the JPEG after
   reporting its size.

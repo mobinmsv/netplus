@@ -24,8 +24,11 @@ NOT_APPLICABLE, REJECTED.
 | Worker identity/desktop discovery | TESTED_LOCALLY | session 2, SID, WinSta0\Default, elevation type 3; 8 Windows tests |
 | Worker window/process observation | TESTED_LOCALLY | EnumDesktopWindows (64 cap), Toolhelp session snapshot, handle delta 0 |
 | Worker clipboard availability | TESTED_LOCALLY | format/sequence only, contents never read |
-| Worker capture probe | TESTED_LOCALLY | 400x225 JPEG, dimensions/bytes only; not streaming |
-| Worker input injection / frame streaming | NOT_STARTED | engine attaches behind the authenticated pipe next |
+| Worker capture (WGC helper) | TESTED_LOCALLY | real WGC frame 400x225/6,437 bytes from the worker session; base64 over IPC |
+| Worker input/window operations | TESTED_LOCALLY | keyboard, mouse, focus, min/max/restore, move/resize, Alt+Tab; session-guarded |
+| Browser/control-plane frame streaming | NOT_STARTED | worker capture exists; API/portal routing not attached |
+| Browser input routing through the supervisor | NOT_STARTED | worker input ops exist; API/portal authorization/routing not attached |
+| Cross-session input/capture proof | BLOCKED_EXTERNAL | one interactive session on Windows 11 Pro; needs RDS/VM |
 | Secure supervisor↔worker IPC v2 | TESTED_LOCALLY | explicit pipe ACL via native guard, HMAC hello, ordered/MAC frames, request correlation/cancel, rate/size limits |
 | Public worker pipe ACL | TESTED_LOCALLY | SDDL SYSTEM + session user only (no Everyone/Anonymous); guard-reported |
 | Native pipe client PID binding | NOT_STARTED | `GetNamedPipeClientProcessId`/server PID binding |

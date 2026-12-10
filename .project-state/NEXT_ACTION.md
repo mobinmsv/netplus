@@ -5,12 +5,12 @@
   (same session, not input, capture fails).
 - Do not implement a fake session engine. Per-user isolated desktops require
   Windows Server RDS + CALs or one VM per user (BLOCKED_EXTERNAL here).
-- Supervisor, worker diagnostics and secure IPC v2 are tested in-session
-  (E-015..E-017). The public pipe ACL is explicit via NetPlusPipeGuard.exe.
-  Next: attach the capture/input engine behind the authenticated pipe, add
-  GetNamedPipeClientProcessId/server PID binding, install the supervisor as a
-  Session-0 service, and verify WTSQueryUserToken on a SYSTEM run. Multi-user
-  acceptance waits for RDS/VM.
+- Supervisor, secure IPC, worker capture and worker input are tested in-session
+  (E-015..E-018). The public pipe ACL is explicit via NetPlusPipeGuard.exe.
+  Next: route worker WGC frames and input through the supervisor/API to the
+  browser with server-side authorization, add GetNamedPipeClientProcessId
+  binding, install the supervisor as a Session-0 service, and verify
+  WTSQueryUserToken on a SYSTEM run. Multi-user acceptance waits for RDS/VM.
 - Acceptance matrix: `docs/competitive/parity/desktop/SESSION_ACCEPTANCE_TESTS.md`;
   evidence E-014.
 

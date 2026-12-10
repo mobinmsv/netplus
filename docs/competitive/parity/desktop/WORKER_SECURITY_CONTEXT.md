@@ -74,12 +74,17 @@ boundary; it is least privilege and correct capture location.
 
 ## Input and clipboard
 
-- **Input:** this cycle only observes the foreground window/PID. It does not
-  call `SendInput`. Actual input routing remains in the existing agent path and
-  is not proven cross-session.
+- **Input:** the worker can inject keyboard/mouse and focus/move/minimize/
+  maximize/restore/resize real windows when the **authenticated supervisor**
+  sends an `input`/`window` request. Every window handle is resolved to its
+  process and checked with `ProcessIdToSessionId`; a handle outside the
+  worker's session is rejected (`foreign_session`). `SendInput` targets the
+  worker's input desktop, so Windows does not deliver it to another session.
+  Browser input routing through the control plane is not wired yet; that layer
+  must enforce user authorization before exposing these ops.
 - **Clipboard:** only `IsClipboardFormatAvailable(CF_UNICODETEXT)` and the
   sequence number are read. The worker never reads, logs or transmits clipboard
-  contents in this cycle.
+  contents; the existing agent clipboard bridge is unchanged.
 
 ## Capture scope
 

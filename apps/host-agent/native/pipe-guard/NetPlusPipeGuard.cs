@@ -27,9 +27,17 @@ internal static class Program
         var security = new PipeSecurity();
         security.SetAccessRuleProtection(true, false);
         var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
-        security.AddAccessRule(new PipeAccessRule(system, PipeAccessRights.FullControl, AccessControlType.Allow));
-        security.AddAccessRule(new PipeAccessRule(userSid, PipeAccessRights.FullControl, AccessControlType.Allow));
-        // No Everyone/Anonymous/Users ACE. Remote clients are not in the ACL.
+        // Clients need read/write only; FullControl would also grant WRITE_DAC
+        // and pipe-instance creation.
+        security.AddAccessRule(new PipeAccessRule(system, PipeAccessRights.ReadWrite, AccessControlType.Allow));
+        security.AddAccessRule(new PipeAccessRule(userSid, PipeAccessRights.ReadWrite, AccessControlType.Allow));
+        // A remote token that authenticates as this user still carries Network;
+        // deny it explicitly (NamedPipeServerStream does not expose
+        // PIPE_REJECT_REMOTE_CLIENTS).
+        var network = new SecurityIdentifier(WellKnownSidType.NetworkSid, null);
+        var anonymous = new SecurityIdentifier(WellKnownSidType.AnonymousSid, null);
+        security.AddAccessRule(new PipeAccessRule(network, PipeAccessRights.FullControl, AccessControlType.Deny));
+        security.AddAccessRule(new PipeAccessRule(anonymous, PipeAccessRights.FullControl, AccessControlType.Deny));
         return new NamedPipeServerStream(
             name,
             PipeDirection.InOut,

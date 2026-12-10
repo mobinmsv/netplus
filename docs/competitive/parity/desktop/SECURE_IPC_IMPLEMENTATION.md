@@ -26,11 +26,14 @@ supervisor (SYSTEM)  ──named pipe──►  NetPlusPipeGuard.exe (user)  ─
 The guard reports its SDDL for tests:
 
 ```
-D:P(A;;0x1f019f;;;SY)(A;;0x1f019f;;;S-1-5-21-...-1001)
+D:P(D;;...;;;NU)(D;;...;;;AN)(A;;...;;;SY)(A;;...;;;S-1-5-21-...-1001)
 ```
 
-SYSTEM and the session user only. There is **no** Everyone/Anonymous/Users ACE.
-Remote clients are not in the ACL. The supervisor (SYSTEM) and the same user
+SYSTEM and the session user have **ReadWrite**; Network and Anonymous have
+deny ACEs. `NamedPipeServerStream` does not expose `PIPE_REJECT_REMOTE_CLIENTS`,
+so the Network deny is the remote control. There is no Everyone/Users allow
+ACE. The same-user local grant remains for the standalone/test mode; the
+supervisor can be SYSTEM. The supervisor (SYSTEM) and the same user
 can open the pipe; another local user cannot (not empirically tested with a
 second account, but no ACE grants it).
 
@@ -75,9 +78,17 @@ The supervisor can send correlated requests to a running worker:
 
 - IDs are UUIDs; responses are matched by ID (out-of-order safe).
 - The worker processes requests concurrently and echoes the ID.
-- Ops are allow-listed: `identity`, `windows`, `status`, `capture`. There is
-  **no** service/privileged operation on this channel; anything else returns
-  `forbidden_op`.
+- Ops are allow-listed: `identity`, `windows`, `status`, `capture`, `frame`,
+  `input`, `window`. There is **no** service/privileged operation on this
+  channel; anything else returns `forbidden_op`.
+- `frame` runs a real worker WGC capture and returns a bounded base64 JPEG;
+  `input`/`window` inject real keyboard/mouse/window operations in the worker's
+  session. These three are **capability-gated** in the worker context:
+  `capabilities.capture`/`capabilities.input` must be true or the worker returns
+  `capability_denied`. The supervisor entry enables them only with
+  `--allow-capture`/`--allow-input` (default off); the control plane must also
+  authorize the user. Window handles are session-checked (`foreign_session`).
+  Capture is full-desktop, not app-only.
 - Request rate is capped at 50/s per connection (`rate_limited`).
 - The worker times out a request after 10 s (`timeout`); the supervisor's
   `requestWorker` timeout defaults to 5 s and sends `cancel` on expiry.
@@ -123,6 +134,30 @@ The supervisor can send correlated requests to a running worker:
   same-user attacker with the secret can impersonate the supervisor or the
   worker. This split is least privilege and correct capture location, not
   cross-user isolation.
+
+## Open security hardening (independent review, 2026-12-10)
+
+The review's remaining items (none of these are cross-user authentication
+bypasses, but they block a SYSTEM-service release):
+
+- **H-2 inbound flood:** the supervisor has no inbound frame/byte rate or max
+  buffer, and `status` logging is not rate-limited; a compromised worker can
+  starve/log-flood the SYSTEM process.
+- **M-1 internal pipe:** the worker's internal named pipe is a random
+  default-DACL pipe and pre-auth connections are not capped. The public pipe is
+  ACL'd; the internal one relies on the HMAC.
+- **M-3 direction binding:** the MAC covers length/seq/body but not the sender
+  role; a frame sealed by one side can be reflected into the other parser.
+- **M-4 pipe first instance:** `NamedPipeServerStream` does not expose
+  `FILE_FLAG_FIRST_PIPE_INSTANCE`; a same-user squatter can race the public pipe
+  name (HMAC still protects control).
+- **L-1 handshake nonce:** the hello proof uses the per-spawn challenge, not a
+  per-connection server nonce; a same-user replay within one worker lifetime is
+  documented as residual.
+
+Service enablement remains **FAIL** until these and the SYSTEM/cross-user runs
+are addressed. The public pipe now denies Network/Anonymous, grants ReadWrite
+instead of FullControl, and sensitive ops are capability-gated (default off).
 
 ## Deploying
 

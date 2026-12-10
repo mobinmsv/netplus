@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_WORKER_FRAME_BYTES,
   decodeWorkerContext,
+  decodeWorkerFrame,
   decodeWorkerFrames,
   deriveSessionKey,
   encodeWorkerContext,
@@ -39,6 +40,8 @@ describe("worker IPC context", () => {
     expect(decodeWorkerContext(undefined)).toBeNull();
     expect(decodeWorkerContext("{}")).toBeNull();
     expect(isWorkerContext({ ...context, controlPublicKeyPem: "private" })).toBe(false);
+    expect(isWorkerContext({ ...context, capabilities: { capture: true, input: false } })).toBe(true);
+    expect(isWorkerContext({ ...context, capabilities: { capture: "yes", input: false } })).toBe(false);
   });
 });
 
@@ -128,10 +131,41 @@ describe("secure post-handshake channel", () => {
     expect(() => sealWorkerMessage(key, 1, { type: "x", data: "a".repeat(MAX_WORKER_FRAME_BYTES) })).toThrow();
   });
 
-  it("accepts the AF_UNIX endpoint and rejects traversal/foreign paths", () => {
-    expect(isWorkerEndpoint("C:\\ProgramData\\NetPlusHostAgent\\ipc\\2-abcd\\np-2-0123456789abcdef.sock")).toBe(true);
-    expect(isWorkerEndpoint("C:\\Users\\x\\..\\evil\\np-2-0123456789abcdef.sock")).toBe(false);
+  it("has a stable key-derivation known answer", () => {
+    expect(deriveSessionKey("a".repeat(64), "b".repeat(64)).toString("hex")).toBe(
+      "2eccce6429bcfeaba78fab2259efcaabe34e4e7eb6268aa21219da9099a06b16",
+    );
+  });
+
+  it("parses one plain frame and rejects plaintext after the secure switch", () => {
+    const helloOk = encodeWorkerFrame({ type: "hello-ok", ipcVersion: 2 });
+    const plainStatus = encodeWorkerFrame({ type: "status", windows: 1 });
+    const first = decodeWorkerFrame(Buffer.concat([helloOk, plainStatus]));
+    expect(first).not.toBeNull();
+    expect((first!.message as { type?: string }).type).toBe("hello-ok");
+    // The plain status after hello-ok must never be accepted by the secure
+    // parser: it either throws on the MAC/length or waits for more bytes.
+    let accepted = false;
+    try {
+      accepted = openWorkerMessages(key, { lastSeq: 0 }, first!.rest).messages.length > 0;
+    } catch {
+      accepted = false;
+    }
+    expect(accepted).toBe(false);
+  });
+
+  it("parses a sealed status coalesced after hello-ok", () => {
+    const helloOk = encodeWorkerFrame({ type: "hello-ok", ipcVersion: 2 });
+    const status = sealWorkerMessage(key, 1, { type: "status", windows: 2 });
+    const first = decodeWorkerFrame(Buffer.concat([helloOk, status]));
+    expect(first).not.toBeNull();
+    const parsed = openWorkerMessages(key, { lastSeq: 0 }, first!.rest);
+    expect(parsed.messages).toEqual([{ type: "status", windows: 2 }]);
+  });
+
+  it("accepts only the guarded named-pipe endpoint", () => {
     expect(isWorkerEndpoint("\\\\.\\pipe\\netplus-worker-2-0123456789abcdef0123456789abcdef")).toBe(true);
-    expect(isWorkerEndpoint("C:\\tmp\\other.sock")).toBe(false);
+    expect(isWorkerEndpoint("C:\\ProgramData\\NetPlusHostAgent\\ipc\\2-abcd\\np-2-0123456789abcdef.sock")).toBe(false);
+    expect(isWorkerEndpoint("\\\\.\\pipe\\other")).toBe(false);
   });
 });

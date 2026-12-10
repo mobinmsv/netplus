@@ -6,7 +6,7 @@ import { randomBytes } from "node:crypto";
 import {
   IPC_PROTOCOL_VERSION,
   decodeWorkerContext,
-  decodeWorkerFrames,
+  decodeWorkerFrame,
   deriveSessionKey,
   encodeWorkerFrame,
   openWorkerMessages,
@@ -22,6 +22,8 @@ import {
   collectWorkerStatus,
   enumerateDesktopWindows,
 } from "./worker-diagnostics.js";
+import { captureWorkerFrame } from "./worker-capture.js";
+import { WorkerInputError, executeInput, executeWindow } from "./worker-input.js";
 import { currentUserSid, currentWindowsSessionId } from "./wts-session.js";
 
 /**
@@ -32,7 +34,9 @@ import { currentUserSid, currentWindowsSessionId } from "./wts-session.js";
  * SYSTEM + the session user. After the mutual HMAC hello, every message is an
  * authenticated, ordered frame (HMAC-SHA256 + sequence); requests are
  * correlated by UUID, allow-listed, rate-limited, time-limited and
- * cancellable. Input injection and frame streaming are not wired yet.
+ * cancellable. Diagnostic full-desktop frame capture and input/window
+ * operations are capability-gated; browser/control-plane streaming is not
+ * attached.
  */
 
 const EXIT_INVALID_CONTEXT = 64;
@@ -43,7 +47,7 @@ const STATUS_INTERVAL_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 const REQUESTS_PER_SECOND = 50;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const ALLOWED_OPS = new Set(["identity", "windows", "status", "capture"]);
+const ALLOWED_OPS = new Set(["identity", "windows", "status", "capture", "frame", "input", "window"]);
 
 function log(event: Record<string, unknown>): void {
   const line = JSON.stringify({ ts: new Date().toISOString(), component: "session-worker", ...event });
@@ -81,7 +85,7 @@ async function main(): Promise<void> {
     fail(EXIT_INVALID_CONTEXT, "worker_identity_unavailable", (error as Error).message);
   }
   if (windowsSessionId <= 0) fail(EXIT_INVALID_CONTEXT, "worker_refused_session_zero");
-  const endpointSession = /(?:netplus-worker|np)-(\d+)-/i.exec(context.pipeName)?.[1];
+  const endpointSession = /netplus-worker-(\d+)-/i.exec(context.pipeName)?.[1];
   if (!endpointSession || Number(endpointSession) !== windowsSessionId) {
     fail(EXIT_INVALID_CONTEXT, "worker_pipe_session_mismatch");
   }
@@ -89,9 +93,7 @@ async function main(): Promise<void> {
     fail(EXIT_INVALID_CONTEXT, "worker_sid_mismatch");
   }
 
-  const guardPath =
-    process.env.NETPLUS_PIPE_GUARD ??
-    join(dirname(process.argv[1] ?? process.execPath), "native", "NetPlusPipeGuard.exe");
+  const guardPath = join(dirname(process.argv[1] ?? process.execPath), "native", "NetPlusPipeGuard.exe");
   if (!existsSync(guardPath)) fail(67, "worker_pipe_guard_missing", guardPath);
   const internalName = `\\\\.\\pipe\\netplus-internal-${windowsSessionId}-${randomBytes(8).toString("hex")}`;
   let guard: ChildProcess | null = null;
@@ -217,6 +219,14 @@ async function main(): Promise<void> {
       sendResponse(id, false, "forbidden_op");
       return;
     }
+    if (op === "frame" && context.capabilities?.capture !== true) {
+      sendResponse(id, false, "capability_denied");
+      return;
+    }
+    if ((op === "input" || op === "window") && context.capabilities?.input !== true) {
+      sendResponse(id, false, "capability_denied");
+      return;
+    }
     const args = message.args && typeof message.args === "object" ? (message.args as Record<string, unknown>) : {};
     const state = {
       cancelled: false,
@@ -238,13 +248,22 @@ async function main(): Promise<void> {
           result = enumerateDesktopWindows(limit);
         } else if (op === "status") {
           result = await collectWorkerStatus({ includeCapture: args.includeCapture === true });
+        } else if (op === "frame") {
+          result = await captureWorkerFrame(Number(args.scale) || 0.25, Number(args.quality) || 50);
+        } else if (op === "input") {
+          result = executeInput(args);
+        } else if (op === "window") {
+          result = executeWindow(args);
         } else {
           result = await captureProbe();
         }
         if (state.cancelled) return;
         sendResponse(id, true, result);
-      } catch {
-        if (!state.cancelled) sendResponse(id, false, "internal_error");
+      } catch (error) {
+        if (!state.cancelled) {
+          const code = error instanceof WorkerInputError ? error.code : "internal_error";
+          sendResponse(id, false, code);
+        }
       } finally {
         clearTimeout(state.timer);
         inFlight.delete(id);
@@ -256,8 +275,12 @@ async function main(): Promise<void> {
     const id = String(message.id ?? "");
     if (!UUID.test(id)) return;
     const state = inFlight.get(id);
-    if (state) state.cancelled = true;
-    else if (cancelledIds.size < 100) cancelledIds.add(id);
+    if (state) {
+      state.cancelled = true;
+      clearTimeout(state.timer);
+    } else if (cancelledIds.size < 100) {
+      cancelledIds.add(id);
+    }
     send({ type: "cancel-ack", id });
   };
 
@@ -419,9 +442,10 @@ async function main(): Promise<void> {
             buffer = rest;
             for (const message of messages) handleSecure(message);
           } else {
-            const { messages, rest } = decodeWorkerFrames(buffer);
-            buffer = rest;
-            for (const message of messages) handlePlain(message);
+            const decoded = decodeWorkerFrame(buffer);
+            if (!decoded) break;
+            buffer = decoded.rest;
+            handlePlain(decoded.message);
           }
           if (buffer.length === before) break;
         }
