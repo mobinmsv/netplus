@@ -325,6 +325,7 @@ internal static partial class NetPlusWgcCapture
         public byte[] CropBuffer;
         public int CropWidth;
         public int CropHeight;
+        public int FullIntervalMs = 2000;
         public Stopwatch SinceLastFull = Stopwatch.StartNew();
     }
 
@@ -340,6 +341,7 @@ internal static partial class NetPlusWgcCapture
         public bool Dedup = true;
         public bool Dxgi;
         public bool Partial;
+        public int FullIntervalMs = 2000;
     }
 
     private sealed class CaptureState
@@ -449,6 +451,9 @@ internal static partial class NetPlusWgcCapture
                     break;
                 case "--partial":
                     options.Partial = value == "1";
+                    break;
+                case "--full-interval":
+                    options.FullIntervalMs = Math.Max(250, Math.Min(10000, int.Parse(value, CultureInfo.InvariantCulture)));
                     break;
                 case "--monitor":
                     long monitor;

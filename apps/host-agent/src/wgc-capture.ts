@@ -59,6 +59,8 @@ export interface WgcCaptureOptions {
   backend?: "wgc" | "dxgi";
   /** DXGI dirty-rect crop mode; ignored for window/WGC captures. */
   partial?: boolean;
+  /** Full-frame resync interval for the partial path (default 2000 ms). */
+  fullIntervalMs?: number;
   fps?: number;
   /** Test-only override; production resolves a fixed candidate list. */
   helperPath?: string | null;
@@ -192,7 +194,7 @@ export class WgcCaptureSession {
 
     const fps = Math.max(5, Math.min(60, Math.round(options.fps ?? 30)));
     const targetArgs = backend === "dxgi"
-      ? ["--dxgi", "1", "--monitor", monitor.toString(16), ...(options.partial ? ["--partial", "1"] : [])]
+      ? ["--dxgi", "1", "--monitor", monitor.toString(16), ...(options.partial ? ["--partial", "1", "--full-interval", String(options.fullIntervalMs ?? 2000)] : [])]
       : hasMonitor
         ? ["--monitor", monitor.toString(16)]
         : ["--hwnd", hwnd.toString(16), "--pid", String(pid)];

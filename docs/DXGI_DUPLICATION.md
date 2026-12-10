@@ -49,10 +49,14 @@ IDXGIOutputDuplication::AcquireNextFrame
   order (8). Overflow discards partials and waits for a full frame.
 - The agent scales crop offsets and full dimensions by the adaptive pixel
   budget. After a scale change it ignores partials until a full frame.
-- H.264, session recording, and server WebRTC require full frames. The agent
-  starts full WGC for recording/H.264 and restarts a partial DXGI helper as
-  full WGC if H.264 is selected later. The API gateway also refuses to record
-  or feed partial crops to the WebRTC bridge (defence in depth).
+- H.264 and server WebRTC require full frames. The agent restarts a partial
+  DXGI helper as full WGC if H.264 is selected later; the API gateway also
+  refuses to feed partial crops to the WebRTC bridge (defence in depth).
+- Recording with partial is supported by sending a **full keyframe every 1 s**
+  on the same screen channel. The gateway records only those complete frames
+  and forwards the partials to the browser. This is an audit-rate recording
+  (~1 fps), not the old 30 fps full-frame recording; that is the explicit
+  trade-off. H.264 recording remains full-only.
 - The browser keeps the full canvas, checks `seq === last + 1` for partials,
   ignores partials until the next full after any gap, and composites the owner
   and observer pages. A full frame clears the await state.
@@ -85,7 +89,8 @@ Evidence: `research/competitive/evidence/E-009-dxgi-partial-2026-12-10.log`.
 - `GetFrameMoveRects` returned 0 on this driver even while a window moved;
   dirty rects covered it. Move-rect emission is unverified on this hardware.
 - No clean three-run comparison against WGC/full DXGI yet; no default change.
-- No H.264/recording/WebRTC partial frames by design.
+- No H.264/WebRTC partial frames by design. Recording+partial is a ~1 fps
+  full-keyframe audit stream, not full-rate video.
 - Not RDP, not OS isolation, no protected-content capture, no multi-monitor
   merged desktop.
 - The DXGI helper is unsigned, like the rest of the current delivery.

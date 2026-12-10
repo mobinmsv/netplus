@@ -152,3 +152,20 @@ JPEG crop → browser persistent canvas. Host active; **not a clean benchmark**.
 - **No FPS objective is claimed as verified**; the three-run same-workload
   matrix remains the next gate. Evidence: `E-009-dxgi-partial-2026-12-10.log`,
   `E-008-dxgi-dirty-rects-2026-12-10.log`.
+
+## 2026-12-10 DXGI partial with recording (option 2)
+
+- The desktop app keeps `sessionRecording=true`. The agent now allows partial
+  DXGI frames, and the helper sends a **full keyframe every 1 s**; the gateway
+  records only full frames and forwards partials to the browser.
+- Live session `5da47a31-...`: `captureSource=dxgi-monitor`, partial active,
+  agent fps 1.8, encodeMs 47, browser page **6 FPS / 102.2 KB/s** at
+  1414×795 while the operator's desktop was active.
+- The recording directory contains **50 full JPEGs** for the session, about one
+  per second; partial crops were not recorded.
+- Trade-off: recording is an audit-rate ~1 fps stream, not the previous 30 fps.
+  H.264 and server WebRTC remain full-only.
+- The dirty union was 1093×706 on the active full-screen desktop, so partial
+  savings are small for large changes; the earlier 14 FPS was a small-change
+  test. **No clean FPS claim; WGC remains default.**
+- Evidence: `E-010-dxgi-partial-recording-2026-12-10.log`.

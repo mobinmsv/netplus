@@ -38,6 +38,7 @@ internal static partial class NetPlusWgcCapture
         Stream pipe = null;
         try
         {
+            state.FullIntervalMs = Math.Max(250, Math.Min(10000, options.FullIntervalMs));
             CreateDxgiDuplication(state, options);
             if (options.Partial)
             {
@@ -69,7 +70,7 @@ internal static partial class NetPlusWgcCapture
                 {
                     if ((uint)hr == DxgiErrorWaitTimeout)
                     {
-                        if (state.Buffer.RgbBuffer != null && state.SinceLastSent.ElapsedMilliseconds >= 2000)
+                        if (state.Buffer.RgbBuffer != null && state.SinceLastSent.ElapsedMilliseconds >= state.FullIntervalMs)
                         {
                             SendDxgiFull(state, pipe, ref sequence);
                         }
@@ -115,7 +116,7 @@ internal static partial class NetPlusWgcCapture
                                 state.Buffer.RgbBuffer == null ||
                                 unionWidth < 2 || unionHeight < 2 ||
                                 unionArea >= (int)(desc.Width * desc.Height * 6 / 10) ||
-                                state.SinceLastFull.ElapsedMilliseconds >= 2000;
+                                state.SinceLastFull.ElapsedMilliseconds >= state.FullIntervalMs;
                             if (options.Verbose) Console.Error.WriteLine("[dxgi] meta dirty=" + dirtyCount + " move=" + moveCount + " union=" + unionWidth + "x" + unionHeight + " forceFull=" + forceFull);
                             if (!forceFull)
                             {
@@ -166,7 +167,7 @@ internal static partial class NetPlusWgcCapture
                             uint frameHash;
                             try
                             {
-                                bool forceSend = state.Buffer.RgbBuffer == null || state.SinceLastFull.ElapsedMilliseconds >= 2000;
+                                bool forceSend = state.Buffer.RgbBuffer == null || state.SinceLastFull.ElapsedMilliseconds >= state.FullIntervalMs;
                                 pixels = CopyToRgb(state.Buffer, mapped, state.StagingWidth, state.StagingHeight, options, forceSend, out frameHash);
                             }
                             finally

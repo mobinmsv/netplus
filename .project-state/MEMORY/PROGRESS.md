@@ -271,3 +271,14 @@ Do not treat the installer/authorization matrix as production-ready.
 
 - `pnpm test`: **829 passed + 3 skipped, 105 passed + 1 skipped files, 0 failed**
   in 771.35 s. Includes the new partial-frame roundtrip test.
+
+## 2026-12-10 - recording + DXGI partial (option 2)
+
+- Recording no longer disables partial frames. The agent passes a 1 s full
+  interval; the helper sends full keyframes, the gateway records only complete
+  frames and forwards partials.
+- Live session: DXGI partial active on the real recording app, 6 FPS /
+  102 KB/s at 1414x795; 50 full recorded JPEGs (~1/s); active union 1093x706.
+- Trade-off: ~1 fps audit recording, not 30 fps; H.264/WebRTC full-only.
+  WGC remains default; no clean FPS claim.
+- Evidence: E-010.

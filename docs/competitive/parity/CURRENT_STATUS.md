@@ -162,3 +162,16 @@ signing, pentest, real IdP, devices.
   and refuses recording/H.264 sessions. No FPS win is claimed as verified.
 - Evidence: `docs/DXGI_DUPLICATION.md`,
   `research/competitive/evidence/E-009-dxgi-partial-2026-12-10.log`.
+
+## DXGI partial + recording (option 2, 2026-12-10)
+
+- Recording no longer disables partial frames. The helper sends a full keyframe
+  every 1 s, the gateway records only complete frames, and the browser keeps
+  receiving partials.
+- Live session with the real recording-enabled desktop app: DXGI partial
+  active, 6 FPS / 102.2 KB/s at 1414×795, 50 full recorded JPEGs (~1/s); the
+  active full-screen union was 1093×706, so the partial gain was small.
+- The recording stream is ~1 fps complete frames (audit rate), not 30 fps.
+  H.264/server WebRTC remain full-only. WGC remains default; fast path is
+  opt-in (`NETPLUS_DXGI_PARTIAL=1`).
+- Evidence: `E-010-dxgi-partial-recording-2026-12-10.log`.

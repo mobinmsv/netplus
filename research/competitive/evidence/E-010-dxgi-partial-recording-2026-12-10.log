@@ -1,0 +1,29 @@
+NetPlus DXGI partial + recording (option 2) - 2026-12-10
+Host: Windows 11 22000, i5-3360M 2C/4T, Radeon HD 7570M, 1600x900.
+The desktop app under test has sessionRecording=true (the real demo app policy).
+
+Change:
+- The agent no longer disables partial frames for a recording session.
+- The helper sends a full keyframe every 1000 ms when recording is on; the
+  browser receives partials between fulls.
+- The gateway records only complete frames (partial crops are skipped) and
+  forwards both to the owner.
+- H.264/WebRTC still force full frames.
+
+Live session 5da47a31-2544-47d3-8b33-523056b65b85:
+- captureSource=dxgi-monitor; DXGI partial active; agent encodeMs=47;
+  agent fps=1.8; browser page 6 FPS / 102.2 KB/s; canvas 1414x795.
+- Recording directory has 50 full JPEG frames for the session, written about
+  every second (frames.jsonl timestamps ~1 s apart); partial crops are not
+  recorded.
+- The union was large (1093x706) while the operator's OpenCode desktop was
+  active; the partial path therefore has little pixel saving on a full-screen
+  change. The 14 FPS earlier was a small-change/test assignment; this is not a
+  clean benchmark.
+
+Trade-off: recording with partial is ~1 fps of complete frames, not 30 fps.
+The browser still gets partials; recording is an audit-rate stream. H.264 and
+server WebRTC remain full-only. WGC remains the default; the fast path is
+opt-in (NETPLUS_DXGI_PARTIAL=1) and needs the agent environment.
+
+Status: IMPLEMENTED and LAB-TESTED; no clean FPS claim; no default change.

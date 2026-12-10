@@ -1349,7 +1349,6 @@ export class HostAgent {
     const partialAllowed =
       !isWindow &&
       globalThis.process.env.NETPLUS_DXGI_PARTIAL === "1" &&
-      session.app.policy.sessionRecording !== true &&
       session.quality.preferredFormat === "jpeg";
     const preferDxgi =
       !isWindow &&
@@ -1363,7 +1362,16 @@ export class HostAgent {
       WgcCaptureSession.start(
         isWindow
           ? { hwnd, pid, fps: 60 }
-          : { monitor: monitorId, fps: Math.min(60, Math.max(5, session.quality.maxFps)), backend, partial: backend === "dxgi" && partialAllowed },
+          : {
+              monitor: monitorId,
+              fps: Math.min(60, Math.max(5, session.quality.maxFps)),
+              backend,
+              partial: backend === "dxgi" && partialAllowed,
+              // Recording receives the full keyframes while the browser can
+              // consume the deltas. 1 s keeps an audit recording at ~1 fps
+              // without forcing every interactive frame to be full.
+              fullIntervalMs: session.app.policy.sessionRecording ? 1000 : 2000,
+            },
       );
     void start(preferDxgi ? "dxgi" : "wgc")
       .catch((error: unknown) => {
@@ -1481,13 +1489,10 @@ export class HostAgent {
             return;
           }
           if (frame.partial) {
-            // Deltas cannot be fed to H.264, a recording, or a canvas whose
-            // scale just changed. Wait for the helper's next full frame.
-            if (
-              session.awaitFullFrame ||
-              session.quality.preferredFormat !== "jpeg" ||
-              session.app.policy.sessionRecording
-            ) {
+            // Deltas cannot be fed to H.264 or a canvas whose scale just
+            // changed. Recording uses the full keyframes on the same channel;
+            // the gateway records only those full frames.
+            if (session.awaitFullFrame || session.quality.preferredFormat !== "jpeg") {
               schedule();
               return;
             }
