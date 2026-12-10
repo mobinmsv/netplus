@@ -101,3 +101,27 @@ Verdicts:
 
 The input-latency baseline remains **P50 75.3 ms / P95 92.0 ms** (`E-006`);
 this cycle does not claim a lower baseline or a completed FPS objective.
+
+## 2026-12-10 DXGI dirty/move-rect extraction (Slice 5a)
+
+Lab probe: `apps/host-agent/native/dxgi/PartialProbe.cs`; same acquired frame
+compared full `CopyResource` + full RGB conversion vs union dirty-rect
+`CopySubresourceRegion` + union conversion. Host was active; absolute ms are
+contaminated, the ratio is the measured signal.
+
+| Workload | Full avg | Partial avg | Speedup | Dirty rects | Move rects |
+|---|---:|---:|---:|---:|---:|
+| Animation run 1 | 728.22 ms | 393.14 ms | **1.85×** | 281 | 0 |
+| Animation run 2 | 602.58 ms | 348.50 ms | **1.73×** | 111 | 0 |
+| Animation run 3 | 603.98 ms | 360.41 ms | **1.68×** | 229 | 0 |
+| Window move 1 | 641.54 ms | 268.26 ms | **2.39×** | 233 | 0 |
+| Window move 2 | 588.75 ms | 249.71 ms | **2.36×** | 232 | 0 |
+
+- A caret-sized 32×33 union measured 6.35×; a moving-window union was 840×699
+  (~58% of the screen), so full-frame fallback remains necessary.
+- `GetFrameMoveRects` returned 0 on this host/driver even while a window moved;
+  the change arrived through dirty rects. The code unions move source+dest when
+  present, but move-rect emission is **not verified** on this hardware.
+- 5a is positive; **5b (partial wire + browser compositor) is not implemented**.
+  No default change; no end-to-end FPS claim.
+- Evidence: `research/competitive/evidence/E-008-dxgi-dirty-rects-2026-12-10.log`.

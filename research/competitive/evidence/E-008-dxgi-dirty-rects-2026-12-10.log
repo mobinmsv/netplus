@@ -1,0 +1,40 @@
+NetPlus DXGI dirty/move-rect extraction (Slice 5a) - 2026-12-10
+Host: Windows 11 22000, i5-3360M 2C/4T, 7.9 GB RAM, Radeon HD 7570M, 1600x900.
+Tool: apps/host-agent/native/dxgi/PartialProbe.cs (lab probe).
+The host was in active use; absolute milliseconds are contaminated, but the
+same-frame full-vs-partial ratio is the comparison being measured.
+
+Method:
+- AcquireNextFrame, GetFrameDirtyRects and GetFrameMoveRects before ReleaseFrame.
+- Full baseline: CopyResource the full 1600x900 frame + Map + full RGB convert.
+- Partial: union of dirty rects (+ move source/dest if present), CopySubresourceRegion
+  into a union-sized staging texture + Map + convert only the union into the
+  persistent full RGB buffer.
+- The same acquired frame is used for both paths; the probe does not use a pipe,
+  JPEG encoder or browser.
+
+Animation runs (fixture moving block; 40 changed frames):
+  run1: fullAvg 728.22 ms, partialAvg 393.14 ms, speedup 1.85, dirty 281, moves 0
+  run2: fullAvg 602.58 ms, partialAvg 348.50 ms, speedup 1.73, dirty 111, moves 0
+  run3: fullAvg 603.98 ms, partialAvg 360.41 ms, speedup 1.68, dirty 229, moves 0
+
+Window-move attempts (MoveWindow during the probe):
+  fullAvg 641.54 ms, partialAvg 268.26 ms, speedup 2.39, dirty 233, moves 0
+  fullAvg 588.75 ms, partialAvg 249.71 ms, speedup 2.36, dirty 232, moves 0
+  MoveRect count was 0 on this host/driver even while the window moved; the
+  driver described the change through dirty rects only. The code handles
+  move rects and unions source+dest, but move-rect emission is not verified
+  on this hardware.
+
+Findings:
+- Dirty/move metadata is retrievable and bounded; the union path is 1.68-2.39x
+  faster than a full-frame readback+conversion on the same frames.
+- A 32x33 caret-sized union was measured at 6.35x in the first run.
+- The union can be 58% of the screen for a moving window; the partial path then
+  has little pixel saving, so full-frame fallback remains necessary.
+- Absolute times (hundreds of ms) are host-load contaminated; do not use them
+  as a clean baseline.
+- No product default changed. Slice 5b (partial wire + browser compositor) is
+  required before any end-to-end FPS claim.
+
+Raw logs: .data/dxgi-partial-run1.log, run2.log, run3.log, dxgi-partial-move2.log.

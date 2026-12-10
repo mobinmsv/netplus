@@ -7,7 +7,7 @@
 
 ## NetPlus baseline (verified)
 
-- Full suite: **826 passed + 3 skipped / 105 files, 0 failed** (618.59 s, 2026-12-10).
+- Full suite: **828 passed + 3 skipped / 105 files, 0 failed** (946.75 s, 2026-12-10).
 - RC2: 66 files, 65/65 checksums, SBOM 192, 0 advisories; unsigned.
 - Windows isolation opt-in suite: **6/6 passed** (restricted token, Job,
   private desktop launch, ACL, foreground query, AppContainer health).
@@ -128,3 +128,19 @@ signing, pentest, real IdP, devices.
 - Evidence: `research/competitive/evidence/E-007-dxgi-adaptive-2026-12-10.log`.
 - Next: DXGI dirty/move-rect readback (full wire), then tile partial updates and
   a quiet-host FPS matrix. No FPS objective is claimed as met.
+
+## DXGI dirty-rect extraction (Slice 5a, 2026-12-10)
+
+- The standalone DXGI partial probe gets dirty rectangles with
+  `GetFrameDirtyRects` and move rectangles with `GetFrameMoveRects` before
+  `ReleaseFrame`, unions them, and compares a union-sized staging readback with
+  the full-frame readback on the same acquired frame.
+- Three animation runs: full 602–728 ms vs partial 348–393 ms (**1.68–1.85×**);
+  two window-move attempts: 588–642 ms vs 250–268 ms (**2.36–2.39×**). Host was
+  active; absolute ms are contaminated, the ratio is the signal.
+- `GetFrameMoveRects` returned 0 on this driver while a window moved; dirty
+  rects described the change. Move handling is implemented but not verified on
+  this hardware.
+- Slice 5b (partial wire + browser compositing/gap recovery) is **not yet
+  implemented**. DXGI remains opt-in; WGC remains the default. No FPS claim.
+- Evidence: `research/competitive/evidence/E-008-dxgi-dirty-rects-2026-12-10.log`.

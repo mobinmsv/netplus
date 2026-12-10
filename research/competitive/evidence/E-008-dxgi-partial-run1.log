@@ -1,0 +1,36 @@
+output 1600x900
+frame 5 dirty=4 moves=0 union=1200x699 fullMs=5162.3 partialMs=546.1
+frame 6 dirty=32 moves=0 union=1200x699 fullMs=5859.4 partialMs=852.8
+frame 7 dirty=3 moves=0 union=1200x699 fullMs=7361.2 partialMs=1625.0
+frame 8 dirty=4 moves=0 union=1200x699 fullMs=8061.8 partialMs=2029.5
+frame 9 dirty=2 moves=0 union=1200x699 fullMs=8845.0 partialMs=2374.8
+frame 10 dirty=2 moves=0 union=1200x699 fullMs=9432.0 partialMs=2782.1
+frame 11 dirty=2 moves=0 union=1200x699 fullMs=10070.5 partialMs=3198.5
+frame 12 dirty=8 moves=0 union=1200x699 fullMs=10706.2 partialMs=3562.8
+frame 13 dirty=2 moves=0 union=1200x699 fullMs=11226.3 partialMs=3809.1
+frame 14 dirty=2 moves=0 union=1200x699 fullMs=12050.0 partialMs=4176.4
+frame 15 dirty=2 moves=0 union=1200x699 fullMs=12796.1 partialMs=4592.0
+frame 16 dirty=2 moves=0 union=1200x699 fullMs=13487.2 partialMs=5003.1
+frame 17 dirty=4 moves=0 union=1200x699 fullMs=14221.7 partialMs=5593.5
+frame 18 dirty=2 moves=0 union=1200x699 fullMs=14877.5 partialMs=5930.9
+frame 19 dirty=4 moves=0 union=1200x699 fullMs=15585.0 partialMs=6319.1
+frame 20 dirty=2 moves=0 union=1200x699 fullMs=16333.5 partialMs=6840.4
+frame 21 dirty=2 moves=0 union=1200x699 fullMs=16910.5 partialMs=7379.2
+frame 22 dirty=4 moves=0 union=1200x699 fullMs=18333.9 partialMs=7689.5
+frame 23 dirty=2 moves=0 union=1200x699 fullMs=18963.3 partialMs=8050.8
+frame 24 dirty=2 moves=0 union=1200x699 fullMs=19539.8 partialMs=8448.1
+frame 25 dirty=2 moves=0 union=1200x699 fullMs=20102.2 partialMs=8769.6
+frame 27 dirty=2 moves=0 union=1200x699 fullMs=21567.9 partialMs=9162.3
+frame 28 dirty=2 moves=0 union=1200x699 fullMs=22242.2 partialMs=9497.1
+frame 29 dirty=2 moves=0 union=1200x699 fullMs=22735.2 partialMs=9983.2
+frame 30 dirty=4 moves=0 union=1200x699 fullMs=23276.8 partialMs=10344.8
+frame 31 dirty=4 moves=0 union=1200x699 fullMs=23890.1 partialMs=10714.0
+frame 32 dirty=2 moves=0 union=1200x699 fullMs=24579.3 partialMs=10969.3
+frame 33 dirty=4 moves=0 union=1200x699 fullMs=25032.9 partialMs=11241.8
+frame 34 dirty=2 moves=0 union=1200x699 fullMs=25544.0 partialMs=11689.7
+frame 35 dirty=2 moves=0 union=1200x699 fullMs=26120.1 partialMs=12024.2
+frame 36 dirty=2 moves=0 union=1200x699 fullMs=26591.2 partialMs=12294.9
+frame 37 dirty=4 moves=0 union=1200x699 fullMs=27233.1 partialMs=12597.7
+frame 38 dirty=2 moves=0 union=1200x699 fullMs=27810.2 partialMs=13038.7
+frame 39 dirty=2 moves=0 union=1200x699 fullMs=29128.8 partialMs=13366.9
+{"fullFrames":40,"partialFrames":34,"dirtyRects":281,"moveRects":0,"fullAvgMs":728.22,"partialAvgMs":393.14,"speedup":1.85}
