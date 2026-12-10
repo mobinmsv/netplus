@@ -1,0 +1,33 @@
+# Desktop implementation status
+
+Updated 2026-12-10. Status vocabulary: UNKNOWN, RESEARCH_REQUIRED,
+NOT_STARTED, IN_PROGRESS, IMPLEMENTED_UNVERIFIED, TESTED_LOCALLY,
+INTEGRATION_VERIFIED, PRODUCT_ACCEPTANCE_VERIFIED, BLOCKED_EXTERNAL,
+NOT_APPLICABLE, REJECTED.
+
+| Capability | Status | Notes |
+|---|---|---|
+| Real Windows desktop stream (console) | INTEGRATION_VERIFIED | WGC monitor, taskbar/Start/real windows; E-014 |
+| Real keyboard/mouse input | INTEGRATION_VERIFIED | Win+R, typing, Alt+Tab; E-014 |
+| Window move/minimize/maximize | TESTED_LOCALLY (partial) | drag test inconclusive; retest needed |
+| Taskbar / Start menu | INTEGRATION_VERIFIED | real Windows UI in the stream |
+| Multiple real applications | INTEGRATION_VERIFIED | OpenCode, Chrome, Notepad via Alt+Tab |
+| Reconnect keeps desktop/apps | INTEGRATION_VERIFIED | same session + window rect preserved |
+| Full desktop fullscreen / resolution | TESTED_LOCALLY | existing client controls; no new run |
+| Published application mode | INTEGRATION_VERIFIED | existing window sessions |
+| Private desktop window host | TESTED_LOCALLY | real windows on the desktop (E-014) |
+| Private desktop capture | REJECTED | PrintWindow black, WGC invalid |
+| Private desktop input without switch | REJECTED | not the input desktop |
+| Per-user isolated Windows session | BLOCKED_EXTERNAL | needs Windows Server RDS + CALs |
+| Multi-user concurrent sessions | BLOCKED_EXTERNAL | client OS, no RDS/VM host |
+| Session worker/service split | IMPLEMENTED_UNVERIFIED | design + IPC tests only |
+| Cross-session security tests | BLOCKED_EXTERNAL | no second session |
+| TSplus runtime comparison | BLOCKED_EXTERNAL | installer not executed |
+| VM-per-user isolation | BLOCKED_EXTERNAL | 8 GB host, already paging |
+
+## What must not be said
+
+- "Isolated desktop" while the shared console is shown.
+- "Multi-user" after a single-user run.
+- "Session created by NetPlus" — Windows creates sessions.
+- "Private desktop is a security boundary".

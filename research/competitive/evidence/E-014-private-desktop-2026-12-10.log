@@ -1,0 +1,55 @@
+NetPlus private-desktop and shared-desktop probe - 2026-12-10
+
+Host: Windows 11 Pro (edition Professional), build 22000, x64, HP EliteBook
+8570p, i5-3360M, 8 GB. Console session 2 (user khattesabz) active, session 0
+services, rdp-tcp listener present, fDenyTSConnections=0, TermService running.
+No RDS licensing role; this is a client OS.
+
+A. Private desktop probe (Win32 + GDI + WGC helper)
+---------------------------------------------------
+Probe: create a desktop on the current window station, launch a real WinForms
+window on it, enumerate, capture, compare input desktop. Probe source and
+screenshots are local lab artifacts under .data/desktop-probe; only the text
+result is kept here.
+
+  windowstation=WinSta0 createDesktop=True
+  createProcess=True pid=25496 (same SessionId 2 as the caller)
+  desktopWindows=12 (includes the WinForms 640x480 window, visible=True)
+  inputDesktop=Default probeDesktop=NetPlusProbe-15376 isInput=False
+  PrintWindow PW_RENDERFULLCONTENT: ok=False
+  PrintWindow flag 0: ok=True but average brightness 0.0 (black PNG)
+  WGC window helper: "WGC helper exited (3): target window is not valid"
+
+Interpretation:
+- A private desktop is inside the same Windows Session (2) and the same
+  window station (WinSta0). It is not a logon session, not a session ID.
+- It is not the input desktop. Without SwitchDesktop, real keyboard/mouse do
+  not reach it.
+- Neither GDI PrintWindow nor WGC can capture its window on this host.
+- SwitchDesktop would show that desktop on the physical console (secure-desktop
+  behavior), so it cannot back an invisible per-user remote desktop.
+
+B. Shared-console desktop acceptance (real session 2)
+------------------------------------------------------
+Session a64cd09b (real desktop app, WGC monitor, JPEG, WebSocket):
+- The browser showed the host's real taskbar, Start button, OpenCode window and
+  the user's Chrome window. This is the host console, not a private desktop.
+- Win+R typed through the browser opened the Run dialog and launched Notepad
+  (host process + real window). Alt+Tab changed the host foreground window.
+- Disconnect + reconnect to the same session preserved the desktop and the
+  Notepad window (rect 156,156 1176x505 before and after).
+- Drag test: inconclusive. The Notepad window was behind the full-screen
+  OpenCode window, so the pointer gesture hit the foreground window. Not
+  counted as PASS; a follow-up must target the visible window.
+- Isolation: FAIL by design. Remote input changed the host console and the
+  remote view showed the host's own windows. This is shared-console remote
+  access, not an isolated desktop.
+
+C. Verdict
+----------
+- Private Desktop: REJECTED as an isolation or capture boundary on this host.
+- Shared console desktop: real Windows desktop and real input, but NOT
+  isolated and NOT per-user.
+- Per-user isolated desktops require separate Windows sessions (RDS on Windows
+  Server with CALs) or separate VMs; both are external infrastructure blockers
+  for this host. Do not fake them with CreateDesktop.

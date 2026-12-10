@@ -1,3 +1,16 @@
+## Next executable — desktop/session isolation (2026-12-10)
+
+- Shared console desktop is real and verified (Explorer/taskbar/Start/apps/
+  input/reconnect) but NOT isolated. Private desktop is REJECTED as isolation
+  (same session, not input, capture fails).
+- Do not implement a fake session engine. Per-user isolated desktops require
+  Windows Server RDS + CALs or one VM per user (BLOCKED_EXTERNAL here).
+- Next real code: wire the Session-0 supervisor + per-session worker
+  (`docs/SESSION_WORKER_ARCHITECTURE.md`) so capture/input use the session
+  user's token; then retest. Multi-user acceptance waits for RDS/VM.
+- Acceptance matrix: `docs/competitive/parity/desktop/SESSION_ACCEPTANCE_TESTS.md`;
+  evidence E-014.
+
 ## Next executable — remote desktop performance (2026-12-10)
 
 - Default path: WGC full-frame, JPEG, WebSocket. The helper readback fix is in

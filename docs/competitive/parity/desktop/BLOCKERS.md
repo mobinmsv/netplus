@@ -1,0 +1,19 @@
+# Desktop mission blockers
+
+| ID | Blocker | Impact | Needed to unblock |
+|---|---|---|---|
+| D-01 | No Windows Server RDS host or CALs | Cannot create/verify concurrent per-user isolated sessions | Licensed Windows Server + RDS role + CALs + a host with enough RAM |
+| D-02 | Windows 11 Pro client OS | One active interactive session; no multi-user RDS | Server edition or one VM per user |
+| D-03 | 8 GB host already paging (17.6 GB commit) | VM-per-user and heavy multi-session tests are not viable here | More RAM / a dedicated test host |
+| D-04 | TSplus runtime never executed | Desktop architecture claims stay DOCUMENTED/INFERRED, not measured | Isolated licensed Windows Server lab VM |
+| D-05 | Private desktop capture/input unsupported | Cannot build an invisible isolated desktop with CreateDesktop | Windows session (RDS) or SwitchDesktop (console hijack, rejected) |
+| D-06 | Session worker/service not wired | Capture still runs in the per-user agent, not a supervised worker | Implement HOST-009 service/worker + installer; admin/service run |
+| D-07 | No second session to test cross-session attacks | Security boundary tests stay PARTIAL | RDS host or a second machine/VM |
+| D-08 | RDP target has no credential provider/real session | Browser RDP path remains scaffold-only | Real RDS target + credentials, or Guacamole/FreeRDP integration |
+| D-09 | Host resource contention | Any performance/acceptance numbers are contaminated | Quiet host, close WSL/browsers |
+
+## Not blockers (do not use as excuses)
+
+- Code signing, installer packaging and CI are project-level release items, not
+  reasons to fake session isolation.
+- The lack of a hardware encoder affects performance, not the desktop model.

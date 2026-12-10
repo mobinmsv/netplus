@@ -314,3 +314,19 @@ Do not treat the installer/authorization matrix as production-ready.
 - Host still loaded (paging, 17.6 GB commit); one run, contaminated.
 - Tile partial remains OFF/REJECTED_UNVERIFIED for default (stale regions).
 - Evidence: E-013; docs/competitive/parity/performance/.
+
+## 2026-12-10 - desktop/session feasibility evidence
+
+- Host is Windows 11 Pro: session 0 services, one active console session (2),
+  RDP listener; no RDS/CALs.
+- Private desktop probe: `CreateDesktop` on WinSta0 stays in session 2;
+  WinForms window real (12 windows) but not the input desktop; PrintWindow
+  black; WGC helper `target window is not valid`. REJECTED as isolation.
+- Shared-console desktop acceptance: real desktop, Win+R launched Notepad,
+  Alt+Tab changed the host foreground, reconnect preserved windows; remote
+  input changed the host console -> isolation FAIL by design.
+- Docs: docs/competitive/parity/desktop/ (mission, session research, isolation,
+  broker/worker design, capture compatibility, security, acceptance, status,
+  blockers). Evidence: E-014.
+- Next: worker/service split (HOST-009) for correct capture location; RDS host
+  or VMs are the only path to per-user isolation.
