@@ -1,3 +1,18 @@
+## Next executable — remote desktop performance (2026-12-10)
+
+- Default path: WGC full-frame, JPEG, WebSocket. The helper readback fix is in
+  (bulk copy of mapped staging memory; E-013). Loaded-host motion bench:
+  browser 6.36 fps, agent 8.2 fps, frame age P50/P95 20/40 ms.
+- Tile partial is OFF for default use (stale regions not accepted). Do not
+  re-enable until a deterministic atlas/compositing test passes and the
+  sequence-gap/drop/resize/rotation/monitor-switch/access-lost matrix is green.
+- Next: quiet-host 3-run matrix (WGC full vs tile only after correctness);
+  then explain the ~8-9 fps helper ceiling (4.3 MB/frame readback+pipe) or
+  remove it with a tested partial path.
+- Host blockers: 17.6 GB commit on 8 GB RAM, vmmemWSL 3.3 GB; close WSL and
+  extra browsers before any clean benchmark. Do not kill user work silently.
+- Benchmarks/decisions: `docs/competitive/parity/performance/`.
+
 ## Next executable — parity program (2026-12-09)
 
 - Master plan: `docs/superpowers/plans/2026-12-09-tsplus-parity-superiority.md`; Wave 0 plan: `docs/superpowers/plans/2026-12-09-parity-wave-0-truth-tools.md`.

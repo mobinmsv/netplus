@@ -303,3 +303,14 @@ Do not treat the installer/authorization matrix as production-ready.
 - Real tile session 12 tiles/512x384; screenshot correct; FPS host-bound (1 in
   the active run, 10 earlier); tile remains opt-in/WGC default.
 - Evidence: E-012.
+
+## 2026-12-10 - WGC staging readback fix (default path)
+
+- Root cause of the ~1.5 fps default path: byte-wise reads from uncached mapped
+  D3D11 staging memory in the helper (copy+hash 394-714 ms).
+- Fix: one Marshal.Copy into a reused cacheable buffer, then hash/convert from
+  RAM. Helper-only motion 1.16-1.49 -> 3.49 fps (~110 ms steady); end-to-end
+  browser 1.28-1.42 -> 6.36 fps, agent 8.2 fps, frame age 20/40 ms P50/P95.
+- Host still loaded (paging, 17.6 GB commit); one run, contaminated.
+- Tile partial remains OFF/REJECTED_UNVERIFIED for default (stale regions).
+- Evidence: E-013; docs/competitive/parity/performance/.

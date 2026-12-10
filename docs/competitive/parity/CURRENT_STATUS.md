@@ -188,6 +188,18 @@ signing, pentest, real IdP, devices.
   path is opt-in (`NETPLUS_DXGI_PARTIAL=1`). H.264/WebRTC full-only.
 - Evidence: `E-011-dxgi-tile-atlas-2026-12-10.log`.
 
+## WGC readback fix (2026-12-10)
+
+- The WGC helper now bulk-copies the mapped D3D11 staging surface into a
+  cacheable buffer before hashing/converting. Byte-wise reads of uncached
+  staging memory capped the default path at ~1.5 fps.
+- Helper-only motion: 1.16-1.49 -> 3.49 fps (steady ~110 ms/frame). End-to-end
+  motion bench: browser **6.36 fps**, agent 8.2 fps, frame age P50/P95
+  **20/40 ms**, encode 21 ms, canvas 1414x795.
+- Host was loaded (17-80% CPU, ~0.8 GB free): contaminated, one run.
+- Tile partial stays off by default; WGC full remains default/fallback.
+- Evidence: `E-013-wgc-staging-readback-2026-12-10.log`.
+
 ## Tile ordering bug fixed (2026-12-10)
 
 - The browser cleared newer partials when applying a full frame; the next

@@ -112,7 +112,15 @@ The 5a probe:
 The 5b helper check:
 `NETPLUS_DXGI_PARTIAL=1 pnpm exec tsx scripts/bench/dxgi-helper.mjs`.
 
-## Tile-level partial (2026-12-10, current partial mode)
+## Tile-level partial (2026-12-10, opt-in experiment only)
+
+**Default status: OFF and REJECTED_UNVERIFIED.** A live session showed stale
+regions (only part of the screen updating) before and after the ordering fix.
+Until a deterministic atlas/compositing test and the stale-region scenarios
+pass, the product stays on WGC full frames. The description below is the
+current experiment, not an accepted default path. The full-frame readback
+ceiling that motivates it is measured in `E-013` (4.3 MB/frame, ~60 ms
+uncached staging read on this host).
 
 The union-crop slice was replaced by a **128×128 tile atlas** for the partial
 path:
@@ -142,8 +150,11 @@ still an audit stream, not 30 fps. Evidence:
 `research/competitive/evidence/E-011-dxgi-tile-atlas-2026-12-10.log`.
 
 WGC remains the product default and the automatic fallback; the tile path is
-opt-in (`NETPLUS_DXGI_PARTIAL=1`). No clean 3-run cross-path benchmark or
-default change yet.
+opt-in (`NETPLUS_DXGI_PARTIAL=1`) and is not accepted for default use. No
+clean 3-run cross-path benchmark or default change yet. The default WGC path
+itself improved on 2026-12-10: the helper now bulk-copies the mapped staging
+surface before hashing/converting (E-013), taking the end-to-end motion bench
+from 1.3-1.4 fps to 6.36 fps on the loaded host.
 
 ### Partial ordering fix (2026-12-10)
 

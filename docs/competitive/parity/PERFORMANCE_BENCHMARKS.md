@@ -156,7 +156,7 @@ JPEG crop → browser persistent canvas. Host active; **not a clean benchmark**.
 ## 2026-12-10 DXGI partial with recording (option 2)
 
 - The desktop app keeps `sessionRecording=true`. The agent now allows partial
-  DXGI frames, and the helper sends a **full keyframe every 1 s**; the gateway
+  DXGI frames, and the helper sends a **full keyframe every 2 s**; the gateway
   records only full frames and forwards partials to the browser.
 - Live session `5da47a31-...`: `captureSource=dxgi-monitor`, partial active,
   agent fps 1.8, encodeMs 47, browser page **6 FPS / 102.2 KB/s** at
@@ -194,3 +194,28 @@ JPEG crop → browser persistent canvas. Host active; **not a clean benchmark**.
   tile regions observed. FPS 1 in the active host run (10 earlier), so this is
   a **correctness fix**, not a new FPS baseline.
 - Evidence: `E-012-tile-ordering-fix-2026-12-10.log`.
+
+## 2026-12-10 WGC helper readback fix (default path)
+
+The WGC helper read the mapped D3D11 staging surface byte-by-byte; that memory
+is uncached on this driver and the helper alone limited the product to
+~1.5 fps. It now bulk-copies into a reused cacheable buffer, then hashes and
+converts from RAM.
+
+| Measurement | Before | After |
+|---|---:|---:|
+| Helper-only motion (1600x900) | 1.16-1.49 fps | 3.49 fps incl. cold start; ~110 ms steady |
+| `copy+hash` on changed frames | 394-714 ms | 59-73 ms |
+| End-to-end motion bench (browser) | 1.28-1.42 fps | **6.36 fps** |
+| End-to-end motion bench (agent) | 1.4 fps | **8.2 fps** |
+| Frame age P50 / P95 | 27 / 76 ms | **20 / 40 ms** |
+| Encode | 21-37 ms | 21 ms |
+
+- Canvas 1414x795, JPEG, WebSocket, WGC monitor, recording on.
+- Host at bench start: 17% CPU, 0.8 GB free; at end: 80% CPU, 0.76 GB free.
+  One motion run, not a three-run matrix; results are contaminated.
+- The agent now matches the helper ceiling (~8-9 fps). The remaining cost is
+  the 4.3 MB/frame readback plus pipe (bottleneck B-1), not JPEG or the
+  browser.
+- Tile partial is **off** for default use: correctness not accepted.
+- Evidence: `research/competitive/evidence/E-013-wgc-staging-readback-2026-12-10.log`.

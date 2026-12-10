@@ -1,0 +1,65 @@
+NetPlus WGC staging readback fix - 2026-12-10
+
+Host: Windows 11 22000, i5-3360M (2C/4T, 2801 MHz), Radeon HD 7570M,
+1600x900, 8 GB RAM. Host load during the probe: 80-100% CPU, 0.36-1.4 GB
+free, commit 17.6 GB / 20.5 GB (vmmemWSL 3.3 GB private, OpenCode ~2 GB,
+Chrome ~1.5 GB), Pages/sec 195-255. Results are contaminated by host load;
+they are useful for before/after on the same host, not as a clean baseline.
+
+Root cause
+----------
+The WGC helper read the mapped ID3D11 staging texture byte-by-byte
+(CopyToRgb hash + BGRA->RGB loop). On this driver that memory is uncached:
+every read costs hundreds of ns. The helper itself, not the browser or the
+WebSocket, limited the whole product to ~1.5 fps.
+
+Measured with the helper probe and the 30 fps motion fixture, no agent,
+no browser, no API relay:
+
+  before (byte-wise mapped reads)
+    static  : 10 frames / 6.76 s = 1.48 fps
+    motion  :  9 frames / 6.03 s = 1.49 fps
+    motion  :  7 frames / 6.03 s = 1.16 fps
+    copy+hash: 394-714 ms on changed frames, 71-121 ms on unchanged frames
+
+Fix
+---
+Copy the mapped surface once with Marshal.Copy into a reused cacheable
+buffer, then hash and convert from that buffer. Same frame, same protocol,
+no protocol change.
+
+  after (bulk copy first)
+    motion  : 23 frames / 6.58 s = 3.49 fps including cold start
+    steady send interval: 102-113 ms (~9 fps helper-only)
+    copy+hash: 59-73 ms
+
+The remaining 60 ms is the uncached staging read itself: 4.3 MB RGB per
+frame over a named pipe plus a 5.76 MB uncached read is the hard ceiling of
+this full-frame design on this hardware. The tile-atlas path exists precisely
+to avoid it (it sent 256 KB instead of 4.3 MB and reached 10 fps earlier),
+but its correctness is not accepted and it stays disabled.
+
+Decision
+--------
+- WGC full-frame remains the default and the automatic fallback.
+- The bulk-copy fix ships in the helper.
+- Tile/partial remains opt-in (NETPLUS_DXGI_PARTIAL=1) and is marked
+  REJECTED_UNVERIFIED for default use until a deterministic atlas test and
+  the stale-region scenarios pass.
+- No FPS superiority claim: the host is overcommitted.
+
+End-to-end after deploying the fixed helper
+-------------------------------------------
+Same desktop app, JPEG, WebSocket, WGC monitor, recording on.
+
+  static session : agent 5.9 fps, encodeMs 26, 867 KB/s (was 1.4 fps)
+  motion fixture : browser 6.36 fps, draw P50 125.5 ms / P95 214.4 ms,
+                   frame age P50 20 ms / P95 40 ms, agent 8.2 fps,
+                   encodeMs 21, 835 KB/s, canvas 1414x795
+  host at bench start: 17% CPU, 0.8 GB free; at end: 80% CPU, 0.76 GB free
+  before the fix, the same bench: browser 1.28-1.42 fps, agent 1.4 fps
+
+The agent now tracks the helper ceiling (~8-9 fps), so the remaining gap is
+the 4.3 MB/frame readback plus pipe write (B-1), not JPEG (21 ms) and not the
+browser (20 ms frame age). One motion run only; no three-run matrix.
+
