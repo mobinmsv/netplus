@@ -13,4 +13,16 @@ describe.skipIf(!onWindows)("WGC capture targeting", () => {
       WgcCaptureSession.start({ hwnd: 1, pid: 1, monitor: 1, fps: 30 }),
     ).rejects.toMatchObject({ code: "helper_rejected" });
   });
+
+  it("rejects DXGI for a window target", async () => {
+    await expect(
+      WgcCaptureSession.start({ hwnd: 1, pid: 1, backend: "dxgi", fps: 30 }),
+    ).rejects.toMatchObject({ code: "helper_rejected" });
+  });
+
+  it("rejects DXGI without a monitor", async () => {
+    await expect(WgcCaptureSession.start({ backend: "dxgi", fps: 30 })).rejects.toMatchObject({
+      code: "helper_rejected",
+    });
+  });
 });

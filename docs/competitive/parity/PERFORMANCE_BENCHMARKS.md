@@ -68,3 +68,36 @@ Not used for speed, with reasons:
 Honest limits: the host was in active use, the browser check was headless, and
 there is still no TSplus/RDP or WAN comparison. These are point measurements,
 not a maintained benchmark.
+
+## 2026-12-10 DXGI + adaptive probe
+
+| Probe | Result | Evidence |
+|---|---:|---|
+| DXGI DuplicateOutput | supported (1600×900, BGRA8, identity) | `E-007-dxgi-adaptive-2026-12-10.log` |
+| DXGI helper ready | 890 ms | same |
+| DXGI raw frame | 4,320,000 bytes | same |
+| DXGI static desktop | ~1 fps (changes + 2 s keepalive) | same |
+| DXGI live encodeMs | 412 ms | same |
+| WGC live encodeMs (previous) | 19–70 ms | `E-004-wgc-monitor-live-2026-12-10.log` |
+| Adaptive desktop frame (1440×900 viewport) | 1414×795 (~0.884) | session page + same log |
+| Adaptive expected on 929×523 canvas | ~928×522 (~0.58) | arithmetic from the same formula |
+
+Verdicts:
+
+- **Full-frame DXGI is not the winner on this host.** The raw readback/pipe
+  cost plus the 2C/4T CPU made it slower than WGC. WGC remains the default;
+  DXGI is opt-in (`NETPLUS_ENABLE_DXGI=1`) until dirty-rect readback/partial
+  frames are implemented and measured. The agent falls back to WGC on any
+  DXGI failure, and display switches restart the native capture.
+- **Adaptive client scale works.** The client sends a pixel budget derived
+  from the actual canvas and DPR; the desktop frame was 1414×795 instead of
+  1600×900 for a 1440×900 viewport, with the source aspect and pointer mapping
+  intact. The current host load made a clean full-vs-adaptive FPS A/B
+  unreliable; the next run must be on a quiet host.
+- **Idle capture governor added** (10 Hz after 1.5 s quiet) but not separately
+  benchmarked.
+- **Native WebRTC is BLOCKED for full desktop** on this host; see
+  `docs/competitive/parity/WEBRTC_NATIVE_BLOCKED.md`.
+
+The input-latency baseline remains **P50 75.3 ms / P95 92.0 ms** (`E-006`);
+this cycle does not claim a lower baseline or a completed FPS objective.

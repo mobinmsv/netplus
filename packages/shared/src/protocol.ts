@@ -170,7 +170,7 @@ export type CursorShape =
   | "no";
 
 /** How the host agent obtained the current frames. Honest, not a claim of RDP. */
-export type CaptureSource = "wgc" | "wgc-monitor" | "window" | "desktop" | "composited-screen";
+export type CaptureSource = "wgc" | "wgc-monitor" | "dxgi-monitor" | "window" | "desktop" | "composited-screen";
 
 /** Host media channels delivered over the authenticated session socket. */
 export type MediaChannel = "webcam" | "audio";

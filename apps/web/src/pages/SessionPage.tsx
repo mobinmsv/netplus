@@ -135,6 +135,8 @@ function captureSourceLabel(source: CaptureSource, locale: string): string {
       return fa ? "ضبط WGC" : "WGC";
     case "wgc-monitor":
       return fa ? "ضبط WGC نمایشگر" : "WGC monitor";
+    case "dxgi-monitor":
+      return fa ? "ضبط DXGI نمایشگر" : "DXGI monitor";
     case "composited-screen":
       return fa ? "صفحه ترکیبی" : "Composited screen";
     case "window":
@@ -238,6 +240,8 @@ function RemoteCursorGlyph({ shape }: { shape: CursorShape }) {
 }
 
 const LATENCY_DEBUG = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("npLatencyDebug");
+/** Benchmark-only switch to compare the adaptive pixel budget against full size. */
+const ADAPTIVE_SCALE = typeof window === "undefined" || !new URLSearchParams(window.location.search).has("npNoAdaptiveScale");
 
 export function SessionPage() {
   const { id = "" } = useParams();
@@ -260,6 +264,10 @@ export function SessionPage() {
   const pendingRef = React.useRef<Uint8Array | null>(null);
   const latencyMetaRef = React.useRef<{ format: string; seq: number; capturedAt: number; receivedAt: number } | null>(null);
   const dimensionsRef = React.useRef({ width: 0, height: 0 });
+  // Native capture size reported by `ready`; the frame size may be scaled.
+  const sourceSizeRef = React.useRef({ width: 0, height: 0 });
+  /** Last scale sent to the agent, used to suppress churn. */
+  const lastScaleSentRef = React.useRef(0);
   const reconnectAttempts = React.useRef(0);
   const pingSentRef = React.useRef<number | null>(null);
   const bytesWindowRef = React.useRef<{ at: number; bytes: number }>({ at: Date.now(), bytes: 0 });
@@ -395,12 +403,22 @@ export function SessionPage() {
       ctx.drawImage(source, 0, 0, width, height);
       if (LATENCY_DEBUG && latencyMetaRef.current) {
         const meta = latencyMetaRef.current;
-        (window as unknown as { __npFrameTiming?: unknown }).__npFrameTiming = {
+        const timing = {
           ...meta,
           displayedAt: Date.now(),
           transportAndDecodeMs: Date.now() - meta.capturedAt,
           receiveToDisplayMs: Date.now() - meta.receivedAt,
         };
+        const debugWindow = window as unknown as {
+          __npFrameTiming?: unknown;
+          __npFrameTimingHistory?: unknown[];
+        };
+        debugWindow.__npFrameTiming = timing;
+        // Benchmark-only history: a single last-frame object cannot produce
+        // P50/P95 frame age. Bounded so a long session cannot grow memory.
+        const history = (debugWindow.__npFrameTimingHistory ??= []);
+        history.push(timing);
+        if (history.length > 2000) history.shift();
       }
       if (!firstFrameRef.current) {
         // Do not reveal a black boot frame. Sample a tiny downscaled probe and
@@ -546,6 +564,7 @@ export function SessionPage() {
           const message = JSON.parse(event.data) as ServerToClient;
           if (message.type === "ready") {
             endedRef.current = false;
+            sourceSizeRef.current = { width: message.width, height: message.height };
             setTransport(message.transport);
             setMediaPolicy(message.policy ?? null);
             h264RendererRef.current?.close();
@@ -855,6 +874,38 @@ export function SessionPage() {
     return () => observer.disconnect();
   }, [dimensions, isDesktop]);
 
+  // Desktop sessions should not pay to encode 1600x900 when the canvas only
+  // shows ~929x523. The client owns the display box and reports the needed
+  // pixel budget through the existing quality message. Hysteresis prevents a
+  // resize from becoming a per-frame message storm.
+  React.useEffect(() => {
+    if (!isDesktop) return;
+    const timer = window.setTimeout(() => {
+      const source = sourceSizeRef.current;
+      if (!fit || source.width < 2 || source.height < 2) return;
+      const preset = QUALITY_PRESETS[quality] ?? QUALITY_PRESETS.balanced!;
+      const dpr = window.devicePixelRatio || 1;
+      const needed = Math.min(
+        1,
+        (fit.width * dpr) / source.width,
+        (fit.height * dpr) / source.height,
+      );
+      const target = ADAPTIVE_SCALE ? Math.min(preset.scale, Math.max(0.35, needed)) : preset.scale;
+      if (Math.abs(target - lastScaleSentRef.current) < 0.03) return;
+      lastScaleSentRef.current = target;
+      send({
+        type: "quality",
+        quality: {
+          maxFps: preset.maxFps,
+          quality: preset.quality,
+          scale: target,
+          preferredFormat: preferH264Ref.current ? "h264" : "jpeg",
+        },
+      });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [fit, isDesktop, quality, send]);
+
   // Published-app icons are administrator-provided URLs. Portal navigation
   // seeds the cache, and this lookup covers a page refresh or a reconnect from
   // "My sessions", where no launch payload is available.
@@ -1016,12 +1067,20 @@ export function SessionPage() {
     setQuality(next);
     localStorage.setItem("np.quality", next);
     const preset = QUALITY_PRESETS[next] ?? QUALITY_PRESETS.balanced!;
+    const source = sourceSizeRef.current;
+    let scale = preset.scale;
+    if (ADAPTIVE_SCALE && isDesktop && fit && source.width > 0 && source.height > 0) {
+      const dpr = window.devicePixelRatio || 1;
+      const needed = Math.min(1, (fit.width * dpr) / source.width, (fit.height * dpr) / source.height);
+      scale = Math.min(preset.scale, Math.max(0.35, needed));
+    }
+    lastScaleSentRef.current = scale;
     send({
       type: "quality",
       quality: {
         maxFps: preset.maxFps,
         quality: preset.quality,
-        scale: preset.scale,
+        scale,
         preferredFormat: preferH264Ref.current ? "h264" : "jpeg",
       },
     });

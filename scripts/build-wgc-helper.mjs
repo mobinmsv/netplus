@@ -18,7 +18,10 @@ import { fileURLToPath } from "node:url";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(scriptDir, "..");
-const source = path.join(root, "apps", "host-agent", "native", "wgc", "NetPlusWgcCapture.cs");
+const sources = [
+  path.join(root, "apps", "host-agent", "native", "wgc", "NetPlusWgcCapture.cs"),
+  path.join(root, "apps", "host-agent", "native", "wgc", "NetPlusWgcDxgi.cs"),
+];
 const outputDirs = [
   path.join(root, "apps", "host-agent", "native", "bin"),
   path.join(root, "apps", "host-agent", "dist", "native"),
@@ -28,8 +31,8 @@ if (process.platform !== "win32") {
   console.log("[wgc] not Windows; skipping native capture helper build");
   process.exit(0);
 }
-if (!existsSync(source)) {
-  console.error(`[wgc] helper source is missing: ${source}`);
+if (sources.some((source) => !existsSync(source))) {
+  console.error(`[wgc] helper source is missing: ${sources.filter((source) => !existsSync(source)).join(", ")}`);
   process.exit(1);
 }
 
@@ -50,9 +53,10 @@ const primaryOutput = path.join(outputDirs[0], "NetPlusWgcCapture.exe");
 const result = spawnSync(csc, [
   "/nologo",
   "/optimize+",
+  "/unsafe",
   "/target:winexe",
   `/out:${primaryOutput}`,
-  source,
+  ...sources,
 ], { encoding: "utf8", windowsHide: true });
 if (result.stdout) process.stdout.write(result.stdout);
 if (result.stderr) process.stderr.write(result.stderr);

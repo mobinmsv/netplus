@@ -27,8 +27,9 @@ using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 
-internal static class NetPlusWgcCapture
+internal static partial class NetPlusWgcCapture
 {
     private const string HelperVersion = "1.0.0";
     private const int PixelFormatBgra8 = 87;
@@ -215,6 +216,106 @@ internal static class NetPlusWgcCapture
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
 
+    // ---- DXGI Desktop Duplication -----------------------------------------
+    private const uint DxgiErrorWaitTimeout = 0x887A0027;
+    private const uint DxgiErrorAccessLost = 0x887A0026;
+    private const uint DxgiErrorAccessDenied = 0x887A002B;
+    private const uint DxgiErrorUnsupported = 0x887A0004;
+    private const int DxgiFormatBgra8 = 87;
+    private const int DxgiRotationIdentity = 1;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DxgiRational { public uint Numerator; public uint Denominator; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DxgiModeDesc
+    {
+        public uint Width;
+        public uint Height;
+        public DxgiRational RefreshRate;
+        public int Format;
+        public int ScanlineOrdering;
+        public int Scaling;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DxgiOutputDesc
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+        public int AttachedToDesktop;
+        public int Rotation;
+        public IntPtr Monitor;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DxgiOutduplDesc
+    {
+        public DxgiModeDesc ModeDesc;
+        public int Rotation;
+        public int DesktopImageInSystemMemory;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DxgiPoint { public int X; public int Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DxgiPointerPosition { public DxgiPoint Position; public int Visible; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DxgiOutduplFrameInfo
+    {
+        public long LastPresentTime;
+        public long LastMouseUpdateTime;
+        public uint AccumulatedFrames;
+        public int RectsCoalesced;
+        public int ProtectedContentMaskedOut;
+        public DxgiPointerPosition PointerPosition;
+        public uint TotalMetadataBufferSize;
+        public uint PointerShapeBufferSize;
+    }
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int DxgiEnumAdapters1Delegate(IntPtr self, uint index, out IntPtr adapter);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int DxgiEnumOutputsDelegate(IntPtr self, uint index, out IntPtr output);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int DxgiGetOutputDescDelegate(IntPtr self, out DxgiOutputDesc desc);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int DxgiDuplicateOutputDelegate(IntPtr self, IntPtr device, out IntPtr duplication);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate void DxgiGetDuplDescDelegate(IntPtr self, out DxgiOutduplDesc desc);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int DxgiAcquireNextFrameDelegate(IntPtr self, uint timeout, out DxgiOutduplFrameInfo info, out IntPtr resource);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    private delegate int DxgiReleaseFrameDelegate(IntPtr self);
+
+    [DllImport("dxgi.dll")]
+    private static extern int CreateDXGIFactory1(ref Guid riid, out IntPtr factory);
+
+    private sealed class DxgiState
+    {
+        public IntPtr Factory;
+        public IntPtr Adapter;
+        public IntPtr Output;
+        public IntPtr Output1;
+        public IntPtr Device;
+        public IntPtr Context;
+        public IntPtr Duplication;
+        public IntPtr StagingTexture;
+        public int StagingWidth;
+        public int StagingHeight;
+        public DxgiOutduplDesc Desc;
+        public readonly CaptureState Buffer = new CaptureState();
+        public DxgiAcquireNextFrameDelegate Acquire;
+        public DxgiReleaseFrameDelegate ReleaseFrame;
+        public DxgiGetDuplDescDelegate GetDesc;
+        public Stopwatch SinceLastSent = Stopwatch.StartNew();
+    }
+
     private sealed class Options
     {
         public IntPtr Hwnd;
@@ -225,6 +326,7 @@ internal static class NetPlusWgcCapture
         public bool Cursor;
         public bool Verbose;
         public bool Dedup = true;
+        public bool Dxgi;
     }
 
     private sealed class CaptureState
@@ -248,7 +350,6 @@ internal static class NetPlusWgcCapture
         // Reused across frames: a 1600x900 frame allocates 4.3 MB per call
         // otherwise, which dominates the helper on a low-end CPU.
         public byte[] RgbBuffer;
-        public byte[] BgraRow;
         public int BufferWidth;
         public int BufferHeight;
     }
@@ -267,6 +368,13 @@ internal static class NetPlusWgcCapture
         NamedPipeClientStream pipe = null;
         try
         {
+            if (options.Dxgi)
+            {
+                if (options.Monitor == IntPtr.Zero || options.Hwnd != IntPtr.Zero || options.Pid > 0)
+                    throw new ArgumentException("--dxgi requires --monitor and rejects --hwnd/--pid");
+                return CaptureDxgi(options);
+            }
+
             if (options.Monitor == IntPtr.Zero)
             {
                 bool validWindow = IsWindow(options.Hwnd);
@@ -322,6 +430,9 @@ internal static class NetPlusWgcCapture
                     break;
                 case "--pid":
                     options.Pid = int.Parse(value, CultureInfo.InvariantCulture);
+                    break;
+                case "--dxgi":
+                    options.Dxgi = value == "1";
                     break;
                 case "--monitor":
                     long monitor;
@@ -691,46 +802,57 @@ internal static class NetPlusWgcCapture
     /// than GDI+ on the low-end CPUs this helper targets. Alpha is discarded:
     /// WGC window captures are opaque and JPEG has no alpha channel anyway.
     /// </summary>
-    private static byte[] CopyToRgb(CaptureState state, D3D11MappedSubresource mapped, int width, int height, Options options, bool forceSend, out uint frameHash)
+    private static unsafe byte[] CopyToRgb(CaptureState state, D3D11MappedSubresource mapped, int width, int height, Options options, bool forceSend, out uint frameHash)
     {
         int bundle = width * height * 3;
         if (bundle <= 0 || bundle > MaxFramePayload) throw new InvalidOperationException("frame is too large");
         if (state.RgbBuffer == null || state.BufferWidth != width || state.BufferHeight != height)
         {
             state.RgbBuffer = new byte[bundle];
-            state.BgraRow = new byte[width * 4];
             state.BufferWidth = width;
             state.BufferHeight = height;
         }
-        byte[] rgb = state.RgbBuffer;
-        byte[] bgraRow = state.BgraRow;
+
+        // Hash before converting. A static screen then costs a sampled read of
+        // the BGRA surface instead of a full RGB conversion and pipe write.
+        byte* source = (byte*)mapped.Data;
+        int pitch = (int)mapped.RowPitch;
         uint hash = 2166136261;
         for (int y = 0; y < height; y++)
         {
-            Marshal.Copy(IntPtr.Add(mapped.Data, y * (int)mapped.RowPitch), bgraRow, 0, width * 4);
-            int sourceOffset = 0;
-            int targetOffset = y * width * 3;
-            for (int x = 0; x < width; x++)
+            byte* row = source + y * pitch;
+            for (int x = 0; x < width; x += 4)
             {
-                rgb[targetOffset] = bgraRow[sourceOffset + 2];
-                rgb[targetOffset + 1] = bgraRow[sourceOffset + 1];
-                rgb[targetOffset + 2] = bgraRow[sourceOffset];
-                // Sampling every fourth pixel keeps the change detector cheap
-                // for 1080p video; a 2s keepalive below still sends a frame so
-                // a tiny caret change cannot remain invisible forever.
-                if ((x & 3) == 0)
-                {
-                    hash = (hash ^ rgb[targetOffset]) * 16777619;
-                    hash = (hash ^ rgb[targetOffset + 1]) * 16777619;
-                    hash = (hash ^ rgb[targetOffset + 2]) * 16777619;
-                }
-                sourceOffset += 4;
-                targetOffset += 3;
+                int offset = x * 4;
+                hash = (hash ^ row[offset + 2]) * 16777619;
+                hash = (hash ^ row[offset + 1]) * 16777619;
+                hash = (hash ^ row[offset]) * 16777619;
             }
         }
         frameHash = hash;
         if (!forceSend && options.Dedup && state.HasLastFrameHash && state.LastFrameHash == hash) return null;
+
+        // Keep the helper on one core. The agent and its JPEG encoder need the
+        // other core; Parallel.For on a 2C/4T host increased end-to-end frame
+        // time through thread-pool contention. The unsafe pointer loop is still
+        // much cheaper than the old Marshal.Copy + bounds-checked per-pixel path.
+        IntPtr data = mapped.Data;
+        byte[] rgb = state.RgbBuffer;
+        for (int y = 0; y < height; y++) ConvertRowToRgb(data, pitch, y, width, rgb);
         return rgb;
+    }
+
+    private static unsafe void ConvertRowToRgb(IntPtr data, int pitch, int y, int width, byte[] rgb)
+    {
+        byte* row = (byte*)data + y * pitch;
+        int target = y * width * 3;
+        for (int x = 0; x < width; x++)
+        {
+            rgb[target++] = row[2];
+            rgb[target++] = row[1];
+            rgb[target++] = row[0];
+            row += 4;
+        }
     }
 
     private static IntPtr CreateD3DDevice(out IntPtr context, out IntPtr graphicsDevice)

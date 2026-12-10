@@ -47,6 +47,8 @@ export interface WgcCaptureOptions {
   pid?: number;
   /** HMONITOR handle for a full-display capture (desktop sessions). */
   monitor?: number;
+  /** Native backend for a monitor capture; window captures are always WGC. */
+  backend?: "wgc" | "dxgi";
   fps?: number;
   /** Test-only override; production resolves a fixed candidate list. */
   helperPath?: string | null;
@@ -102,6 +104,7 @@ export class WgcCaptureSession {
     readonly hwnd: number,
     readonly pid: number,
     readonly monitor: number,
+    readonly source: "wgc" | "dxgi",
   ) {
     this.readyPromise = new Promise<WgcCaptureSession>((resolve, reject) => {
       this.readyResolve = resolve;
@@ -136,7 +139,11 @@ export class WgcCaptureSession {
     if (hasMonitor === hasWindow) {
       throw new WgcUnavailableError("helper_rejected", "WGC requires exactly one of a window or a monitor");
     }
-    const session = new WgcCaptureSession(helperPath, hwnd, pid, monitor);
+    const backend = options.backend ?? "wgc";
+    if (backend === "dxgi" && (!hasMonitor || hasWindow)) {
+      throw new WgcUnavailableError("helper_rejected", "DXGI requires a monitor and rejects a window target");
+    }
+    const session = new WgcCaptureSession(helperPath, hwnd, pid, monitor, backend);
     const pipeName = `netplus-wgc-${process.pid}-${randomBytes(12).toString("hex")}`;
     const pipePath = `\\\\.\\pipe\\${pipeName}`;
 
@@ -171,9 +178,11 @@ export class WgcCaptureSession {
     }
 
     const fps = Math.max(5, Math.min(60, Math.round(options.fps ?? 30)));
-    const targetArgs = hasMonitor
-      ? ["--monitor", monitor.toString(16)]
-      : ["--hwnd", hwnd.toString(16), "--pid", String(pid)];
+    const targetArgs = backend === "dxgi"
+      ? ["--dxgi", "1", "--monitor", monitor.toString(16)]
+      : hasMonitor
+        ? ["--monitor", monitor.toString(16)]
+        : ["--hwnd", hwnd.toString(16), "--pid", String(pid)];
     const child = spawn(helperPath, [
       ...targetArgs,
       "--pipe", pipeName,
@@ -217,10 +226,14 @@ export class WgcCaptureSession {
         this.fail("helper_rejected", "WGC helper returned an invalid ready message");
         return;
       }
+      if (header.source !== this.source) {
+        this.fail("helper_rejected", "capture helper returned the wrong source");
+        return;
+      }
       if (this.monitor > 0) {
         const monitor = typeof header.monitor === "string" ? Number.parseInt(header.monitor, 16) : NaN;
         if (monitor !== this.monitor) {
-          this.fail("helper_rejected", "WGC helper returned the wrong monitor");
+          this.fail("helper_rejected", "capture helper returned the wrong monitor");
           return;
         }
       } else {

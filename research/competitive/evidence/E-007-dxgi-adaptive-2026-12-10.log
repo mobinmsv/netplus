@@ -1,0 +1,49 @@
+NetPlus DXGI and adaptive-resolution probe - 2026-12-10
+Host: Windows 11 22000, i5-3360M 2C/4T, 7.9 GB RAM, Radeon HD 7570M, 1600x900.
+The host was in active use during these runs (OpenCode/Chrome); no quiet baseline.
+
+1) DXGI feasibility probe (standalone)
+   CreateDXGIFactory1 hr=0x0
+   EnumAdapters1(0) hr=0x0; EnumOutputs(0) hr=0x0
+   DISPLAY1 0,0 1600x900 attached=1 rotation=1 monitor=0x10001
+   D3D11CreateDevice hr=0x0 featureLevel=0xb000
+   QI IDXGIOutput1 hr=0x0; DuplicateOutput hr=0x0
+   Duplication desc 1600x900 format=87 rotation=1 systemMemory=0
+   AcquireNextFrame: 0x0, 0x0, 0x887a0027 (timeout)
+   DXGI Desktop Duplication is supported on this host.
+
+2) DXGI helper end-to-end (framed named pipe)
+   ready in 890 ms; frame 1 1600x900 RGB, 4,320,000 bytes.
+   7 frames in 6.6 s on a mostly static desktop (changes + 2 s keepalive),
+   i.e. ~1 fps when nothing changes; the pipe carries raw full frames.
+   A frame was encoded to JPEG and inspected: correct orientation/colors.
+   No desktop screenshot is committed (personal content).
+
+3) DXGI live desktop session
+   captureSource=dxgi-monitor, 1600x900, fps=1, encodeMs=412,
+   bytesPerSecond=85394 (host under load).
+   The previous WGC monitor live session was encodeMs 19-70.
+   Verdict: full-frame DXGI is NOT faster than WGC here; keep WGC as the
+   default. DXGI is opt-in with NETPLUS_ENABLE_DXGI=1 until dirty-rect
+   readback/partial frames are implemented and measured.
+
+4) Adaptive client scale (web)
+   Source 1600x900, Playwright viewport 1440x900, canvas frame 1414x795
+   (scale ~0.884) with codec JPEG and captureSource wgc-monitor.
+   A 929x523 canvas computes ~0.58 and would send ~928x522.
+   The canvas aspect and pointer mapping stayed correct in the rendered page.
+   encodeMs in that live run was 240 under host load; not a clean A/B.
+
+5) Idle FPS governor (agent)
+   Added: full preset while input/frame activity is recent; ~10 Hz after
+   1.5 s of quiet. Not separately measured under this host load.
+
+6) WebRTC native verdict
+   BLOCKED for full-desktop on this host; see
+   docs/competitive/parity/WEBRTC_NATIVE_BLOCKED.md and the existing
+   WEBRTC_POC_REPORT (640x360 P50 43-63 ms, 720p P50 ~989 ms; no hardware
+   encoder, no TURN/WAN, unsigned 64-bit addon vs old 32-bit MSI).
+
+Next: implement DXGI dirty/move-rect readback (full wire) and then tile
+partial updates, benchmark on a quiet host, and only then consider DXGI as
+the default. No FPS objective is claimed as met in this cycle.

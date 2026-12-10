@@ -109,3 +109,22 @@ signing, pentest, real IdP, devices.
   agent→browser WebRTC exists.
 - Evidence: `research/competitive/evidence/E-004-wgc-monitor-2026-12-10.log`,
   `E-004-wgc-monitor-live-2026-12-10.log`, `E-005-h264-encoders-2026-12-10.log`.
+
+## DXGI and adaptive probe (2026-12-10)
+
+- DXGI Desktop Duplication is supported on the acceptance host and a real
+  helper path was built (`--dxgi`, `dxgi-monitor`), but **full-frame DXGI is
+  slower than WGC** (live encodeMs 412 vs 19–70 under the same host load).
+  WGC stays the default; DXGI is opt-in with `NETPLUS_ENABLE_DXGI=1` until
+  dirty-rect readback/partial frames are implemented.
+- The client now derives a pixel budget from the actual canvas and DPR:
+  a 1440×900 viewport produced a 1414×795 frame instead of 1600×900; a
+  929×523 canvas computes to ~928×522. The agent applies the scale without a
+  reconnect, and the desktop source/aspect stayed correct.
+- The agent backs off to ~10 Hz capture after 1.5 s of quiet; not separately
+  benchmarked under host load.
+- Native agent→browser WebRTC is **BLOCKED** for full desktop on this host;
+  see `docs/competitive/parity/WEBRTC_NATIVE_BLOCKED.md`.
+- Evidence: `research/competitive/evidence/E-007-dxgi-adaptive-2026-12-10.log`.
+- Next: DXGI dirty/move-rect readback (full wire), then tile partial updates and
+  a quiet-host FPS matrix. No FPS objective is claimed as met.

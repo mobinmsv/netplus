@@ -845,6 +845,12 @@ export class HostAgent {
     session.lastFrameHash = null;
     session.lastFrameSentAt = 0;
     session.fallbackLogged = false;
+    if (session.wgc) {
+      const previous = session.wgc;
+      session.wgc = null;
+      void previous.stop();
+    }
+    if (globalThis.process.env.NETPLUS_DISABLE_WGC !== "1") this.startWgc(session);
     this.send({
       type: "session.display.result",
       sessionId: message.sessionId,
@@ -1300,16 +1306,35 @@ export class HostAgent {
     session.watchdog.unref();
   }
 
-  private startWgc(session: RunningSession): void {
+  private startWgc(session: RunningSession, backendOverride?: "wgc"): void {
     if (session.stopped || session.wgc || session.wgcStarting) return;
     const target = session.target;
     const isWindow = target.kind === "window";
     const hwnd = isWindow ? target.hwnd : 0;
     const pid = isWindow ? target.pid : 0;
     const monitorId = target.kind === "desktop" ? target.monitor.id() : 0;
+    const nativeDisabled = globalThis.process.env.NETPLUS_DISABLE_WGC === "1";
+    // Full-frame DXGI was measured slower than full-frame WGC on this host
+    // (4.3 MB readback + conversion, 2C/4T). Keep it opt-in until the dirty-
+    // rectangle readback path proves a win; WGC is the default.
+    const preferDxgi =
+      !isWindow &&
+      !backendOverride &&
+      !nativeDisabled &&
+      globalThis.process.env.NETPLUS_ENABLE_DXGI === "1" &&
+      globalThis.process.env.NETPLUS_DISABLE_DXGI !== "1";
     session.wgcStarting = true;
-    const options = isWindow ? { hwnd, pid, fps: 60 } : { monitor: monitorId, fps: 60 };
-    void WgcCaptureSession.start(options)
+    const start = (backend: "wgc" | "dxgi") =>
+      WgcCaptureSession.start(
+        isWindow ? { hwnd, pid, fps: 60 } : { monitor: monitorId, fps: 60, backend },
+      );
+    void start(preferDxgi ? "dxgi" : "wgc")
+      .catch((error: unknown) => {
+        if (!preferDxgi) throw error;
+        const code = error instanceof WgcUnavailableError ? error.code : "helper_rejected";
+        console.info(`[agent] session ${session.id}: DXGI unavailable (${code}); falling back to WGC`);
+        return start("wgc");
+      })
       .then((wgc) => {
         if (session.stopped || this.sessions.get(session.id) !== session) {
           void wgc.stop();
@@ -1328,17 +1353,20 @@ export class HostAgent {
           if (session.wgc !== wgc) return;
           session.wgc = null;
           if (!session.stopped) {
-            console.info(`[agent] session ${session.id}: WGC ended; continuing with composited/window capture`);
+            console.info(`[agent] session ${session.id}: ${wgc.source.toUpperCase()} capture ended; falling back`);
+            if (wgc.source === "dxgi" && globalThis.process.env.NETPLUS_DISABLE_WGC !== "1") {
+              this.startWgc(session, "wgc");
+            }
           }
         });
         console.info(
-          `[agent] session ${session.id}: Windows Graphics Capture active (${isWindow ? "window" : "monitor"} ${wgc.frameWidth}x${wgc.frameHeight})`,
+          `[agent] session ${session.id}: ${wgc.source.toUpperCase()} capture active (${isWindow ? "window" : "monitor"} ${wgc.frameWidth}x${wgc.frameHeight})`,
         );
       })
       .catch((error: unknown) => {
         if (session.stopped) return;
         const code = error instanceof WgcUnavailableError ? error.code : "helper_rejected";
-        console.info(`[agent] session ${session.id}: WGC unavailable (${code}); using composited/window capture`);
+        console.info(`[agent] session ${session.id}: native capture unavailable (${code}); using composited/window capture`);
       })
       .finally(() => {
         session.wgcStarting = false;
@@ -1440,7 +1468,7 @@ export class HostAgent {
               session.quality.quality,
               session.quality.scale,
               { x: monitor.x(), y: monitor.y(), width: frame.width, height: frame.height },
-              "wgc-monitor",
+              session.wgc.source === "dxgi" ? "dxgi-monitor" : "wgc-monitor",
               3,
             );
           }
@@ -1513,7 +1541,14 @@ export class HostAgent {
           session.captureTimer = setTimeout(loop, 4);
           return;
         }
-        const fps = Math.max(1, session.quality.maxFps);
+        // Keep polling at the full preset while the screen or input is active,
+        // then back off to ~10 Hz after 1.5 s of quiet. A static desktop no
+        // longer pays a 30/60 Hz capture tick, while a video or a user action
+        // immediately restores the full rate.
+        const activeAt = Math.max(session.lastInputAt, session.lastFrameSentAt, session.lastH264PushAt);
+        const idle = performance.now() - activeAt > 1500;
+        const ceiling = Math.max(1, session.quality.maxFps);
+        const fps = idle ? Math.max(5, Math.min(10, Math.round(ceiling / 6))) : ceiling;
         const elapsed = performance.now() - started;
         const delay = Math.max(0, 1000 / fps - elapsed);
         session.captureTimer = setTimeout(loop, delay);
