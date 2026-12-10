@@ -171,6 +171,30 @@ describe("multi-user session broker", () => {
     expect(active.rows[0]!.count).toBe("1");
   }, 60_000);
 
+  it("lists running applications by owner SID and forwards window actions only to the owner", async () => {
+    const listed = await userA.get<{ applications: { applicationName: string; windowsSid: string; windowRef: string; executablePath?: string; sessionId: string }[] }>(
+      "/api/v1/portal/windows/applications",
+    );
+    expect(listed.status, JSON.stringify(listed.data)).toBe(200);
+    expect(listed.data.applications).toHaveLength(1);
+    expect(listed.data.applications[0]!.windowsSid).toBe(SID_A);
+    expect(listed.data.applications[0]!.windowRef).toMatch(/^w_[0-9a-f-]{36}$/);
+    expect(listed.data.applications[0]!.executablePath).toBeUndefined();
+
+    const foreignList = await userB.get<{ applications: unknown[] }>("/api/v1/portal/windows/applications");
+    expect(foreignList.status).toBe(200);
+    expect(foreignList.data.applications).toHaveLength(0);
+
+    const foreignWindow = await userB.post(`/api/v1/portal/windows/sessions/${sessionId}/window`, { action: "focus" });
+    expect(foreignWindow.status).toBe(404);
+
+    // The broker test session is a desktop; window control is app-only and must
+    // be refused rather than forwarded to a desktop session.
+    const desktopWindow = await userA.post(`/api/v1/portal/windows/sessions/${sessionId}/window`, { action: "focus" });
+    expect(desktopWindow.status).toBe(400);
+    expect((desktopWindow.data as { error: { details: string } }).error.details).toBe("WINDOW_NOT_APPLICATION");
+  }, 30_000);
+
   it("enforces ownership on attach, detach, disconnect, reconnect and logoff", async () => {
     const foreignAttach = await userB.post(`/api/v1/portal/windows/sessions/${sessionId}/attach`, {});
     expect(foreignAttach.status).toBe(404);

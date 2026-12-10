@@ -99,7 +99,7 @@ const sessionWindow = z.discriminatedUnion("action", [
   z.strictObject({
     type: z.literal("session.window"),
     sessionId: identifier,
-    action: z.enum(["minimize", "maximize", "restore", "close"]),
+    action: z.enum(["minimize", "maximize", "restore", "close", "focus"]),
   }),
 ]);
 

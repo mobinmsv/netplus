@@ -60,6 +60,22 @@ interface MySession {
   createdAt?: string;
 }
 
+interface RunningApp {
+  applicationId: string;
+  applicationName: string;
+  applicationKind: string;
+  executablePath?: string;
+  publisher: string | null;
+  windowsSid: string | null;
+  sessionId: string;
+  processId: number | null;
+  launchState: string;
+  lifecycleState: string | null;
+  windowState: string | null;
+  workerHealth: string | null;
+  windowRef: string;
+}
+
 interface EffectiveApp {
   applicationId: string;
   name: string;
@@ -94,6 +110,8 @@ export function AdminMultiUserPage() {
   const [mySessions, setMySessions] = React.useState<MySession[]>([]);
   const [selectedUser, setSelectedUser] = React.useState<string>("");
   const [apps, setApps] = React.useState<EffectiveApp[] | null>(null);
+  const [runningApps, setRunningApps] = React.useState<RunningApp[] | null>(null);
+  const [runningError, setRunningError] = React.useState<string | null>(null);
   const [search, setSearch] = React.useState("");
   const [loading, setLoading] = React.useState(true);
   const [scanning, setScanning] = React.useState(false);
@@ -115,6 +133,17 @@ export function AdminMultiUserPage() {
     }
   }, []);
 
+  const loadRunningApps = React.useCallback(async () => {
+    try {
+      const result = await get<{ applications: RunningApp[] }>("/portal/windows/applications");
+      setRunningApps(result.applications);
+      setRunningError(null);
+    } catch (cause) {
+      setRunningApps([]);
+      setRunningError(errorText(cause));
+    }
+  }, []);
+
   const loadMySessions = React.useCallback(async () => {
     try {
       const result = await get<{ sessions: MySession[] }>("/portal/windows/sessions");
@@ -128,6 +157,7 @@ export function AdminMultiUserPage() {
   React.useEffect(() => {
     void loadHosts();
     void loadMySessions();
+    void loadRunningApps();
   }, [loadHosts, loadMySessions]);
 
   const loadCapability = React.useCallback(async (id: string) => {
@@ -222,6 +252,7 @@ export function AdminMultiUserPage() {
       await post(`/portal/windows/sessions/${session.id}/${action}`, {});
       toast({ title: action === "logoff" ? "نشست بسته شد" : action === "disconnect" ? "نشست قطع شد" : "اتصال دوباره انجام شد", variant: "success" });
       await loadMySessions();
+      await loadRunningApps();
       if (users) await scan();
     } catch (cause) {
       toast({ title: errorText(cause), variant: "error" });
@@ -425,6 +456,69 @@ export function AdminMultiUserPage() {
         <p className="border-t border-border p-3 text-[11px] text-muted-foreground">
           مدیریت نشست فقط برای مالک همان نشست مجاز است؛ نشست کاربران دیگر از این صفحه قابل کنترل نیست.
         </p>
+      </section>
+
+      <section className="rounded-surface border border-border bg-card" data-testid="multi-user-running-apps">
+        <div className="flex items-center justify-between border-b border-border p-4">
+          <h2 className="flex items-center gap-2 text-sm font-semibold">
+            <Play className="size-4" /> برنامه‌های در حال اجرا
+          </h2>
+          <Button variant="ghost" size="sm" onClick={() => void loadRunningApps()} data-testid="multi-user-refresh-apps">
+            <RefreshCw className="size-4" /> تازه‌سازی
+          </Button>
+        </div>
+        {runningError ? (
+          <p className="p-4 text-sm text-destructive">{runningError}</p>
+        ) : runningApps === null ? (
+          <p className="p-4 text-sm text-muted-foreground">در حال دریافت برنامه‌ها…</p>
+        ) : runningApps.length === 0 ? (
+          <p className="p-4 text-sm text-muted-foreground" data-testid="multi-user-running-empty">
+            برنامه‌ی در حال اجرا برای این حساب وجود ندارد.
+          </p>
+        ) : (
+          <div className="divide-y divide-border">
+            {runningApps.map((app) => (
+              <div key={app.sessionId} className="flex flex-wrap items-center gap-2 p-4" data-testid="multi-user-running-row">
+                <div className="min-w-44 flex-1">
+                  <div className="text-sm font-medium">{app.applicationName}</div>
+                  <div className="text-xs text-muted-foreground" dir="ltr">
+                    SID {app.windowsSid ?? "?"} · PID {app.processId ?? "—"} · {app.windowRef}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    {app.publisher ?? "ناشر نامشخص"} · Worker: {app.workerHealth ?? "بدون Worker"}
+                  </div>
+                </div>
+                <Badge variant={statusTone(app.launchState) as "success" | "warning" | "destructive" | "outline"}>{app.launchState}</Badge>
+                <div className="flex flex-wrap gap-1.5">
+                  <Button size="sm" onClick={() => void attach({ ...app, id: app.sessionId, status: app.launchState, applicationName: app.applicationName, applicationKind: app.applicationKind, hostName: "" })} data-testid="multi-user-app-attach">
+                    <Plug className="size-4" /> اتصال
+                  </Button>
+                  {(["minimize", "maximize", "restore", "focus"] as const).map((action) => (
+                    <Button
+                      key={action}
+                      size="sm"
+                      variant="outline"
+                      data-testid={`multi-user-app-${action}`}
+                      onClick={async () => {
+                        try {
+                          await post(`/portal/windows/sessions/${app.sessionId}/window`, { action });
+                          await loadRunningApps();
+                        } catch (cause) {
+                          toast({ title: errorText(cause), variant: "error" });
+                        }
+                      }}
+                    >
+                      {action === "minimize" ? "کمینه" : action === "maximize" ? "بزرگ" : action === "restore" ? "بازگردانی" : "فوکوس"}
+                    </Button>
+                  ))}
+                  <Button size="sm" variant="destructive" data-testid="multi-user-app-terminate" onClick={() => void lifecycle({ ...app, id: app.sessionId, status: app.launchState, applicationName: app.applicationName, applicationKind: app.applicationKind, hostName: "" }, "logoff")}>
+                    <Power className="size-4" /> پایان
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="rounded-surface border border-border bg-card" data-testid="multi-user-apps">

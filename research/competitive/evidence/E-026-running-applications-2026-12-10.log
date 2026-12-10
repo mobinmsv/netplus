@@ -1,0 +1,17 @@
+NetPlus MULTI-USER 06 running applications - 2026-12-10
+
+Implemented: GET /portal/windows/applications (owner sessions + app metadata,
+publisher, SID/session/PID/lifecycle/worker, opaque windowRef; executablePath
+only with applications.read) and POST /portal/windows/sessions/:id/window
+(minimize/maximize/restore/focus, owner+SID, app-only). Agent focus action.
+Dashboard running-apps section with lifecycle buttons and backend refresh.
+
+Tests:
+- tests/integration/multi-user-broker.test.ts: 7 passed (owner list/SID/opaque
+  ref; B sees none; B window 404; desktop window 400).
+- tests/e2e/multi-user-dashboard.spec.ts: 4 passed (incl. running apps row +
+  opaque ref + focus + refresh).
+- Web build success; API/agent typecheck success.
+
+BLOCKED_EXTERNAL: two concurrent independent Windows app sessions / capture;
+no RDS/VM. Real app-window capture/state evidence remains E-020.

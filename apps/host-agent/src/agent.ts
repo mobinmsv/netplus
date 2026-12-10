@@ -750,6 +750,14 @@ export class HostAgent {
         break;
       }
       case "session.window": {
+        if (message.action === "focus") {
+          const focused = this.sessions.get(message.sessionId);
+          if (focused && !focused.stopped && focused.target.kind === "window") {
+            focusWindow(focused.target.hwnd);
+            this.sendWindowState(focused, getWindowState(focused.target.hwnd), true);
+          }
+          return;
+        }
         if (message.action === "state") {
           // A reconnecting client has no memory of the last state event; resend
           // the current native state instead of assuming `normal`.

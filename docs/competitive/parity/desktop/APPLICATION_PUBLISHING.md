@@ -34,3 +34,13 @@ Date: 2026-12-10. Status: existing catalog/authorization/launch verified; the
 - A published app is launched by the host agent with its own token; a user's app
   is never launched with another user's token.
 - App-only capture is a privacy/presentation control, not an OS isolation boundary.
+
+## Running applications (2026-12-10)
+
+`GET /portal/windows/applications` lists the owner's active app sessions with
+application metadata, SID/session/PID, lifecycle/worker state and an opaque
+window ref; `POST /portal/windows/sessions/:id/window` supports minimize/
+maximize/restore/focus for app sessions (owner + SID checked). The dashboard
+shows the list and lifecycle buttons and refreshes from the backend after every
+action. Raw HWNDs are not exposed. Real concurrent two-user windows remain
+BLOCKED_EXTERNAL.

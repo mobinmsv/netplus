@@ -82,7 +82,7 @@ export type ServerToAgent =
   | { type: "session.quality"; sessionId: string; quality: QualitySettings }
   | { type: "session.keyframe"; sessionId: string }
   | { type: "session.window"; sessionId: string; action: "resize"; width: number; height: number }
-  | { type: "session.window"; sessionId: string; action: "minimize" | "maximize" | "restore" | "close" | "state" }
+  | { type: "session.window"; sessionId: string; action: "minimize" | "maximize" | "restore" | "close" | "state" | "focus" }
   | {
       type: "session.file";
       sessionId: string;
@@ -369,7 +369,7 @@ export type ClientToServer =
   | { type: "display.set"; monitorId: number }
   | { type: "resize"; width: number; height: number }
   /** Coarse native window control for the one application window a window session owns. */
-  | { type: "window"; action: "minimize" | "maximize" | "restore" | "close" | "state" }
+  | { type: "window"; action: "minimize" | "maximize" | "restore" | "close" | "state" | "focus" }
   /** Owner-only: stop every read-only observer on this session immediately. */
   | { type: "shadow.stop" }
   /** Owner-only: approve or deny one pending observer before frames are attached. */

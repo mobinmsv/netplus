@@ -81,6 +81,23 @@ async function mock(page: Page, options: { discoverStatus?: number } = {}) {
   await page.context().route("**/api/v1/portal/windows/sessions/sess1/disconnect", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }),
   );
+  await page.context().route("**/api/v1/portal/windows/applications", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        applications: [{
+          applicationId: "app1", applicationName: "Notepad", applicationKind: "application",
+          publisher: "Microsoft", windowsSid: USERS[0]!.sid, sessionId: "sess1", processId: 4242,
+          launchState: "running", lifecycleState: "ready", windowState: null, workerHealth: "active",
+          windowRef: "w_sess1",
+        }],
+      }),
+    }),
+  );
+  await page.context().route("**/api/v1/portal/windows/sessions/sess1/window", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }),
+  );
   await page.context().route("**/api/v1/admin/users?**", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ users: [{ id: "u1", windowsSid: USERS[0]!.sid }], meta: { page: 1, pageSize: 100, total: 1 } }) }),
   );
@@ -118,4 +135,14 @@ test("lifecycle actions require confirmation and refresh backend state", async (
   await page.getByTestId("multi-user-disconnect").click();
   // Dismissed confirmation must not send the request; the session row remains.
   await expect(page.getByTestId("multi-user-sessions")).toContainText("Windows Desktop");
+});
+
+test("running applications are listed with opaque refs and lifecycle controls", async ({ page }) => {
+  await mock(page);
+  await page.goto("/admin/multi-user");
+  await expect(page.getByTestId("multi-user-running-row")).toHaveCount(1);
+  await expect(page.getByTestId("multi-user-running-apps")).toContainText("Notepad");
+  await expect(page.getByTestId("multi-user-running-apps")).toContainText("w_sess1");
+  await page.getByTestId("multi-user-app-focus").click();
+  await expect(page.getByTestId("multi-user-running-row")).toHaveCount(1);
 });

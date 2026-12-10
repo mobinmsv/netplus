@@ -493,3 +493,13 @@ Do not treat the installer/authorization matrix as production-ready.
   users list now returns windowsSid.
 - Tests: 3 mocked Playwright tests pass; web build + API typecheck pass.
 - Two-session real acceptance remains BLOCKED_EXTERNAL.
+
+## 2026-12-10 - Running applications API (MULTI-USER 06)
+
+- GET /portal/windows/applications: owner-scoped app sessions with metadata,
+  SID/session/PID/lifecycle/worker, opaque windowRef; executable path only with
+  applications.read. POST /sessions/:id/window (min/max/restore/focus) with
+  owner+SID checks and app-only refusal. Agent focus action.
+- Dashboard running-apps section with lifecycle buttons + backend refresh.
+- Tests: 7 integration + 4 dashboard E2E pass; build/typecheck pass.
+- Two-user concurrent windows remain BLOCKED_EXTERNAL.
