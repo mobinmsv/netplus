@@ -1,0 +1,331 @@
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { connect, type Socket } from "node:net";
+import { dirname, join } from "node:path";
+import {
+  decodeWorkerFrames,
+  encodeWorkerContext,
+  encodeWorkerFrame,
+  type WorkerContext,
+} from "./worker-protocol.js";
+import type {
+  SupervisorPlatform,
+  SupervisorSession,
+  WorkerConnection,
+  WorkerJobStats,
+  WorkerRegistryRecord,
+} from "./session-supervisor.js";
+import {
+  closeJob,
+  closeNativeHandle,
+  currentUserSid,
+  currentWindowsSessionId,
+  enumerateWtsSessions,
+  processAlive,
+  queryUserToken,
+  readJobStats,
+  spawnWorkerProcess,
+  terminateJob,
+  terminateProcess,
+  tokenUserSid,
+} from "./wts-session.js";
+import type { AgentConfig } from "./config.js";
+
+/**
+ * Windows implementation of the Session Supervisor platform. Session 0 can
+ * enumerate sessions, obtain user tokens and spawn workers; it never imports
+ * capture or input code. No token, secret or credential is logged.
+ */
+
+export interface WindowsSupervisorPlatformOptions {
+  config: AgentConfig;
+  workerScript: string;
+  nodePath: string;
+  stateDir: string;
+  logFile?: string | null;
+  allowUsers?: string[] | null;
+}
+
+class SocketConnection implements WorkerConnection {
+  private buffer: Buffer = Buffer.alloc(0);
+  private messageHandler: ((message: unknown) => void) | null = null;
+  private closeHandler: (() => void) | null = null;
+  private closed = false;
+
+  constructor(private readonly socket: Socket) {
+    socket.on("data", (chunk: Buffer) => {
+      this.buffer = Buffer.concat([this.buffer, chunk]);
+      try {
+        const { messages, rest } = decodeWorkerFrames(this.buffer);
+        this.buffer = rest;
+        for (const message of messages) this.messageHandler?.(message);
+      } catch {
+        this.failClosed();
+      }
+    });
+    socket.on("error", () => this.failClosed());
+    socket.on("close", () => this.failClosed());
+  }
+
+  send(message: unknown): void {
+    if (this.closed) throw new Error("worker connection is closed");
+    this.socket.write(encodeWorkerFrame(message));
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.socket.destroy();
+  }
+
+  onMessage(handler: (message: unknown) => void): void {
+    this.messageHandler = handler;
+  }
+
+  onClose(handler: () => void): void {
+    this.closeHandler = handler;
+  }
+
+  private failClosed(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.socket.destroy();
+    this.closeHandler?.();
+  }
+}
+
+export class WindowsSupervisorPlatform implements SupervisorPlatform {
+  private readonly stateDir: string;
+  private readonly logFile: string | null;
+  private readonly allowUsers: string[] | null;
+
+  constructor(private readonly options: WindowsSupervisorPlatformOptions) {
+    this.stateDir = options.stateDir;
+    this.logFile = options.logFile ?? null;
+    this.allowUsers = options.allowUsers ?? null;
+    mkdirSync(this.stateDir, { recursive: true });
+    if (this.logFile) mkdirSync(dirname(this.logFile), { recursive: true });
+  }
+
+  enumerateSessions(): SupervisorSession[] {
+    const current = this.currentWindowsSessionId();
+    return enumerateWtsSessions()
+      .filter((session) => session.windowsSessionId > 0 && session.active)
+      .filter((session) => {
+        if (!this.allowUsers || this.allowUsers.length === 0) return true;
+        const label = `${session.domain}\\${session.username}`;
+        return this.allowUsers.some((allowed) => allowed.toLowerCase() === label.toLowerCase() || allowed.toLowerCase() === session.username.toLowerCase());
+      })
+      .map((session) => {
+        let userSid: string | null = null;
+        if (session.windowsSessionId === current) {
+          try {
+            userSid = currentUserSid();
+          } catch {
+            userSid = null;
+          }
+        } else {
+          const token = queryUserToken(session.windowsSessionId);
+          if (token) {
+            try {
+              userSid = tokenUserSid(token);
+            } finally {
+              closeNativeHandle(token);
+            }
+          }
+        }
+        return {
+          windowsSessionId: session.windowsSessionId,
+          station: session.station,
+          username: session.username,
+          domain: session.domain,
+          userSid,
+          active: session.active,
+        };
+      });
+  }
+
+  currentWindowsSessionId(): number {
+    return currentWindowsSessionId();
+  }
+
+  spawnWorker(input: { session: SupervisorSession; context: WorkerContext }) {
+    if (!input.session.userSid) throw new Error("session user SID is unavailable");
+    const worker = spawnWorkerProcess({
+      windowsSessionId: input.session.windowsSessionId,
+      expectedUserSid: input.session.userSid,
+      workerScript: this.options.workerScript,
+      nodePath: this.options.nodePath,
+      environment: { NETPLUS_WORKER_CONTEXT: encodeWorkerContext(input.context) },
+      workingDirectory: dirname(this.options.workerScript),
+    });
+    return {
+      pid: worker.pid,
+      creationTime: worker.creationTime,
+      windowsSessionId: worker.windowsSessionId,
+      userSid: worker.userSid,
+      tokenSource: worker.tokenSource,
+      job: worker.job,
+    };
+  }
+
+  async connectWorker(pipeName: string, timeoutMs: number): Promise<WorkerConnection> {
+    const deadline = Date.now() + timeoutMs;
+    let lastError: Error | null = null;
+    while (Date.now() < deadline) {
+      const socket = await new Promise<Socket | null>((resolve) => {
+        const candidate = connect(pipeName);
+        const onError = (error: Error) => {
+          candidate.destroy();
+          lastError = error;
+          resolve(null);
+        };
+        candidate.once("error", onError);
+        candidate.once("connect", () => {
+          candidate.off("error", onError);
+          resolve(candidate);
+        });
+      });
+      if (socket) return new SocketConnection(socket);
+      await sleep(150);
+    }
+    throw lastError ?? new Error("worker pipe connection timed out");
+  }
+
+  processAlive(pid: number, creationTime: bigint): boolean {
+    return processAlive(pid, creationTime);
+  }
+
+  terminateWorker(worker: { pid: number; creationTime: bigint; job: unknown | null }, reason: string): void {
+    if (worker.job) {
+      terminateJob(worker.job, reason);
+      return;
+    }
+    terminateProcess(worker.pid, worker.creationTime);
+  }
+
+  closeWorker(worker: { job: unknown | null }): void {
+    if (worker.job) closeJob(worker.job);
+  }
+
+  jobStats(worker: { job: unknown | null }): WorkerJobStats | null {
+    if (!worker.job) return null;
+    return readJobStats(worker.job);
+  }
+
+  recordWorker(record: WorkerRegistryRecord): void {
+    const path = this.recordPath(record.windowsSessionId);
+    const temporary = `${path}.tmp`;
+    writeFileSync(temporary, JSON.stringify(record), { encoding: "utf8", mode: 0o600 });
+    renameSync(temporary, path);
+  }
+
+  clearWorkerRecord(windowsSessionId: number): void {
+    rmSync(this.recordPath(windowsSessionId), { force: true });
+  }
+
+  scanOrphanRecords(): WorkerRegistryRecord[] {
+    if (!existsSync(this.stateDir)) return [];
+    const records: WorkerRegistryRecord[] = [];
+    for (const entry of readdirSync(this.stateDir)) {
+      if (!entry.startsWith("worker-") || !entry.endsWith(".json")) continue;
+      try {
+        const parsed = JSON.parse(readFileSync(join(this.stateDir, entry), "utf8")) as WorkerRegistryRecord;
+        if (
+          Number.isInteger(parsed.windowsSessionId) &&
+          Number.isInteger(parsed.pid) &&
+          typeof parsed.creationTime === "string"
+        ) {
+          records.push(parsed);
+        }
+      } catch {
+        /* corrupt/stale file: leave it for the next pass or manual cleanup */
+      }
+    }
+    return records;
+  }
+
+  removeOrphanRecord(record: WorkerRegistryRecord): void {
+    rmSync(this.recordPath(record.windowsSessionId), { force: true });
+  }
+
+  createContext(input: {
+    session: SupervisorSession;
+    remoteSessionId: string;
+    workerSecret: string;
+    challenge: string;
+    pipeName: string;
+  }): WorkerContext {
+    if (!input.session.userSid) throw new Error("session user SID is unavailable");
+    const config = this.options.config;
+    return {
+      version: 1,
+      hostId: config.hostId,
+      server: config.server,
+      controlPublicKeyPem: config.controlPublicKeyPem,
+      sessionId: input.remoteSessionId,
+      userSid: input.session.userSid,
+      allowedPortalUserIds: [],
+      pipeName: input.pipeName,
+      workerSecret: input.workerSecret,
+      challenge: input.challenge,
+      isolationRoots: [],
+    };
+  }
+
+  now(): number {
+    return Date.now();
+  }
+
+  log(event: Record<string, unknown>): void {
+    const line = JSON.stringify({ ts: new Date().toISOString(), component: "session-supervisor", ...event });
+    console.log(line);
+    if (this.logFile) {
+      try {
+        appendFileSync(this.logFile, `${line}\n`, { encoding: "utf8" });
+      } catch {
+        /* logging must not kill supervision */
+      }
+    }
+  }
+
+  private recordPath(windowsSessionId: number): string {
+    return join(this.stateDir, `worker-${windowsSessionId}.json`);
+  }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Default state directory for a SYSTEM service; the per-user fallback is in the entry. */
+export function defaultStateDir(): string {
+  const base = process.env.ProgramData ?? "C:\\ProgramData";
+  return join(base, "NetPlus", "supervisor");
+}
+
+/** Diagnostic helper used by `--print-sessions`. */
+export function printSessions(): void {
+  const current = currentWindowsSessionId();
+  const sessions = enumerateWtsSessions().map((session) => {
+    let userSid: string | null = null;
+    if (session.windowsSessionId === current) {
+      try {
+        userSid = currentUserSid();
+      } catch {
+        userSid = null;
+      }
+    } else {
+      const token = queryUserToken(session.windowsSessionId);
+      if (token) {
+        try {
+          userSid = tokenUserSid(token);
+        } finally {
+          closeNativeHandle(token);
+        }
+      }
+    }
+    return { ...session, userSid };
+  });
+  console.log(JSON.stringify({ current, sessions }, null, 2));
+}
+

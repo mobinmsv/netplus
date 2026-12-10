@@ -344,3 +344,19 @@ Do not treat the installer/authorization matrix as production-ready.
   changes the host foreground, remote Win+Down minimizes (iconic=True),
   Alt+Space/M/arrows moves the window. Maximize/pointer drag still unverified.
 - Web typecheck/build green; no full suite after the UI change.
+
+## 2026-12-10 - Windows Session Supervisor (CYCLE 03.2)
+
+- Added `session-supervisor.ts` (pure lifecycle/backoff/ownership), `wts-session.ts`
+  (WTS/token/job koffi bindings), `supervisor-platform.ts` (session SID, spawn,
+  pipe, registry, JSON logs), `worker.ts` (HMAC worker bootstrap) and
+  `supervisor.ts` (CLI entry). Build now emits dist/worker.js and dist/supervisor.js.
+- Worker spawn uses the real token path (duplicate + verify session/SID +
+  CreateProcessAsUser + kill-on-close job); same-session spawn is a dev fallback only.
+- Verified: 14 unit tests and 5 real-Windows tests (spawn/hello/heartbeat,
+  worker kill -> restart, graceful stop, forced supervisor kill -> job kills
+  worker + stale record cleanup, wrong SID/session refusal). Typecheck green.
+- Not verified: SYSTEM WTSQueryUserToken/cross-session spawn, pipe DACL across
+  users, service install, capture engine behind the pipe.
+- Evidence: E-015; docs/competitive/parity/desktop/SUPERVISOR_IMPLEMENTATION.md
+  and SESSION_LIFECYCLE.md.

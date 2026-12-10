@@ -1,0 +1,60 @@
+NetPlus Session Supervisor lifecycle - 2026-12-10
+
+Host: Windows 11 Pro 22000, x64, session 2 (console, user khattesabz), session 0
+services, no elevation (Medium integrity), 8 GB RAM. The supervisor ran in the
+current user session; WTSQueryUserToken (SYSTEM) was not available.
+
+Build
+-----
+  pnpm --filter @netplus/host-agent build
+  dist/index.js 311221 bytes, dist/worker.js 48977 bytes,
+  dist/supervisor.js 95839 bytes.
+
+Unit tests
+----------
+  pnpm vitest run tests/unit/session-supervisor.test.ts
+  14 passed. Covers spawn/single-flight, hello-ok, heartbeat timeout, process
+  exit, forged proof, identity mismatch, session gone, session 0/SID skip,
+  filter, stop, orphan, stats, spawn retry.
+
+Real Windows tests
+------------------
+  NETPLUS_WINDOWS_SUPERVISOR=1 pnpm exec vitest run --config vitest.windows.config.ts tests/windows/session-supervisor.test.ts
+  5 passed in 6.7 s.
+
+Observed in the supervisor log (real worker, session 2):
+  {"event":"worker_spawned","windowsSessionId":2,"pid":4048,
+   "tokenSource":"current-token","userSid":"S-1-5-21-...-1001"}
+  {"event":"worker_ready","windowsSessionId":2,"pid":4048,"setupMs":2534}
+  {"event":"worker_log",...,"workerEvent":"worker_authenticated"}
+  {"event":"worker_stats",...,"activeProcesses":1,"cpuSeconds":0,...}
+
+  - The spawned worker's real session was 2 (ProcessIdToSessionId guard).
+  - Per-spawn HMAC hello/hello-ok succeeded; heartbeats advanced.
+  - process.kill(worker) -> supervisor logged worker_failed and started a new
+    worker; the new PID authenticated.
+  - Graceful stop -> shutdown message, worker exited, registry file removed,
+    worker_stats and worker_stopped present.
+  - Forced supervisor kill (separate child process): the kill-on-close Job
+    Object killed the worker; the restarted supervisor removed the stale
+    worker-2.json record and spawned a new worker.
+  - Wrong SID: spawnWorkerProcess threw before creating a process.
+  - Unknown session 999: WTSQueryUserToken failed and the code refused to use
+    the current-session fallback (TOKEN_UNAVAILABLE path).
+
+Manual run note
+---------------
+A first manual run under `timeout` used the same current-token path and
+reported worker_ready. That run was force-terminated by the timeout tool; the
+Job Object left no worker process behind.
+
+Not verified on this host
+-------------------------
+- WTSQueryUserToken + CreateProcessAsUser as LocalSystem (needs an elevated
+  service; no SE_TCB here).
+- Cross-session worker spawn and pipe DACL against another user.
+- Service install/start/stop/recovery and WinSW wiring.
+- The worker capture/input engine: this cycle authenticates and supervises the
+  worker process only; the engine is attached in the next cycle.
+
+No token, secret or context was logged; the tests assert identity values only.

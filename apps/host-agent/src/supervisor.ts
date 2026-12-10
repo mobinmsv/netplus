@@ -1,0 +1,158 @@
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { loadConfig } from "./config.js";
+import { SessionSupervisor, DEFAULT_SUPERVISOR_OPTIONS } from "./session-supervisor.js";
+import { WindowsSupervisorPlatform, defaultStateDir, printSessions } from "./supervisor-platform.js";
+import { activeConsoleSessionId, currentUserSid } from "./wts-session.js";
+
+/**
+ * Session Supervisor entrypoint.
+ *
+ * Intended deployment: Session 0 (LocalSystem service) supervising one worker
+ * per active interactive Windows session. It can also run in the current user
+ * session for lifecycle tests; in that mode WTSQueryUserToken is unavailable
+ * and the platform falls back to the current user's token/process only.
+ *
+ * It never captures a desktop and never injects input.
+ */
+
+function usage(): string {
+  return [
+    "netplus-session-supervisor --config <agent.json> [options]",
+    "",
+    "--config <path>        Agent config (host id, server, control-plane public key)",
+    "--session <id[,id]>    Restrict to specific Windows session ids (0 is refused)",
+    "--worker-script <path> Worker bundle (default: worker.js next to this file)",
+    "--state-dir <path>     Worker registry/lock directory",
+    "--log <path>           Append structured JSON lines to this file as well as stdout",
+    "--max-restarts <n>     Consecutive failures before a session is marked failed (default 5)",
+    "--print-sessions       Print discovered WTS sessions and exit",
+    "--help                 Show this help",
+  ].join("\n");
+}
+
+function parseArgs(argv: string[]): { values: Map<string, string>; flags: Set<string> } {
+  const values = new Map<string, string>();
+  const flags = new Set<string>();
+  for (let index = 0; index < argv.length; index++) {
+    const arg = argv[index]!;
+    if (!arg.startsWith("--")) throw new Error(`unexpected argument: ${arg}`);
+    const next = argv[index + 1];
+    if (next && !next.startsWith("--")) {
+      values.set(arg.slice(2), next);
+      index += 1;
+    } else {
+      flags.add(arg.slice(2));
+    }
+  }
+  return { values, flags };
+}
+
+async function main(): Promise<void> {
+  const { values, flags } = parseArgs(process.argv.slice(2));
+  if (flags.has("help")) {
+    console.log(usage());
+    return;
+  }
+  if (flags.has("print-sessions")) {
+    printSessions();
+    return;
+  }
+  if (process.platform !== "win32") {
+    console.error("[supervisor] Windows is required");
+    process.exitCode = 2;
+    return;
+  }
+
+  const configPath = values.get("config");
+  if (!configPath) {
+    console.error(usage());
+    process.exitCode = 2;
+    return;
+  }
+  const sessionFilter = (values.get("session") ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .map((value) => {
+      const id = Number(value);
+      if (!Number.isInteger(id) || id <= 0) throw new Error(`invalid Windows session id: ${value}`);
+      return id;
+    });
+  const config = await loadConfig(resolve(configPath));
+  if (!config) {
+    console.error(`[supervisor] config not found or invalid: ${configPath}`);
+    process.exitCode = 2;
+    return;
+  }
+
+  const here = dirname(fileURLToPath(import.meta.url));
+  const workerScript = resolve(values.get("worker-script") ?? join(here, "worker.js"));
+  if (!existsSync(workerScript)) {
+    console.error(`[supervisor] worker bundle missing: ${workerScript} (run the host-agent build)`);
+    process.exitCode = 2;
+    return;
+  }
+  const isSystem = (() => {
+    try {
+      return currentUserSid() === "S-1-5-18";
+    } catch {
+      return false;
+    }
+  })();
+  const stateDir = resolve(
+    values.get("state-dir") ??
+      (isSystem
+        ? defaultStateDir()
+        : join(process.env.LOCALAPPDATA ?? process.cwd(), "NetPlus", "supervisor")),
+  );
+  const maxRestarts = Number(values.get("max-restarts") ?? DEFAULT_SUPERVISOR_OPTIONS.maxConsecutiveFailures);
+  if (!Number.isInteger(maxRestarts) || maxRestarts < 1 || maxRestarts > 100) {
+    console.error("[supervisor] --max-restarts must be an integer between 1 and 100");
+    process.exitCode = 2;
+    return;
+  }
+
+  const platform = new WindowsSupervisorPlatform({
+    config,
+    workerScript,
+    nodePath: process.execPath,
+    stateDir,
+    logFile: values.get("log") ? resolve(values.get("log")!) : null,
+  });
+  const supervisor = new SessionSupervisor(platform, {
+    sessionFilter,
+    maxConsecutiveFailures: maxRestarts,
+  });
+  platform.log({
+    event: "supervisor_bootstrap",
+    config: resolve(configPath),
+    workerScript,
+    stateDir,
+    sessionFilter,
+    isSystem,
+    maxRestarts,
+    consoleSessionId: activeConsoleSessionId(),
+  });
+  await supervisor.start();
+
+  let shuttingDown = false;
+  const shutdown = async (signal: string): Promise<void> => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    platform.log({ event: "supervisor_signal", signal });
+    await supervisor.stop(`signal:${signal}`);
+    process.exit(0);
+  };
+  process.on("SIGINT", () => void shutdown("SIGINT"));
+  process.on("SIGTERM", () => void shutdown("SIGTERM"));
+  process.on("unhandledRejection", (reason) => {
+    platform.log({ event: "supervisor_unhandled_rejection", error: reason instanceof Error ? reason.message : String(reason) });
+  });
+}
+
+main().catch((error: unknown) => {
+  console.error(`[supervisor] fatal: ${error instanceof Error ? error.message : String(error)}`);
+  process.exitCode = 1;
+});

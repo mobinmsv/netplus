@@ -1,0 +1,537 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  SessionSupervisor,
+  type SupervisorPlatform,
+  type SupervisorSession,
+  type WorkerConnection,
+  type WorkerJobStats,
+  type WorkerRegistryRecord,
+} from "../../apps/host-agent/src/session-supervisor.js";
+import {
+  workerHandshakeProof,
+  type WorkerContext,
+} from "../../apps/host-agent/src/worker-protocol.js";
+
+const USER_SID = "S-1-5-21-100-200-300-1001";
+
+class FakeConnection implements WorkerConnection {
+  sent: Array<Record<string, unknown>> = [];
+  closed = false;
+  private messageHandler: ((message: unknown) => void) | null = null;
+  private closeHandler: (() => void) | null = null;
+
+  constructor(
+    private readonly platform: FakePlatform,
+    private readonly windowsSessionId: number,
+  ) {}
+
+  send(message: unknown): void {
+    const record = message as Record<string, unknown>;
+    this.sent.push(record);
+    if (record.type === "shutdown") {
+      const worker = [...this.platform.workers.values()]
+        .filter((entry) => entry.windowsSessionId === this.windowsSessionId)
+        .at(-1);
+      if (worker) worker.alive = false;
+      this.closeHandler?.();
+    }
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.closeHandler?.();
+  }
+
+  onMessage(handler: (message: unknown) => void): void {
+    this.messageHandler = handler;
+  }
+
+  onClose(handler: () => void): void {
+    this.closeHandler = handler;
+  }
+
+  emit(message: unknown): void {
+    this.messageHandler?.(message);
+  }
+}
+
+interface FakeWorker {
+  pid: number;
+  creationTime: bigint;
+  windowsSessionId: number;
+  userSid: string;
+  tokenSource: string;
+  job: unknown;
+  alive: boolean;
+  terminated: boolean;
+}
+
+class FakePlatform implements SupervisorPlatform {
+  sessions: SupervisorSession[] = [];
+  workers = new Map<number, FakeWorker>();
+  connections = new Map<number, FakeConnection>();
+  contexts = new Map<number, WorkerContext>();
+  registry = new Map<number, WorkerRegistryRecord>();
+  orphanRecords: WorkerRegistryRecord[] = [];
+  logs: Array<Record<string, unknown>> = [];
+  nextPid = 5000;
+  spawns = 0;
+  terminations = 0;
+  closes = 0;
+  failNextConnect = false;
+  failNextSpawn = false;
+  stats: WorkerJobStats = {
+    activeProcesses: 1,
+    totalProcesses: 2,
+    totalTerminatedProcesses: 0,
+    cpuTime100ns: 12_000_000n,
+    peakJobMemoryBytes: 64n * 1_048_576n,
+    peakProcessMemoryBytes: 48n * 1_048_576n,
+  };
+
+  constructor(session: SupervisorSession) {
+    this.sessions = [session];
+  }
+
+  enumerateSessions(): SupervisorSession[] {
+    return this.sessions;
+  }
+
+  currentWindowsSessionId(): number {
+    return 2;
+  }
+
+  spawnWorker(input: { session: SupervisorSession; context: WorkerContext }) {
+    if (this.failNextSpawn) {
+      this.failNextSpawn = false;
+      throw new Error("spawn_failed_for_test");
+    }
+    this.spawns += 1;
+    const pid = this.nextPid++;
+    const worker: FakeWorker = {
+      pid,
+      creationTime: BigInt(pid),
+      windowsSessionId: input.session.windowsSessionId,
+      userSid: input.session.userSid ?? USER_SID,
+      tokenSource: "fake",
+      job: { id: pid },
+      alive: true,
+      terminated: false,
+    };
+    this.workers.set(pid, worker);
+    this.contexts.set(input.session.windowsSessionId, input.context);
+    return {
+      pid,
+      creationTime: worker.creationTime,
+      windowsSessionId: worker.windowsSessionId,
+      userSid: worker.userSid,
+      tokenSource: worker.tokenSource,
+      job: worker.job,
+    };
+  }
+
+  async connectWorker(): Promise<WorkerConnection> {
+    if (this.failNextConnect) {
+      this.failNextConnect = false;
+      throw new Error("connect_failed_for_test");
+    }
+    const session = [...this.contexts.entries()].at(-1);
+    if (!session) throw new Error("no worker to connect");
+    const connection = new FakeConnection(this, session[0]);
+    this.connections.set(session[0], connection);
+    return connection;
+  }
+
+  processAlive(pid: number): boolean {
+    return this.workers.get(pid)?.alive ?? false;
+  }
+
+  terminateWorker(worker: { pid: number }): void {
+    const record = this.workers.get(worker.pid);
+    if (record && !record.terminated) {
+      record.terminated = true;
+      record.alive = false;
+      this.terminations += 1;
+    }
+  }
+
+  closeWorker(): void {
+    this.closes += 1;
+  }
+
+  jobStats(): WorkerJobStats | null {
+    return this.stats;
+  }
+
+  recordWorker(record: WorkerRegistryRecord): void {
+    this.registry.set(record.windowsSessionId, record);
+  }
+
+  clearWorkerRecord(windowsSessionId: number): void {
+    this.registry.delete(windowsSessionId);
+  }
+
+  scanOrphanRecords(): WorkerRegistryRecord[] {
+    return [...this.orphanRecords];
+  }
+
+  removeOrphanRecord(record: WorkerRegistryRecord): void {
+    this.orphanRecords = this.orphanRecords.filter((entry) => entry.windowsSessionId !== record.windowsSessionId);
+  }
+
+  createContext(input: {
+    session: SupervisorSession;
+    remoteSessionId: string;
+    workerSecret: string;
+    challenge: string;
+    pipeName: string;
+  }): WorkerContext {
+    return {
+      version: 1,
+      hostId: "00000000-0000-4000-8000-000000000001",
+      server: "https://control.example.test",
+      controlPublicKeyPem: "-----BEGIN PUBLIC KEY-----\nZmFrZQ==\n-----END PUBLIC KEY-----",
+      sessionId: input.remoteSessionId,
+      userSid: input.session.userSid ?? USER_SID,
+      allowedPortalUserIds: [],
+      pipeName: input.pipeName,
+      workerSecret: input.workerSecret,
+      challenge: input.challenge,
+      isolationRoots: [],
+    };
+  }
+
+  log(event: Record<string, unknown>): void {
+    this.logs.push(event);
+  }
+
+  now(): number {
+    return Date.now();
+  }
+
+  find(event: string): Array<Record<string, unknown>> {
+    return this.logs.filter((entry) => entry.event === event);
+  }
+}
+
+function session(overrides: Partial<SupervisorSession> = {}): SupervisorSession {
+  return {
+    windowsSessionId: 2,
+    station: "Console",
+    username: "alice",
+    domain: "LAB",
+    userSid: USER_SID,
+    active: true,
+    ...overrides,
+  };
+}
+
+function hello(platform: FakePlatform, windowsSessionId = 2): void {
+  const context = platform.contexts.get(windowsSessionId);
+  const connection = platform.connections.get(windowsSessionId);
+  const worker = [...platform.workers.values()].filter((entry) => entry.windowsSessionId === windowsSessionId).at(-1);
+  if (!context || !connection || !worker) throw new Error("worker not spawned");
+  const proof = workerHandshakeProof({
+    secretHex: context.workerSecret,
+    challengeHex: context.challenge,
+    role: "worker",
+    pid: worker.pid,
+    windowsSessionId,
+    sessionId: context.sessionId,
+    userSid: context.userSid,
+  });
+  connection.emit({
+    type: "hello-ok",
+    pid: worker.pid,
+    windowsSessionId,
+    sessionId: context.sessionId,
+    userSid: context.userSid,
+    proof,
+  });
+}
+
+function heartbeat(platform: FakePlatform, windowsSessionId = 2, seq = 1): void {
+  const context = platform.contexts.get(windowsSessionId);
+  const connection = platform.connections.get(windowsSessionId);
+  const worker = [...platform.workers.values()].filter((entry) => entry.windowsSessionId === windowsSessionId).at(-1);
+  if (!context || !connection || !worker) throw new Error("worker not spawned");
+  connection.emit({
+    type: "heartbeat",
+    seq,
+    ts: Date.now(),
+    pid: worker.pid,
+    windowsSessionId,
+    sessionId: context.sessionId,
+    userSid: context.userSid,
+  });
+}
+
+const options = {
+  handshakeTimeoutMs: 500,
+  heartbeatTimeoutMs: 600,
+  reconcileIntervalMs: 100,
+  statsIntervalMs: 1_000,
+  shutdownGraceMs: 200,
+  maxConsecutiveFailures: 3,
+  backoffMs: [100, 200, 400],
+  sessionFilter: null,
+};
+
+async function tick(ms = 0): Promise<void> {
+  await vi.advanceTimersByTimeAsync(ms);
+}
+
+describe("SessionSupervisor", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: 1_000_000 });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("spawns one worker per active session, authenticates it and does not duplicate", async () => {
+    const platform = new FakePlatform(session());
+    const supervisor = new SessionSupervisor(platform, options);
+    await supervisor.start();
+    await tick(1);
+    expect(platform.spawns).toBe(1);
+    expect(platform.find("worker_spawned")).toHaveLength(1);
+
+    hello(platform);
+    await tick(1);
+    const snapshot = supervisor.getSnapshot();
+    expect(snapshot.workers[0]?.phase).toBe("running");
+    expect(snapshot.workers[0]?.pid).toBe(5000);
+
+    await supervisor.reconcile();
+    expect(platform.spawns).toBe(1);
+    await supervisor.stop();
+  });
+
+  it("accepts exactly one spawn when reconciles overlap", async () => {
+    const platform = new FakePlatform(session());
+    const supervisor = new SessionSupervisor(platform, options);
+    await supervisor.start();
+    await Promise.all([supervisor.reconcile(), supervisor.reconcile(), supervisor.reconcile()]);
+    await tick(1);
+    expect(platform.spawns).toBe(1);
+    await supervisor.stop();
+  });
+
+  it("restarts after a heartbeat timeout once the backoff expires", async () => {
+    const platform = new FakePlatform(session());
+    const supervisor = new SessionSupervisor(platform, options);
+    await supervisor.start();
+    await tick(1);
+    hello(platform);
+    await tick(1);
+    expect(supervisor.getSnapshot().workers[0]?.phase).toBe("running");
+
+    await tick(700);
+    expect(platform.terminations).toBe(1);
+    expect(supervisor.getSnapshot().workers).toHaveLength(0);
+    expect(platform.find("worker_failed")[0]?.reason).toBe("heartbeat_timeout");
+
+    await tick(300);
+    expect(platform.spawns).toBe(2);
+    await supervisor.stop();
+  });
+
+  it("restarts after a process exit and eventually stops at the failure cap", async () => {
+    const platform = new FakePlatform(session());
+    const supervisor = new SessionSupervisor(platform, options);
+    await supervisor.start();
+    await tick(1);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const worker = [...platform.workers.values()].at(-1);
+      if (worker) worker.alive = false;
+      await tick(150);
+      await tick(500);
+      if (attempt < 2) expect(platform.spawns).toBe(attempt + 2);
+    }
+    const attempt = supervisor.getSnapshot().attempts[0];
+    expect(attempt?.failed).toBe(true);
+    expect(platform.find("worker_failed").length).toBeGreaterThanOrEqual(3);
+    const spawns = platform.spawns;
+    await tick(2_000);
+    expect(platform.spawns).toBe(spawns);
+    await supervisor.stop();
+  });
+
+  it("rejects a forged hello-ok and terminates the worker", async () => {
+    const platform = new FakePlatform(session());
+    const supervisor = new SessionSupervisor(platform, options);
+    await supervisor.start();
+    await tick(1);
+    const context = platform.contexts.get(2)!;
+    const connection = platform.connections.get(2)!;
+    const worker = [...platform.workers.values()][0]!;
+    connection.emit({
+      type: "hello-ok",
+      pid: worker.pid,
+      windowsSessionId: 2,
+      sessionId: context.sessionId,
+      userSid: context.userSid,
+      proof: "f".repeat(64),
+    });
+    await tick(1);
+    expect(supervisor.getSnapshot().workers).toHaveLength(0);
+    expect(platform.terminations).toBe(1);
+    expect(platform.find("worker_auth_failed")).toHaveLength(1);
+    await supervisor.stop();
+  });
+
+  it("kills a worker whose heartbeat claims another session", async () => {
+    const platform = new FakePlatform(session());
+    const supervisor = new SessionSupervisor(platform, options);
+    await supervisor.start();
+    await tick(1);
+    hello(platform);
+    await tick(1);
+    const context = platform.contexts.get(2)!;
+    const connection = platform.connections.get(2)!;
+    const worker = [...platform.workers.values()][0]!;
+    connection.emit({
+      type: "heartbeat",
+      pid: worker.pid,
+      windowsSessionId: 3,
+      sessionId: context.sessionId,
+      userSid: context.userSid,
+    });
+    await tick(1);
+    expect(platform.terminations).toBe(1);
+    expect(platform.find("worker_failed")[0]?.reason).toBe("heartbeat_identity_mismatch");
+    await supervisor.stop();
+  });
+
+  it("stops without restart when the session disappears", async () => {
+    const platform = new FakePlatform(session());
+    const supervisor = new SessionSupervisor(platform, options);
+    await supervisor.start();
+    await tick(1);
+    hello(platform);
+    await tick(1);
+    platform.sessions = [];
+    await supervisor.reconcile();
+    await tick(300);
+    expect(platform.terminations).toBe(1);
+    expect(platform.spawns).toBe(1);
+    expect(supervisor.getSnapshot().workers).toHaveLength(0);
+    await supervisor.stop();
+  });
+
+  it("skips session 0 and sessions without a resolvable SID", async () => {
+    const platform = new FakePlatform(session({ windowsSessionId: 2, userSid: null }));
+    platform.sessions.push(session({ windowsSessionId: 0, station: "Services", userSid: "S-1-5-18" }));
+    const supervisor = new SessionSupervisor(platform, options);
+    await supervisor.start();
+    await tick(1);
+    expect(platform.spawns).toBe(0);
+    expect(platform.find("session_skipped")).toHaveLength(1);
+    await supervisor.stop();
+  });
+
+  it("honours the session filter", async () => {
+    const platform = new FakePlatform(session());
+    platform.sessions.push(session({ windowsSessionId: 3, station: "RDP-Tcp#1", username: "bob" }));
+    const supervisor = new SessionSupervisor(platform, { ...options, sessionFilter: [3] });
+    await supervisor.start();
+    await tick(1);
+    expect(platform.spawns).toBe(1);
+    expect(platform.contexts.has(3)).toBe(true);
+    expect(platform.contexts.has(2)).toBe(false);
+    await supervisor.stop();
+  });
+
+  it("sends shutdown and terminates the worker on stop", async () => {
+    const platform = new FakePlatform(session());
+    const supervisor = new SessionSupervisor(platform, options);
+    await supervisor.start();
+    await tick(1);
+    hello(platform);
+    await tick(1);
+    const connection = platform.connections.get(2)!;
+    const stopping = supervisor.stop("test_shutdown");
+    await tick(400);
+    await stopping;
+    expect(connection.sent.some((message) => message.type === "shutdown")).toBe(true);
+    expect(platform.terminations).toBe(1);
+    expect(supervisor.getSnapshot().workers).toHaveLength(0);
+    expect(platform.find("worker_stopped")).toHaveLength(1);
+  });
+
+  it("kills an alive orphan from a previous supervisor and removes stale records", async () => {
+    const platform = new FakePlatform(session());
+    platform.workers.set(777, {
+      pid: 777,
+      creationTime: 777n,
+      windowsSessionId: 2,
+      userSid: USER_SID,
+      tokenSource: "fake",
+      job: null,
+      alive: true,
+      terminated: false,
+    });
+    platform.orphanRecords = [
+      { windowsSessionId: 2, pid: 777, creationTime: "777", startedAt: new Date().toISOString() },
+      { windowsSessionId: 3, pid: 999, creationTime: "999", startedAt: new Date().toISOString() },
+    ];
+    const supervisor = new SessionSupervisor(platform, options);
+    await supervisor.start();
+    await tick(1);
+    expect(platform.terminations).toBe(1);
+    expect(platform.find("orphan_detected")).toHaveLength(1);
+    expect(platform.orphanRecords).toHaveLength(0);
+    await supervisor.stop();
+  });
+
+  it("records resource accounting for running workers", async () => {
+    const platform = new FakePlatform(session());
+    const supervisor = new SessionSupervisor(platform, { ...options, heartbeatTimeoutMs: 5_000 });
+    await supervisor.start();
+    await tick(1);
+    hello(platform);
+    await tick(1);
+    await tick(1_100);
+    const stats = platform.find("worker_stats");
+    expect(stats).toHaveLength(1);
+    expect(stats[0]?.activeProcesses).toBe(1);
+    expect(stats[0]?.peakJobMemoryMb).toBe(64);
+    await supervisor.stop();
+  });
+
+  it("retries after a spawn failure and counts the attempt", async () => {
+    const platform = new FakePlatform(session());
+    platform.failNextSpawn = true;
+    const supervisor = new SessionSupervisor(platform, options);
+    await supervisor.start();
+    await tick(1);
+    expect(platform.spawns).toBe(0);
+    expect(platform.find("spawn_failed")).toHaveLength(1);
+    await tick(150);
+    expect(platform.spawns).toBe(1);
+    await supervisor.stop();
+  });
+});
+
+describe("supervisor import guard", () => {
+  it("never imports capture/input/agent modules into the Session-0 supervisor", () => {
+    const files = [
+      "session-supervisor.ts",
+      "wts-session.ts",
+      "supervisor-platform.ts",
+      "supervisor.ts",
+      "worker.ts",
+    ];
+    for (const file of files) {
+      const source = readFileSync(join(process.cwd(), "apps", "host-agent", "src", file), "utf8");
+      const imports = [...source.matchAll(/from\s+"(\.\/[^"]+)"/g)].map((match) => match[1]);
+      for (const specifier of imports) {
+        expect(specifier, `${file} must not import ${specifier}`).not.toMatch(/^\.\/(capture|win32|agent)\.js$/);
+      }
+    }
+  });
+});

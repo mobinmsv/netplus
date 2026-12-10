@@ -1,0 +1,791 @@
+import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
+
+/**
+ * Windows Terminal Services / token / job primitives used by the Session
+ * Supervisor. Kept separate from the capture agent so Session 0 can supervise
+ * workers without importing any capture/input code.
+ *
+ * Every handle is closed in a finally block. Tokens are never logged or
+ * stringified. User SIDs are logged only as an identity check, never a token.
+ */
+
+const requireHere = createRequire(import.meta.url);
+const koffiModule = () => requireHere("koffi") as typeof import("koffi");
+
+const WTS_CURRENT_SERVER_HANDLE = null;
+const WTS_INFO_CLASS = {
+  WTSUserName: 5,
+  WTSDomainName: 7,
+} as const;
+const WTS_STATE_ACTIVE = 0;
+const WTS_STATE_DISCONNECTED = 4;
+
+const TOKEN_ASSIGN_PRIMARY = 0x0001;
+const TOKEN_DUPLICATE = 0x0002;
+const TOKEN_QUERY = 0x0008;
+const MAXIMUM_ALLOWED = 0x02000000;
+const SECURITY_IMPERSONATION = 2;
+const TOKEN_PRIMARY = 1;
+const TOKEN_USER_CLASS = 1;
+const TOKEN_SESSION_ID_CLASS = 12;
+
+const PROCESS_TERMINATE = 0x0001;
+const PROCESS_SET_QUOTA = 0x0100;
+const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+const SYNCHRONIZE = 0x00100000;
+const CREATE_SUSPENDED = 0x00000004;
+const CREATE_UNICODE_ENVIRONMENT = 0x00000400;
+const CREATE_NO_WINDOW = 0x08000000;
+const LOGON_WITH_PROFILE = 0x00000001;
+const WAIT_TIMEOUT = 0x00000102;
+const JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000;
+const JOB_OBJECT_LIMIT_ACTIVE_PROCESS = 0x00000008;
+const JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9;
+const JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION = 1;
+const ERROR_ACCESS_DENIED = 5;
+const ERROR_INVALID_PARAMETER = 87;
+const ERROR_PRIVILEGE_NOT_HELD = 1314;
+
+let structsReady = false;
+let native: NativeApi | null | undefined;
+let nativeError: string | null = null;
+
+interface NativeApi {
+  kernel32: ReturnType<ReturnType<typeof koffiModule>["load"]>;
+  advapi32: ReturnType<ReturnType<typeof koffiModule>["load"]>;
+  wtsapi32: ReturnType<ReturnType<typeof koffiModule>["load"]>;
+  userenv: ReturnType<ReturnType<typeof koffiModule>["load"]>;
+  fn: Record<string, (...args: unknown[]) => unknown>;
+  startupInfoSize: number;
+}
+
+function structDefinitions(koffi: ReturnType<typeof koffiModule>): void {
+  if (structsReady) return;
+  koffi.struct("NP2_WTS_SESSION_INFOW", {
+    SessionId: "uint32",
+    pWinStationName: "void*",
+    State: "int32",
+  });
+  koffi.struct("NP2_STARTUPINFOW", {
+    cb: "uint32",
+    lpReserved: "str16",
+    lpDesktop: "str16",
+    lpTitle: "str16",
+    dwX: "uint32",
+    dwY: "uint32",
+    dwXSize: "uint32",
+    dwYSize: "uint32",
+    dwXCountChars: "uint32",
+    dwYCountChars: "uint32",
+    dwFillAttribute: "uint32",
+    dwFlags: "uint32",
+    wShowWindow: "uint16",
+    cbReserved2: "uint16",
+    lpReserved2: "void*",
+    hStdInput: "void*",
+    hStdOutput: "void*",
+    hStdError: "void*",
+  });
+  koffi.struct("NP2_PROCESS_INFORMATION", {
+    hProcess: "void*",
+    hThread: "void*",
+    dwProcessId: "uint32",
+    dwThreadId: "uint32",
+  });
+  structsReady = true;
+}
+
+function load(): NativeApi | null {
+  if (process.platform !== "win32") {
+    nativeError = "SUPERVISOR_UNSUPPORTED_PLATFORM";
+    return null;
+  }
+  if (native !== undefined) return native;
+  try {
+    const koffi = koffiModule();
+    structDefinitions(koffi);
+    const kernel32 = koffi.load("kernel32.dll");
+    const advapi32 = koffi.load("advapi32.dll");
+    const wtsapi32 = koffi.load("wtsapi32.dll");
+    const userenv = koffi.load("userenv.dll");
+    const fn: Record<string, (...args: unknown[]) => unknown> = {
+      GetLastError: kernel32.func("uint32 __stdcall GetLastError()"),
+      CloseHandle: kernel32.func("bool __stdcall CloseHandle(void *hObject)"),
+      GetCurrentProcess: kernel32.func("void* __stdcall GetCurrentProcess()"),
+      GetProcessId: kernel32.func("uint32 __stdcall GetProcessId(void *Process)"),
+      ProcessIdToSessionId: kernel32.func(
+        "bool __stdcall ProcessIdToSessionId(uint32 dwProcessId, _Out_ uint32 *pSessionId)",
+      ),
+      WTSGetActiveConsoleSessionId: kernel32.func("uint32 __stdcall WTSGetActiveConsoleSessionId()"),
+      OpenProcess: kernel32.func(
+        "void* __stdcall OpenProcess(uint32 dwDesiredAccess, bool bInheritHandle, uint32 dwProcessId)",
+      ),
+      WaitForSingleObject: kernel32.func(
+        "uint32 __stdcall WaitForSingleObject(void *hHandle, uint32 dwMilliseconds)",
+      ),
+      GetProcessTimes: kernel32.func(
+        "bool __stdcall GetProcessTimes(void *hProcess, _Out_ int64 *lpCreationTime, _Out_ int64 *lpExitTime, _Out_ int64 *lpKernelTime, _Out_ int64 *lpUserTime)",
+      ),
+      TerminateProcess: kernel32.func("bool __stdcall TerminateProcess(void *hProcess, uint32 uExitCode)"),
+      ResumeThread: kernel32.func("uint32 __stdcall ResumeThread(void *hThread)"),
+      CreateJobObjectW: kernel32.func("void* __stdcall CreateJobObjectW(void *lpJobAttributes, const char16_t *lpName)"),
+      SetInformationJobObject: kernel32.func(
+        "bool __stdcall SetInformationJobObject(void *hJob, int JobObjectInformationClass, void *lpJobObjectInformation, uint32 cbJobObjectInformationLength)",
+      ),
+      QueryInformationJobObject: kernel32.func(
+        "bool __stdcall QueryInformationJobObject(void *hJob, int JobObjectInformationClass, void *lpJobObjectInformation, uint32 cbJobObjectInformationLength, _Out_ uint32 *lpReturnLength)",
+      ),
+      AssignProcessToJobObject: kernel32.func("bool __stdcall AssignProcessToJobObject(void *hJob, void *hProcess)"),
+      TerminateJobObject: kernel32.func("bool __stdcall TerminateJobObject(void *hJob, uint32 uExitCode)"),
+      OpenProcessToken: advapi32.func(
+        "bool __stdcall OpenProcessToken(void *ProcessHandle, uint32 DesiredAccess, _Out_ void **TokenHandle)",
+      ),
+      DuplicateTokenEx: advapi32.func(
+        "bool __stdcall DuplicateTokenEx(void *hExistingToken, uint32 dwDesiredAccess, void *lpTokenAttributes, int ImpersonationLevel, int TokenType, _Out_ void **phNewToken)",
+      ),
+      GetTokenInformation: advapi32.func(
+        "bool __stdcall GetTokenInformation(void *TokenHandle, int TokenInformationClass, void *TokenInformation, uint32 TokenInformationLength, _Out_ uint32 *ReturnLength)",
+      ),
+      ConvertSidToStringSidW: advapi32.func(
+        "bool __stdcall ConvertSidToStringSidW(void *Sid, _Out_ void **StringSid)",
+      ),
+      LocalFree: kernel32.func("void* __stdcall LocalFree(void *hMem)"),
+      CreateProcessAsUserW: advapi32.func(
+        "bool __stdcall CreateProcessAsUserW(void *hToken, const char16_t *lpApplicationName, void *lpCommandLine, void *lpProcessAttributes, void *lpThreadAttributes, bool bInheritHandles, uint32 dwCreationFlags, void *lpEnvironment, const char16_t *lpCurrentDirectory, NP2_STARTUPINFOW *lpStartupInfo, NP2_PROCESS_INFORMATION *lpProcessInformation)",
+      ),
+      CreateProcessWithTokenW: advapi32.func(
+        "bool __stdcall CreateProcessWithTokenW(void *hToken, uint32 dwLogonFlags, const char16_t *lpApplicationName, void *lpCommandLine, uint32 dwCreationFlags, void *lpEnvironment, const char16_t *lpCurrentDirectory, NP2_STARTUPINFOW *lpStartupInfo, NP2_PROCESS_INFORMATION *lpProcessInformation)",
+      ),
+      WTSEnumerateSessionsW: wtsapi32.func(
+        "bool __stdcall WTSEnumerateSessionsW(void *hServer, uint32 Reserved, uint32 Version, _Out_ void **ppSessionInfo, _Out_ uint32 *pCount)",
+      ),
+      WTSQuerySessionInformationW: wtsapi32.func(
+        "bool __stdcall WTSQuerySessionInformationW(void *hServer, uint32 SessionId, int WTSInfoClass, _Out_ void **ppBuffer, _Out_ uint32 *pBytesReturned)",
+      ),
+      WTSFreeMemory: wtsapi32.func("void __stdcall WTSFreeMemory(void *pMemory)"),
+      WTSQueryUserToken: wtsapi32.func(
+        "bool __stdcall WTSQueryUserToken(uint32 SessionId, _Out_ void **phToken)",
+      ),
+      CreateEnvironmentBlock: userenv.func(
+        "bool __stdcall CreateEnvironmentBlock(_Out_ void **lpEnvironment, void *hToken, bool bInherit)",
+      ),
+      DestroyEnvironmentBlock: userenv.func("bool __stdcall DestroyEnvironmentBlock(void *lpEnvironment)"),
+    };
+    native = {
+      kernel32,
+      advapi32,
+      wtsapi32,
+      userenv,
+      fn,
+      startupInfoSize: koffi.sizeof("NP2_STARTUPINFOW"),
+    };
+    return native;
+  } catch (error) {
+    native = null;
+    nativeError = `SUPERVISOR_NATIVE_LOAD_FAILED: ${(error as Error).message}`;
+    return null;
+  }
+}
+
+export class SessionSupervisorWin32Error extends Error {
+  constructor(
+    public readonly code: string,
+    message: string,
+    public readonly win32Code?: number,
+  ) {
+    super(message);
+    this.name = "SessionSupervisorWin32Error";
+  }
+}
+
+export interface WtsSessionInfo {
+  windowsSessionId: number;
+  station: string;
+  state: number;
+  active: boolean;
+  username: string;
+  domain: string;
+}
+
+export interface SpawnWorkerInput {
+  windowsSessionId: number;
+  expectedUserSid: string;
+  workerScript: string;
+  nodePath: string;
+  environment: Record<string, string>;
+  workingDirectory: string;
+}
+
+export interface SpawnedWorkerProcess {
+  pid: number;
+  creationTime: bigint;
+  windowsSessionId: number;
+  userSid: string;
+  tokenSource: "wts-token" | "current-token" | "current-process";
+  job: unknown | null;
+}
+
+export interface JobStats {
+  activeProcesses: number;
+  totalProcesses: number;
+  totalTerminatedProcesses: number;
+  cpuTime100ns: bigint;
+  peakJobMemoryBytes: bigint;
+  peakProcessMemoryBytes: bigint;
+}
+
+function api(): NativeApi {
+  const loaded = load();
+  if (!loaded) throw new SessionSupervisorWin32Error("SUPERVISOR_UNAVAILABLE", nativeError ?? "Windows APIs unavailable");
+  return loaded;
+}
+
+function lastError(a: NativeApi): number {
+  return Number(a.fn.GetLastError!());
+}
+
+function close(a: NativeApi, handle: unknown): void {
+  if (handle) a.fn.CloseHandle!(handle);
+}
+
+function decodeWide(pointer: unknown): string {
+  if (!pointer) return "";
+  const koffi = koffiModule();
+  return String(koffi.decode(pointer, "char16_t", -1));
+}
+
+export function enumerateWtsSessions(): WtsSessionInfo[] {
+  const a = api();
+  const sessionsPtr = [null] as unknown[];
+  const count = [0] as number[];
+  if (!a.fn.WTSEnumerateSessionsW!(WTS_CURRENT_SERVER_HANDLE, 0, 1, sessionsPtr, count) || !sessionsPtr[0]) {
+    throw new SessionSupervisorWin32Error(
+      "WTS_ENUMERATE_FAILED",
+      "WTSEnumerateSessionsW failed",
+      lastError(a),
+    );
+  }
+  try {
+    const rows = koffiModule().decode(sessionsPtr[0], "NP2_WTS_SESSION_INFOW", Number(count[0] ?? 0)) as Array<{
+      SessionId: number;
+      pWinStationName: unknown;
+      State: number;
+    }>;
+    return rows.map((row) => {
+      const id = Number(row.SessionId);
+      const username = sessionString(a, id, WTS_INFO_CLASS.WTSUserName);
+      const domain = sessionString(a, id, WTS_INFO_CLASS.WTSDomainName);
+      return {
+        windowsSessionId: id,
+        station: decodeWide(row.pWinStationName),
+        state: Number(row.State),
+        active: Number(row.State) === WTS_STATE_ACTIVE,
+        username,
+        domain,
+      };
+    });
+  } finally {
+    a.fn.WTSFreeMemory!(sessionsPtr[0]);
+  }
+}
+
+function sessionString(a: NativeApi, sessionId: number, infoClass: number): string {
+  const buffer = [null] as unknown[];
+  const bytes = [0] as number[];
+  if (!a.fn.WTSQuerySessionInformationW!(WTS_CURRENT_SERVER_HANDLE, sessionId, infoClass, buffer, bytes) || !buffer[0]) {
+    return "";
+  }
+  try {
+    return decodeWide(buffer[0]);
+  } finally {
+    a.fn.WTSFreeMemory!(buffer[0]);
+  }
+}
+
+export function closeNativeHandle(handle: unknown): void {
+  if (!handle) return;
+  const a = load();
+  if (a) a.fn.CloseHandle!(handle);
+}
+
+export function activeConsoleSessionId(): number {
+  return Number(api().fn.WTSGetActiveConsoleSessionId!());
+}
+
+export function currentWindowsSessionId(): number {
+  const a = api();
+  const out = [0] as number[];
+  if (!a.fn.ProcessIdToSessionId!(process.pid, out)) {
+    throw new SessionSupervisorWin32Error("PROCESS_SESSION_FAILED", "ProcessIdToSessionId failed", lastError(a));
+  }
+  return Number(out[0]);
+}
+
+export function processSessionId(pid: number): number | null {
+  const a = api();
+  const out = [0] as number[];
+  return a.fn.ProcessIdToSessionId!(pid, out) ? Number(out[0]) : null;
+}
+
+/** WTSQueryUserToken requires LocalSystem + SE_TCB. */
+export function queryUserToken(windowsSessionId: number): unknown | null {
+  const a = api();
+  const token = [null] as unknown[];
+  if (!a.fn.WTSQueryUserToken!(windowsSessionId, token) || !token[0]) return null;
+  return token[0];
+}
+
+export function duplicateCurrentToken(): unknown | null {
+  const a = api();
+  const current = [null] as unknown[];
+  if (!a.fn.OpenProcessToken!(a.fn.GetCurrentProcess!(), TOKEN_DUPLICATE | TOKEN_QUERY, current) || !current[0]) {
+    return null;
+  }
+  try {
+    return duplicatePrimary(a, current[0]) ?? null;
+  } finally {
+    close(a, current[0]);
+  }
+}
+
+function duplicatePrimary(a: NativeApi, token: unknown): unknown | null {
+  const primary = [null] as unknown[];
+  if (
+    !a.fn.DuplicateTokenEx!(
+      token,
+      MAXIMUM_ALLOWED,
+      null,
+      SECURITY_IMPERSONATION,
+      TOKEN_PRIMARY,
+      primary,
+    ) ||
+    !primary[0]
+  ) {
+    return null;
+  }
+  return primary[0];
+}
+
+export function currentUserSid(): string | null {
+  const a = api();
+  const token = [null] as unknown[];
+  if (!a.fn.OpenProcessToken!(a.fn.GetCurrentProcess!(), TOKEN_QUERY, token) || !token[0]) return null;
+  try {
+    return tokenUserSid(token[0]);
+  } finally {
+    close(a, token[0]);
+  }
+}
+
+export function tokenSessionId(token: unknown): number | null {
+  const a = api();
+  const buffer = Buffer.alloc(4);
+  const returned = [0] as number[];
+  if (!a.fn.GetTokenInformation!(token, TOKEN_SESSION_ID_CLASS, buffer, buffer.length, returned)) {
+    return null;
+  }
+  return buffer.readUInt32LE(0);
+}
+
+export function tokenUserSid(token: unknown): string | null {
+  const a = api();
+  const buffer = Buffer.alloc(256);
+  const returned = [0] as number[];
+  if (!a.fn.GetTokenInformation!(token, TOKEN_USER_CLASS, buffer, buffer.length, returned)) {
+    return null;
+  }
+  // TOKEN_USER starts with SID_AND_ATTRIBUTES { PSID Sid; DWORD Attributes; }.
+  const koffi = koffiModule();
+  const sid = koffi.decode(buffer, 0, "void*") as unknown;
+  if (!sid) return null;
+  const text = [null] as unknown[];
+  if (!a.fn.ConvertSidToStringSidW!(sid, text) || !text[0]) return null;
+  try {
+    return decodeWide(text[0]);
+  } finally {
+    a.fn.LocalFree!(text[0]);
+  }
+}
+
+function readEnvironmentBlock(pointer: unknown): Record<string, string> {
+  if (!pointer) return {};
+  const koffi = koffiModule();
+  const readUnit = koffi.decode as unknown as (value: unknown, offset: number, type: string) => number;
+  const entries: Record<string, string> = {};
+  let offset = 0;
+  let chars: number[] = [];
+  let emptyRun = 0;
+  // Walk UTF-16 units until two consecutive NULs. Bounded to avoid a bad pointer
+  // running forever; Windows environment blocks are capped far below this.
+  for (let guard = 0; guard < 65536; guard++) {
+    const unit = Number(readUnit(pointer, offset, "uint16"));
+    offset += 2;
+    if (unit === 0) {
+      if (chars.length === 0) {
+        emptyRun += 1;
+        if (emptyRun >= 1) break;
+        continue;
+      }
+      const entry = String.fromCharCode(...chars);
+      chars = [];
+      emptyRun = 0;
+      const equals = entry.indexOf("=");
+      if (equals > 0) entries[entry.slice(0, equals).toUpperCase()] = entry.slice(equals + 1);
+      continue;
+    }
+    emptyRun = 0;
+    chars.push(unit);
+  }
+  return entries;
+}
+
+function buildEnvironmentBlock(base: Record<string, string>, extra: Record<string, string>): Buffer {
+  const merged = new Map<string, string>();
+  for (const [key, value] of Object.entries({ ...base, ...extra })) {
+    merged.set(key.toUpperCase(), `${key}=${value}`);
+  }
+  const sorted = [...merged.values()].sort((left, right) => left.toUpperCase().localeCompare(right.toUpperCase()));
+  const text = `${sorted.join("\0")}\0\0`;
+  if (text.length > 32767) throw new SessionSupervisorWin32Error("ENVIRONMENT_TOO_LARGE", "worker environment block exceeds the Windows limit");
+  return Buffer.from(text, "utf16le");
+}
+
+function creationTime(a: NativeApi, processHandle: unknown): bigint | null {
+  const created = [0n] as bigint[];
+  const exited = [0n] as bigint[];
+  const kernel = [0n] as bigint[];
+  const user = [0n] as bigint[];
+  if (!a.fn.GetProcessTimes!(processHandle, created, exited, kernel, user)) return null;
+  return BigInt(created[0] ?? 0n);
+}
+
+export function processCreationTime(pid: number): bigint | null {
+  const a = api();
+  const handle = a.fn.OpenProcess!(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, false, pid);
+  if (!handle) return null;
+  try {
+    return creationTime(a, handle);
+  } finally {
+    close(a, handle);
+  }
+}
+
+export function processAlive(pid: number, expectedCreationTime: bigint | null): boolean {
+  const a = api();
+  const handle = a.fn.OpenProcess!(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, false, pid);
+  if (!handle) {
+    const code = lastError(a);
+    if (code === ERROR_INVALID_PARAMETER || code === 0) return false;
+    if (code === ERROR_ACCESS_DENIED) return true;
+    return true;
+  }
+  try {
+    if (expectedCreationTime !== null && expectedCreationTime !== 0n) {
+      const actual = creationTime(a, handle);
+      if (actual !== null && actual !== expectedCreationTime) return false;
+    }
+    return Number(a.fn.WaitForSingleObject!(handle, 0)) === WAIT_TIMEOUT;
+  } finally {
+    close(a, handle);
+  }
+}
+
+export function terminateProcess(pid: number, expectedCreationTime: bigint | null): boolean {
+  const a = api();
+  const handle = a.fn.OpenProcess!(PROCESS_TERMINATE | SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+  if (!handle) return false;
+  try {
+    if (expectedCreationTime !== null && expectedCreationTime !== 0n) {
+      const actual = creationTime(a, handle);
+      if (actual !== null && actual !== expectedCreationTime) return false;
+    }
+    return Boolean(a.fn.TerminateProcess!(handle, 1));
+  } finally {
+    close(a, handle);
+  }
+}
+
+function createKillOnCloseJob(a: NativeApi): unknown {
+  const job = a.fn.CreateJobObjectW!(null, null);
+  if (!job) throw new SessionSupervisorWin32Error("JOB_CREATE_FAILED", "CreateJobObjectW failed", lastError(a));
+  const info = Buffer.alloc(144);
+  info.writeUInt32LE(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS, 16);
+  info.writeUInt32LE(64, 40);
+  if (!a.fn.SetInformationJobObject!(job, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION, info, info.length)) {
+    const code = lastError(a);
+    close(a, job);
+    throw new SessionSupervisorWin32Error("JOB_LIMIT_FAILED", "SetInformationJobObject failed", code);
+  }
+  return job;
+}
+
+function commandLineFor(nodePath: string, workerScript: string): Buffer {
+  // CreateProcessAsUserW may modify the command line buffer.
+  return Buffer.from(`"${nodePath}" "${workerScript}"\0`, "utf16le");
+}
+
+function spawnInfo(a: NativeApi, desktop: string): Record<string, unknown> {
+  return {
+    cb: a.startupInfoSize,
+    lpReserved: "",
+    lpDesktop: desktop,
+    lpTitle: "",
+    dwX: 0,
+    dwY: 0,
+    dwXSize: 0,
+    dwYSize: 0,
+    dwXCountChars: 0,
+    dwYCountChars: 0,
+    dwFillAttribute: 0,
+    dwFlags: 0,
+    wShowWindow: 0,
+    cbReserved2: 0,
+    lpReserved2: null,
+    hStdInput: null,
+    hStdOutput: null,
+    hStdError: null,
+  };
+}
+
+function verifyToken(a: NativeApi, token: unknown, expectedSession: number, expectedSid: string): void {
+  const session = tokenSessionId(token);
+  if (session !== expectedSession) {
+    throw new SessionSupervisorWin32Error(
+      "TOKEN_SESSION_MISMATCH",
+      `token session ${session ?? "unknown"} does not match ${expectedSession}`,
+    );
+  }
+  const sid = tokenUserSid(token);
+  if (!sid) throw new SessionSupervisorWin32Error("TOKEN_SID_UNAVAILABLE", "cannot read the token user SID");
+  if (sid.toUpperCase() !== expectedSid.toUpperCase()) {
+    throw new SessionSupervisorWin32Error("TOKEN_SID_MISMATCH", "token SID does not match the target session user");
+  }
+}
+
+export function spawnWorkerProcess(input: SpawnWorkerInput): SpawnedWorkerProcess {
+  const a = api();
+  const expectedSid = input.expectedUserSid;
+  const currentSession = currentWindowsSessionId();
+  let token: unknown | null = null;
+  let tokenSource: SpawnedWorkerProcess["tokenSource"];
+  let job: unknown | null = null;
+  let primary: unknown | null = null;
+  let envBlock: unknown | null = null;
+  const processInfo = koffiModule().alloc("NP2_PROCESS_INFORMATION", 1);
+  let created = false;
+
+  try {
+    token = queryUserToken(input.windowsSessionId);
+    if (token) {
+      tokenSource = "wts-token";
+    } else if (input.windowsSessionId === currentSession) {
+      token = duplicateCurrentToken();
+      tokenSource = "current-token";
+    } else {
+      throw new SessionSupervisorWin32Error(
+        "TOKEN_UNAVAILABLE",
+        "WTSQueryUserToken failed; a SYSTEM service with SE_TCB is required for another user session",
+      );
+    }
+    if (!token) throw new SessionSupervisorWin32Error("TOKEN_UNAVAILABLE", "cannot obtain a user token for the target session");
+
+    verifyToken(a, token, input.windowsSessionId, expectedSid);
+    primary = duplicatePrimary(a, token);
+    if (!primary) throw new SessionSupervisorWin32Error("TOKEN_DUPLICATE_FAILED", "DuplicateTokenEx failed", lastError(a));
+
+    if (!a.fn.CreateEnvironmentBlock!(envBlock = [null], primary, false) || !(envBlock as unknown[])[0]) {
+      // Not fatal on all hosts; fall through with a minimal environment built
+      // from the supervisor's allow-listed variables.
+      envBlock = null;
+    }
+    const baseEnvironment = envBlock ? readEnvironmentBlock((envBlock as unknown[])[0]) : {};
+    const environment = buildEnvironmentBlock(baseEnvironment, input.environment);
+    job = createKillOnCloseJob(a);
+
+    const startup = spawnInfo(a, "winsta0\\default");
+    const commandLine = commandLineFor(input.nodePath, input.workerScript);
+    const flags = CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED | CREATE_NO_WINDOW;
+    created = Boolean(
+      a.fn.CreateProcessAsUserW!(
+        primary,
+        null,
+        commandLine,
+        null,
+        null,
+        false,
+        flags,
+        environment,
+        input.workingDirectory,
+        startup,
+        processInfo,
+      ),
+    );
+    let spawnCode = created ? 0 : lastError(a);
+    if (!created && spawnCode === ERROR_PRIVILEGE_NOT_HELD) {
+      created = Boolean(
+        a.fn.CreateProcessWithTokenW!(
+          primary,
+          LOGON_WITH_PROFILE,
+          null,
+          commandLine,
+          flags,
+          environment,
+          input.workingDirectory,
+          startup,
+          processInfo,
+        ),
+      );
+      spawnCode = created ? 0 : lastError(a);
+    }
+    if (!created && input.windowsSessionId === currentSession) {
+      // Standalone developer fallback: the supervisor already runs as the
+      // session user, so a normal spawn stays in the correct session. The
+      // service path must use the token APIs above.
+      tokenSource = "current-process";
+      const child = spawn(input.nodePath, [input.workerScript], {
+        cwd: input.workingDirectory,
+        env: { ...process.env, ...input.environment },
+        windowsHide: true,
+        stdio: "ignore",
+        detached: false,
+      });
+      child.unref();
+      if (!child.pid) throw new SessionSupervisorWin32Error("PROCESS_SPAWN_FAILED", "spawn failed");
+      const opened = a.fn.OpenProcess!(PROCESS_SET_QUOTA | PROCESS_TERMINATE | SYNCHRONIZE, false, child.pid);
+      if (opened) {
+        try {
+          a.fn.AssignProcessToJobObject!(job, opened);
+        } finally {
+          close(a, opened);
+        }
+      }
+      const sid = processUserSidByPid(child.pid) ?? expectedSid;
+      return {
+        pid: child.pid,
+        creationTime: processCreationTime(child.pid) ?? 0n,
+        windowsSessionId: processSessionId(child.pid) ?? currentSession,
+        userSid: sid,
+        tokenSource,
+        job,
+      };
+    }
+    if (!created) {
+      throw new SessionSupervisorWin32Error(
+        "PROCESS_CREATE_FAILED",
+        `CreateProcessAsUserW/CreateProcessWithTokenW failed (${spawnCode})`,
+        spawnCode,
+      );
+    }
+
+    const koffi = koffiModule();
+    const info = koffi.decode(processInfo, "NP2_PROCESS_INFORMATION") as {
+      hProcess: unknown;
+      hThread: unknown;
+      dwProcessId: number;
+    };
+    const pid = Number(info.dwProcessId);
+    try {
+      if (!a.fn.AssignProcessToJobObject!(job, info.hProcess)) {
+        throw new SessionSupervisorWin32Error("JOB_ASSIGN_FAILED", "AssignProcessToJobObject failed", lastError(a));
+      }
+      if (Number(a.fn.ResumeThread!(info.hThread)) === 0xffffffff) {
+        throw new SessionSupervisorWin32Error("PROCESS_RESUME_FAILED", "ResumeThread failed", lastError(a));
+      }
+    } catch (error) {
+      try {
+        a.fn.TerminateProcess!(info.hProcess, 1);
+      } catch {
+        /* best effort */
+      }
+      throw error;
+    } finally {
+      close(a, info.hThread);
+      close(a, info.hProcess);
+    }
+
+    const actualSession = processSessionId(pid);
+    if (actualSession !== input.windowsSessionId) {
+      terminateProcess(pid, null);
+      throw new SessionSupervisorWin32Error(
+        "WORKER_SESSION_MISMATCH",
+        `worker started in session ${actualSession ?? "unknown"}, expected ${input.windowsSessionId}`,
+      );
+    }
+    return {
+      pid,
+      creationTime: processCreationTime(pid) ?? 0n,
+      windowsSessionId: actualSession,
+      userSid: expectedSid,
+      tokenSource,
+      job,
+    };
+  } catch (error) {
+    if (job) close(a, job);
+    throw error;
+  } finally {
+    if (envBlock && (envBlock as unknown[])[0]) a.fn.DestroyEnvironmentBlock!((envBlock as unknown[])[0]);
+    if (primary) close(a, primary);
+    if (token) close(a, token);
+  }
+}
+
+/** Best-effort SID of a process, used only to label a fallback spawn. */
+function processUserSidByPid(pid: number): string | null {
+  const a = api();
+  const processHandle = a.fn.OpenProcess!(0x0400 /* PROCESS_QUERY_INFORMATION */, false, pid);
+  if (!processHandle) return null;
+  try {
+    const token = [null] as unknown[];
+    if (!a.fn.OpenProcessToken!(processHandle, TOKEN_QUERY, token) || !token[0]) return null;
+    try {
+      return tokenUserSid(token[0]);
+    } finally {
+      close(a, token[0]);
+    }
+  } finally {
+    close(a, processHandle);
+  }
+}
+
+export function terminateJob(job: unknown, reason: string): boolean {
+  if (!job) return false;
+  const a = api();
+  return Boolean(a.fn.TerminateJobObject!(job, 1));
+}
+
+export function closeJob(job: unknown): void {
+  if (!job) return;
+  close(api(), job);
+}
+
+export function readJobStats(job: unknown): JobStats | null {
+  if (!job) return null;
+  const a = api();
+  const basic = Buffer.alloc(48);
+  const returned = [0] as number[];
+  if (!a.fn.QueryInformationJobObject!(job, JOB_OBJECT_BASIC_ACCOUNTING_INFORMATION, basic, basic.length, returned)) {
+    return null;
+  }
+  const extended = Buffer.alloc(144);
+  const returnedExtended = [0] as number[];
+  const hasExtended = Boolean(
+    a.fn.QueryInformationJobObject!(
+      job,
+      JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
+      extended,
+      extended.length,
+      returnedExtended,
+    ),
+  );
+  const user = basic.readBigInt64LE(0);
+  const kernel = basic.readBigInt64LE(8);
+  return {
+    activeProcesses: basic.readUInt32LE(40),
+    totalProcesses: basic.readUInt32LE(36),
+    totalTerminatedProcesses: basic.readUInt32LE(44),
+    cpuTime100ns: user + kernel,
+    peakJobMemoryBytes: hasExtended ? extended.readBigUInt64LE(136) : 0n,
+    peakProcessMemoryBytes: hasExtended ? extended.readBigUInt64LE(128) : 0n,
+  };
+}

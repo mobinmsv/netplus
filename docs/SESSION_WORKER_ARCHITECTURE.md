@@ -1,7 +1,9 @@
 # Per-user session worker architecture (HOST-009 / P-041)
 
-**Status: design + pure IPC/security foundation implemented (2026-12-09); Windows
-service/worker wiring is not implemented. HOST-009 remains `BLOCKED`.**
+**Status: supervisor/worker lifecycle implemented and tested in-session
+(2026-12-10, E-015); the capture/input engine is not attached yet and the
+SYSTEM/Session-0 service run is unverified. HOST-009 remains `BLOCKED` for the
+full capture path.**
 
 This design avoids a control-plane redesign by keeping exactly one host WebSocket
 in Session 0 and moving capture/input into one worker per interactive Windows
