@@ -38,3 +38,12 @@ The current host has one active session, no elevation/service install and no
 RDS/CALs. Building the service path without running it as SYSTEM would repeat
 the existing "implemented but unverified" state. The safe next step is P0 on an
 elevated lab host (or explicit approval), then P2 on licensed RDS.
+
+## 2026-12-11 (10A) WinSW packaging audit
+
+The installer build ships only `WinSW-LICENSE.txt`; no `WinSW.exe`, version or
+service XML exists. The LocalSystem service template and install/uninstall/test
+scripts are added (`apps/host-agent/service/netplus-session-supervisor.xml`,
+`scripts/windows/*-session-service.ps1`), but the package is **not installable**
+until a pinned WinSW binary is vendored. Install/start/LocalSystem/WTSQueryUserToken
+remain BLOCKED (non-elevated + missing wrapper binary).

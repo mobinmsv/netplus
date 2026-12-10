@@ -12,3 +12,6 @@
 | Clean teardown after supervisor kill | VERIFIED (no stray worker) |
 | LocalSystem service / WTSQueryUserToken | BLOCKED (non-elevated; admin script provided) |
 | Second independent session | BLOCKED_EXTERNAL (no RDS/VM) |
+| WinSW service package built | TEMPLATE/SCRIPTS only (no WinSW.exe in repo) |
+| Service install/start/recovery | BLOCKED (non-elevated, wrapper missing) |
+| LocalSystem / WTSQueryUserToken | BLOCKED |
