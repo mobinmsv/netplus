@@ -138,11 +138,12 @@ export async function encodeRawFrame(
   sourceRect: CaptureResult["sourceRect"],
   source: CaptureSource,
   channels: 3 | 4,
+  allowSmall = false,
 ): Promise<CaptureResult | null> {
   if (width < 2 || height < 2) return null;
   const factor = Math.min(1, Math.max(0.25, scale));
-  const targetWidth = Math.max(320, Math.round(width * factor));
-  const targetHeight = Math.max(200, Math.round(height * factor));
+  const targetWidth = Math.max(allowSmall ? 1 : 320, Math.round(width * factor));
+  const targetHeight = Math.max(allowSmall ? 1 : 200, Math.round(height * factor));
   let pipeline = sharp(raw, { raw: { width, height, channels } });
   if (targetWidth !== width || targetHeight !== height) {
     // Downscaling a raw frame costs more CPU than encoding it at native size.

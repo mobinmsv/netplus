@@ -274,7 +274,12 @@ export async function registerGateway(
                   hub.sendBinaryToSessionOwners(frame.header.sessionId, bytes);
                   return;
                 }
-                if (cached.recording) {
+                const partial = frame.header.partial === true;
+                // A partial crop is not a complete still: never write it to a
+                // recording or feed it to the server WebRTC bridge. The agent
+                // already avoids partials for those paths; this is defence in
+                // depth for a mid-session policy/transport change.
+                if (cached.recording && !partial) {
                   void recordFrame(config, frame.header, frame.image).catch((error) => {
                     console.warn("[recording] frame write failed:", (error as Error).message);
                   });
@@ -282,7 +287,7 @@ export async function registerGateway(
                 hub.sendBinaryToSessionClients(frame.header.sessionId, bytes);
                 // The WebRTC bridge decodes JPEG; H.264 frames already have a
                 // browser decoder and must not be fed to it.
-                if (frame.header.format !== "h264") ingestWebRtcFrame(frame.header.sessionId, frame.image);
+                if (!partial && frame.header.format !== "h264") ingestWebRtcFrame(frame.header.sessionId, frame.image);
                 // Heartbeat at most every five seconds per session.
                 if (Date.now() - cached.checkedAt > 5_000) {
                   cached.checkedAt = Date.now();

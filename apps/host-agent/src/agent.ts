@@ -136,6 +136,9 @@ interface RunningSession {
   captureRunning: boolean;
   /** Fast WGC polling window after input; 0 when idle. */
   captureBurstUntil: number;
+  /** After a scale/pixel-budget change, ignore partials until a full frame. */
+  awaitFullFrame: boolean;
+  partialLogged: boolean;
   watchdog: NodeJS.Timeout | null;
   seq: number;
   frames: number;
@@ -391,6 +394,7 @@ export class HostAgent {
     format: "jpeg" | "webp" | "h264" = "jpeg",
     key = false,
     trace: FrameTrace | null = null,
+    frameMeta?: { partial: boolean; x: number; y: number; fullWidth: number; fullHeight: number },
   ): void {
     session.captureBurstUntil = 0;
     if (this.ws?.readyState !== WebSocket.OPEN) return;
@@ -407,6 +411,15 @@ export class HostAgent {
         capturedAt: Date.now(),
         sourceRect: header.sourceRect as { x: number; y: number; width: number; height: number } | undefined,
         channel,
+        ...(frameMeta
+          ? {
+              partial: frameMeta.partial,
+              x: frameMeta.x,
+              y: frameMeta.y,
+              fullWidth: frameMeta.fullWidth,
+              fullHeight: frameMeta.fullHeight,
+            }
+          : {}),
       },
       payload,
     );
@@ -682,7 +695,18 @@ export class HostAgent {
         const quality = clampQuality(message.quality);
         const session = this.sessions.get(message.sessionId);
         if (session) {
+          const previousScale = session.quality.scale;
           session.quality = quality;
+          if (quality.scale !== previousScale) session.awaitFullFrame = true;
+          // A partial DXGI helper cannot feed H.264: restart it as full WGC so
+          // the encoder receives complete frames, not deltas.
+          if (quality.preferredFormat === "h264" && session.wgc?.partialMode) {
+            const previous = session.wgc;
+            session.wgc = null;
+            session.awaitFullFrame = true;
+            void previous.stop();
+            this.startWgc(session, "wgc");
+          }
           session.lastFrameHash = null;
           session.lastFrameSentAt = 0;
           if (quality.preferredFormat !== "h264") {
@@ -1220,6 +1244,8 @@ export class HostAgent {
         captureLoop: null,
         captureRunning: false,
         captureBurstUntil: 0,
+        awaitFullFrame: false,
+        partialLogged: false,
         watchdog: null,
         seq: 0,
         frames: 0,
@@ -1314,19 +1340,30 @@ export class HostAgent {
     const pid = isWindow ? target.pid : 0;
     const monitorId = target.kind === "desktop" ? target.monitor.id() : 0;
     const nativeDisabled = globalThis.process.env.NETPLUS_DISABLE_WGC === "1";
-    // Full-frame DXGI was measured slower than full-frame WGC on this host
-    // (4.3 MB readback + conversion, 2C/4T). Keep it opt-in until the dirty-
-    // rectangle readback path proves a win; WGC is the default.
+    // Full-frame DXGI was measured slower than full-frame WGC on this host.
+    // The dirty-rect partial path is the only DXGI mode worth enabling now;
+    // full DXGI remains a separate opt-in experiment.
+    const dxgiRequested =
+      globalThis.process.env.NETPLUS_ENABLE_DXGI === "1" ||
+      globalThis.process.env.NETPLUS_DXGI_PARTIAL === "1";
+    const partialAllowed =
+      !isWindow &&
+      globalThis.process.env.NETPLUS_DXGI_PARTIAL === "1" &&
+      session.app.policy.sessionRecording !== true &&
+      session.quality.preferredFormat === "jpeg";
     const preferDxgi =
       !isWindow &&
       !backendOverride &&
       !nativeDisabled &&
-      globalThis.process.env.NETPLUS_ENABLE_DXGI === "1" &&
-      globalThis.process.env.NETPLUS_DISABLE_DXGI !== "1";
+      globalThis.process.env.NETPLUS_DISABLE_DXGI !== "1" &&
+      dxgiRequested &&
+      (partialAllowed || globalThis.process.env.NETPLUS_DXGI_PARTIAL !== "1");
     session.wgcStarting = true;
     const start = (backend: "wgc" | "dxgi") =>
       WgcCaptureSession.start(
-        isWindow ? { hwnd, pid, fps: 60 } : { monitor: monitorId, fps: 60, backend },
+        isWindow
+          ? { hwnd, pid, fps: 60 }
+          : { monitor: monitorId, fps: Math.min(60, Math.max(5, session.quality.maxFps)), backend, partial: backend === "dxgi" && partialAllowed },
       );
     void start(preferDxgi ? "dxgi" : "wgc")
       .catch((error: unknown) => {
@@ -1430,6 +1467,7 @@ export class HostAgent {
         }
 
         let result: CaptureResult | null = null;
+        let frameMeta: { partial: boolean; x: number; y: number; fullWidth: number; fullHeight: number } | undefined;
         if (session.wgc) {
           const frame = session.wgc.takeFrame();
           if (!frame) {
@@ -1441,6 +1479,18 @@ export class HostAgent {
             if (session.quality.preferredFormat === "h264") this.pushH264Keepalive(session);
             schedule();
             return;
+          }
+          if (frame.partial) {
+            // Deltas cannot be fed to H.264, a recording, or a canvas whose
+            // scale just changed. Wait for the helper's next full frame.
+            if (
+              session.awaitFullFrame ||
+              session.quality.preferredFormat !== "jpeg" ||
+              session.app.policy.sessionRecording
+            ) {
+              schedule();
+              return;
+            }
           }
           if (session.target.kind === "window") {
             const windowRect = {
@@ -1459,21 +1509,57 @@ export class HostAgent {
               "wgc",
               3,
             );
+            if (result) {
+              frameMeta = { partial: false, x: 0, y: 0, fullWidth: result.width, fullHeight: result.height };
+            }
           } else {
             const monitor = session.target.monitor;
-            result = await encodeRawFrame(
-              frame.pixels,
-              frame.width,
-              frame.height,
-              session.quality.quality,
-              session.quality.scale,
-              { x: monitor.x(), y: monitor.y(), width: frame.width, height: frame.height },
-              session.wgc.source === "dxgi" ? "dxgi-monitor" : "wgc-monitor",
-              3,
-            );
+            const source = session.wgc.source === "dxgi" ? "dxgi-monitor" : "wgc-monitor";
+            if (frame.partial) {
+              result = await encodeRawFrame(
+                frame.pixels,
+                frame.width,
+                frame.height,
+                session.quality.quality,
+                session.quality.scale,
+                { x: monitor.x(), y: monitor.y(), width: frame.width, height: frame.height },
+                source,
+                3,
+                true,
+              );
+              if (result) {
+                const scale = session.quality.scale;
+                const fullWidth = Math.max(1, Math.round((frame.fullWidth ?? frame.width) * scale));
+                const fullHeight = Math.max(1, Math.round((frame.fullHeight ?? frame.height) * scale));
+                const x = Math.max(0, Math.min(Math.round((frame.x ?? 0) * scale), Math.max(0, fullWidth - result.width)));
+                const y = Math.max(0, Math.min(Math.round((frame.y ?? 0) * scale), Math.max(0, fullHeight - result.height)));
+                frameMeta = { partial: true, x, y, fullWidth, fullHeight };
+                if (!session.partialLogged) {
+                  session.partialLogged = true;
+                  console.info(`[agent] session ${session.id}: DXGI partial frames active (${result.width}x${result.height} at ${x},${y})`);
+                }
+              }
+            } else {
+              result = await encodeRawFrame(
+                frame.pixels,
+                frame.width,
+                frame.height,
+                session.quality.quality,
+                session.quality.scale,
+                { x: monitor.x(), y: monitor.y(), width: frame.width, height: frame.height },
+                source,
+                3,
+              );
+              if (result) {
+                frameMeta = { partial: false, x: 0, y: 0, fullWidth: result.width, fullHeight: result.height };
+              }
+            }
           }
         } else {
           result = await capture(session.target, session.quality.quality, session.quality.scale);
+          if (result) {
+            frameMeta = { partial: false, x: 0, y: 0, fullWidth: result.width, fullHeight: result.height };
+          }
         }
         if (result) {
           if (trace) {
@@ -1505,11 +1591,18 @@ export class HostAgent {
             schedule();
             return;
           }
-          if (session.quality.preferredFormat === "h264" && this.pushH264(session, result, trace)) {
-            // H.264 frames are counted and sent by the encoder callback.
-            schedule();
-            return;
+          if (session.quality.preferredFormat === "h264") {
+            if (frameMeta?.partial) {
+              schedule();
+              return;
+            }
+            if (this.pushH264(session, result, trace)) {
+              // H.264 frames are counted and sent by the encoder callback.
+              schedule();
+              return;
+            }
           }
+          if (!frameMeta?.partial) session.awaitFullFrame = false;
           session.lastFrameHash = hash;
           session.lastFrameSentAt = now;
           this.sendFrame(
@@ -1520,6 +1613,7 @@ export class HostAgent {
             "jpeg",
             false,
             trace,
+            frameMeta,
           );
         }
       } catch (error) {

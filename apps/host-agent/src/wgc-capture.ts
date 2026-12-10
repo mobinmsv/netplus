@@ -39,6 +39,14 @@ export interface WgcFrame {
   height: number;
   seq: number;
   receivedAt: number;
+  /** A partial JPEG crop to draw at (x, y) on a fullWidth×fullHeight canvas. */
+  partial?: boolean;
+  x?: number;
+  y?: number;
+  fullWidth?: number;
+  fullHeight?: number;
+  dirty?: number;
+  moves?: number;
 }
 
 export interface WgcCaptureOptions {
@@ -49,6 +57,8 @@ export interface WgcCaptureOptions {
   monitor?: number;
   /** Native backend for a monitor capture; window captures are always WGC. */
   backend?: "wgc" | "dxgi";
+  /** DXGI dirty-rect crop mode; ignored for window/WGC captures. */
+  partial?: boolean;
   fps?: number;
   /** Test-only override; production resolves a fixed candidate list. */
   helperPath?: string | null;
@@ -87,7 +97,9 @@ export class WgcCaptureSession {
   private helper: ChildProcess | null = null;
   private server: Server | null = null;
   private parser = new WgcMessageParser();
-  private pending: WgcFrame | null = null;
+  private pendingFull: WgcFrame | null = null;
+  private pendingPartials: WgcFrame[] = [];
+  private partialOverflow = false;
   private stopped = false;
   private ended = false;
   private frameWidthValue = 0;
@@ -105,6 +117,7 @@ export class WgcCaptureSession {
     readonly pid: number,
     readonly monitor: number,
     readonly source: "wgc" | "dxgi",
+    readonly partialMode: boolean,
   ) {
     this.readyPromise = new Promise<WgcCaptureSession>((resolve, reject) => {
       this.readyResolve = resolve;
@@ -143,7 +156,7 @@ export class WgcCaptureSession {
     if (backend === "dxgi" && (!hasMonitor || hasWindow)) {
       throw new WgcUnavailableError("helper_rejected", "DXGI requires a monitor and rejects a window target");
     }
-    const session = new WgcCaptureSession(helperPath, hwnd, pid, monitor, backend);
+    const session = new WgcCaptureSession(helperPath, hwnd, pid, monitor, backend, backend === "dxgi" && options.partial === true);
     const pipeName = `netplus-wgc-${process.pid}-${randomBytes(12).toString("hex")}`;
     const pipePath = `\\\\.\\pipe\\${pipeName}`;
 
@@ -179,7 +192,7 @@ export class WgcCaptureSession {
 
     const fps = Math.max(5, Math.min(60, Math.round(options.fps ?? 30)));
     const targetArgs = backend === "dxgi"
-      ? ["--dxgi", "1", "--monitor", monitor.toString(16)]
+      ? ["--dxgi", "1", "--monitor", monitor.toString(16), ...(options.partial ? ["--partial", "1"] : [])]
       : hasMonitor
         ? ["--monitor", monitor.toString(16)]
         : ["--hwnd", hwnd.toString(16), "--pid", String(pid)];
@@ -258,12 +271,42 @@ export class WgcCaptureSession {
         this.fail("helper_protocol_error", "WGC helper sent an invalid frame");
         return;
       }
-      this.pending = {
-        pixels: payload,
-        width,
-        height,
-        seq: Number(header.seq) || 0,
-        receivedAt: Date.now(),
+      const seq = Number(header.seq) || 0;
+      const partial = header.partial === true || header.full === false;
+      if (partial) {
+        const x = Number(header.x);
+        const y = Number(header.y);
+        const fullWidth = Number(header.fullWidth);
+        const fullHeight = Number(header.fullHeight);
+        if (
+          !Number.isInteger(x) || !Number.isInteger(y) ||
+          !Number.isInteger(fullWidth) || !Number.isInteger(fullHeight) ||
+          x < 0 || y < 0 || fullWidth < 2 || fullHeight < 2 ||
+          x + width > fullWidth || y + height > fullHeight
+        ) {
+          this.fail("helper_protocol_error", "DXGI helper sent an invalid partial frame");
+          return;
+        }
+        if (this.partialOverflow) return;
+        this.pendingPartials.push({
+          pixels: payload, width, height, seq, receivedAt: Date.now(),
+          partial: true, x, y, fullWidth, fullHeight,
+          dirty: Number(header.dirty) || 0, moves: Number(header.move) || 0,
+        });
+        // Bounded delta queue. A dropped delta is not silently stitched:
+        // ignore further partials until the helper's next full frame.
+        if (this.pendingPartials.length > 8) {
+          this.pendingPartials = [];
+          this.partialOverflow = true;
+        }
+        return;
+      }
+      this.partialOverflow = false;
+      this.pendingPartials = [];
+      this.pendingFull = {
+        pixels: payload, width, height, seq, receivedAt: Date.now(),
+        fullWidth: width, fullHeight: height,
+        dirty: Number(header.dirty) || 0, moves: Number(header.move) || 0,
       };
       return;
     }
@@ -283,7 +326,8 @@ export class WgcCaptureSession {
     if (this.ended) return;
     this.ended = true;
     this.readyReject(new WgcUnavailableError(code, message));
-    this.pending = null;
+    this.pendingFull = null;
+    this.pendingPartials = [];
     for (const listener of this.endListeners) listener();
     void this.stop();
   }
@@ -291,7 +335,8 @@ export class WgcCaptureSession {
   private finish(_code: WgcUnavailableCode): void {
     if (this.ended) return;
     this.ended = true;
-    this.pending = null;
+    this.pendingFull = null;
+    this.pendingPartials = [];
     for (const listener of this.endListeners) listener();
     void this.stop();
   }
@@ -305,17 +350,25 @@ export class WgcCaptureSession {
     return this.ended;
   }
 
-  /** Returns the newest frame and clears it; older queued frames are dropped. */
+  /**
+   * Full frames are latest-only; partial frames are ordered deltas. A full
+   * frame supersedes older partials because it is a complete snapshot.
+   */
   takeFrame(): WgcFrame | null {
-    const frame = this.pending;
-    this.pending = null;
-    return frame;
+    if (this.pendingFull) {
+      const frame = this.pendingFull;
+      this.pendingFull = null;
+      return frame;
+    }
+    if (this.partialOverflow) return null;
+    return this.pendingPartials.shift() ?? null;
   }
 
   async stop(): Promise<void> {
     if (this.stopped) return;
     this.stopped = true;
-    this.pending = null;
+    this.pendingFull = null;
+    this.pendingPartials = [];
     const socket = this.socket;
     this.socket = null;
     if (socket) socket.destroy();

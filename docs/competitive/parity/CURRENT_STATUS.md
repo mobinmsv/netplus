@@ -144,3 +144,21 @@ signing, pentest, real IdP, devices.
 - Slice 5b (partial wire + browser compositing/gap recovery) is **not yet
   implemented**. DXGI remains opt-in; WGC remains the default. No FPS claim.
 - Evidence: `research/competitive/evidence/E-008-dxgi-dirty-rects-2026-12-10.log`.
+
+## DXGI partial end-to-end (Slice 5b, 2026-12-10)
+
+- Implemented union dirty-rect crops from the DXGI helper through the agent and
+  a persistent browser canvas (owner + observer), with full-frame resync,
+  sequence/gap handling, bounded partial queues and H.264/recording/WebRTC
+  full-frame gating. The server gateway also refuses to record or feed partial
+  crops to the WebRTC bridge.
+- Live partial page on the acceptance host: **14 FPS**, 111.1 KB/s,
+  `captureSource=dxgi-monitor`, encodeMs 7; a 30 fps motion-fixture harness
+  under the same active host rendered 2.73 FPS at ~97% of one core. The host
+  was busy; these are **not** clean comparison numbers.
+- `GetFrameMoveRects` returned 0 on the driver while a window moved; dirty
+  rects covered the change. Move-rect emission is not verified.
+- WGC remains the default; DXGI partial is opt-in (`NETPLUS_DXGI_PARTIAL=1`)
+  and refuses recording/H.264 sessions. No FPS win is claimed as verified.
+- Evidence: `docs/DXGI_DUPLICATION.md`,
+  `research/competitive/evidence/E-009-dxgi-partial-2026-12-10.log`.

@@ -1,0 +1,42 @@
+NetPlus DXGI partial end-to-end (Slice 5b) - 2026-12-10
+Host: Windows 11 22000, i5-3360M 2C/4T, 7.9 GB RAM, Radeon HD 7570M, 1600x900.
+Host was in active use; absolute FPS is contaminated; no clean 3-run matrix.
+
+Implementation:
+- helper --dxgi --partial: dirty/move rects, union crop, union staging, persistent
+  full RGB buffer, full resync every 2 s/large union/access loss.
+- Node WgcCaptureSession: partial metadata validation, bounded ordered queue (8),
+  full latest-only, overflow waits for full.
+- agent: partial JPEG only; adaptive scale applied to crop/x/y/full size; await
+  full after a scale change; H.264/recording start full and restart partial DXGI
+  as full WGC; server gateway refuses to record/feed partials.
+- browser owner + observer: persistent canvas, draw crop at x/y, seq gap and
+  await-full handling, bounded partial queue (8).
+
+Live partial session (session e961..., app policy sessionRecording temporarily
+false via assignment override; restored after the test):
+- captureSource=dxgi-monitor; agent fps=10.2; encodeMs=7; bytes=164132 B/s;
+- browser page: 14 FPS, 111.1 KB/s, canvas 1414x795, source badge "DXGI monitor";
+- screenshot inspected: content correct, no visible tearing. Not committed
+  because it contains the operator's desktop.
+
+Harness with 30 fps motion fixture (same partial session):
+- rendered 2.73 FPS (31 draws / 11.35 s); draw P50 248.6 ms / P95 714.7 ms;
+- frame age P50 11 ms / P95 34 ms; agent fps 3.2; encode 17 ms; 73.8 KB/s;
+- CPU ~97% of one core; working set 2.1 GB across 32 processes.
+The harness is CPU-bound on this 2-core host; the live page result and the
+harness result are not a clean same-workload comparison.
+
+Helper-level partial check with the motion fixture:
+- first frame full 1600x900; subsequent dirty union 840x699 sent as a partial
+  crop; the original "copy failed 0x3/0x4/0x5" was a wrong `int` delegate for
+  ID3D11DeviceContext::CopySubresourceRegion (returns void); fixed.
+- `GetFrameMoveRects` returned 0 on this driver even while a window moved;
+  dirty rects covered it. Move-rect emission remains unverified.
+
+5a probe (same day): full readback vs union readback 1.68-1.85x on animation,
+2.36-2.39x on window moves; see E-008.
+
+Status: IMPLEMENTED and LAB-TESTED; NOT VERIFIED as a clean FPS win, not
+default. WGC remains default; DXGI partial requires NETPLUS_DXGI_PARTIAL=1 and
+a session without recording/H.264. No default change, no FPS superiority claim.

@@ -9,7 +9,10 @@ import { Monitor } from "node-screenshots";
 const monitor = Monitor.all().find((m) => m.isPrimary()) ?? Monitor.all()[0];
 const pipeName = `netplus-dxgi-test-${process.pid}-${randomBytes(8).toString("hex")}`;
 const helper = "apps/host-agent/native/bin/NetPlusWgcCapture.exe";
+const partial = process.env.NETPLUS_DXGI_PARTIAL === "1";
 let frames = 0;
+let partialFrames = 0;
+let fullFrames = 0;
 let bytes = 0;
 let readyAt = 0;
 const started = performance.now();
@@ -25,8 +28,10 @@ const server = createServer((socket) => {
         console.log("ready", header, "ms", readyAt.toFixed(0));
       } else if (header.type === "frame") {
         frames++;
+        if (header.partial) partialFrames++;
+        else fullFrames++;
         bytes += message.payload.length;
-        if (frames === 1 || frames === 5) {
+        if (!header.partial && (frames === 1 || fullFrames === 2)) {
           let sum = 0;
           const step = Math.max(3, Math.floor(message.payload.length / 3000));
           for (let i = 0; i < message.payload.length; i += step) sum += message.payload[i];
@@ -47,7 +52,10 @@ const server = createServer((socket) => {
 });
 
 server.listen(`\\\\.\\pipe\\${pipeName}`, () => {
-  const child = spawn(helper, ["--dxgi", "1", "--monitor", monitor.id().toString(16), "--pipe", pipeName, "--fps", "30", "--verbose", "1"], {
+  const args = ["--dxgi", "1", "--monitor", monitor.id().toString(16)];
+  if (partial) args.push("--partial", "1");
+  args.push("--pipe", pipeName, "--fps", "30", "--verbose", "1");
+  const child = spawn(helper, args, {
     windowsHide: false,
     stdio: ["ignore", "ignore", "pipe"],
   });
@@ -55,7 +63,7 @@ server.listen(`\\\\.\\pipe\\${pipeName}`, () => {
   child.on("exit", (code) => console.log("helper exit", code));
   setTimeout(() => {
     const seconds = (performance.now() - started) / 1000;
-    console.log(JSON.stringify({ monitor: monitor.id(), readyAt, frames, seconds, fps: frames / Math.max(seconds, 0.001), bytes, kbPerFrame: frames ? bytes / frames / 1024 : 0 }));
+    console.log(JSON.stringify({ monitor: monitor.id(), partial, readyAt, frames, fullFrames, partialFrames, seconds, fps: frames / Math.max(seconds, 0.001), bytes, kbPerFrame: frames ? bytes / frames / 1024 : 0 }));
     child.kill();
     server.close();
     setTimeout(() => process.exit(0), 300);

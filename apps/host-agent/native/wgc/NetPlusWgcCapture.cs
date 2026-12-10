@@ -314,6 +314,18 @@ internal static partial class NetPlusWgcCapture
         public DxgiReleaseFrameDelegate ReleaseFrame;
         public DxgiGetDuplDescDelegate GetDesc;
         public Stopwatch SinceLastSent = Stopwatch.StartNew();
+        public DxgiDirtyRectsDelegate DirtyRects;
+        public DxgiMoveRectsDelegate MoveRects;
+        public DxgiCopySubresourceDelegate CopySubresource;
+        public IntPtr Meta;
+        public int MetaSize;
+        public IntPtr PartialStaging;
+        public int PartialWidth;
+        public int PartialHeight;
+        public byte[] CropBuffer;
+        public int CropWidth;
+        public int CropHeight;
+        public Stopwatch SinceLastFull = Stopwatch.StartNew();
     }
 
     private sealed class Options
@@ -327,6 +339,7 @@ internal static partial class NetPlusWgcCapture
         public bool Verbose;
         public bool Dedup = true;
         public bool Dxgi;
+        public bool Partial;
     }
 
     private sealed class CaptureState
@@ -433,6 +446,9 @@ internal static partial class NetPlusWgcCapture
                     break;
                 case "--dxgi":
                     options.Dxgi = value == "1";
+                    break;
+                case "--partial":
+                    options.Partial = value == "1";
                     break;
                 case "--monitor":
                     long monitor;

@@ -253,3 +253,16 @@ Do not treat the installer/authorization matrix as production-ready.
 - A prior run under load was P50 89.1 ms with 4/20 failed toggles; the benchmark
   is environment-sensitive. Evidence: `research/competitive/evidence/E-006-*`.
 - Not camera/photon, not WAN, not an RDP/TSplus comparison; no "maximum" claim.
+
+## 2026-12-10 - DXGI partial frames end-to-end
+
+- Implemented `--dxgi --partial` union dirty/move-rect crops, full resync,
+  persistent RGB buffer and reusable staging.
+- Added partial frame metadata to the shared frame header, the Node wrapper's
+  bounded ordered queue, agent crop scaling/gating and browser owner/observer
+  compositing with seq/gap recovery.
+- Fixed `CopySubresourceRegion` being declared as HRESULT (it returns void).
+- Live page: 14 FPS / 111 KB/s with DXGI monitor partial on a test session;
+  motion-fixture harness 2.73 FPS / 97% CPU on the active host. Not a clean
+  benchmark; WGC remains default; no FPS claim.
+- Evidence: E-009, E-008; docs/DXGI_DUPLICATION.md.

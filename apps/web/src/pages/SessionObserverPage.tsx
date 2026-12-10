@@ -68,6 +68,8 @@ export function SessionObserverPage() {
   const pendingRef = React.useRef<Uint8Array | null>(null);
   const decodingRef = React.useRef(false);
   const endedRef = React.useRef(false);
+  const lastFrameSeqRef = React.useRef(-1);
+  const awaitFullFrameRef = React.useRef(false);
 
   React.useEffect(() => {
     // Drop the fragment (or fallback query ticket) from the address bar after
@@ -108,14 +110,33 @@ export function SessionObserverPage() {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const { header, image } = decoded;
-    const previous = dimensionsRef.current;
-    if (!previous || previous.width !== header.width || previous.height !== header.height) {
-      dimensionsRef.current = { width: header.width, height: header.height };
-      setDimensions({ width: header.width, height: header.height });
-    }
-    if (canvas.width !== header.width || canvas.height !== header.height) {
-      canvas.width = header.width;
-      canvas.height = header.height;
+    const partial = header.partial === true;
+    const fullWidth = partial ? (header.fullWidth ?? 0) : header.width;
+    const fullHeight = partial ? (header.fullHeight ?? 0) : header.height;
+    if (!Number.isInteger(fullWidth) || !Number.isInteger(fullHeight) || fullWidth < 2 || fullHeight < 2) return;
+    if (partial) {
+      if (
+        awaitFullFrameRef.current ||
+        dimensionsRef.current?.width !== fullWidth ||
+        dimensionsRef.current?.height !== fullHeight ||
+        canvas.width !== fullWidth ||
+        canvas.height !== fullHeight ||
+        header.seq !== lastFrameSeqRef.current + 1
+      ) {
+        awaitFullFrameRef.current = true;
+        return;
+      }
+    } else {
+      awaitFullFrameRef.current = false;
+      const previous = dimensionsRef.current;
+      if (!previous || previous.width !== fullWidth || previous.height !== fullHeight) {
+        dimensionsRef.current = { width: fullWidth, height: fullHeight };
+        setDimensions({ width: fullWidth, height: fullHeight });
+      }
+      if (canvas.width !== fullWidth || canvas.height !== fullHeight) {
+        canvas.width = fullWidth;
+        canvas.height = fullHeight;
+      }
     }
     const mime = header.format === "webp" ? "image/webp" : "image/jpeg";
     const bytes =
@@ -126,9 +147,12 @@ export function SessionObserverPage() {
     const context = canvas.getContext("2d", { alpha: false });
     if (context) {
       context.imageSmoothingEnabled = true;
-      context.drawImage(bitmap, 0, 0, header.width, header.height);
+      const x = partial ? Math.max(0, Math.min(header.x ?? 0, fullWidth - header.width)) : 0;
+      const y = partial ? Math.max(0, Math.min(header.y ?? 0, fullHeight - header.height)) : 0;
+      context.drawImage(bitmap, x, y, header.width, header.height);
     }
     bitmap.close();
+    if (header.seq !== undefined) lastFrameSeqRef.current = header.seq;
   }, []);
 
   const drainFrames = React.useCallback(async () => {
@@ -178,7 +202,19 @@ export function SessionObserverPage() {
         return;
       }
       if (event.data instanceof ArrayBuffer) {
-        pendingRef.current = new Uint8Array(event.data);
+        const payload = new Uint8Array(event.data);
+        const decoded = decodeAgentFrame(payload);
+        if (decoded?.header.partial) {
+          if (awaitFullFrameRef.current || pendingRef.current) {
+            awaitFullFrameRef.current = true;
+            return;
+          }
+          pendingRef.current = payload;
+          void drainFrames().catch(() => undefined);
+          return;
+        }
+        pendingRef.current = payload;
+        awaitFullFrameRef.current = false;
         void drainFrames().catch(() => undefined);
       }
     },

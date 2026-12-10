@@ -29,7 +29,7 @@ Now:
 | Session type | Preferred path | Fallback |
 |---|---|---|
 | Window app | **Windows Graphics Capture** (real per-window WGC) | DWM composited-desktop crop while the window is foreground; otherwise XCap window capture |
-| Full desktop | **Windows Graphics Capture monitor** (`CreateForMonitor`, source `wgc-monitor`) | XCap monitor capture (GDI BitBlt); Desktop Duplication API is still not implemented |
+| Full desktop | **Windows Graphics Capture monitor** (`CreateForMonitor`, source `wgc-monitor`); opt-in DXGI Desktop Duplication dirty-rect path (`dxgi-monitor`) | XCap monitor capture (GDI BitBlt); see `docs/DXGI_DUPLICATION.md` |
 
 The DWM crop is no longer limited to black frames or the primary monitor. It
 selects the monitor with the largest overlap with the target window, handles

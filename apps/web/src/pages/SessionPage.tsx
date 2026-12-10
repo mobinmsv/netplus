@@ -262,6 +262,7 @@ export function SessionPage() {
   const endedRef = React.useRef(false);
   const decodingRef = React.useRef(false);
   const pendingRef = React.useRef<Uint8Array | null>(null);
+  const pendingPartialsRef = React.useRef<Uint8Array[]>([]);
   const latencyMetaRef = React.useRef<{ format: string; seq: number; capturedAt: number; receivedAt: number } | null>(null);
   const dimensionsRef = React.useRef({ width: 0, height: 0 });
   // Native capture size reported by `ready`; the frame size may be scaled.
@@ -272,6 +273,8 @@ export function SessionPage() {
   const pingSentRef = React.useRef<number | null>(null);
   const bytesWindowRef = React.useRef<{ at: number; bytes: number }>({ at: Date.now(), bytes: 0 });
   const frameWindowRef = React.useRef({ at: Date.now(), frames: 0 });
+  const lastFrameSeqRef = React.useRef(-1);
+  const awaitFullFrameRef = React.useRef(false);
   const h264RendererRef = React.useRef<H264Renderer | null>(null);
   const preferH264Ref = React.useRef(false);
   const pendingPointer = React.useRef<{ x: number; y: number } | null>(null);
@@ -382,25 +385,51 @@ export function SessionPage() {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
   }, []);
 
-  const presentCanvasFrame = React.useCallback((source: CanvasImageSource, width: number, height: number) => {
+  const presentCanvasFrame = React.useCallback((
+    source: CanvasImageSource,
+    width: number,
+    height: number,
+    header?: { partial?: boolean; x?: number; y?: number; fullWidth?: number; fullHeight?: number; seq?: number },
+  ) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    if (dimensionsRef.current.width !== width || dimensionsRef.current.height !== height) {
-      dimensionsRef.current = { width, height };
-      setDimensions({ width, height });
+    const partial = header?.partial === true;
+    const fullWidth = partial ? (header?.fullWidth ?? 0) : width;
+    const fullHeight = partial ? (header?.fullHeight ?? 0) : height;
+    if (
+      !Number.isInteger(fullWidth) || !Number.isInteger(fullHeight) ||
+      fullWidth < 2 || fullHeight < 2 || width < 1 || height < 1
+    ) return;
+    if (partial) {
+      const seq = header?.seq;
+      if (
+        awaitFullFrameRef.current ||
+        dimensionsRef.current.width !== fullWidth ||
+        dimensionsRef.current.height !== fullHeight ||
+        canvas.width !== fullWidth ||
+        canvas.height !== fullHeight ||
+        seq !== lastFrameSeqRef.current + 1
+      ) {
+        awaitFullFrameRef.current = true;
+        return;
+      }
+    } else {
+      awaitFullFrameRef.current = false;
+      if (dimensionsRef.current.width !== fullWidth || dimensionsRef.current.height !== fullHeight) {
+        dimensionsRef.current = { width: fullWidth, height: fullHeight };
+        setDimensions({ width: fullWidth, height: fullHeight });
+      }
+      if (canvas.width !== fullWidth || canvas.height !== fullHeight) {
+        canvas.width = fullWidth;
+        canvas.height = fullHeight;
+      }
     }
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
-    }
+    const drawX = partial ? Math.max(0, Math.min(header?.x ?? 0, fullWidth - width)) : 0;
+    const drawY = partial ? Math.max(0, Math.min(header?.y ?? 0, fullHeight - height)) : 0;
     const ctx = canvas.getContext("2d", { alpha: false });
     if (ctx) {
       ctx.imageSmoothingEnabled = true;
-      // Fill the declared frame rectangle exactly. The agent normally emits
-      // pixels at header.width × header.height; an explicit destination also
-      // prevents a stray sub-rectangle from leaving a permanent black band if
-      // a future encoder rounds dimensions differently.
-      ctx.drawImage(source, 0, 0, width, height);
+      ctx.drawImage(source, drawX, drawY, width, height);
       if (LATENCY_DEBUG && latencyMetaRef.current) {
         const meta = latencyMetaRef.current;
         const timing = {
@@ -420,7 +449,7 @@ export function SessionPage() {
         history.push(timing);
         if (history.length > 2000) history.shift();
       }
-      if (!firstFrameRef.current) {
+      if (!partial && !firstFrameRef.current) {
         // Do not reveal a black boot frame. Sample a tiny downscaled probe and
         // wait until the app has painted something visible (bounded by the
         // timer set on the `ready` message).
@@ -453,6 +482,7 @@ export function SessionPage() {
         }
       }
     }
+    if (header?.seq !== undefined) lastFrameSeqRef.current = header.seq;
     frameWindowRef.current.frames += 1;
   }, []);
 
@@ -538,7 +568,7 @@ export function SessionPage() {
     const mime = header.format === "webp" ? "image/webp" : "image/jpeg";
     const bytes = image.byteOffset === 0 && image.byteLength === image.buffer.byteLength ? image.buffer : image.buffer.slice(image.byteOffset, image.byteOffset + image.byteLength);
     const bitmap = await createImageBitmap(new Blob([bytes as ArrayBuffer], { type: mime }));
-    presentCanvasFrame(bitmap, header.width, header.height);
+    presentCanvasFrame(bitmap, header.width, header.height, header);
     bitmap.close();
     bytesWindowRef.current.bytes += image.byteLength;
   }, [presentCanvasFrame, fallBackFromH264]);
@@ -547,10 +577,17 @@ export function SessionPage() {
     if (decodingRef.current) return;
     decodingRef.current = true;
     try {
-      while (pendingRef.current) {
-        const next = pendingRef.current;
-        pendingRef.current = null;
-        await applyFrame(next);
+      while (pendingRef.current || pendingPartialsRef.current.length > 0) {
+        if (pendingRef.current) {
+          const next = pendingRef.current;
+          pendingRef.current = null;
+          // A full frame is a complete snapshot; older partials are redundant.
+          pendingPartialsRef.current.length = 0;
+          await applyFrame(next);
+          continue;
+        }
+        const next = pendingPartialsRef.current.shift();
+        if (next) await applyFrame(next);
       }
     } finally {
       decodingRef.current = false;
@@ -601,6 +638,8 @@ export function SessionPage() {
             setCursorVisible(false);
             setRemoteWindowState(null);
             firstFrameRef.current = false;
+            lastFrameSeqRef.current = -1;
+            awaitFullFrameRef.current = false;
             setFirstFrameReady(false);
             if (firstFrameTimerRef.current !== null) window.clearTimeout(firstFrameTimerRef.current);
             firstFrameTimerRef.current = window.setTimeout(() => setFirstFrameReady(true), 5000);
@@ -752,7 +791,23 @@ export function SessionPage() {
         return;
       }
       if (event.data instanceof ArrayBuffer) {
-        pendingRef.current = new Uint8Array(event.data);
+        const payload = new Uint8Array(event.data);
+        const decoded = decodeAgentFrame(payload);
+        if (decoded?.header.partial) {
+          if (awaitFullFrameRef.current) return;
+          const queue = pendingPartialsRef.current;
+          if (queue.length >= 8) {
+            queue.length = 0;
+            awaitFullFrameRef.current = true;
+            return;
+          }
+          queue.push(payload);
+          void drainFrames();
+          return;
+        }
+        pendingRef.current = payload;
+        pendingPartialsRef.current.length = 0;
+        awaitFullFrameRef.current = false;
         void drainFrames();
       }
     },

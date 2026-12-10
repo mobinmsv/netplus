@@ -55,13 +55,13 @@ const summarize = (values) => ({
 });
 
 function processSample() {
-  const script = "Get-Process -Name node,chrome,NetPlusWgcCapture,NetPlusMotionFixture -ErrorAction SilentlyContinue | Measure-Object -Property CPU,WorkingSet64 -Sum | Select-Object -Property Count,Sum | ConvertTo-Json -Compress";
+  const script = "$p = @(Get-Process -Name node,chrome,NetPlusWgcCapture,NetPlusMotionFixture -ErrorAction SilentlyContinue); [pscustomobject]@{ count = $p.Count; cpu = [double](($p | Measure-Object -Property CPU -Sum).Sum); mem = [double](($p | Measure-Object -Property WorkingSet64 -Sum).Sum) } | ConvertTo-Json -Compress";
   try {
     const out = execFileSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8", windowsHide: true });
     const parsed = JSON.parse(out);
-    return { processes: Number(parsed.Count ?? 0), cpuSeconds: Number(parsed.Sum ?? 0) };
+    return { processes: Number(parsed.count ?? 0), cpuSeconds: Number(parsed.cpu ?? 0), memBytes: Number(parsed.mem ?? 0) };
   } catch {
-    return { processes: 0, cpuSeconds: 0 };
+    return { processes: 0, cpuSeconds: 0, memBytes: 0 };
   }
 }
 
@@ -136,6 +136,7 @@ try {
     frameAgeMs: summarize(ages),
     dimensions: dims,
     cpuPercentOfOneCore: ((after.cpuSeconds - before.cpuSeconds) / elapsed) * 100,
+    memBytes: after.memBytes,
     processes: after.processes,
   });
 

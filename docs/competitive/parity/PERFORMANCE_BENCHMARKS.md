@@ -125,3 +125,30 @@ contaminated, the ratio is the measured signal.
 - 5a is positive; **5b (partial wire + browser compositor) is not implemented**.
   No default change; no end-to-end FPS claim.
 - Evidence: `research/competitive/evidence/E-008-dxgi-dirty-rects-2026-12-10.log`.
+
+## 2026-12-10 DXGI partial end-to-end (Slice 5b)
+
+Real partial path: DXGI dirty-rect union crop → partial metadata → agent
+JPEG crop → browser persistent canvas. Host active; **not a clean benchmark**.
+
+| Metric | Result | Caveat |
+|---|---:|---|
+| Live page rendered FPS | **14 FPS** | one session, browser page, host busy |
+| Live page bandwidth | 111.1 KB/s | partial JPEG crops |
+| Live agent fps / encodeMs | 10.2 / 7 ms | agent counter, partial crops |
+| Live canvas | 1414×795 | adaptive scale; full source 1600×900 |
+| Harness rendered FPS | 2.73 FPS | 30 fps motion fixture, CPU-bound |
+| Harness draw P50/P95 | 248.6 / 714.7 ms | contaminated |
+| Harness frame age P50/P95 | 11 / 34 ms | capture→display debug |
+| Harness CPU / working set | ~97% of one core / 2.1 GB | 32 processes |
+| WGC fallback observed | 1–2 FPS | different run/load; not A/B |
+
+- `GetFrameMoveRects` returned 0 on the acceptance driver while a window moved;
+  dirty rects covered the change. Move-rect emission is NOT VERIFIED.
+- The partial path is a union crop, not a tile grid; large unions fall back to
+  full frames. H.264, recording and server WebRTC force full frames.
+- **No default change.** WGC remains default; DXGI partial is opt-in
+  (`NETPLUS_DXGI_PARTIAL=1`) and needs a session with recording/H.264 off.
+- **No FPS objective is claimed as verified**; the three-run same-workload
+  matrix remains the next gate. Evidence: `E-009-dxgi-partial-2026-12-10.log`,
+  `E-008-dxgi-dirty-rects-2026-12-10.log`.

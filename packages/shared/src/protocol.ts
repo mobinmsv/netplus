@@ -428,6 +428,15 @@ export interface FrameHeader {
   capturedAt: number;
   /** Screen-space rectangle of the captured window for input mapping diagnostics. */
   sourceRect?: { x: number; y: number; width: number; height: number };
+  /**
+   * Partial JPEG frame: draw `width`×`height` at (x, y) on a persistent canvas
+   * of fullWidth×fullHeight. Missing/full=false is a complete frame.
+   */
+  partial?: boolean;
+  x?: number;
+  y?: number;
+  fullWidth?: number;
+  fullHeight?: number;
 }
 
 export const FRAME_HEADER_BYTES = 4;
