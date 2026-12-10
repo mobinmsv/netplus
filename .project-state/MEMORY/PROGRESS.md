@@ -292,3 +292,14 @@ Do not treat the installer/authorization matrix as production-ready.
 - WGC 2 FPS / union 6 FPS / tile 10 FPS under the active host; not a clean
   3-run matrix. WGC default; tile opt-in; no FPS claim.
 - Evidence: E-011; docs/DXGI_DUPLICATION.md.
+
+## 2026-12-10 - tile stale-partial ordering fix
+
+- Cause: browser full-frame handling cleared partials that arrived after the
+  full; later partials hit a sequence gap and were ignored until the next full.
+- Fix: one ordered bounded queue for all binary frames in owner and observer;
+  full resets the canvas in order, later partials apply; 64-frame overflow waits
+  for a full.
+- Real tile session 12 tiles/512x384; screenshot correct; FPS host-bound (1 in
+  the active run, 10 earlier); tile remains opt-in/WGC default.
+- Evidence: E-012.

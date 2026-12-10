@@ -187,3 +187,15 @@ signing, pentest, real IdP, devices.
 - Host active; not a clean 3-run matrix. WGC remains default/fallback; tile
   path is opt-in (`NETPLUS_DXGI_PARTIAL=1`). H.264/WebRTC full-only.
 - Evidence: `E-011-dxgi-tile-atlas-2026-12-10.log`.
+
+## Tile ordering bug fixed (2026-12-10)
+
+- The browser cleared newer partials when applying a full frame; the next
+  sequence gap made it wait for a full, leaving stale regions.
+- Owner and observer now use one ordered bound queue for all binary frames; a
+  full resets the canvas in order and later partials apply. 64-frame overflow
+  waits for a full.
+- Verified with a real tile session (12 tiles, 512×384 atlas): screenshot
+  correct, no missing tile regions; FPS remained host-bound (1 FPS in the
+  active run; 10 observed earlier). Tile path remains opt-in; WGC default.
+- Evidence: `E-012-tile-ordering-fix-2026-12-10.log`.

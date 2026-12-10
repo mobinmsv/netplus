@@ -262,8 +262,9 @@ export function SessionPage() {
   const stoppedRef = React.useRef(false);
   const endedRef = React.useRef(false);
   const decodingRef = React.useRef(false);
-  const pendingRef = React.useRef<Uint8Array | null>(null);
-  const pendingPartialsRef = React.useRef<Uint8Array[]>([]);
+  // One ordered queue for screen/partial/audio/H.264 binary frames. A full
+  // frame resets the canvas; partials received after it must not be discarded.
+  const pendingFramesRef = React.useRef<Uint8Array[]>([]);
   const latencyMetaRef = React.useRef<{ format: string; seq: number; capturedAt: number; receivedAt: number } | null>(null);
   const dimensionsRef = React.useRef({ width: 0, height: 0 });
   // Native capture size reported by `ready`; the frame size may be scaled.
@@ -586,16 +587,8 @@ export function SessionPage() {
     if (decodingRef.current) return;
     decodingRef.current = true;
     try {
-      while (pendingRef.current || pendingPartialsRef.current.length > 0) {
-        if (pendingRef.current) {
-          const next = pendingRef.current;
-          pendingRef.current = null;
-          // A full frame is a complete snapshot; older partials are redundant.
-          pendingPartialsRef.current.length = 0;
-          await applyFrame(next);
-          continue;
-        }
-        const next = pendingPartialsRef.current.shift();
+      while (pendingFramesRef.current.length > 0) {
+        const next = pendingFramesRef.current.shift();
         if (next) await applyFrame(next);
       }
     } finally {
@@ -801,22 +794,14 @@ export function SessionPage() {
       }
       if (event.data instanceof ArrayBuffer) {
         const payload = new Uint8Array(event.data);
-        const decoded = decodeAgentFrame(payload);
-        if (decoded?.header.partial) {
-          if (awaitFullFrameRef.current) return;
-          const queue = pendingPartialsRef.current;
-          if (queue.length >= 8) {
-            queue.length = 0;
-            awaitFullFrameRef.current = true;
-            return;
-          }
-          queue.push(payload);
-          void drainFrames();
-          return;
+        const queue = pendingFramesRef.current;
+        queue.push(payload);
+        // Bound the queue without dropping newer deltas: preserve order and
+        // let the present path request a full keyframe after a gap.
+        if (queue.length > 64) {
+          queue.splice(0, queue.length - 64);
+          awaitFullFrameRef.current = true;
         }
-        pendingRef.current = payload;
-        pendingPartialsRef.current.length = 0;
-        awaitFullFrameRef.current = false;
         void drainFrames();
       }
     },

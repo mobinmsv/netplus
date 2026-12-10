@@ -185,3 +185,12 @@ JPEG crop → browser persistent canvas. Host active; **not a clean benchmark**.
 - Host active; **not a clean 3-run matrix**; no default change. WGC remains
   default/fallback; tile path is `NETPLUS_DXGI_PARTIAL=1`.
 - Evidence: `E-011-dxgi-tile-atlas-2026-12-10.log`.
+
+## 2026-12-10 tile ordering correctness
+
+- Fixed the owner/observer binary-frame ordering: one bounded ordered queue;
+  a full frame resets the canvas in order; later partials are not cleared.
+- Real tile session (12 tiles, 512×384 atlas): screenshot correct; no stale
+  tile regions observed. FPS 1 in the active host run (10 earlier), so this is
+  a **correctness fix**, not a new FPS baseline.
+- Evidence: `E-012-tile-ordering-fix-2026-12-10.log`.

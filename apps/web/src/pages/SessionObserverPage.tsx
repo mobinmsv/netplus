@@ -65,7 +65,7 @@ export function SessionObserverPage() {
   const socketRef = React.useRef<WebSocket | null>(null);
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const dimensionsRef = React.useRef<{ width: number; height: number } | null>(null);
-  const pendingRef = React.useRef<Uint8Array | null>(null);
+  const pendingFramesRef = React.useRef<Uint8Array[]>([]);
   const decodingRef = React.useRef(false);
   const endedRef = React.useRef(false);
   const lastFrameSeqRef = React.useRef(-1);
@@ -167,10 +167,9 @@ export function SessionObserverPage() {
     if (decodingRef.current) return;
     decodingRef.current = true;
     try {
-      while (pendingRef.current) {
-        const next = pendingRef.current;
-        pendingRef.current = null;
-        await applyFrame(next);
+      while (pendingFramesRef.current.length > 0) {
+        const next = pendingFramesRef.current.shift();
+        if (next) await applyFrame(next);
       }
     } finally {
       decodingRef.current = false;
@@ -211,18 +210,12 @@ export function SessionObserverPage() {
       }
       if (event.data instanceof ArrayBuffer) {
         const payload = new Uint8Array(event.data);
-        const decoded = decodeAgentFrame(payload);
-        if (decoded?.header.partial) {
-          if (awaitFullFrameRef.current || pendingRef.current) {
-            awaitFullFrameRef.current = true;
-            return;
-          }
-          pendingRef.current = payload;
-          void drainFrames().catch(() => undefined);
-          return;
+        const queue = pendingFramesRef.current;
+        queue.push(payload);
+        if (queue.length > 64) {
+          queue.splice(0, queue.length - 64);
+          awaitFullFrameRef.current = true;
         }
-        pendingRef.current = payload;
-        awaitFullFrameRef.current = false;
         void drainFrames().catch(() => undefined);
       }
     },

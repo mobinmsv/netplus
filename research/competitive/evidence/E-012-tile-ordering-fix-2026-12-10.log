@@ -1,0 +1,29 @@
+NetPlus tile stale-partial fix - 2026-12-10
+
+Symptom: after a full screen change, only a region of the session canvas
+updated; other regions stayed stale.
+
+Root cause (browser ordering):
+- SessionPage and SessionObserverPage kept a single `pendingRef` for a full
+  frame plus a separate partial list.
+- `drainFrames` cleared the partial list whenever it applied a full frame,
+  including partials that arrived AFTER that full. Those newer deltas were
+  lost; the next partial had a `seq` gap, the present path set awaitFull, and
+  the browser ignored partials until the next 2 s full. Repeating this made the
+  canvas look partially updated.
+- The fix is one ordered, bounded queue for all binary frames (screen,
+  partial, audio, H.264). A full frame resets the canvas when it is reached in
+  order; later partials apply normally. A 64-frame overflow drops the oldest
+  frames and sets awaitFull, which the next full clears.
+
+Verification:
+- Web typecheck/build green. Session 2963c695 with the real recording app:
+  DXGI tile atlas active (12 tiles, atlas 512x384); screenshot inspected: the
+  fixture, OpenCode background and taskbar are correct with no missing tile
+  regions. FPS was 1 under the active 2-core host (10 was observed in an
+  earlier less-loaded run); no clean benchmark is claimed.
+- Frame tile roundtrip test passes; previous full suite 829 passed + 3 skipped;
+  the full suite after this browser queue fix is not yet run.
+
+Status: ordering bug FIXED and lab-verified; FPS remains host/CPU bound; tile
+path remains opt-in; WGC remains default/fallback.

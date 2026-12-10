@@ -144,3 +144,13 @@ still an audit stream, not 30 fps. Evidence:
 WGC remains the product default and the automatic fallback; the tile path is
 opt-in (`NETPLUS_DXGI_PARTIAL=1`). No clean 3-run cross-path benchmark or
 default change yet.
+
+### Partial ordering fix (2026-12-10)
+
+The owner and observer browsers now use one ordered, bounded queue for all
+binary frames. Earlier, applying a full frame cleared partials that had arrived
+after it; those deltas were lost, the next partial had a sequence gap, and the
+canvas waited for the next full, which looked like only part of the screen
+updating. A 64-frame overflow drops the oldest frames and waits for a full;
+the full resets the canvas in order and subsequent partials apply normally.
+Evidence: `E-012-tile-ordering-fix-2026-12-10.log`.
