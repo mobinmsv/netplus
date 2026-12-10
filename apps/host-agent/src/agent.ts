@@ -728,6 +728,15 @@ export class HostAgent {
         break;
       }
       case "session.window": {
+        if (message.action === "state") {
+          // A reconnecting client has no memory of the last state event; resend
+          // the current native state instead of assuming `normal`.
+          const session = this.sessions.get(message.sessionId);
+          if (session && !session.stopped && session.target.kind === "window") {
+            this.sendWindowState(session, getWindowState(session.target.hwnd), true);
+          }
+          return;
+        }
         if (message.action === "resize") {
           const session = this.sessions.get(message.sessionId);
           if (!session) {
@@ -1700,8 +1709,9 @@ export class HostAgent {
   }
 
   /** Sends a state transition once; unchanged polls are suppressed. */
-  private sendWindowState(session: RunningSession, state: RemoteWindowState): void {
-    if (session.stopped || session.lastWindowState === state) return;
+  private sendWindowState(session: RunningSession, state: RemoteWindowState, force = false): void {
+    if (session.stopped) return;
+    if (!force && session.lastWindowState === state) return;
     session.lastWindowState = state;
     this.send({ type: "session.windowState", sessionId: session.id, state });
   }

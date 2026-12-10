@@ -1,6 +1,7 @@
 /** WebSocket protocol shared by the control plane, browser client and host agent. */
 
 import type { IsolationHealth } from "./isolation.js";
+import type { HostCapability, HostDiscoveryReport } from "./discovery.js";
 
 /** Maximum number of files accepted in one clipboard file-list operation. */
 export const CLIPBOARD_FILES_MAX = 20;
@@ -76,11 +77,12 @@ export type ServerToAgent =
     }
   | { type: "terminate"; sessionId: string; reason: string }
   | { type: "inventory.request"; requestId: string }
+  | { type: "host.discovery.request"; requestId: string; includeUsers: boolean }
   | { type: "session.input"; sessionId: string; event: InputEvent }
   | { type: "session.quality"; sessionId: string; quality: QualitySettings }
   | { type: "session.keyframe"; sessionId: string }
   | { type: "session.window"; sessionId: string; action: "resize"; width: number; height: number }
-  | { type: "session.window"; sessionId: string; action: "minimize" | "maximize" | "restore" | "close" }
+  | { type: "session.window"; sessionId: string; action: "minimize" | "maximize" | "restore" | "close" | "state" }
   | {
       type: "session.file";
       sessionId: string;
@@ -253,9 +255,13 @@ export type AgentToServer =
       /** Physical displays available to desktop sessions. Empty on headless hosts. */
       monitors?: MonitorInfo[];
       isolation?: IsolationHealth;
+      /** Cached discovery/capability summary; refreshed live on demand. */
+      hostCapability?: HostCapability;
     }
   | { type: "pong"; ts: number }
   | { type: "inventory.result"; requestId: string; apps: { name: string; executablePath: string; version: string; publisher: string }[]; scannedAt: string }
+  | { type: "host.discovery.result"; requestId: string; ok: true; report: HostDiscoveryReport }
+  | { type: "host.discovery.result"; requestId: string; ok: false; error: string }
   | { type: "session.status"; sessionId: string; status: "launching" | "running" | "disconnected" | "ended" | "failed"; reason?: string; pid?: number; windowTitle?: string }
   | { type: "session.metrics"; sessionId: string; fps: number; encodeMs: number; width: number; height: number; bytesPerSecond: number; captureSource?: CaptureSource; codec?: "jpeg" | "webp" | "h264"; quality?: QualitySettings; auto?: boolean }
   | { type: "session.cursor"; sessionId: string; visible: boolean; x: number; y: number; shape: CursorShape }
@@ -363,7 +369,7 @@ export type ClientToServer =
   | { type: "display.set"; monitorId: number }
   | { type: "resize"; width: number; height: number }
   /** Coarse native window control for the one application window a window session owns. */
-  | { type: "window"; action: "minimize" | "maximize" | "restore" | "close" }
+  | { type: "window"; action: "minimize" | "maximize" | "restore" | "close" | "state" }
   /** Owner-only: stop every read-only observer on this session immediately. */
   | { type: "shadow.stop" }
   /** Owner-only: approve or deny one pending observer before frames are attached. */

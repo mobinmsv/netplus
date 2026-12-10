@@ -1388,6 +1388,7 @@ export function RemoteAppDesktop({
               <button
                 type="button"
                 data-window-control
+                data-testid="window-maximize"
                 className="remoteapp-titlebar-button"
                 aria-label={mode === "maximized" ? copy.restore : copy.maximize}
                 onClick={maximizeWindow}
@@ -1414,11 +1415,16 @@ export function RemoteAppDesktop({
           )}
           {nativeWindowControls && (
             <div className="sr-only" role="group" aria-label={copy.titlebar} tabIndex={0}>
-              <button type="button" onClick={() => (onWindowAction ? onWindowAction("minimize") : minimizeWindow())}>
+              <button
+                type="button"
+                data-testid="window-minimize-native"
+                onClick={() => (onWindowAction ? onWindowAction("minimize") : minimizeWindow())}
+              >
                 {copy.minimize}
               </button>
               <button
                 type="button"
+                data-testid="window-maximize-native"
                 onClick={() => (onWindowAction ? onWindowAction(remoteWindowState === "maximized" ? "restore" : "maximize") : maximizeWindow())}
               >
                 {remoteWindowState === "maximized" ? copy.restore : copy.maximize}
@@ -1538,7 +1544,7 @@ export function RemoteAppDesktop({
             <span className="max-w-24 truncate">{statusLabel}</span>
           </span>
 
-          <button type="button" className="remoteapp-tray-button" onClick={onOpenClipboard} aria-label={copy.clipboard} title={copy.clipboard}>
+          <button type="button" className="remoteapp-tray-button" data-testid="session-clipboard" onClick={onOpenClipboard} aria-label={copy.clipboard} title={copy.clipboard}>
             <Clipboard className="size-4" aria-hidden="true" />
           </button>
           <button type="button" className="remoteapp-tray-button" onClick={() => setExplorerOpen(true)} aria-label={copy.files} title={copy.files}>

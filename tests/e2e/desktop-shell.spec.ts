@@ -36,6 +36,11 @@ function frameBuffer(width: number, height: number): Buffer {
 interface MockInput {
   kind?: string;
   action?: string;
+  code?: string;
+  key?: string;
+  text?: string;
+  button?: number;
+  modifiers?: { ctrl?: boolean; alt?: boolean; shift?: boolean; meta?: boolean };
   x?: number;
   y?: number;
 }
@@ -105,6 +110,18 @@ async function mockSession(
       body: JSON.stringify({
         applications: [{ id: "app1", name: "Demo App", category: "E2E", icon: "", kind: "application" }],
         categories: [],
+      }),
+    }),
+  );
+  await context.route("**/api/v1/portal/sessions/demo/display", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        monitorId: 0,
+        monitors: [
+          { id: 0, name: "Primary", x: 0, y: 0, width: 1600, height: 900, primary: true, scaleFactor: 1 },
+        ],
       }),
     }),
   );
@@ -199,6 +216,15 @@ async function waitForCanvasFrame(page: Page, expected: { width: number; height:
       { timeout: 10_000 },
     )
     .toBe(true);
+}
+
+/** Desktop sessions negotiate their own frame size, so any painted frame wins. */
+async function waitForAnyCanvas(page: Page): Promise<void> {
+  await expect
+    .poll(async () => page.locator("canvas").evaluate((canvas) => (canvas as HTMLCanvasElement).width), {
+      timeout: 10_000,
+    })
+    .toBeGreaterThan(0);
 }
 
 /**
@@ -622,4 +648,68 @@ test("end session exits the session view immediately even when the DELETE reques
     .toBe("/");
   expect(Date.now() - started).toBeLessThan(3_000);
   releaseDelete?.();
+});
+
+test("desktop toolbar sends real Win and Alt+Tab key sequences", async ({ page }) => {
+  const captured = await mockSession(page, { initial: { width: 1280, height: 720 }, echoResize: true });
+  await page.goto("/session/demo?title=Windows&kind=desktop&app=app1");
+  await waitForAnyCanvas(page);
+
+  await page.getByTestId("session-win-key").click();
+  await page.getByTestId("session-alt-tab").click();
+
+  const keys = captured.inputs.filter((input) => input.kind === "key");
+  expect(keys.some((key) => key.code === "MetaLeft" && key.action === "down")).toBe(true);
+  expect(keys.some((key) => key.code === "MetaLeft" && key.action === "up")).toBe(true);
+  expect(keys.some((key) => key.code === "AltLeft" && key.action === "down")).toBe(true);
+  expect(keys.some((key) => key.code === "Tab" && key.action === "down" && key.modifiers?.alt === true)).toBe(true);
+  expect(keys.some((key) => key.code === "Tab" && key.action === "up")).toBe(true);
+  expect(keys.some((key) => key.code === "AltLeft" && key.action === "up")).toBe(true);
+});
+
+test("browser keys outside the remote canvas are never forwarded to Windows", async ({ page }) => {
+  const captured = await mockSession(page, { initial: { width: 1280, height: 720 }, echoResize: true });
+  await page.goto("/session/demo?title=Leak%20Guard&kind=desktop&app=app1");
+  await waitForAnyCanvas(page);
+
+  const keyCount = () => captured.inputs.filter((input) => input.kind === "key").length;
+  const before = keyCount();
+  // Typing while a browser control owns focus must not reach the host.
+  await page.getByTestId("session-win-key").focus();
+  await page.keyboard.type("leak?");
+  expect(keyCount()).toBe(before);
+
+  // The remote canvas forwards keys while it owns focus.
+  await page.getByTestId("remote-canvas").focus();
+  await page.keyboard.press("a");
+  expect(captured.inputs.some((input) => input.kind === "key" && input.code === "KeyA" && input.action === "down")).toBe(
+    true,
+  );
+
+  // Escape releases the keyboard so the surrounding page controls work again.
+  const afterTyping = keyCount();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("b");
+  expect(keyCount()).toBe(afterTyping);
+});
+
+test("desktop pointer drag forwards a real mouse down/move/up sequence", async ({ page }) => {
+  const captured = await mockSession(page, { initial: { width: 1280, height: 720 }, echoResize: true });
+  await page.goto("/session/demo?title=Drag&kind=desktop&app=app1");
+  await waitForAnyCanvas(page);
+
+  const canvas = page.locator("canvas");
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error("canvas missing");
+  const startX = box.x + box.width * 0.35;
+  const startY = box.y + box.height * 0.35;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX + 120, startY + 70, { steps: 8 });
+  await page.mouse.up();
+
+  const mouse = captured.inputs.filter((input) => input.kind === "mouse");
+  expect(mouse.some((input) => input.action === "down" && input.button === 0)).toBe(true);
+  expect(mouse.some((input) => input.action === "up" && input.button === 0)).toBe(true);
+  expect(mouse.filter((input) => input.action === "move").length).toBeGreaterThan(2);
 });

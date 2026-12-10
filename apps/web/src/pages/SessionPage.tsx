@@ -1811,6 +1811,7 @@ export function SessionPage() {
         />
         <canvas
           ref={canvasRef}
+          data-testid="remote-canvas"
           className={`remote-canvas h-full w-full focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand${
             status === "connected" && remoteWindowState !== "minimized" ? " remote-canvas--connected" : ""
           }${webrtcActive ? " opacity-0" : ""}`}
@@ -1993,6 +1994,7 @@ export function SessionPage() {
                   send({ type: "input", event: { kind: "key", action: "up", code: "MetaLeft", key: "Meta", modifiers } });
                   requestAnimationFrame(() => canvasRef.current?.focus());
                 }}
+                data-testid="session-win-key"
                 aria-label="کلید ویندوز روی نشست"
                 title="کلید ویندوز (Start) روی نشست"
               >
@@ -2009,6 +2011,7 @@ export function SessionPage() {
                   send({ type: "input", event: { kind: "key", action: "up", code: "AltLeft", key: "Alt", modifiers: base } });
                   requestAnimationFrame(() => canvasRef.current?.focus());
                 }}
+                data-testid="session-alt-tab"
                 aria-label="تعویض پنجره (Alt+Tab) روی نشست"
                 title="تعویض پنجره روی نشست (Alt+Tab)"
               >
@@ -2297,10 +2300,10 @@ export function SessionPage() {
         className="max-w-2xl"
         footer={
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="outline" onClick={readClipboard}>
+            <Button variant="outline" data-testid="clipboard-send" onClick={readClipboard}>
               <Clipboard /> ارسال متن از این دستگاه
             </Button>
-            <Button variant="outline" onClick={() => send({ type: "clipboard.read" })}>
+            <Button variant="outline" data-testid="clipboard-receive" onClick={() => send({ type: "clipboard.read" })}>
               دریافت متن از نشست
             </Button>
             <Button variant="outline" onClick={readClipboardFiles} disabled={clipboardFilesLoading}>
@@ -2329,7 +2332,7 @@ export function SessionPage() {
             <h3 id="clipboard-text-title" className="text-xs font-semibold text-muted-foreground">
               متن کلیپ‌بورد
             </h3>
-            <pre dir="auto" className="max-h-40 overflow-auto whitespace-pre-wrap rounded-control border-line border-border bg-background p-3 text-xs">
+            <pre data-testid="clipboard-text" dir="auto" className="max-h-40 overflow-auto whitespace-pre-wrap rounded-control border-line border-border bg-background p-3 text-xs">
               {clipboardText || "متنی از نشست دریافت نشده است."}
             </pre>
           </section>

@@ -9,10 +9,10 @@ NOT_APPLICABLE, REJECTED.
 |---|---|---|
 | Real Windows desktop stream (console) | INTEGRATION_VERIFIED | WGC monitor, taskbar/Start/real windows; E-014 |
 | Real keyboard/mouse input | INTEGRATION_VERIFIED | typing, Alt+Tab, Win+Down minimize, keyboard window move; E-014 |
-| Window move/minimize/maximize | TESTED_LOCALLY (partial) | keyboard move and Win+Down minimize verified; maximize/pointer drag need a retest |
-| Taskbar / Start menu | INTEGRATION_VERIFIED | real Windows UI; the Win button opens Search/Start |
+| Window move/minimize/maximize | TESTED_LOCALLY | published-app max/restore/minimize verified against real Win32 flags (E-020); pointer drag moved a real desktop window under concurrent host use; desktop min/max contended |
+| Taskbar / Start menu | TESTED_LOCALLY (partial) | real taskbar/Search used to open Explorer and apps (E-020); the Start menu did not open from an injected Win tap or taskbar Start click during the run — BLOCKED_HOST, retest on a quiet host |
 | Multiple real applications | INTEGRATION_VERIFIED | OpenCode, Chrome, Notepad via Alt+Tab |
-| Reconnect keeps desktop/apps | INTEGRATION_VERIFIED | same session + window rect preserved |
+| Reconnect keeps desktop/apps | TESTED_LOCALLY (app) / NOT VERIFIED (desktop) | published-app native window state survived a reload and was re-requested (E-020); the full-desktop reconnect step was not reached under concurrent use |
 | Full desktop fullscreen / resolution | TESTED_LOCALLY | existing client controls; no new run |
 | Published application mode | INTEGRATION_VERIFIED | existing window sessions |
 | Private desktop window host | TESTED_LOCALLY | real windows on the desktop (E-014) |
@@ -26,7 +26,12 @@ NOT_APPLICABLE, REJECTED.
 | Worker clipboard availability | TESTED_LOCALLY | format/sequence only, contents never read |
 | Worker capture (WGC helper) | TESTED_LOCALLY | real WGC frame 400x225/6,437 bytes from the worker session; base64 over IPC |
 | Worker input/window operations | TESTED_LOCALLY | keyboard, mouse, focus, min/max/restore, move/resize, Alt+Tab; session-guarded |
-| Browser/control-plane frame streaming | NOT_STARTED | worker capture exists; API/portal routing not attached |
+| Browser/control-plane frame streaming | NOT_STARTED | worker capture exists; API/portal routing not attached (the existing agent desktop stream is separate) |
+| Browser keyboard leak guard | TESTED_LOCALLY | keys outside the remote canvas are not forwarded; Escape releases (mocked desktop-shell) |
+| Win / Alt+Tab toolbar mapping | TESTED_LOCALLY | exact forwarded sequences asserted; real Alt+Tab changed the foreground |
+| Published-app window state sync + reconnect | TESTED_LOCALLY | real Win32 maximize/restore/minimize mirrored; reload re-requests the real state (E-020) |
+| Real desktop interaction suite | TESTED_LOCALLY (partial) | render/Explorer/multiple windows/Alt+Tab PASS; Start BLOCKED_HOST; drag/desktop states contended; clipboard/desktop reconnect not reached (E-020) |
+| Real-host clipboard E2E | NOT_VERIFIED | client path exists and is policy-bound; the final run timed out before the step |
 | Browser input routing through the supervisor | NOT_STARTED | worker input ops exist; API/portal authorization/routing not attached |
 | Cross-session input/capture proof | BLOCKED_EXTERNAL | one interactive session on Windows 11 Pro; needs RDS/VM |
 | Worker security context | TESTED_LOCALLY | medium 8192, non-elevated, non-AppContainer, Administrators deny-only, no SeDebug (present/enabled false); winlogon terminate / SAM / HKLM\SECURITY denied (corrected probe, whoami cross-check) |

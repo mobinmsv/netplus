@@ -477,7 +477,7 @@ function ApplicationTile({
         {application.policy.printing && <Badge variant="outline">چاپ</Badge>}
         {application.policy.captureMode === "window" && <Badge variant="outline">پنجره‌ی برنامه</Badge>}
       </div>
-      <Button className="mt-4 w-full" onClick={onLaunch} disabled={launching} aria-busy={launching}>
+      <Button className="mt-4 w-full" data-testid="launch-application" onClick={onLaunch} disabled={launching} aria-busy={launching}>
         {launching ? <Loader2 className="animate-spin" aria-hidden="true" /> : application.kind === "desktop" ? <Laptop aria-hidden="true" /> : <ArrowUpLeft aria-hidden="true" />}
         {application.kind === "desktop" ? t("portal.connectDesktop") : t("portal.launch")}
       </Button>
@@ -520,7 +520,7 @@ function DesktopTile({
           <Button variant="ghost" size="icon" onClick={onFavorite} aria-pressed={application.favorite} aria-label={application.favorite ? t("portal.unfavorite") : t("portal.favorite")} className="shrink-0">
             <Star className={application.favorite ? "fill-warning text-warning" : "text-muted-foreground"} aria-hidden="true" />
           </Button>
-          <Button className="flex-1 sm:flex-none" onClick={onLaunch} disabled={launching} aria-busy={launching}>
+          <Button className="flex-1 sm:flex-none" data-testid="launch-desktop" onClick={onLaunch} disabled={launching} aria-busy={launching}>
             {launching ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Expand aria-hidden="true" />}
             {t("portal.openDesktop")}
           </Button>

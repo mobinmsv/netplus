@@ -1092,7 +1092,15 @@ export async function registerGateway(
               });
             } else if (message.type === "window") {
               const action = message.action;
-              if (action !== "minimize" && action !== "maximize" && action !== "restore" && action !== "close") return;
+              if (
+                action !== "minimize" &&
+                action !== "maximize" &&
+                action !== "restore" &&
+                action !== "close" &&
+                action !== "state"
+              ) {
+                return;
+              }
               windowControlBudget++;
               if (windowControlBudget > 5) return;
               hub.sendToAgent(session.host_id, {

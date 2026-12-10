@@ -91,4 +91,24 @@ describe("admin to user session messaging", () => {
     const denied = await user.post(`/api/v1/admin/sessions/${sessionId}/message`, { text: "hi" });
     expect(denied.status).toBe(403);
   });
+
+  it("forwards a window-state refresh request after a reconnect", async () => {
+    // A reloaded/reconnected client has no last state event; the owner asks the
+    // agent for the current native state. This must reach the host unchanged.
+    ownerSocket.send(JSON.stringify({ type: "window", action: "state" }));
+    const deadline = Date.now() + 5000;
+    for (;;) {
+      const received = agent.received.some(
+        (message) => message.type === "session.window" && message.sessionId === sessionId && message.action === "state",
+      );
+      if (received) break;
+      if (Date.now() > deadline) throw new Error("window state request was not forwarded");
+      await delay(25);
+    }
+    expect(
+      agent.received.some(
+        (message) => message.type === "session.window" && message.sessionId === sessionId && message.action === "state",
+      ),
+    ).toBe(true);
+  });
 });
