@@ -17,6 +17,8 @@ const WTS_CURRENT_SERVER_HANDLE = null;
 const WTS_INFO_CLASS = {
   WTSUserName: 5,
   WTSDomainName: 7,
+  WTSClientName: 10,
+  WTSIsRemoteSession: 29,
 } as const;
 const WTS_STATE_ACTIVE = 0;
 const WTS_STATE_DISCONNECTED = 4;
@@ -229,6 +231,8 @@ export interface WtsSessionInfo {
   active: boolean;
   username: string;
   domain: string;
+  clientName?: string | null;
+  remote?: boolean | null;
 }
 
 export interface SpawnWorkerInput {
@@ -299,6 +303,8 @@ export function enumerateWtsSessions(): WtsSessionInfo[] {
       const id = Number(row.SessionId);
       const username = sessionString(a, id, WTS_INFO_CLASS.WTSUserName);
       const domain = sessionString(a, id, WTS_INFO_CLASS.WTSDomainName);
+      const clientName = sessionString(a, id, WTS_INFO_CLASS.WTSClientName);
+      const remoteValue = sessionDword(a, id, WTS_INFO_CLASS.WTSIsRemoteSession);
       return {
         windowsSessionId: id,
         station: decodeWide(row.pWinStationName),
@@ -306,6 +312,8 @@ export function enumerateWtsSessions(): WtsSessionInfo[] {
         active: Number(row.State) === WTS_STATE_ACTIVE,
         username,
         domain,
+        clientName: clientName || null,
+        remote: remoteValue === null ? null : remoteValue !== 0,
       };
     });
   } finally {
@@ -321,6 +329,21 @@ function sessionString(a: NativeApi, sessionId: number, infoClass: number): stri
   }
   try {
     return decodeWide(buffer[0]);
+  } finally {
+    a.fn.WTSFreeMemory!(buffer[0]);
+  }
+}
+
+/** Reads a DWORD session property (e.g. WTSIsRemoteSession); null on failure. */
+function sessionDword(a: NativeApi, sessionId: number, infoClass: number): number | null {
+  const buffer = [null] as unknown[];
+  const bytes = [0] as number[];
+  if (!a.fn.WTSQuerySessionInformationW!(WTS_CURRENT_SERVER_HANDLE, sessionId, infoClass, buffer, bytes) || !buffer[0]) {
+    return null;
+  }
+  try {
+    if (Number(bytes[0] ?? 0) < 4) return null;
+    return Number(koffiModule().decode(buffer[0], "uint32"));
   } finally {
     a.fn.WTSFreeMemory!(buffer[0]);
   }

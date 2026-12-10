@@ -8,6 +8,7 @@ export * from "./network-settings.js";
 export * from "./host-folders.js";
 export * from "./protocol.js";
 export * from "./isolation.js";
+export * from "./discovery.js";
 export * from "./rdp.js";
 
 export const PRODUCT = {

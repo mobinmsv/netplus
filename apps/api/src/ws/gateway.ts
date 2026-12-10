@@ -339,8 +339,13 @@ export async function registerGateway(
                     // Store a bounded normalized copy for launch validation.
                     monitors: parseMonitorList(message.monitors),
                     reportedIsolation: message.isolation ?? null,
+                    ...(message.hostCapability ? { hostCapability: message.hostCapability } : {}),
                   }),
                 ]);
+                break;
+              }
+              case "host.discovery.result": {
+                hub.resolveDiscovery(host.id, message);
                 break;
               }
               case "inventory.result": {

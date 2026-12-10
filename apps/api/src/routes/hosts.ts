@@ -1,7 +1,7 @@
 import { createPublicKey, createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { HostEnrollSchema, HostUpdateSchema, PaginationSchema } from "@netplus/shared";
+import { HostDiscoveryReportSchema, HostEnrollSchema, HostUpdateSchema, PaginationSchema } from "@netplus/shared";
 import type { Db } from "../db/index.js";
 import type { RuntimeConfig } from "../config.js";
 import type { AgentHub } from "../services/agent-hub.js";
@@ -18,6 +18,20 @@ export async function registerHostRoutes(
   deps: { db: Db; config: RuntimeConfig; hub: AgentHub },
 ): Promise<void> {
   const { db, config, hub } = deps;
+
+  /** Persists only the capability summary (never the account list). */
+  const storeHostCapability = async (hostId: string, orgId: string, capability: unknown): Promise<void> => {
+    const row = await db.query<{ capabilities: unknown }>(
+      "SELECT capabilities FROM hosts WHERE id=$1 AND org_id=$2",
+      [hostId, orgId],
+    );
+    if (!row.rows[0]) return;
+    const current = (row.rows[0].capabilities ?? {}) as Record<string, unknown>;
+    await db.query("UPDATE hosts SET capabilities=$2 WHERE id=$1", [
+      hostId,
+      JSON.stringify({ ...current, hostCapability: capability }),
+    ]);
+  };
 
   app.post("/api/v1/hosts/enroll", {
     config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
@@ -232,6 +246,115 @@ export async function registerHostRoutes(
       detail: { appCount: result.apps.length },
     });
     return reply.send({ apps: result.apps, scannedAt: result.scannedAt });
+  });
+
+  app.get("/api/v1/admin/hosts/:id/capability", async (req, reply) => {
+    const auth = requirePermission(req, "hosts.read");
+    const params = req.params as { id: string };
+    const row = await db.query<{ capabilities: { hostCapability?: unknown } | null }>(
+      "SELECT capabilities FROM hosts WHERE id=$1 AND org_id=$2",
+      [params.id, auth.user.orgId],
+    );
+    if (!row.rows[0]) throw notFound("میزبان یافت نشد");
+    const capability = row.rows[0].capabilities?.hostCapability ?? null;
+    if (!capability) throw conflict("قابلیت میزبان هنوز گزارش نشده است", "HOST_CAPABILITY_NOT_REPORTED");
+    return reply.send({ capability });
+  });
+
+  app.post("/api/v1/admin/hosts/:id/capability/refresh", {
+    config: { rateLimit: { max: 6, timeWindow: "1 minute" } },
+  }, async (req, reply) => {
+    const auth = requirePermission(req, "hosts.discover");
+    assertCsrf(req);
+    const params = req.params as { id: string };
+    const host = await db.query("SELECT 1 FROM hosts WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
+    if (!host.rows[0]) throw notFound("میزبان یافت نشد");
+    if (!hub.isOnline(params.id)) throw conflict("میزبان آفلاین است", "HOST_OFFLINE");
+    let message;
+    try {
+      message = await hub.requestDiscovery(params.id, { includeUsers: false }, 25_000);
+    } catch (error) {
+      throw conflict((error as Error).message, "DISCOVERY_FAILED");
+    }
+    if (!message.ok) throw conflict(message.error, "DISCOVERY_FAILED");
+    let report;
+    try {
+      report = HostDiscoveryReportSchema.parse(message.report);
+    } catch {
+      throw conflict("گزارش کشف میزبان نامعتبر است", "DISCOVERY_INVALID");
+    }
+    await storeHostCapability(params.id, auth.user.orgId, report.capability);
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "admin",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "host.capability_refreshed",
+      objectType: "host",
+      objectId: params.id,
+      ip: clientIp(req),
+      detail: {
+        productType: report.capability.os.productType,
+        independentSessionSupport: report.capability.independentSessionSupport,
+        concurrentSessionCapacity: report.capability.concurrentSessionCapacity,
+        warningCount: report.capability.warnings.length,
+      },
+    });
+    return reply.send({ capability: report.capability });
+  });
+
+  app.post("/api/v1/admin/hosts/:id/users/discover", {
+    config: { rateLimit: { max: 6, timeWindow: "1 minute" } },
+  }, async (req, reply) => {
+    const auth = requirePermission(req, "hosts.discover");
+    assertCsrf(req);
+    const params = req.params as { id: string };
+    const host = await db.query("SELECT 1 FROM hosts WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
+    if (!host.rows[0]) throw notFound("میزبان یافت نشد");
+    if (!hub.isOnline(params.id)) throw conflict("میزبان آفلاین است", "HOST_OFFLINE");
+    let message;
+    try {
+      message = await hub.requestDiscovery(params.id, { includeUsers: true }, 30_000);
+    } catch (error) {
+      throw conflict((error as Error).message, "DISCOVERY_FAILED");
+    }
+    if (!message.ok) throw conflict(message.error, "DISCOVERY_FAILED");
+    let report;
+    try {
+      report = HostDiscoveryReportSchema.parse(message.report);
+    } catch {
+      throw conflict("گزارش کشف میزبان نامعتبر است", "DISCOVERY_INVALID");
+    }
+    await storeHostCapability(params.id, auth.user.orgId, report.capability);
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "admin",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "host.users_discovered",
+      objectType: "host",
+      objectId: params.id,
+      ip: clientIp(req),
+      // Counts/flags only; the account list is not an audit payload.
+      detail: {
+        userCount: report.users.length,
+        sessionCount: report.sessions.length,
+        localUsers: report.capability.localUsers,
+        domainUsers: report.capability.domainUsers,
+        accountDiscovery: report.capability.accountDiscovery,
+        usersTruncated: report.usersTruncated,
+        sessionsTruncated: report.sessionsTruncated,
+      },
+    });
+    return reply.send({
+      capability: report.capability,
+      users: report.users,
+      sessions: report.sessions,
+      usersTruncated: report.usersTruncated,
+      sessionsTruncated: report.sessionsTruncated,
+    });
   });
 
   app.post("/api/v1/admin/hosts/:id/ping", async (req, reply) => {

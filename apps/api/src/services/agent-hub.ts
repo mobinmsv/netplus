@@ -17,6 +17,13 @@ interface InventoryWaiter {
   hostId: string;
 }
 
+interface DiscoveryWaiter {
+  resolve: (message: Extract<AgentToServer, { type: "host.discovery.result" }>) => void;
+  reject: (error: Error) => void;
+  timer: NodeJS.Timeout;
+  hostId: string;
+}
+
 /**
  * In-memory live connection registry. The database is the durable source of
  * truth; this hub only routes messages for currently connected agents and
@@ -29,6 +36,7 @@ export class AgentHub {
   private readonly sessionClients = new Map<string, Set<WebSocket>>();
   private readonly sessionHosts = new Map<string, string>();
   private readonly inventoryWaiters = new Map<string, InventoryWaiter>();
+  private readonly discoveryWaiters = new Map<string, DiscoveryWaiter>();
   /** Frame delivery counters per session, consumed by the adaptive ladder. */
   private readonly deliveryStats = new Map<string, { sent: number; dropped: number }>();
   private readonly nonceCache = new Map<string, number>();
@@ -215,6 +223,44 @@ export class AgentHub {
     if (!waiter || waiter.hostId !== hostId) return;
     clearTimeout(waiter.timer);
     this.inventoryWaiters.delete(message.requestId);
+    waiter.resolve(message);
+  }
+
+  /**
+   * Live user/session/capability discovery. The agent collects read-only facts
+   * and the server awaits a correlated result; a timeout never leaves a waiter.
+   */
+  requestDiscovery(
+    hostId: string,
+    options: { includeUsers: boolean },
+    timeoutMs = 30_000,
+  ): Promise<Extract<AgentToServer, { type: "host.discovery.result" }>> {
+    if (!this.isOnline(hostId)) return Promise.reject(new Error("Host is offline"));
+    const requestId = randomUUID();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.discoveryWaiters.delete(requestId);
+        reject(new Error("Host discovery timed out"));
+      }, timeoutMs);
+      this.discoveryWaiters.set(requestId, { resolve, reject, timer, hostId });
+      const sent = this.sendToAgent(hostId, {
+        type: "host.discovery.request",
+        requestId,
+        includeUsers: options.includeUsers,
+      });
+      if (!sent) {
+        clearTimeout(timer);
+        this.discoveryWaiters.delete(requestId);
+        reject(new Error("Host is offline"));
+      }
+    });
+  }
+
+  resolveDiscovery(hostId: string, message: Extract<AgentToServer, { type: "host.discovery.result" }>): void {
+    const waiter = this.discoveryWaiters.get(message.requestId);
+    if (!waiter || waiter.hostId !== hostId) return;
+    clearTimeout(waiter.timer);
+    this.discoveryWaiters.delete(message.requestId);
     waiter.resolve(message);
   }
 

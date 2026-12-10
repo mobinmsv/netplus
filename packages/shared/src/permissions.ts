@@ -15,6 +15,7 @@ export const PERMISSIONS = [
   "sessions.manage",
   "hosts.read",
   "hosts.enroll",
+  "hosts.discover",
   "files.read",
   "files.manage",
   "audit.read",
@@ -52,6 +53,8 @@ export const SYSTEM_ROLES = {
       "users.read",
       "applications.read",
       "reports.read",
+      "hosts.read",
+      "hosts.discover",
     ],
   },
   helpdesk: {

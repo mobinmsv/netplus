@@ -124,6 +124,11 @@ export const ServerToAgentSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("terminate"), sessionId: identifier, reason: z.string().max(300) }),
   z.object({ type: z.literal("inventory.request"), requestId: z.string().min(1).max(256) }),
+  z.object({
+    type: z.literal("host.discovery.request"),
+    requestId: z.string().min(1).max(64),
+    includeUsers: z.boolean(),
+  }),
   z.object({ type: z.literal("session.input"), sessionId: identifier, event: InputEventSchema }),
   z.object({ type: z.literal("session.quality"), sessionId: identifier, quality: QualitySettingsSchema }),
   z.object({ type: z.literal("session.keyframe"), sessionId: identifier }),

@@ -584,3 +584,11 @@ Tests: **174 passed + 1 skipped, 29 files**; Playwright portal/accessibility/Ele
 8. **Lab runtime** — start `NP-LAB-BASE` after freeing ≥2.5 GB RAM, install Windows Server 2022 Desktop Experience, snapshot `clean-os`, then run TSplus reference workflows and RDP/performance comparisons.
 9. **Supply chain** — maintained CVE scanning in CI, SBOM refresh on dependency change, independent penetration test.
 10. **Release** — only after gates 1–9 pass; currently ALPHA/INTERNAL, not stable.
+
+## MULTI-USER 01 follow-up
+
+- Domain/AD discovery is IMPLEMENTED_UNVERIFIED: test on a real domain host.
+- Add a native NetAPI/LSA helper if exact USER_INFO_2/logon-session data is
+  required (documented koffi failure).
+- Multi-user capability remains BLOCKED_EXTERNAL: Windows Server RDS + CALs
+  (or VM-per-user), two active sessions, cross-session denial, licensed load.

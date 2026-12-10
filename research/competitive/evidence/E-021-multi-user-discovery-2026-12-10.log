@@ -1,0 +1,82 @@
+NetPlus Windows user discovery / host capability - 2026-12-10
+
+Host: Windows 11 Pro 22000 (build 22000.2538), WORKGROUP, one active console
+session, non-elevated. Read-only discovery; no credential material read.
+
+Real Windows test
+-----------------
+  NETPLUS_WINDOWS_DISCOVERY=1 pnpm exec vitest run \
+    --config vitest.windows.config.ts tests/windows/windows-discovery.test.ts
+
+  1 passed (2.1 s)
+  EVIDENCE_WINDOWS_DISCOVERY {"productType":"client","build":"22000",
+   "users":8,"sessions":3,"active":1,"disconnected":0,"localUsers":true,
+   "domainUsers":false,"independentSessionSupport":"no","capacity":1,
+   "warnings":["CLIENT_OS_SINGLE_INTERACTIVE_SESSION"]}
+
+Live API (real API + real agent)
+--------------------------------
+  GET  /api/v1/admin/hosts/<DEMO-HOST>/capability          -> 409
+       HOST_CAPABILITY_NOT_REPORTED (before the first report)
+  POST /api/v1/admin/hosts/<DEMO-HOST>/capability/refresh  -> 200
+       productType=client, independentSessionSupport=no,
+       concurrentSessionCapacity=1
+  GET  /api/v1/admin/hosts/<DEMO-HOST>/capability          -> 200 (cached)
+  POST /api/v1/admin/hosts/<DEMO-HOST>/users/discover      -> 200
+       users=8 sessions=3 usersTruncated=false sessionsTruncated=false
+
+  Users (examples):
+   S-1-5-21-...-500  Administrator       local  disabled  remote=no
+                     ACCOUNT_DISABLED
+   S-1-5-21-...-1001 khattesabz          local  enabled   remote=unknown
+                     HOST_SINGLE_SESSION
+   S-1-5-21-...-501  Guest               local  disabled  guest=true
+                     remote=no GUEST_ACCOUNT
+  Sessions: console active (current), rdp-tcp listener, services session 0
+  (excluded from the disconnected user-session count).
+
+Automated tests
+---------------
+  tests/unit/windows-discovery.test.ts        16 passed
+  tests/integration/host-discovery.test.ts     4 passed
+   - helpdesk has no hosts.read/hosts.discover (403)
+   - capability not reported -> 409; refresh -> 200; cached GET -> 200
+   - users/discover -> users+sessions; audit detail has counts, not names
+   - malformed agent report -> 409 DISCOVERY_INVALID
+   - offline host -> 409 HOST_OFFLINE
+  tests/windows/windows-discovery.test.ts      1 passed (real host)
+
+API and security
+----------------
+- New permission hosts.discover for super_admin/administrator/security_admin;
+  helpdesk/user/auditor do not get it.
+- Live endpoints are POST + CSRF, rate-limited 6/min, org-scoped by host id,
+  and audited (counts only: userCount, sessionCount, capability booleans).
+- The agent message is allow-listed (control-validation) and the report is
+  validated with the shared Zod schema; malformed reports are rejected.
+- No password/hash/token/credential field exists in the schema; the collector
+  uses CIM metadata, WTS and registry only.
+
+API choice evidence
+-------------------
+- NetAPI via koffi returned USER_INFO_1-shaped data for level 2 and
+  entriesread=0 while the buffer contained 7 accounts; a C# P/Invoke also saw
+  entriesread=0. LSA logon-session -> WTS session mapping was not proven.
+  The shipped path is CIM (Win32_UserAccount, Win32_LogonSession,
+  Win32_LoggedOnUser, Win32_ComputerSystem), WTS and registry. Documented as a
+  limitation, not hidden.
+
+Capability verdict on this host
+-------------------------------
+- productType client, RDS Session Host not installed, one active console
+  session -> independentSessionSupport=no, capacity=1.
+- Domain WORKGROUP -> domainUsers=false (measured, not a failure).
+- HypervisorPresent=true on a physical HP laptop does not make it multi-user.
+- Application publishing/full desktop support = true on the shared console.
+- Multi-user/RDS/domain acceptance remains BLOCKED_EXTERNAL.
+
+Docs
+----
+- docs/competitive/parity/desktop/MULTI_USER_DISCOVERY.md
+- docs/competitive/parity/desktop/WINDOWS_HOST_CAPABILITIES.md
+- docs/competitive/parity/desktop/MULTI_USER_LIMITATIONS.md

@@ -75,6 +75,10 @@ export class FakeAgent {
   readonly displayRequests: FakeDisplayRequest[] = [];
   /** Every control message the control plane sent, for leak/negative assertions. */
   readonly received: ServerToAgent[] = [];
+  /** Optional live discovery response used by the host-discovery API tests. */
+  discoveryHandler:
+    | ((message: Extract<ServerToAgent, { type: "host.discovery.request" }>) => Extract<AgentToServer, { type: "host.discovery.result" }>)
+    | null = null;
   private readonly downloadFiles = new Map<string, Buffer>();
   private readonly launchWaiters: ((launch: FakeLaunch) => void)[] = [];
   private readonly fileWaiters: ((request: FakeFileRequest) => void)[] = [];
@@ -173,6 +177,11 @@ export class FakeAgent {
       this.socket.send(JSON.stringify({ type: "session.status", sessionId: message.sessionId, status: "ended", reason: message.reason }));
     } else if (message.type === "ping") {
       this.socket.send(JSON.stringify({ type: "pong", ts: message.ts }));
+    } else if (message.type === "host.discovery.request") {
+      const result = this.discoveryHandler
+        ? this.discoveryHandler(message)
+        : ({ type: "host.discovery.result", requestId: message.requestId, ok: false, error: "FAKE_DISCOVERY_UNCONFIGURED" } as const);
+      this.socket.send(JSON.stringify(result));
     } else if (message.type === "inventory.request") {
       this.socket.send(
         JSON.stringify({

@@ -442,3 +442,18 @@ Do not treat the installer/authorization matrix as production-ready.
 - Windows suites: 17 passed (2 security acceptance incl. capability denial).
 - A-06 reparse-point state dir and independent cross-process ACL read remain
   open service residuals (S-03/S-07).
+
+## 2026-12-10 - Windows user discovery / host capability (MULTI-USER 01)
+
+- Read-only collector: CIM Win32_UserAccount/LogonSession/LoggedOnUser +
+  Win32_ComputerSystem, WTS session table, registry OS/RDS/BIOS facts.
+- Real host: 8 local accounts (SID/disabled/guest), 3 sessions (1 active,
+  listener, services), WORKGROUP, client OS -> no/1, no domain users.
+- API: GET capability (cached), POST capability/refresh, POST users/discover;
+  new hosts.discover permission; org scoped; CSRF; 6/min; audit counts only;
+  agent result schema-validated; malformed/offline paths tested.
+- Tests: 16 unit + 4 integration + 1 real Windows.
+- NetAPI/LSA evaluated but not shipped (koffi USER_INFO_1/entriesread=0;
+  LSA->WTS mapping unproven); documented. Domain/RDS/multi-user BLOCKED.
+- Docs: MULTI_USER_DISCOVERY.md, WINDOWS_HOST_CAPABILITIES.md,
+  MULTI_USER_LIMITATIONS.md; E-021.

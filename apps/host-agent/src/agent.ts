@@ -9,6 +9,7 @@ import {
   validateTransferFilename,
   type AgentLaunchApp,
   type AgentToServer,
+  type HostCapability,
   type InputEvent,
   type QualitySettings,
   type RemoteWindowState,
@@ -76,6 +77,7 @@ import {
   writeClipboardFileList,
 } from "./win32.js";
 import { scanInstalledApplications } from "./inventory.js";
+import { collectWindowsDiscovery } from "./windows-discovery.js";
 import { JtiStore } from "./jti-store.js";
 import { clampQuality, parseServerToAgent } from "./control-validation.js";
 import { H264Encoder, availableH264Encoders, findFfmpeg, normalizeH264Encoder, type H264EncoderName } from "./h264.js";
@@ -246,6 +248,8 @@ export class HostAgent {
   private readonly approvedExecutables: IsolationPolicyFile | null;
   private readonly isolationRoot: string | null;
   private readonly fileTransferRoot: string | null;
+  /** Last capability report; sent on reconnect so the broker has a summary. */
+  private lastHostCapability: HostCapability | null = null;
 
   constructor(
     private readonly config: AgentConfig,
@@ -310,6 +314,7 @@ export class HostAgent {
         ],
         monitors,
         ...(this.isolationHealth ? { isolation: this.isolationHealth } : {}),
+        ...(this.lastHostCapability ? { hostCapability: this.lastHostCapability } : {}),
       });
       // Processes may have survived a control-plane outage. Tell the server
       // about every session that is still running instead of pretending it
@@ -686,6 +691,23 @@ export class HostAgent {
           this.noteRejectedMessage("inventory_handler_error");
         });
         break;
+      case "host.discovery.request": {
+        const requestId = String(message.requestId ?? "");
+        if (!requestId || requestId.length > 64) break;
+        try {
+          const report = collectWindowsDiscovery({ includeUsers: message.includeUsers === true });
+          this.lastHostCapability = report.capability;
+          this.send({ type: "host.discovery.result", requestId, ok: true, report });
+        } catch (error) {
+          this.send({
+            type: "host.discovery.result",
+            requestId,
+            ok: false,
+            error: (error as Error).message.slice(0, 200),
+          });
+        }
+        break;
+      }
       case "session.input":
         try {
           this.handleInput(message.sessionId, message.event);
