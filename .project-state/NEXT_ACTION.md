@@ -5,10 +5,12 @@
   (same session, not input, capture fails).
 - Do not implement a fake session engine. Per-user isolated desktops require
   Windows Server RDS + CALs or one VM per user (BLOCKED_EXTERNAL here).
-- The supervisor/worker lifecycle is implemented and tested in-session (E-015).
-  Next: attach the agent capture/input engine behind the authenticated worker
-  pipe, install the supervisor as a Session-0 service, and verify
-  WTSQueryUserToken on a SYSTEM run. Multi-user acceptance waits for RDS/VM.
+- The supervisor/worker lifecycle and worker diagnostics are tested in-session
+  (E-015/E-016). Next: attach the agent capture/input engine behind the
+  authenticated worker pipe (frames/input/recording), add a native pipe SDDL +
+  GetNamedPipeClientProcessId adapter, install the supervisor as a Session-0
+  service, and verify WTSQueryUserToken on a SYSTEM run. Multi-user acceptance
+  waits for RDS/VM.
 - Acceptance matrix: `docs/competitive/parity/desktop/SESSION_ACCEPTANCE_TESTS.md`;
   evidence E-014.
 

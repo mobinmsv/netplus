@@ -515,6 +515,126 @@ describe("SessionSupervisor", () => {
     expect(platform.spawns).toBe(1);
     await supervisor.stop();
   });
+
+  it("accepts a worker status and logs only bounded fields", async () => {
+    const platform = new FakePlatform(session());
+    const supervisor = new SessionSupervisor(platform, options);
+    await supervisor.start();
+    await tick(1);
+    hello(platform);
+    await tick(1);
+    const connection = platform.connections.get(2)!;
+    const worker = [...platform.workers.values()][0]!;
+    connection.emit({
+      type: "status",
+      identity: {
+        pid: worker.pid,
+        windowsSessionId: 2,
+        station: "WinSta0",
+        desktop: "Default",
+        handleCount: 120,
+      },
+      windows: [{ title: "secret title" }, { title: "another" }],
+      windowsTruncated: false,
+      processes: { sameSession: 42 },
+      clipboard: { textAvailable: true },
+      capture: { width: 400, height: 225, bytes: 9000, source: "desktop" },
+    });
+    await tick(1);
+    const entry = platform.find("worker_status")[0];
+    expect(entry).toBeTruthy();
+    expect(entry?.windows).toBe(2);
+    expect(entry?.station).toBe("WinSta0");
+    expect(entry?.desktop).toBe("Default");
+    expect(entry?.sameSessionProcesses).toBe(42);
+    expect(entry?.clipboardTextAvailable).toBe(true);
+    expect(entry?.captureWidth).toBe(400);
+    expect(JSON.stringify(entry)).not.toContain("secret title");
+    expect(worker.alive).toBe(true);
+    await supervisor.stop();
+  });
+
+  it("kills a worker whose status identity does not match", async () => {
+    const platform = new FakePlatform(session());
+    const supervisor = new SessionSupervisor(platform, options);
+    await supervisor.start();
+    await tick(1);
+    hello(platform);
+    await tick(1);
+    const connection = platform.connections.get(2)!;
+    connection.emit({
+      type: "status",
+      identity: { pid: 999999, windowsSessionId: 2 },
+    });
+    await tick(1);
+    expect(platform.terminations).toBe(1);
+    expect(platform.find("worker_failed")[0]?.reason).toBe("status_identity_mismatch");
+    await supervisor.stop();
+  });
+
+  it("ignores application messages before authentication", async () => {
+    const platform = new FakePlatform(session());
+    const supervisor = new SessionSupervisor(platform, options);
+    await supervisor.start();
+    await tick(1);
+    const connection = platform.connections.get(2)!;
+    connection.emit({ type: "log", event: "forged", level: "error" });
+    connection.emit({ type: "status", identity: { pid: 1, windowsSessionId: 2 } });
+    await tick(1);
+    expect(platform.find("worker_log")).toHaveLength(0);
+    expect(platform.find("worker_status")).toHaveLength(0);
+    expect(platform.terminations).toBe(0);
+    await supervisor.stop();
+  });
+
+  it("stops a starting worker without waiting for the shutdown grace", async () => {
+    const platform = new FakePlatform(session());
+    const supervisor = new SessionSupervisor(platform, { ...options, shutdownGraceMs: 30_000 });
+    await supervisor.start();
+    await tick(1);
+    // No hello-ok: the worker is still starting.
+    const stopping = supervisor.stop("test");
+    await tick(1);
+    await stopping;
+    expect(platform.terminations).toBe(1);
+    expect(platform.find("worker_stopped")).toHaveLength(1);
+  });
+
+  it("re-probes after the time-bounded failure circuit breaker", async () => {
+    const platform = new FakePlatform(session());
+    const supervisor = new SessionSupervisor(platform, {
+      ...options,
+      maxConsecutiveFailures: 2,
+      failureResetMs: 500,
+      backoffMs: [10],
+    });
+    await supervisor.start();
+    await tick(1);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const worker = [...platform.workers.values()].at(-1);
+      if (worker) worker.alive = false;
+      await tick(150);
+      await tick(100);
+    }
+    expect(supervisor.getSnapshot().attempts[0]?.failed).toBe(true);
+    const spawns = platform.spawns;
+    await tick(600);
+    expect(platform.spawns).toBe(spawns + 1);
+    await supervisor.stop();
+  });
+
+  it("does not crash on a poisoned orphan record and removes it", async () => {
+    const platform = new FakePlatform(session());
+    platform.orphanRecords = [
+      { windowsSessionId: 2, pid: 1234, creationTime: "not-a-number", startedAt: new Date().toISOString() },
+    ];
+    const supervisor = new SessionSupervisor(platform, options);
+    await supervisor.start();
+    await tick(1);
+    expect(platform.find("orphan_record_invalid")).toHaveLength(1);
+    expect(platform.orphanRecords).toHaveLength(0);
+    await supervisor.stop();
+  });
 });
 
 describe("supervisor import guard", () => {
@@ -524,13 +644,14 @@ describe("supervisor import guard", () => {
       "wts-session.ts",
       "supervisor-platform.ts",
       "supervisor.ts",
-      "worker.ts",
     ];
     for (const file of files) {
       const source = readFileSync(join(process.cwd(), "apps", "host-agent", "src", file), "utf8");
       const imports = [...source.matchAll(/from\s+"(\.\/[^"]+)"/g)].map((match) => match[1]);
       for (const specifier of imports) {
-        expect(specifier, `${file} must not import ${specifier}`).not.toMatch(/^\.\/(capture|win32|agent)\.js$/);
+        expect(specifier, `${file} must not import ${specifier}`).not.toMatch(
+          /^\.\/(capture|win32|agent|isolation|appcontainer|isolation-policy|worker-diagnostics)\.js$/,
+        );
       }
     }
   });

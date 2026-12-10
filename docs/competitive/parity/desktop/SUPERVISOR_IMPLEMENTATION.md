@@ -12,7 +12,7 @@ injects input. Session 0 UI work remains forbidden.
 
 | File | Role | Status |
 |---|---|---|
-| `apps/host-agent/src/session-supervisor.ts` | Platform-independent state machine: discovery, ownership, spawn, HMAC auth, heartbeat, crash/restart, backoff, shutdown, stats, orphan policy | TESTED_LOCALLY (14 unit tests) |
+| `apps/host-agent/src/session-supervisor.ts` | Platform-independent state machine: discovery, ownership, spawn, HMAC auth, heartbeat, crash/restart, backoff, shutdown, stats, orphan policy, 5-minute circuit breaker | TESTED_LOCALLY (20 unit tests) |
 | `apps/host-agent/src/wts-session.ts` | WTS/token/job Win32 bindings (koffi) | TESTED_LOCALLY (real Windows worker spawn) |
 | `apps/host-agent/src/supervisor-platform.ts` | Session/SID resolution, worker spawn, named-pipe connect, registry, JSON logs | TESTED_LOCALLY |
 | `apps/host-agent/src/worker.ts` | Worker bootstrap: refuses Session 0/SID/pipe mismatch, HMAC handshake, heartbeat, shutdown | TESTED_LOCALLY (real process) |
@@ -60,9 +60,13 @@ the fallback.
 ## IPC and authentication
 
 - The **worker** creates `\\.\pipe\netplus-worker-<session>-<32 hex>`; the
-  SYSTEM supervisor connects. A worker-created pipe's default DACL includes
-  the user and SYSTEM, which avoids the SYSTEM-created-pipe DACL problem. The
-  reverse direction (and an explicit SDDL) is a native-adapter follow-up.
+  SYSTEM supervisor connects. The measured default DACL of a libuv-created
+  pipe is broader than "user and SYSTEM": it also grants Everyone and
+  Anonymous read access (`D:... (A;;FR;;;WD)(A;;FR;;;AN)`). Control still
+  requires the per-spawn HMAC secret, and the worker now allows several
+  unauthenticated connections with an 8 s deadline each, so a local process
+  cannot hold the only slot. An explicit SDDL + `PIPE_REJECT_REMOTE_CLIENTS`
+  remains a native-adapter follow-up.
 - The supervisor sends `hello` with `{role: supervisor, pid, windowsSessionId,
   sessionId, userSid, challenge, proof, heartbeatIntervalMs}`.
 - The worker verifies the HMAC over role/challenge/pid/session/sessionId/SID,
@@ -108,10 +112,41 @@ pipe a cross-user boundary; it is authentication, not isolation.
 - Worker `log` messages are reduced to an allow-list (`event`, `level`) before
   re-logging.
 
+## Security hardening from the independent review (2026-12-10)
+
+The review measured the libuv pipe default DACL (Everyone/Anonymous read) and
+found service-enablement gaps. The following were fixed before this commit:
+
+- bounded pre-auth connections (8 s each, multiple allowed, failed handshake
+  does not exit the worker);
+- state directory moved under the installer-hardened tree and re-protected with
+  a SYSTEM+Administrators DACL in SYSTEM mode; creation times validated;
+- named-mutex singleton keyed by the state-dir hash;
+- 5-minute circuit breaker instead of a permanent failure latch; attempts are
+  cleared when the session disappears or its user SID changes;
+- exception-safe stop/shutdown, immediate stop of a starting worker, PID
+  termination after the job attempt, fallback abort if the job assignment fails;
+- supervisor reads only the public config; host private key is never opened;
+- session check occurs while the worker is suspended, before `ResumeThread`;
+- monotonic clock for deadlines and asynchronous log stream;
+- no application message before authentication; worker log lines rate-limited;
+- `TOKEN_USER` SID is decoded as a pointer, not pointer+attributes as an
+  integer.
+
+Still open: explicit pipe SDDL/`PIPE_REJECT_REMOTE_CLIENTS`,
+`GetNamedPipeClientProcessId`, and the SYSTEM/cross-user run. Do not enable the
+service without them.
+
 ## Verification (2026-12-10)
 
-- Unit: 14/14 (`tests/unit/session-supervisor.test.ts`).
-- Real Windows (current session 2, non-elevated): 5/5
+- Unit: 20/20 (`tests/unit/session-supervisor.test.ts`), including a pre-auth
+  message guard, starting-worker stop, circuit breaker and poisoned-record test.
+- Worker diagnostics (current session 2): 8/8
+  (`tests/windows/worker-diagnostics.test.ts`, gate
+  `NETPLUS_WINDOWS_WORKER=1`): identity, 64 windows, 135 same-session processes,
+  clipboard availability, capture probe, 0 handle delta, forged SID/pipe
+  rejection. See `WORKER_IMPLEMENTATION.md`.
+- Real Windows supervisor (current session 2, non-elevated): 5/5
   (`tests/windows/session-supervisor.test.ts`, gate
   `NETPLUS_WINDOWS_SUPERVISOR=1`):
   - real worker spawn with `tokenSource=current-token`, session 2, HMAC ready;
@@ -121,7 +156,7 @@ pipe a cross-user boundary; it is authentication, not isolation.
   - forced supervisor kill → job killed the worker, restart cleaned the stale
     record and spawned a new worker;
   - wrong SID / unknown session refused before spawning.
-- Evidence: `research/competitive/evidence/E-015-session-supervisor-2026-12-10.log`.
+- Evidence: `E-015-session-supervisor-2026-12-10.log` and `E-016-worker-diagnostics-2026-12-10.log`.
 
 Not verified: `WTSQueryUserToken` with SYSTEM, **cross-session** spawn, pipe
 DACL against another user, service install/upgrade, worker capture engine,
@@ -130,13 +165,17 @@ host and are recorded in `BLOCKERS.md`.
 
 ## Deployment limits
 
-- Run **exactly one** supervisor per host/state directory. A Win32 named-mutex
-  singleton is not implemented; the service wrapper must enforce one instance.
-  Two supervisors would both spawn workers for the same session.
-- The worker script and `dist` directory must be readable by the target user;
-  the supervisor config (if it holds a SYSTEM-sealed key) must be readable by
-  the service account. The state directory should be SYSTEM/Administrators only
-  in service deployments.
-- The worker does not start the capture/input engine yet. Attaching it behind
-  the authenticated pipe is the next cycle; until then this is a real,
-  supervised lifecycle process, not a working remote-desktop worker.
+- One supervisor per host/state directory is enforced by a named mutex
+  (`Global` for SYSTEM, `Local` otherwise, keyed by the state-dir hash); a second
+  instance exits 3. The state dir is created under the installer-hardened
+  `ProgramData/NetPlusHostAgent` tree and is re-protected with a
+  SYSTEM+Administrators DACL in SYSTEM mode.
+- The worker script and `dist` directory must be readable by the target user.
+  The supervisor reads only the public config fields; it never opens the host
+  private key.
+- The worker now performs identity, desktop, window/process observation,
+  clipboard-availability and a capture **probe**, but it does not stream frames
+  or inject input yet. Attaching the engine behind the authenticated pipe is
+  the next cycle.
+- The pipe DACL is still broader than user+SYSTEM; see the measured SDDL above.
+  Do not describe the worker split as cross-user isolation.

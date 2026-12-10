@@ -15,7 +15,7 @@ the browser session and capture pipeline attach later over the same pipe.
               backoff ◄───────────────── fail
                  │                        │ 5 consecutive failures
                  │ backoff elapsed        ▼
-                 └──► starting          failed (manual reset/restart)
+                 └──► starting          failed (5-minute circuit breaker)
                  
    running/starting ── session inactive / supervisor stop ──► stopping ──► (none)
 ```
@@ -25,7 +25,7 @@ the browser session and capture pipeline attach later over the same pipe.
 | `starting` | Process exists; pipe/hello not complete | running, backoff (via fail) |
 | `running` | Mutual HMAC done; heartbeats accepted | stopping, backoff, failed |
 | `backoff` | Worker removed; restart scheduled | starting (after delay) |
-| `failed` | Consecutive-failure cap reached | manual reset or supervisor restart |
+| `failed` | Consecutive-failure cap reached | `failureResetMs` (5 min) then re-probe, or supervisor restart |
 | `stopping` | Shutdown sent; waiting for exit/grace | none |
 
 ## Timings (defaults)
@@ -36,7 +36,8 @@ the browser session and capture pipeline attach later over the same pipe.
 | Handshake timeout | 15 s | Process start + pipe connect + HMAC; slow hosts |
 | Heartbeat interval (worker) | 2 s | Keeps detection under ~9 s |
 | Heartbeat timeout | 7 s | Tolerates two missed beats |
-| Shutdown grace | 5 s | File/cleanup time before job termination |
+| Shutdown grace | 5 s | Only for a running worker; a still-starting worker is terminated immediately |
+| Failure reset | 5 min | Time-bounded circuit breaker instead of a permanent latch |
 | Backoff | 1, 2, 4, 8, 16, 30 s | Prevents crash loops |
 | Failure cap | 5 | Stops a permanently broken session |
 | Stats interval | 10 s | Accounting without noise |
@@ -69,8 +70,9 @@ All values are options; tests use shorter values.
 | Supervisor crash | process death | job `KILL_ON_JOB_CLOSE` kills workers |
 
 A successful `hello-ok` resets the consecutive failure count. Any failure after
-that starts from 1 again. At 5 consecutive failures the session is `failed` and
-is not retried until the supervisor restarts or `resetSession()` is called.
+that starts from 1 again. At 5 consecutive failures the session is `failed` for
+`failureResetMs` (default 5 minutes) and then re-probed; a session that
+disappears or changes its user SID clears the latch immediately.
 
 ## Reconnect vs worker restart
 
@@ -122,12 +124,13 @@ is not retried until the supervisor restarts or `resetSession()` is called.
 
 | Test | Status |
 |---|---|
-| Unit: spawn, duplicate reconcile, handshake, heartbeat timeout, process exit, auth failure, identity mismatch, session gone, session 0/SID skip, filter, stop, orphan, stats, spawn retry | PASS (13/13) |
+| Unit: spawn, duplicate reconcile, handshake, heartbeat timeout, process exit, auth failure, identity mismatch, session gone, session 0/SID skip, filter, stop, orphan, stats, spawn retry, status, pre-auth guard, starting-stop, circuit breaker, poisoned record | PASS (20/20) |
 | Windows: real worker spawn + HMAC + heartbeat | PASS |
 | Windows: worker kill → controlled restart | PASS |
 | Windows: graceful stop → no worker/record | PASS |
 | Windows: supervisor forced kill → job kills worker; restart cleans record and spawns | PASS |
 | Windows: wrong SID / unknown session refused | PASS |
+| Windows worker: identity, station/desktop, 64 windows, process snapshot, clipboard availability, capture probe, handle cleanup, forged SID/pipe rejected | PASS (8/8) |
 | SYSTEM `WTSQueryUserToken`, cross-session spawn, pipe DACL across users | BLOCKED (needs elevated service or RDS host) |
 | Service install/start/stop/recovery | BLOCKED (no elevation; WinSW wiring pending) |
 | Worker capture/input engine behind the pipe | NOT_STARTED (next cycle) |

@@ -20,9 +20,15 @@ NOT_APPLICABLE, REJECTED.
 | Private desktop input without switch | REJECTED | not the input desktop |
 | Per-user isolated Windows session | BLOCKED_EXTERNAL | needs Windows Server RDS + CALs |
 | Multi-user concurrent sessions | BLOCKED_EXTERNAL | client OS, no RDS/VM host |
-| Session supervisor lifecycle | TESTED_LOCALLY | WTS discovery, token spawn, HMAC worker pipe, heartbeat, crash/restart, job orphan control, stats; E-015 |
+| Session supervisor lifecycle | TESTED_LOCALLY | WTS discovery, token spawn, HMAC worker pipe, heartbeat, crash/restart, job orphan control, stats, singleton mutex, 5-min circuit breaker; 20 unit + 5 Windows; E-015/E-016 |
+| Worker identity/desktop discovery | TESTED_LOCALLY | session 2, SID, WinSta0\Default, elevation type 3; 8 Windows tests |
+| Worker window/process observation | TESTED_LOCALLY | EnumDesktopWindows (64 cap), Toolhelp session snapshot, handle delta 0 |
+| Worker clipboard availability | TESTED_LOCALLY | format/sequence only, contents never read |
+| Worker capture probe | TESTED_LOCALLY | 400x225 JPEG, dimensions/bytes only; not streaming |
+| Worker input injection / frame streaming | NOT_STARTED | engine attaches behind the authenticated pipe next |
+| Cross-user pipe DACL / native PID binding | BLOCKED_EXTERNAL | measured default DACL includes Everyone/Anonymous read; needs native SDDL adapter |
 | Worker capture/input engine behind the pipe | NOT_STARTED | worker authenticates/supervises only in this cycle |
-| SYSTEM/Session-0 service wiring | IMPLEMENTED_UNVERIFIED | entry + adapter exist; no elevated service run on this host |
+| SYSTEM/Session-0 service wiring | IMPLEMENTED_UNVERIFIED | entry + singleton + state-dir ACL exist; no elevated service run on this host |
 | Cross-user pipe DACL / WTSQueryUserToken | BLOCKED_EXTERNAL | needs SYSTEM/elevated service or RDS host |
 | Cross-session security tests | BLOCKED_EXTERNAL | no second session |
 | TSplus runtime comparison | BLOCKED_EXTERNAL | installer not executed |

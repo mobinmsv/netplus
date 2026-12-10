@@ -1,0 +1,97 @@
+NetPlus real Windows session worker - 2026-12-10
+
+Host: Windows 11 Pro 22000, x64, session 2 (console, user khattesabz), Medium
+integrity (not elevated), 8 GB RAM. Worker ran in the current user session;
+WTSQueryUserToken/SYSTEM was not available.
+
+Build
+-----
+  pnpm --filter @netplus/host-agent build
+  dist/worker.js 44.09 KB, dist/supervisor.js 95.8 KB, dist/index.js 303.9 KB.
+
+Worker diagnostics (real, current session)
+------------------------------------------
+  pnpm exec tsx (collectWorkerStatus with capture probe)
+  {
+    "pid": 11656,
+    "windowsSessionId": 2,
+    "userSid": "S-1-5-21-1594837261-1229612363-3615011590-1001",
+    "station": "WinSta0",
+    "desktop": "Default",
+    "tokenElevated": false,
+    "tokenElevationType": 3,          // Limited
+    "foregroundPid": 15000,
+    "handleCount": 229,
+    "windows": 64,
+    "windowsTruncated": true,         // bounded at 64
+    "processes": { "sameSession": 135, "total": 288, "ownPid": 11656, "parentPid": 25360 },
+    "clipboard": { "textAvailable": true, "sequenceNumber": 1293 },  // no contents read
+    "capture": { "width": 400, "height": 225, "bytes": 6852, "source": "desktop" }
+  }
+  Handle cleanup: 20 repeated enumerateDesktopWindows + 8-window cap:
+  before=237, after=237, delta=0.
+
+Full default suite
+------------------
+  pnpm test
+  850 passed + 3 skipped across 106 files, 0 failed (471.0 s).
+  The Windows suites are opt-in and excluded from the default run.
+
+Tests
+-----
+  pnpm vitest run tests/unit/session-supervisor.test.ts
+  20 passed (adds status, pre-auth message guard, starting-stop, circuit
+  breaker, poisoned orphan record, import guard over the supervisor modules).
+
+  NETPLUS_WINDOWS_SUPERVISOR=1 NETPLUS_WINDOWS_WORKER=1 \
+    pnpm exec vitest run --config vitest.windows.config.ts \
+    tests/windows/session-supervisor.test.ts tests/windows/worker-diagnostics.test.ts
+  13 passed in 7.9 s:
+  - supervisor: real worker spawn current-token, HMAC, heartbeat, status
+    (station=WinSta0, windows>0), kill/restart, graceful stop, forced
+    supervisor kill -> job kills worker + restart cleans the record,
+    wrong SID/unknown session refused.
+  - worker: identity, 64 windows, 135 same-session processes, clipboard
+    availability, capture probe 400x225/6852 bytes, 0 handle delta, forged
+    SID -> exit 64 worker_sid_mismatch, wrong pipe session -> exit 64
+    worker_pipe_session_mismatch.
+
+Security review fixes applied
+-----------------------------
+An independent security-agent review measured the libuv pipe default DACL on
+this host:
+  D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;S-1-5-21-...-1001)(A;;FR;;;WD)(A;;FR;;;AN)
+i.e. Everyone/Anonymous have read access; the previous "user and SYSTEM only"
+claim was false. Findings addressed in this cycle:
+- pre-auth connections: bounded by an 8 s deadline, multiple allowed, a failed
+  handshake closes only that socket and does not exit the worker; the first
+  authenticated connection wins (squatting cannot hold the only slot).
+- state directory: default moved to the installer-hardened
+  ProgramData\NetPlusHostAgent tree; SYSTEM mode applies a protected
+  SYSTEM+Administrators DACL before the orphan scan; creationTime is validated.
+- singleton: named mutex (Global for SYSTEM, Local otherwise) keyed by the state
+  dir hash; a second supervisor exits 3.
+- failure handling: 5-consecutive-failure cap now becomes a 5-minute circuit
+  breaker instead of a permanent latch; attempts are cleared when the session
+  disappears or its SID changes.
+- stop/cleanup: exception-safe finally; stop of a still-starting worker skips
+  the 5 s grace; worker termination always follows the job attempt; fallback
+  spawn aborts if the job assignment fails.
+- config: the supervisor reads only hostId/server/controlPublicKeyPem; it no
+  longer decrypts the host private key.
+- session check: done while the worker is suspended, before ResumeThread.
+- clock/logging: monotonic clock for deadlines; asynchronous log stream.
+- messages: nothing except hello-ok is accepted before authentication; worker
+  log lines are rate-limited.
+- isolation.ts TOKEN_USER now decodes the SID pointer instead of pointer+
+  attributes as one integer.
+
+Still not verified
+------------------
+- SYSTEM WTSQueryUserToken / CreateProcessAsUser and cross-session spawn.
+- Pipe DACL against another local user; explicit SDDL/native
+  GetNamedPipeClientProcessId adapter and PIPE_REJECT_REMOTE_CLIENTS.
+- Service install/start/stop/recovery.
+- Input injection and frame streaming through the worker; the capture probe
+  discards the JPEG after reporting dimensions/bytes.
+- Multi-user isolation (needs RDS/VM).

@@ -1,10 +1,12 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadConfig } from "./config.js";
+import { createHash } from "node:crypto";
+import { acquireSupervisorMutex, releaseSupervisorMutex, activeConsoleSessionId, currentUserSid } from "./wts-session.js";
+import type { SupervisorConfig } from "./supervisor-platform.js";
 import { SessionSupervisor, DEFAULT_SUPERVISOR_OPTIONS } from "./session-supervisor.js";
 import { WindowsSupervisorPlatform, defaultStateDir, printSessions } from "./supervisor-platform.js";
-import { activeConsoleSessionId, currentUserSid } from "./wts-session.js";
+
 
 /**
  * Session Supervisor entrypoint.
@@ -16,6 +18,26 @@ import { activeConsoleSessionId, currentUserSid } from "./wts-session.js";
  *
  * It never captures a desktop and never injects input.
  */
+
+function loadSupervisorConfig(path: string): SupervisorConfig | null {
+  try {
+    const raw = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+    const hostId = typeof raw.hostId === "string" ? raw.hostId : "";
+    const server = typeof raw.server === "string" ? raw.server : "";
+    const controlPublicKeyPem = typeof raw.controlPublicKeyPem === "string" ? raw.controlPublicKeyPem : "";
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(hostId) ||
+      !/^https?:\/\//i.test(server) ||
+      !controlPublicKeyPem.includes("BEGIN PUBLIC KEY")
+    ) {
+      return null;
+    }
+    // Only the public identity is read; the host private key is never opened.
+    return { hostId, server, controlPublicKeyPem };
+  } catch {
+    return null;
+  }
+}
 
 function usage(): string {
   return [
@@ -80,7 +102,7 @@ async function main(): Promise<void> {
       if (!Number.isInteger(id) || id <= 0) throw new Error(`invalid Windows session id: ${value}`);
       return id;
     });
-  const config = await loadConfig(resolve(configPath));
+  const config = loadSupervisorConfig(resolve(configPath));
   if (!config) {
     console.error(`[supervisor] config not found or invalid: ${configPath}`);
     process.exitCode = 2;
@@ -113,6 +135,24 @@ async function main(): Promise<void> {
     process.exitCode = 2;
     return;
   }
+
+  const mutexName = `${isSystem ? "Global" : "Local"}\\NetPlusSessionSupervisor-${createHash("sha256")
+    .update(stateDir.toLowerCase())
+    .digest("hex")
+    .slice(0, 16)}`;
+  const mutex = acquireSupervisorMutex(mutexName);
+  if (!mutex) {
+    console.error("[supervisor] cannot acquire the single-instance mutex");
+    process.exitCode = 3;
+    return;
+  }
+  if (mutex.alreadyExists) {
+    console.error(`[supervisor] another supervisor already owns ${mutexName}`);
+    releaseSupervisorMutex(mutex);
+    process.exitCode = 3;
+    return;
+  }
+  process.once("exit", () => releaseSupervisorMutex(mutex));
 
   const platform = new WindowsSupervisorPlatform({
     config,

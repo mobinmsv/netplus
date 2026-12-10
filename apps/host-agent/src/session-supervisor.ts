@@ -80,6 +80,8 @@ export interface SupervisorPlatform {
     pipeName: string;
   }): WorkerContext;
   now(): number;
+  /** Monotonic milliseconds for deadlines; falls back to now() in tests. */
+  monotonicNow?(): number;
   log(event: Record<string, unknown>): void;
 }
 
@@ -90,6 +92,8 @@ export interface SupervisorOptions {
   statsIntervalMs: number;
   shutdownGraceMs: number;
   maxConsecutiveFailures: number;
+  /** Time-bounded circuit breaker after the failure cap (default 5 minutes). */
+  failureResetMs: number;
   backoffMs: number[];
   /** Optional allow-list of Windows session ids (tests and single-session hosts). */
   sessionFilter?: number[] | null;
@@ -102,6 +106,7 @@ export const DEFAULT_SUPERVISOR_OPTIONS: SupervisorOptions = {
   statsIntervalMs: 10_000,
   shutdownGraceMs: 5_000,
   maxConsecutiveFailures: 5,
+  failureResetMs: 5 * 60_000,
   backoffMs: [1_000, 2_000, 4_000, 8_000, 16_000, 30_000],
   sessionFilter: null,
 };
@@ -132,12 +137,15 @@ interface WorkerRecord {
   finalized: boolean;
   handshake: HandshakeWaiter | null;
   stats: WorkerJobStats | null;
+  logWindowAt: number;
+  logCount: number;
 }
 
 interface AttemptState {
   failures: number;
   nextAttemptAt: number;
   failed: boolean;
+  userSid: string | null;
 }
 
 export interface SupervisorSnapshot {
@@ -157,7 +165,7 @@ export interface SupervisorSnapshot {
     lastReason: string;
     stats: WorkerJobStats | null;
   }>;
-  attempts: Array<{ windowsSessionId: number; failures: number; nextAttemptAt: number; failed: boolean }>;
+  attempts: Array<{ windowsSessionId: number; failures: number; nextAttemptAt: number; failed: boolean; userSid: string | null }>;
 }
 
 function safeSend(connection: WorkerConnection | null, message: unknown): void {
@@ -191,6 +199,10 @@ export class SessionSupervisor {
   private stopping = false;
   private reconciling = false;
   private supervisorSessionId = -1;
+
+  private clock(): number {
+    return this.platform.monotonicNow?.() ?? this.platform.now();
+  }
 
   constructor(
     private readonly platform: SupervisorPlatform,
@@ -229,7 +241,7 @@ export class SessionSupervisor {
     this.reconcileTimer = null;
     this.statsTimer = null;
     const records = [...this.workers.values()];
-    await Promise.all(records.map((record) => this.stopWorker(record, reason)));
+    await Promise.allSettled(records.map((record) => this.stopWorker(record, reason)));
     this.platform.log({ event: "supervisor_stopped", reason });
   }
 
@@ -247,7 +259,17 @@ export class SessionSupervisor {
             !this.options.sessionFilter || this.options.sessionFilter.includes(session.windowsSessionId),
         );
       const activeIds = new Set(sessions.map((session) => session.windowsSessionId));
-      const now = this.platform.now();
+      const sessionById = new Map(sessions.map((session) => [session.windowsSessionId, session]));
+      const now = this.clock();
+
+      // A session that disappeared or changed its user must not inherit a
+      // failure latch from the previous occupant of that session id.
+      for (const [id, attempt] of [...this.attempts]) {
+        const current = sessionById.get(id);
+        if (!current || (attempt.userSid && current.userSid && attempt.userSid !== current.userSid)) {
+          this.attempts.delete(id);
+        }
+      }
 
       for (const record of [...this.workers.values()]) {
         if (!activeIds.has(record.session.windowsSessionId)) {
@@ -276,8 +298,12 @@ export class SessionSupervisor {
         }
         if (this.workers.has(session.windowsSessionId) || this.pending.has(session.windowsSessionId)) continue;
         const attempt = this.attempts.get(session.windowsSessionId);
-        if (attempt?.failed) continue;
-        if (attempt && attempt.nextAttemptAt > now) continue;
+        if (attempt?.failed) {
+          // The circuit breaker re-probes after failureResetMs instead of
+          // latching the session forever.
+          if (attempt.nextAttemptAt > now) continue;
+          this.attempts.delete(session.windowsSessionId);
+        } else if (attempt && attempt.nextAttemptAt > now) continue;
         this.pending.add(session.windowsSessionId);
         void this.launch(session)
           .catch((error: unknown) => {
@@ -319,6 +345,7 @@ export class SessionSupervisor {
         failures: attempt.failures,
         nextAttemptAt: attempt.nextAttemptAt,
         failed: attempt.failed,
+        userSid: attempt.userSid,
       })),
     };
   }
@@ -344,7 +371,20 @@ export class SessionSupervisor {
       return;
     }
     for (const record of records) {
-      const creationTime = BigInt(record.creationTime || "0");
+      if (!/^\d+$/.test(record.creationTime)) {
+        this.platform.log({
+          event: "orphan_record_invalid",
+          windowsSessionId: record.windowsSessionId,
+          pid: record.pid,
+        });
+        try {
+          this.platform.removeOrphanRecord(record);
+        } catch {
+          /* best effort */
+        }
+        continue;
+      }
+      const creationTime = BigInt(record.creationTime);
       const alive = this.platform.processAlive(record.pid, creationTime);
       if (alive) {
         this.platform.log({
@@ -365,12 +405,15 @@ export class SessionSupervisor {
             "orphan",
           );
         } catch (error) {
+          // Keep the record so a later supervisor can retry; deleting it here
+          // would silently lose the only pointer to the survivor.
           this.platform.log({
             event: "orphan_kill_failed",
             windowsSessionId: record.windowsSessionId,
             pid: record.pid,
             error: (error as Error).message,
           });
+          continue;
         }
       }
       try {
@@ -382,7 +425,8 @@ export class SessionSupervisor {
   }
 
   private async launch(session: SupervisorSession): Promise<void> {
-    const now = this.platform.now();
+    const wallNow = this.platform.now();
+    const now = this.clock();
     const remoteSessionId = randomUUID();
     const workerSecret = randomBytes(32).toString("hex");
     const challenge = randomBytes(32).toString("hex");
@@ -391,7 +435,7 @@ export class SessionSupervisor {
     try {
       context = this.platform.createContext({ session, remoteSessionId, workerSecret, challenge, pipeName });
     } catch (error) {
-      this.scheduleFailure(session.windowsSessionId, "context_failed", (error as Error).message);
+      this.scheduleFailure(session.windowsSessionId, "context_failed", (error as Error).message, undefined, session.userSid);
       return;
     }
 
@@ -399,7 +443,7 @@ export class SessionSupervisor {
     try {
       worker = this.platform.spawnWorker({ session, context });
     } catch (error) {
-      this.scheduleFailure(session.windowsSessionId, "spawn_failed", (error as Error).message);
+      this.scheduleFailure(session.windowsSessionId, "spawn_failed", (error as Error).message, undefined, session.userSid);
       return;
     }
 
@@ -412,7 +456,7 @@ export class SessionSupervisor {
       });
       this.platform.terminateWorker(worker, "wrong_session");
       this.platform.closeWorker(worker);
-      this.scheduleFailure(session.windowsSessionId, "wrong_session", "worker started in the wrong Windows session");
+      this.scheduleFailure(session.windowsSessionId, "wrong_session", "worker started in the wrong Windows session", undefined, session.userSid);
       return;
     }
 
@@ -434,6 +478,8 @@ export class SessionSupervisor {
       finalized: false,
       handshake: null,
       stats: null,
+      logWindowAt: now,
+      logCount: 0,
     };
     this.workers.set(session.windowsSessionId, record);
     try {
@@ -441,7 +487,7 @@ export class SessionSupervisor {
         windowsSessionId: session.windowsSessionId,
         pid: worker.pid,
         creationTime: worker.creationTime.toString(),
-        startedAt: new Date(now).toISOString(),
+        startedAt: new Date(wallNow).toISOString(),
       });
     } catch (error) {
       this.platform.log({ event: "worker_record_failed", windowsSessionId: session.windowsSessionId, error: (error as Error).message });
@@ -518,16 +564,13 @@ export class SessionSupervisor {
       return;
     }
     if (record.finalized) return;
-    record.phase = "running";
-    record.readyAt = this.platform.now();
-    record.lastHeartbeatAt = record.readyAt;
-    record.failures = 0;
-    this.attempts.delete(session.windowsSessionId);
+    // `phase`, `readyAt` and the failure reset were set by hello-ok before the
+    // handshake resolved, so an immediate status/heartbeat cannot race them.
     this.platform.log({
       event: "worker_ready",
       windowsSessionId: session.windowsSessionId,
       pid: worker.pid,
-      setupMs: record.readyAt - record.startedAt,
+      setupMs: (record.readyAt ?? this.clock()) - record.startedAt,
     });
   }
 
@@ -551,6 +594,9 @@ export class SessionSupervisor {
     const message = asRecord(raw);
     if (!message) return;
     const type = cleanString(message.type, 32);
+    // No application message may arrive before authentication.
+    if (record.phase !== "starting" && record.phase !== "running") return;
+    if (record.phase === "starting" && type !== "hello-ok") return;
     if (type === "hello-ok") {
       if (record.phase !== "starting") return;
       const pid = Number(message.pid);
@@ -584,6 +630,14 @@ export class SessionSupervisor {
         void this.fail(record, "worker_auth_failed");
         return;
       }
+      // Mark the worker ready here, before resolving, so a status frame that
+      // arrives in the same tick is accepted rather than dropped by the
+      // pre-auth guard.
+      record.phase = "running";
+      record.readyAt = this.clock();
+      record.lastHeartbeatAt = record.readyAt;
+      record.failures = 0;
+      this.attempts.delete(record.session.windowsSessionId);
       this.resolveHandshake(record);
       return;
     }
@@ -602,11 +656,50 @@ export class SessionSupervisor {
         void this.fail(record, "heartbeat_identity_mismatch");
         return;
       }
-      record.lastHeartbeatAt = this.platform.now();
+      record.lastHeartbeatAt = this.clock();
       record.heartbeatSeq = Number(message.seq) || record.heartbeatSeq + 1;
       return;
     }
+    if (type === "status") {
+      const identity = asRecord(message.identity);
+      if (
+        !identity ||
+        Number(identity.pid) !== record.worker.pid ||
+        Number(identity.windowsSessionId) !== record.session.windowsSessionId
+      ) {
+        void this.fail(record, "status_identity_mismatch");
+        return;
+      }
+      const processes = asRecord(message.processes);
+      const clipboard = asRecord(message.clipboard);
+      const capture = asRecord(message.capture);
+      const windows = Array.isArray(message.windows) ? message.windows.length : 0;
+      this.platform.log({
+        event: "worker_status",
+        windowsSessionId: record.session.windowsSessionId,
+        pid: record.worker.pid,
+        station: cleanString(identity.station, 64),
+        desktop: cleanString(identity.desktop, 64),
+        windows,
+        windowsTruncated: message.windowsTruncated === true,
+        sameSessionProcesses: Number(processes?.sameSession ?? 0),
+        clipboardTextAvailable: clipboard?.textAvailable === true,
+        captureWidth: Number(capture?.width ?? 0),
+        captureHeight: Number(capture?.height ?? 0),
+        captureBytes: Number(capture?.bytes ?? 0),
+        captureSource: cleanString(capture?.source, 64),
+        handleCount: Number(identity.handleCount ?? 0),
+      });
+      return;
+    }
     if (type === "log") {
+      const now = this.clock();
+      if (now - record.logWindowAt > 1_000) {
+        record.logWindowAt = now;
+        record.logCount = 0;
+      }
+      record.logCount += 1;
+      if (record.logCount > 20) return;
       // Only a fixed allow-list of fields is re-logged; worker messages are
       // untrusted and must not be able to inject secrets or arbitrary payloads.
       this.platform.log({
@@ -651,7 +744,13 @@ export class SessionSupervisor {
       /* best effort */
     }
     this.workers.delete(record.session.windowsSessionId);
-    this.scheduleFailure(record.session.windowsSessionId, "worker_failed", reason, record.failures);
+    this.scheduleFailure(
+      record.session.windowsSessionId,
+      "worker_failed",
+      reason,
+      record.failures,
+      record.session.userSid,
+    );
   }
 
   private scheduleFailure(
@@ -659,52 +758,86 @@ export class SessionSupervisor {
     event: string,
     reason: string,
     explicitFailures?: number,
+    userSid: string | null = null,
   ): void {
     const previous = this.attempts.get(windowsSessionId);
     const failures = explicitFailures ?? (previous?.failures ?? 0) + 1;
     const failed = failures >= this.options.maxConsecutiveFailures;
     const backoff = this.options.backoffMs[Math.min(failures - 1, this.options.backoffMs.length - 1)] ?? 30_000;
-    const nextAttemptAt = failed ? 0 : this.platform.now() + backoff;
-    this.attempts.set(windowsSessionId, { failures, nextAttemptAt, failed });
+    const nextAttemptAt = this.clock() + (failed ? this.options.failureResetMs : backoff);
+    this.attempts.set(windowsSessionId, {
+      failures,
+      nextAttemptAt,
+      failed,
+      userSid: userSid ?? previous?.userSid ?? null,
+    });
     this.platform.log({
       event,
       windowsSessionId,
       reason,
       failures,
       failed,
-      nextAttemptAt: failed ? null : nextAttemptAt,
+      nextAttemptAt,
+      retryAfterMs: failed ? this.options.failureResetMs : backoff,
     });
   }
 
   private async stopWorker(record: WorkerRecord, reason: string): Promise<void> {
     if (record.finalized) return;
     record.finalized = true;
+    const graceful = record.phase === "running";
     record.phase = "stopping";
-    safeSend(record.connection, { type: "shutdown", reason });
-    const deadline = this.platform.now() + this.options.shutdownGraceMs;
-    while (this.platform.now() < deadline) {
-      if (!this.platform.processAlive(record.worker.pid, record.worker.creationTime)) break;
-      await sleep(Math.min(200, Math.max(0, deadline - this.platform.now())));
-    }
     try {
-      record.connection?.close();
-    } catch {
-      /* best effort */
+      if (graceful) {
+        safeSend(record.connection, { type: "shutdown", reason });
+        const deadline = this.clock() + this.options.shutdownGraceMs;
+        while (this.clock() < deadline) {
+          if (!this.platform.processAlive(record.worker.pid, record.worker.creationTime)) break;
+          await sleep(Math.min(200, Math.max(0, deadline - this.clock())));
+        }
+      }
+    } finally {
+      try {
+        record.connection?.close();
+      } catch {
+        /* best effort */
+      }
+      try {
+        this.platform.terminateWorker(record.worker, reason);
+      } catch (error) {
+        this.platform.log({
+          event: "worker_stop_terminate_failed",
+          windowsSessionId: record.session.windowsSessionId,
+          pid: record.worker.pid,
+          error: (error as Error).message,
+        });
+      }
+      try {
+        this.platform.closeWorker(record.worker);
+      } catch {
+        /* best effort */
+      }
+      try {
+        this.platform.clearWorkerRecord(record.session.windowsSessionId);
+      } catch (error) {
+        this.platform.log({
+          event: "worker_stop_record_failed",
+          windowsSessionId: record.session.windowsSessionId,
+          error: (error as Error).message,
+        });
+      }
+      this.workers.delete(record.session.windowsSessionId);
+      // A clean stop (session inactive/logoff/supervisor shutdown) is not a
+      // failure; clear the backoff state so a returning session starts at once.
+      this.attempts.delete(record.session.windowsSessionId);
+      this.platform.log({
+        event: "worker_stopped",
+        windowsSessionId: record.session.windowsSessionId,
+        pid: record.worker.pid,
+        reason,
+        uptimeMs: this.clock() - record.startedAt,
+      });
     }
-    this.platform.terminateWorker(record.worker, reason);
-    this.platform.closeWorker(record.worker);
-    this.platform.clearWorkerRecord(record.session.windowsSessionId);
-    this.workers.delete(record.session.windowsSessionId);
-    // A clean stop (session inactive/logoff/supervisor shutdown) is not a
-    // failure; clear the backoff state so a returning session starts at once.
-    this.attempts.delete(record.session.windowsSessionId);
-    this.platform.log({
-      event: "worker_stopped",
-      windowsSessionId: record.session.windowsSessionId,
-      pid: record.worker.pid,
-      reason,
-      uptimeMs: this.platform.now() - record.startedAt,
-    });
   }
 
   private collectStats(): void {

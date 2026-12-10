@@ -130,6 +130,7 @@ function load(): NativeApi | null {
       TerminateProcess: kernel32.func("bool __stdcall TerminateProcess(void *hProcess, uint32 uExitCode)"),
       ResumeThread: kernel32.func("uint32 __stdcall ResumeThread(void *hThread)"),
       CreateJobObjectW: kernel32.func("void* __stdcall CreateJobObjectW(void *lpJobAttributes, const char16_t *lpName)"),
+      CreateMutexW: kernel32.func("void* __stdcall CreateMutexW(void *lpMutexAttributes, bool bInitialOwner, const char16_t *lpName)"),
       SetInformationJobObject: kernel32.func(
         "bool __stdcall SetInformationJobObject(void *hJob, int JobObjectInformationClass, void *lpJobObjectInformation, uint32 cbJobObjectInformationLength)",
       ),
@@ -149,6 +150,22 @@ function load(): NativeApi | null {
       ),
       ConvertSidToStringSidW: advapi32.func(
         "bool __stdcall ConvertSidToStringSidW(void *Sid, _Out_ void **StringSid)",
+      ),
+      ConvertStringSidToSidW: advapi32.func(
+        "bool __stdcall ConvertStringSidToSidW(const char16_t *StringSid, _Out_ void **Sid)",
+      ),
+      InitializeAcl: advapi32.func("bool __stdcall InitializeAcl(void *pAcl, uint32 nAclLength, uint32 dwAclRevision)"),
+      AddAccessAllowedAceEx: advapi32.func(
+        "bool __stdcall AddAccessAllowedAceEx(void *pAcl, uint32 dwAceRevision, uint32 AceFlags, uint32 AccessMask, void *pSid)",
+      ),
+      InitializeSecurityDescriptor: advapi32.func(
+        "bool __stdcall InitializeSecurityDescriptor(void *pSecurityDescriptor, uint32 dwRevision)",
+      ),
+      SetSecurityDescriptorDacl: advapi32.func(
+        "bool __stdcall SetSecurityDescriptorDacl(void *pSecurityDescriptor, bool bDaclPresent, void *pDacl, bool bDaclDefaulted)",
+      ),
+      SetNamedSecurityInfoW: advapi32.func(
+        "uint32 __stdcall SetNamedSecurityInfoW(char16_t *pObjectName, int ObjectType, uint32 SecurityInfo, void *psidOwner, void *psidGroup, void *pDacl, void *pSacl)",
       ),
       LocalFree: kernel32.func("void* __stdcall LocalFree(void *hMem)"),
       CreateProcessAsUserW: advapi32.func(
@@ -378,6 +395,101 @@ export function currentUserSid(): string | null {
   }
 }
 
+export function currentTokenElevation(): { elevated: boolean; type: number } | null {
+  const a = api();
+  const token = [null] as unknown[];
+  if (!a.fn.OpenProcessToken!(a.fn.GetCurrentProcess!(), TOKEN_QUERY, token) || !token[0]) return null;
+  try {
+    const returned = [0] as number[];
+    const elevatedBuffer = Buffer.alloc(4);
+    const elevated = a.fn.GetTokenInformation!(token[0], 20 /* TokenElevation */, elevatedBuffer, 4, returned);
+    const typeBuffer = Buffer.alloc(4);
+    const typed = a.fn.GetTokenInformation!(token[0], 18 /* TokenElevationType */, typeBuffer, 4, returned);
+    return {
+      elevated: elevated ? elevatedBuffer.readUInt32LE(0) !== 0 : false,
+      type: typed ? typeBuffer.readUInt32LE(0) : 0,
+    };
+  } finally {
+    close(a, token[0]);
+  }
+}
+
+function stringSid(a: NativeApi, value: string): unknown {
+  const out = [null] as unknown[];
+  if (!a.fn.ConvertStringSidToSidW!(value, out) || !out[0]) {
+    throw new SessionSupervisorWin32Error("SID_CONVERT_FAILED", "cannot convert SID " + value, lastError(a));
+  }
+  return out[0];
+}
+
+/**
+ * Replace the DACL of a directory with SYSTEM + Administrators only, and block
+ * inheritance. The supervisor state directory drives a SYSTEM-level orphan
+ * kill, so it must not be writable by standard users: ProgramData grants Users
+ * Write with container inheritance by default.
+ */
+export function protectDirectoryForSystem(path: string): void {
+  const a = api();
+  const system = stringSid(a, "S-1-5-18");
+  const admins = stringSid(a, "S-1-5-32-544");
+  try {
+    const acl = Buffer.alloc(1024);
+    if (!a.fn.InitializeAcl!(acl, acl.length, 2)) {
+      throw new SessionSupervisorWin32Error("ACL_INIT_FAILED", "InitializeAcl failed", lastError(a));
+    }
+    // OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE, FILE_ALL_ACCESS.
+    if (!a.fn.AddAccessAllowedAceEx!(acl, 2, 0x3, 0x001f01ff, system)) {
+      throw new SessionSupervisorWin32Error("ACL_ADD_FAILED", "AddAccessAllowedAceEx(SYSTEM) failed", lastError(a));
+    }
+    if (!a.fn.AddAccessAllowedAceEx!(acl, 2, 0x3, 0x001f01ff, admins)) {
+      throw new SessionSupervisorWin32Error("ACL_ADD_FAILED", "AddAccessAllowedAceEx(Administrators) failed", lastError(a));
+    }
+    const descriptor = Buffer.alloc(64);
+    if (!a.fn.InitializeSecurityDescriptor!(descriptor, 1)) {
+      throw new SessionSupervisorWin32Error("SD_INIT_FAILED", "InitializeSecurityDescriptor failed", lastError(a));
+    }
+    if (!a.fn.SetSecurityDescriptorDacl!(descriptor, true, acl, false)) {
+      throw new SessionSupervisorWin32Error("SD_DACL_FAILED", "SetSecurityDescriptorDacl failed", lastError(a));
+    }
+    const result = Number(
+      a.fn.SetNamedSecurityInfoW!(
+        path,
+        1 /* SE_FILE_OBJECT */,
+        0x4 /* DACL_SECURITY_INFORMATION */ | 0x80000000 /* PROTECTED_DACL_SECURITY_INFORMATION */,
+        null,
+        null,
+        descriptor,
+        null,
+      ),
+    );
+    if (result !== 0) {
+      throw new SessionSupervisorWin32Error("ACL_APPLY_FAILED", "SetNamedSecurityInfoW failed", result);
+    }
+  } finally {
+    a.fn.LocalFree!(system);
+    a.fn.LocalFree!(admins);
+  }
+}
+
+export interface SupervisorMutex {
+  handle: unknown;
+  alreadyExists: boolean;
+}
+
+/** A named mutex prevents a second supervisor from reaping/spawning on one host. */
+export function acquireSupervisorMutex(name: string): SupervisorMutex | null {
+  const a = api();
+  const handle = a.fn.CreateMutexW!(null, true, name);
+  if (!handle) return null;
+  return { handle, alreadyExists: lastError(a) === 183 /* ERROR_ALREADY_EXISTS */ };
+}
+
+export function releaseSupervisorMutex(mutex: SupervisorMutex | null): void {
+  if (!mutex) return;
+  const a = load();
+  if (a) a.fn.CloseHandle!(mutex.handle);
+}
+
 export function tokenSessionId(token: unknown): number | null {
   const a = api();
   const buffer = Buffer.alloc(4);
@@ -528,7 +640,7 @@ function commandLineFor(nodePath: string, workerScript: string): Buffer {
 function spawnInfo(a: NativeApi, desktop: string): Record<string, unknown> {
   return {
     cb: a.startupInfoSize,
-    lpReserved: "",
+    lpReserved: null,
     lpDesktop: desktop,
     lpTitle: "",
     dwX: 0,
@@ -652,19 +764,36 @@ export function spawnWorkerProcess(input: SpawnWorkerInput): SpawnedWorkerProces
       });
       child.unref();
       if (!child.pid) throw new SessionSupervisorWin32Error("PROCESS_SPAWN_FAILED", "spawn failed");
+      const creation = processCreationTime(child.pid);
+      const actualSession = processSessionId(child.pid);
+      if (actualSession !== input.windowsSessionId) {
+        terminateProcess(child.pid, creation);
+        throw new SessionSupervisorWin32Error(
+          "WORKER_SESSION_MISMATCH",
+          `fallback worker started in session ${actualSession ?? "unknown"}, expected ${input.windowsSessionId}`,
+        );
+      }
       const opened = a.fn.OpenProcess!(PROCESS_SET_QUOTA | PROCESS_TERMINATE | SYNCHRONIZE, false, child.pid);
+      let assigned = false;
       if (opened) {
         try {
-          a.fn.AssignProcessToJobObject!(job, opened);
+          assigned = Boolean(a.fn.AssignProcessToJobObject!(job, opened));
         } finally {
           close(a, opened);
         }
       }
+      if (!assigned) {
+        terminateProcess(child.pid, creation);
+        throw new SessionSupervisorWin32Error(
+          "JOB_ASSIGN_FAILED",
+          "fallback worker could not be assigned to the kill-on-close job",
+        );
+      }
       const sid = processUserSidByPid(child.pid) ?? expectedSid;
       return {
         pid: child.pid,
-        creationTime: processCreationTime(child.pid) ?? 0n,
-        windowsSessionId: processSessionId(child.pid) ?? currentSession,
+        creationTime: creation ?? 0n,
+        windowsSessionId: actualSession,
         userSid: sid,
         tokenSource,
         job,
@@ -686,6 +815,16 @@ export function spawnWorkerProcess(input: SpawnWorkerInput): SpawnedWorkerProces
     };
     const pid = Number(info.dwProcessId);
     try {
+      // The process is still suspended: verify the session before it can run a
+      // single instruction, so a reused PID can never be mis-terminated later.
+      const actualSession = processSessionId(pid);
+      if (actualSession !== input.windowsSessionId) {
+        a.fn.TerminateProcess!(info.hProcess, 1);
+        throw new SessionSupervisorWin32Error(
+          "WORKER_SESSION_MISMATCH",
+          `worker started in session ${actualSession ?? "unknown"}, expected ${input.windowsSessionId}`,
+        );
+      }
       if (!a.fn.AssignProcessToJobObject!(job, info.hProcess)) {
         throw new SessionSupervisorWin32Error("JOB_ASSIGN_FAILED", "AssignProcessToJobObject failed", lastError(a));
       }
@@ -704,18 +843,10 @@ export function spawnWorkerProcess(input: SpawnWorkerInput): SpawnedWorkerProces
       close(a, info.hProcess);
     }
 
-    const actualSession = processSessionId(pid);
-    if (actualSession !== input.windowsSessionId) {
-      terminateProcess(pid, null);
-      throw new SessionSupervisorWin32Error(
-        "WORKER_SESSION_MISMATCH",
-        `worker started in session ${actualSession ?? "unknown"}, expected ${input.windowsSessionId}`,
-      );
-    }
     return {
       pid,
       creationTime: processCreationTime(pid) ?? 0n,
-      windowsSessionId: actualSession,
+      windowsSessionId: input.windowsSessionId,
       userSid: expectedSid,
       tokenSource,
       job,

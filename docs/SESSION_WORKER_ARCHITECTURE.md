@@ -35,7 +35,7 @@ session.
 
 - Runs with the session user's token, never the host private key, never the
   control-plane WebSocket.
-- Verifies its own process/session/SID, acquires a per-session mutex, connects to
+- Verifies its own process/session/SID, connects to
   the supervisor's random named pipe and completes a mutual HMAC-SHA256 handshake
   using a 256-bit per-spawn secret passed only in the environment.
 - Re-verifies the launch ticket and the `sub`→SID allow-list, then runs the
@@ -111,7 +111,7 @@ than leaving HOST-009 BLOCKED. The next executable action is the x64 MSI build
 | Pipe squatting | random name, per-spawn secret, mutual HMAC, PID/session/SID binding, one connection | same-user only; cross-user must be DACL-tested |
 | Worker impersonation | HMAC + spawned PID/session/SID; ticket verified by supervisor and worker | same-user can affect its own session |
 | Crash loop | WinSW restart + worker backoff + control-plane backoff | corrupt config can loop until fixed |
-| Orphaned worker | pipe close exits worker; per-session mutex; stop timeout then terminate | native hang may survive until logoff/reboot |
+| Orphaned worker | pipe close exits worker; supervisor one-worker-per-session map; stop timeout then job/process terminate | native hang may survive until logoff/reboot |
 | Cross-session input | only owning worker sends input; supervisor rejects unknown sessions; Windows session isolation | multi-user VM is the only proof |
 | Config ACL | ProgramData config/private key/logs SYSTEM+Administrators only; worker has no key | local admin can tamper |
 | Session-0 capture | separate bundles/import guard/session guard/spawn filter | a misconfigured deployment could still run index.js as a service |

@@ -95,6 +95,15 @@ describe.skipIf(!RUN)("SessionSupervisor (real Windows session)", () => {
       const heartbeat = await waitFor(() => (supervisor.getSnapshot().workers[0]?.heartbeatSeq ?? 0) >= 1, 8_000);
       expect(heartbeat).toBe(true);
 
+      const status = await waitFor(() => {
+        if (!existsSync(logFile)) return false;
+        return readFileSync(logFile, "utf8").includes("worker_status");
+      }, 15_000);
+      expect(status).toBe(true);
+      const statusLine = readLines(logFile).find((entry) => entry.event === "worker_status");
+      expect(Number(statusLine?.windows)).toBeGreaterThan(0);
+      expect(String(statusLine?.station ?? "")).toBe("WinSta0");
+
       process.kill(first!.pid);
       const replaced = await waitFor(() => {
         const worker = supervisor.getSnapshot().workers[0];

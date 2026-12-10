@@ -314,9 +314,12 @@ function currentUserSid(api: Win32Api): string {
     if (!api.fn.GetTokenInformation!(token[0], 1, buffer, buffer.length, needed)) {
       throw new IsolationError("ISOLATION_TOKEN_QUERY_FAILED", "GetTokenInformation(TokenUser) failed", lastError(api));
     }
-    const sid = Number(buffer.readBigUInt64LE(0));
+    // TOKEN_USER begins with SID_AND_ATTRIBUTES { PSID Sid; DWORD Attributes }.
+    // Decode the pointer, not the pointer+attributes as one integer; the
+    // 32-bit build and a nonzero Attributes field would corrupt the number.
+    const sid = koffiModule().decode(buffer, 0, "void*") as unknown;
     const out = [null] as unknown[];
-    if (!api.fn.ConvertSidToStringSidW!(sid, out) || !out[0]) {
+    if (!sid || !api.fn.ConvertSidToStringSidW!(sid, out) || !out[0]) {
       throw new IsolationError("ISOLATION_SID_INVALID", "ConvertSidToStringSidW failed", lastError(api));
     }
     const text = decodeSid(api, out[0]);

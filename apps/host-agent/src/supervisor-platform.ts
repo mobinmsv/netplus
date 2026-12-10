@@ -1,4 +1,5 @@
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import type { WriteStream } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { dirname, join } from "node:path";
 import {
@@ -21,6 +22,7 @@ import {
   currentWindowsSessionId,
   enumerateWtsSessions,
   processAlive,
+  protectDirectoryForSystem,
   queryUserToken,
   readJobStats,
   spawnWorkerProcess,
@@ -28,7 +30,11 @@ import {
   terminateProcess,
   tokenUserSid,
 } from "./wts-session.js";
-import type { AgentConfig } from "./config.js";
+export interface SupervisorConfig {
+  hostId: string;
+  server: string;
+  controlPublicKeyPem: string;
+}
 
 /**
  * Windows implementation of the Session Supervisor platform. Session 0 can
@@ -37,7 +43,7 @@ import type { AgentConfig } from "./config.js";
  */
 
 export interface WindowsSupervisorPlatformOptions {
-  config: AgentConfig;
+  config: SupervisorConfig;
   workerScript: string;
   nodePath: string;
   stateDir: string;
@@ -97,13 +103,24 @@ export class WindowsSupervisorPlatform implements SupervisorPlatform {
   private readonly stateDir: string;
   private readonly logFile: string | null;
   private readonly allowUsers: string[] | null;
+  private readonly logStream: WriteStream | null;
 
   constructor(private readonly options: WindowsSupervisorPlatformOptions) {
     this.stateDir = options.stateDir;
     this.logFile = options.logFile ?? null;
     this.allowUsers = options.allowUsers ?? null;
     mkdirSync(this.stateDir, { recursive: true });
+    // The state directory feeds a SYSTEM-level orphan kill. A standard user
+    // must not be able to create records in it.
+    if (currentUserSid() === "S-1-5-18") {
+      protectDirectoryForSystem(this.stateDir);
+    }
     if (this.logFile) mkdirSync(dirname(this.logFile), { recursive: true });
+    this.logStream = this.logFile ? createWriteStream(this.logFile, { flags: "a" }) : null;
+    this.logStream?.on("error", () => {
+      /* logging must not kill supervision */
+    });
+    if (this.logStream) process.once("exit", () => this.logStream?.end());
   }
 
   enumerateSessions(): SupervisorSession[] {
@@ -196,11 +213,14 @@ export class WindowsSupervisorPlatform implements SupervisorPlatform {
   }
 
   terminateWorker(worker: { pid: number; creationTime: bigint; job: unknown | null }, reason: string): void {
-    if (worker.job) {
-      terminateJob(worker.job, reason);
-      return;
+    // The job is the primary control, but a hung/fallback process may not be
+    // in it or may survive TerminateJobObject. Always terminate the exact PID
+    // (creation-time checked) as well.
+    try {
+      if (worker.job) terminateJob(worker.job, reason);
+    } finally {
+      terminateProcess(worker.pid, worker.creationTime);
     }
-    terminateProcess(worker.pid, worker.creationTime);
   }
 
   closeWorker(worker: { job: unknown | null }): void {
@@ -276,12 +296,17 @@ export class WindowsSupervisorPlatform implements SupervisorPlatform {
     return Date.now();
   }
 
+  monotonicNow(): number {
+    // Heartbeats/backoff must not be broken by an NTP step.
+    return performance.now();
+  }
+
   log(event: Record<string, unknown>): void {
     const line = JSON.stringify({ ts: new Date().toISOString(), component: "session-supervisor", ...event });
     console.log(line);
     if (this.logFile) {
       try {
-        appendFileSync(this.logFile, `${line}\n`, { encoding: "utf8" });
+        this.logStream?.write(`${line}\n`);
       } catch {
         /* logging must not kill supervision */
       }
@@ -300,7 +325,7 @@ function sleep(ms: number): Promise<void> {
 /** Default state directory for a SYSTEM service; the per-user fallback is in the entry. */
 export function defaultStateDir(): string {
   const base = process.env.ProgramData ?? "C:\\ProgramData";
-  return join(base, "NetPlus", "supervisor");
+  return join(base, "NetPlusHostAgent", "supervisor");
 }
 
 /** Diagnostic helper used by `--print-sessions`. */

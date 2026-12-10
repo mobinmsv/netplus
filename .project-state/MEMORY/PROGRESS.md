@@ -360,3 +360,20 @@ Do not treat the installer/authorization matrix as production-ready.
   users, service install, capture engine behind the pipe.
 - Evidence: E-015; docs/competitive/parity/desktop/SUPERVISOR_IMPLEMENTATION.md
   and SESSION_LIFECYCLE.md.
+
+## 2026-12-10 - real Windows session worker + supervisor hardening
+
+- Worker diagnostics: real session 2/SID/WinSta0\Default, 64-window
+  EnumDesktopWindows (truncated), 135-process session snapshot, clipboard
+  availability (no contents), 400x225/6852-byte capture probe, 0 handle delta
+  over 20 enumerations. 8/8 Windows tests.
+- Supervisor hardening from the independent security review: bounded pre-auth
+  pipe connections (8 s, no worker exit on failed auth), protected state dir
+  under ProgramData/NetPlusHostAgent + SYSTEM ACL, named-mutex singleton,
+  5-minute circuit breaker instead of a permanent failure latch, exception-safe
+  stop, public-only config, suspended-process session check, monotonic clock,
+  async log stream, pre-auth message guard, TOKEN_USER pointer fix.
+- 20 unit + 13 Windows tests pass; full suite running/see E-016.
+- Pipe default DACL measured to include Everyone/Anonymous read; explicit
+  native SDDL and GetNamedPipeClientProcessId remain pending.
+- Worker does not stream frames or inject input yet.
