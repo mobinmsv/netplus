@@ -84,3 +84,14 @@ change that.
 - `tests/windows/secure-ipc.test.ts` — unauthorized/malformed/replay.
 - `E-014` private desktop; `E-015`/`E-016` session/worker; `E-017` IPC;
   `E-018` capture/input; `E-019` this acceptance.
+
+## Multi-user broker isolation (cycle 07)
+
+| Control | Result | Status |
+|---|---|---|
+| Session ownership by user id + SID | cross-user attach/disconnect/logoff 404 | TESTED_LOCALLY |
+| Running-app list ownership | user B sees no A sessions; window action 404 | TESTED_LOCALLY |
+| Desktop window control via app API | rejected `WINDOW_NOT_APPLICATION` | TESTED_LOCALLY |
+| Two independent Windows sessions | requires RDS/VM | BLOCKED_EXTERNAL |
+| Cross-session capture/input/clipboard | requires two real sessions | BLOCKED_EXTERNAL |
+| Per-session worker crash isolation | no per-session worker | BLOCKED_EXTERNAL |

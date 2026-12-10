@@ -67,3 +67,6 @@ NOT_APPLICABLE, REJECTED.
 - "Multi-user" after a single-user run.
 - "Session created by NetPlus" — Windows creates sessions.
 - "Private desktop is a security boundary".
+| Multi-user dashboard | TESTED_LOCALLY | /admin/multi-user: host capability, discovery+search, own sessions lifecycle, allowed apps; 4 mocked E2E |
+| Running Applications API | TESTED_LOCALLY | owner+SID list, opaque windowRef, app window min/max/restore/focus; 7 broker integration |
+| Two-user concurrent sessions | BLOCKED_EXTERNAL | no RDS/CALs/VM; not faked |

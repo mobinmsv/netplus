@@ -21,3 +21,7 @@
 - Code signing, installer packaging and CI are project-level release items, not
   reasons to fake session isolation.
 - The lack of a hardware encoder affects performance, not the desktop model.
+| D-14 | No per-session Windows worker | RDS second session cannot be served independently | SYSTEM `WTSQueryUserToken` + per-session worker |
+| D-15 | No licensed RDS lab | CAL capacity and two-user acceptance untested | Server + RDSH + RD Licensing + CALs |
+| D-16 | No VM-per-user integration | VM lifecycle/provisioning untested | VM orchestration + per-VM agent |
+| D-17 | No Kerberos/NTLM SPNEGO front end | Integrated Windows SSO not implemented | Domain + SPN + reverse proxy |

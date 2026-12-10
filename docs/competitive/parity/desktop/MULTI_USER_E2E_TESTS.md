@@ -27,3 +27,11 @@ Date: 2026-12-10. The two-session browser E2E **cannot run on this host**
 Two concurrent independent Windows desktops, cross-user capture/input isolation,
 or RDS delivery. The required lab is a licensed Windows Server RDS host (or
 VM-per-user) with two active sessions and cross-session denial tests.
+
+## Cycle 07 full regression
+
+- Full suite and build/typecheck are recorded in `E-027`; the concurrent
+  duplicate race test is fixed (7/7 broker integration).
+- Dashboard/running-apps UI tests: 4 mocked Playwright tests pass.
+- Two-user concurrent browser acceptance remains **BLOCKED_EXTERNAL** (single
+  Windows session); no FakeAgent/two-worker result is accepted as multi-user.

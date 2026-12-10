@@ -1,0 +1,20 @@
+NetPlus MULTI-USER 07 full regression / acceptance readiness - 2026-12-10
+
+Full suite: pnpm test -> 907 passed + 3 skipped across 112 files (111 passed + 1 skipped), 0 failed, 742.38 s.
+Prior full run: 896 passed + 1 failed (concurrent-duplicate race), 3 skipped;
+the race test was fixed and 7/7 broker integration tests pass.
+Build/typecheck: web build success; API/agent/web typecheck success.
+
+Security acceptance (API/DB):
+- cross-user session attach/disconnect/logoff: 404 (tested)
+- cross-user running-app list: empty; window action: 404 (tested)
+- desktop window action: 400 WINDOW_NOT_APPLICATION (tested)
+- unauthorized app launch: existing authorization/acceptance tests
+- invalid/expired/replay tickets: existing ticket tests
+- reconnect/logoff ownership: tested
+BLOCKED_EXTERNAL: real cross-session IPC/input/capture/clipboard/process and
+worker-crash isolation between two independent Windows sessions; two-user E2E.
+No FakeAgent or two-worker-in-one-session result is used as multi-user evidence.
+
+Docs: MULTI_USER_CYCLE_07_REPORT_FA.md, MULTI_USER_LAB_ACCEPTANCE_PLAN.md,
+NEXT_MULTI_USER_ROADMAP.md; updates to E2E/status/blockers.
