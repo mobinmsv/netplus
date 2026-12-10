@@ -25,3 +25,7 @@
 | D-15 | No licensed RDS lab | CAL capacity and two-user acceptance untested | Server + RDSH + RD Licensing + CALs |
 | D-16 | No VM-per-user integration | VM lifecycle/provisioning untested | VM orchestration + per-VM agent |
 | D-17 | No Kerberos/NTLM SPNEGO front end | Integrated Windows SSO not implemented | Domain + SPN + reverse proxy |
+| D-18 | Session-0 service not installed/run as LocalSystem | WTSQueryUserToken/CreateProcessAsUser service path unverified | Elevated service install + recovery test |
+| D-19 | No per-session worker | second RDS session cannot be served | P0/P1 per-session worker + broker routing |
+| D-20 | No licensed RDS lab | two-user/CAL/cross-session acceptance untested | Server + RDSH + RD Licensing + CALs |
+| D-21 | No VM-per-user lifecycle | VM isolation untested | VM orchestration + per-VM agent |

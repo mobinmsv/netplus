@@ -1,0 +1,18 @@
+NetPlus MULTI-USER 08 per-session worker architecture - 2026-12-10
+
+Audit (source-verified):
+- HEAD fd64938; worktree clean except the intentionally untracked evidence PNG.
+- wts-session.ts contains WTSQueryUserToken, DuplicateTokenEx,
+  CreateEnvironmentBlock, CreateProcessAsUserW, CreateProcessWithTokenW,
+  session/SID checks and the kill-on-close job.
+- supervisor/session-supervisor + IPC v2 + pipe guard exist; the SYSTEM/Session-0
+  run is implemented but unverified.
+- broker owns sessions by user id + windows_sid; running-apps API is owner-scoped.
+- agent desktop sessions are the shared console, not per-session isolation.
+
+Deliverables: PER_SESSION_WORKER_ARCHITECTURE, SECURITY_MODEL,
+IMPLEMENTATION_PLAN, TEST_MATRIX; BLOCKERS D-18..D-21.
+
+No code change in this cycle (architecture/readiness). No service install or
+multi-session claim. Existing evidence: full suite 907 passed + 3 skipped (E-027);
+single-session worker/IPC tests E-015..E-019; two-session acceptance BLOCKED_EXTERNAL.
