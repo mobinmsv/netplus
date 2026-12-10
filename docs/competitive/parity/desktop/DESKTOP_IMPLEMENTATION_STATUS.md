@@ -29,8 +29,8 @@ NOT_APPLICABLE, REJECTED.
 | Browser/control-plane frame streaming | NOT_STARTED | worker capture exists; API/portal routing not attached |
 | Browser input routing through the supervisor | NOT_STARTED | worker input ops exist; API/portal authorization/routing not attached |
 | Cross-session input/capture proof | BLOCKED_EXTERNAL | one interactive session on Windows 11 Pro; needs RDS/VM |
-| Worker security context | TESTED_LOCALLY | medium 8192, non-elevated, non-AppContainer, no admin/SeDebug; SYSTEM process/file/registry denied |
-| Public pipe ACL | TESTED_LOCALLY | SYSTEM + session user ReadWrite; Network/Anonymous deny |
+| Worker security context | TESTED_LOCALLY | medium 8192, non-elevated, non-AppContainer, Administrators deny-only, no SeDebug (present/enabled false); winlogon terminate / SAM / HKLM\SECURITY denied (corrected probe, whoami cross-check) |
+| Public pipe ACL | TESTED_LOCALLY | exact `D:P`; SYSTEM + session user 0x12019b; NU/AN deny; no other allow; external second open impossible (`ERROR_PIPE_BUSY`) |
 | Same-user process isolation | REJECTED | same user can access its own process; not a boundary |
 | Isolation acceptance (3 levels) | TESTED_LOCALLY / BLOCKED_EXTERNAL | E-019; per-user session isolation needs RDS/VM |
 | SYSTEM service boundary | IMPLEMENTED_UNVERIFIED | no LocalSystem service run |
@@ -38,7 +38,7 @@ NOT_APPLICABLE, REJECTED.
 | Public worker pipe ACL | TESTED_LOCALLY | SDDL SYSTEM + session user only (no Everyone/Anonymous); guard-reported |
 | Native pipe client PID binding | NOT_STARTED | `GetNamedPipeClientProcessId`/server PID binding |
 | Live cross-user pipe denial | BLOCKED_EXTERNAL | no second account/RDS host; ACL is the evidence |
-| Guard internal pipe ACL | TESTED_LOCALLY (HMAC) | random default-DACL internal pipe; only the HMAC protects it |
+| Guard internal pipe ACL | UNVERIFIED (HMAC only) | random default-DACL internal pipe; only the HMAC protects it |
 | Worker capture/input engine behind the pipe | NOT_STARTED | worker authenticates/supervises only in this cycle |
 | SYSTEM/Session-0 service wiring | IMPLEMENTED_UNVERIFIED | entry + singleton + state-dir ACL exist; no elevated service run on this host |
 | Cross-user pipe DACL / WTSQueryUserToken | BLOCKED_EXTERNAL | needs SYSTEM/elevated service or RDS host |

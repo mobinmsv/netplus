@@ -91,11 +91,17 @@ class SocketConnection implements WorkerConnection {
       while (this.buffer.length > 0) {
         const before = this.buffer.length;
         if (this.secureKey) {
-          const { messages, rest } = openWorkerMessages(this.secureKey, this.inState, this.buffer);
+          const { messages, rest } = openWorkerMessages(this.secureKey, this.inState, this.buffer, 64);
           this.buffer = rest;
           for (const message of messages) {
             if (!this.acceptInbound()) return;
             this.messageHandler?.(message);
+          }
+          if (messages.length >= 64) {
+            // Yield between batches; the inbound rate cap still closes an
+            // actual flood, but one data event cannot monopolise the loop.
+            setImmediate(() => this.drain());
+            return;
           }
         } else {
           const decoded = decodeWorkerFrame(this.buffer);

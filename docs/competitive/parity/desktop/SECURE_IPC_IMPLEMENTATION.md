@@ -48,7 +48,8 @@ second account, but no ACE grants it).
    the pipe/session match. It replies with a plain `hello-ok` carrying its own
    proof.
 4. Both sides derive
-   `sessionKey = HMAC-SHA256(workerSecret, "netplus-ipc-session-v2\0" || challenge)`
+   `sessionKey = HMAC-SHA256(workerSecret, "netplus-ipc-session-v2" || challenge)`
+   (no NUL separator; the known-answer test pins these bytes)
    and switch to **secure frames**:
 
 ```
@@ -69,7 +70,7 @@ second account, but no ACE grants it).
 The supervisor can send correlated requests to a running worker:
 
 ```json
-{ "type": "request", "id": "<uuid>", "op": "identity|windows|status|capture", "args": {} }
+{ "type": "request", "id": "<uuid>", "op": "identity|windows|status|capture|frame|input|window|security.probe", "args": {} }
 { "type": "response", "id": "<uuid>", "ok": true, "result": ... }
 { "type": "response", "id": "<uuid>", "ok": false, "error": { "code": "..." } }
 { "type": "cancel", "id": "<uuid>" }
@@ -79,16 +80,22 @@ The supervisor can send correlated requests to a running worker:
 - IDs are UUIDs; responses are matched by ID (out-of-order safe).
 - The worker processes requests concurrently and echoes the ID.
 - Ops are allow-listed: `identity`, `windows`, `status`, `capture`, `frame`,
-  `input`, `window`. There is **no** service/privileged operation on this
-  channel; anything else returns `forbidden_op`.
+  `input`, `window`, `security.probe`. There is **no** service/privileged
+  operation on this channel; anything else returns `forbidden_op`.
 - `frame` runs a real worker WGC capture and returns a bounded base64 JPEG;
   `input`/`window` inject real keyboard/mouse/window operations in the worker's
   session. These three are **capability-gated** in the worker context:
   `capabilities.capture`/`capabilities.input` must be true or the worker returns
-  `capability_denied`. The supervisor entry enables them only with
-  `--allow-capture`/`--allow-input` (default off); the control plane must also
-  authorize the user. Window handles are session-checked (`foreign_session`).
-  Capture is full-desktop, not app-only.
+  `capability_denied`. `capture`, `security.probe` and the capture portion of
+  `status` require `capabilities.capture` too; the startup status probe uses the
+  same flag (a worker with capture off never reads the desktop). The supervisor
+  entry enables them only with `--allow-capture`/`--allow-input` (default off);
+  the control plane must also authorize the user. Window handles are
+  session-checked (`foreign_session`). Capture is full-desktop, not app-only.
+- `security.probe` is a diagnostic acceptance op: booleans/counts/error codes
+  only (token integrity/groups/privileges, process/file/registry readability,
+  clipboard availability). It is capability-gated with capture and registered
+  in the supervisor's request correlation, so it can be cancelled/timed out.
 - Request rate is capped at 50/s per connection (`rate_limited`).
 - The worker times out a request after 10 s (`timeout`); the supervisor's
   `requestWorker` timeout defaults to 5 s and sends `cancel` on expiry.
@@ -140,9 +147,11 @@ The supervisor can send correlated requests to a running worker:
 The review's remaining items (none of these are cross-user authentication
 bypasses, but they block a SYSTEM-service release):
 
-- **H-2 inbound flood:** the supervisor has no inbound frame/byte rate or max
-  buffer, and `status` logging is not rate-limited; a compromised worker can
-  starve/log-flood the SYSTEM process.
+- **H-2 inbound flood (mitigated):** the supervisor caps buffered bytes
+  (4x the max frame), inbound messages (500/s) and status logging (2/s), and
+  parses at most 64 frames per drain before yielding. A compromised worker can
+  still consume CPU inside that budget until the socket closes; no soak test
+  has been run (service residual).
 - **M-1 internal pipe:** the worker's internal named pipe is a random
   default-DACL pipe and pre-auth connections are not capped. The public pipe is
   ACL'd; the internal one relies on the HMAC.
@@ -164,5 +173,5 @@ instead of FullControl, and sensitive ops are capability-gated (default off).
 The guard is built by `node scripts/build-pipe-guard.mjs` (in-box csc) and
 placed in `apps/host-agent/dist/native/NetPlusPipeGuard.exe`. The deployed
 host-agent `dist/native` must include it; the worker resolves it relative to
-`worker.js` (override with `NETPLUS_PIPE_GUARD`). The worker exits 67 if the
+`worker.js` (no environment override exists). The worker exits 67 if the
 guard is missing or dies before authentication.

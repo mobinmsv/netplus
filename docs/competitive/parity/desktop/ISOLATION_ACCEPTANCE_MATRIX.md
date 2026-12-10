@@ -12,11 +12,11 @@ Status vocabulary: **VERIFIED** (independent repeatable evidence), **TESTED_LOCA
 | Control | Result | Status | Evidence |
 |---|---|---|---|
 | Worker + native guard inside a kill-on-close Job | active processes >= 2 (observed 3) | TESTED_LOCALLY | security acceptance; supervisor tests |
-| Crash containment | worker killed; guard gone; test/supervisor alive | TESTED_LOCALLY | security acceptance; supervisor restart |
+| Crash containment | worker force-killed while the authenticated client stays open; guard gone within a bounded wait; test process alive. Forced supervisor kill → job kills worker is proven in the supervisor test | TESTED_LOCALLY | security acceptance + `session-supervisor.test.ts` |
 | Orphan processes | job kill-on-close + registry scan; creation time nonzero required | TESTED_LOCALLY | supervisor tests; review fix |
 | Resource limits | job active-process limit 64; no stress test | IMPLEMENTED_UNVERIFIED | job object code |
 | Handle ownership | worker owns its own process; SYSTEM process terminate denied | TESTED_LOCALLY | security probe |
-| Process tree cleanup | guard + WGC helper are children of the worker/job | TESTED_LOCALLY | job stats, guard check |
+| Process tree cleanup | guard is a child and disappears with the worker; WGC helper job membership is not separately asserted | TESTED_LOCALLY (partial) | job stats, guard check |
 
 Process isolation is real for crash/resource containment inside the session.
 It is **not** a security boundary between the worker and the same user.
@@ -28,13 +28,13 @@ It is **not** a security boundary between the worker and the same user.
 | User SID | worker SID == session user SID (`S-1-5-21-...-1001`) | TESTED_LOCALLY | identity probe |
 | Integrity level | **8192 (Medium)** | TESTED_LOCALLY | token probe |
 | Elevation | `elevated=false`, type 3 (Limited) | TESTED_LOCALLY | token probe |
-| Admin group | absent/deny-only; not enabled | TESTED_LOCALLY | token probe |
-| Groups / privileges | 17 groups, 5 privileges; `SeDebugPrivilege` disabled | TESTED_LOCALLY | token probe |
+| Admin group | **deny_only** (UAC-filtered administrator); not enabled | TESTED_LOCALLY | token probe + `whoami /groups` |
+| Groups / privileges | 17 groups, 5 privileges; `SeDebugPrivilege` absent (present and enabled both false) | TESTED_LOCALLY | corrected token probe + `whoami /priv` |
 | AppContainer | **false** (worker is not AppContainer) | TESTED_LOCALLY | token probe |
 | Process ACL | opening `winlogon` for terminate: **denied**; own process: allowed | TESTED_LOCALLY | process probe |
 | File access | `C:\Windows\System32\config\SAM`: **unreadable**; user temp: read/write | TESTED_LOCALLY | file probe |
 | Registry access | `HKLM\SECURITY`: **denied**; `HKCU\Environment`: allowed | TESTED_LOCALLY | registry probe |
-| Named pipe ACL | public pipe: deny Network/Anonymous; SYSTEM + session user **ReadWrite** | TESTED_LOCALLY | guard SDDL |
+| Named pipe ACL | public pipe: deny Network/Anonymous; SYSTEM + session user **ReadWrite (0x12019b)**, no other allow; exact-mask test | TESTED_LOCALLY | guard live readback; external second open fails `ERROR_PIPE_BUSY` |
 | Clipboard | availability/sequence only; contents never read | TESTED_LOCALLY | clipboard probe |
 
 The worker runs with the **user token**, cannot touch SYSTEM processes or
@@ -49,7 +49,7 @@ is a separate restricted-launch slice, not full isolation.
 |---|---|---|
 | Session ID | worker reports the current console session (1) | TESTED_LOCALLY |
 | Window station / desktop | `WinSta0\Default` | TESTED_LOCALLY |
-| Independent shell/input/capture | worker shares the host console desktop; no independent shell | **NOT_APPLICABLE / BLOCKED** |
+| Independent shell/input/capture | worker shares the host console desktop: no independent shell/input/capture | **REJECTED** (shared console); a real per-user session is **BLOCKED_EXTERNAL** |
 | Second concurrent user/session | no RDS host/CALs; Windows 11 Pro has one active interactive session | **BLOCKED_EXTERNAL** |
 | Cross-session IPC/input/capture | not possible to test; ACL/guard evidence only | **BLOCKED_EXTERNAL** |
 | Private desktop | same session, not input, capture black/WGC invalid | **REJECTED** (E-014) |
@@ -66,19 +66,20 @@ change that.
 |---|---|
 | Process/crash containment within the session | **TESTED_LOCALLY** |
 | Worker runs as the user, not SYSTEM | **TESTED_LOCALLY** |
-| Worker cannot access SYSTEM process/file/registry resources | **TESTED_LOCALLY** |
-| Public pipe ACL (SYSTEM + user, Network/Anonymous deny) | **TESTED_LOCALLY** (cross-user live attempt **BLOCKED_EXTERNAL**) |
+| Worker cannot terminate `winlogon`, read the SAM file, or read `HKLM\SECURITY` | **TESTED_LOCALLY** |
+| Public pipe ACL masks (SYSTEM/user ReadWrite, NU/AN deny, no other allow) | **TESTED_LOCALLY**; cross-process/cross-user live attempt **BLOCKED_EXTERNAL** (single instance busy; no second session) |
 | Same-user process isolation | **REJECTED** — not a boundary |
 | Private desktop isolation | **REJECTED** |
 | Per-user Windows session isolation | **BLOCKED_EXTERNAL** (RDS/VM) |
 | Multi-user concurrency | **BLOCKED_EXTERNAL** |
-| SYSTEM service boundary | **IMPLEMENTED_UNVERIFIED / BLOCKED** — not installed/run as LocalSystem |
+| SYSTEM session-supervisor boundary | **BLOCKED_LOCAL_ELEVATION** — no elevated session-supervisor run (`WTSQueryUserToken`, SYSTEM state-dir/pipe). A separate NetPlusHostAgent service is installed and stopped; it is not the session supervisor |
 
 ## Evidence
 
 - `tests/windows/security-acceptance.test.ts` — real worker, wrong-proof
-  rejection, token/process/file/registry probes, pipe SDDL, job stats, active
-  session list, crash cleanup.
+  rejection, verified worker hello proof, token/process/file/registry probes
+  (cross-checked with `whoami`), exact pipe SDDL, capability-denied negative
+  test, job stats, active session list, crash with the client still connected.
 - `tests/windows/session-supervisor.test.ts` — crash/restart, orphan, job.
 - `tests/windows/secure-ipc.test.ts` — unauthorized/malformed/replay.
 - `E-014` private desktop; `E-015`/`E-016` session/worker; `E-017` IPC;

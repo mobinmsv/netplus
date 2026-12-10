@@ -9,12 +9,13 @@ Security acceptance (real Windows)
 ----------------------------------
   pnpm --filter @netplus/host-agent build
   NETPLUS_WINDOWS_SECURITY=1 pnpm exec vitest run --config vitest.windows.config.ts tests/windows/security-acceptance.test.ts
-  1 passed.
+  2 passed (main acceptance + capability-denied negative test).
 
   EVIDENCE_SECURITY {"windowSession":1,"activeSessions":[1],
    "station":"WinSta0","desktop":"Default","integrityRid":8192,
-   "adminGroup":"absent","appContainer":false,"groups":17,
-   "privileges":5,"debugPrivilege":false,
+   "adminGroup":"deny_only","appContainer":false,"groups":17,
+   "privileges":5,"debugPrivilegePresent":false,
+   "debugPrivilegeEnabled":false,
    "systemProcessTerminate":false,"samReadable":false,
    "hklmSecurity":false,"hkcuEnvironment":true,"jobActiveProcesses":3}
 
@@ -23,11 +24,22 @@ Security acceptance (real Windows)
 
 Interpretation:
 - Worker token = session user, Medium integrity, not elevated, not AppContainer,
-  no admin group enabled, no SeDebugPrivilege.
+  Administrators deny-only (UAC-filtered admin), no SeDebugPrivilege (present
+  and enabled both false). Independently cross-checked with whoami /groups and
+  whoami /priv.
+- The first acceptance run reported adminGroup "absent" because the token
+  parser read TOKEN_GROUPS/TOKEN_PRIVILEGES at the wrong offsets; the
+  2026-12-10 independent audit (A-01) caught it and the parser was corrected
+  (groups start at 8/stride 16; privileges at 4/stride 12, attributes at +8).
+  The security acceptance now asserts deny_only, and a misparse regression
+  fails the whoami cross-check.
 - Opening SYSTEM `winlogon` for terminate: denied. Own process: allowed.
 - Reading the SAM file: denied. User temp: read/write.
 - Querying `HKLM\SECURITY`: denied. `HKCU\Environment`: allowed.
-- Public pipe: Network/Anonymous deny; SYSTEM + session user ReadWrite.
+- Public pipe: Network/Anonymous deny (0x1f019f); SYSTEM + session user
+  ReadWrite (0x12019b); no other allow ACE. The SDDL is the guard's live
+  readback; an external second open fails with ERROR_PIPE_BUSY (231) because the
+  pipe has a single instance. Independent cross-process read remains open.
 - Job active processes 3 at the probe; after terminating the worker the guard
   process is gone and the test process (supervisor stand-in) is alive.
 - One active interactive session only: cross-session input/capture/IPC tests
@@ -38,9 +50,9 @@ Test counts
 -----------
   Unit: 34 passed (worker-protocol/session-supervisor; includes one-frame
   secure-switch, KAT, capability validation, request correlation).
-  Windows: 16 passed:
+  Windows: 17 passed:
    5 session-supervisor + 8 worker-diagnostics + 1 secure-IPC + 1 capture/input
-   + 1 security acceptance.
+   + 2 security acceptance (main + capability-denied negative).
   Full default suite: pnpm test -> 859 passed + 3 skipped across 106 files,
   0 failed (577.52 s). Windows suites are opt-in and excluded from that run.
 
@@ -68,7 +80,12 @@ Fixed before this acceptance
 - input/frame capability gate;
 - key-derivation KAT + docs NUL correction;
 - supervisor inbound buffer/rate caps, status log rate, worker pending/buffer
-  caps.
+  caps;
+- audit follow-up: token ABI fix (A-01), exact ACL masks (A-02), capture/probe
+  capability gate (A-03), crash-with-client-open (A-04), worker proof check
+  (A-05), drain parse bound (A-07), creation-time terminate (A-08), SAM
+  open/SystemRoot validation (A-09); reparse-point and independent cross-process
+  ACL remain open service residuals (A-06, S-03/S-07).
 
 Open service blockers (documented in SECURITY_FINDINGS.md)
 ----------------------------------------------------------

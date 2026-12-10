@@ -220,7 +220,7 @@ async function main(): Promise<void> {
       sendResponse(id, false, "forbidden_op");
       return;
     }
-    if (op === "frame" && context.capabilities?.capture !== true) {
+    if ((op === "frame" || op === "capture" || op === "security.probe") && context.capabilities?.capture !== true) {
       sendResponse(id, false, "capability_denied");
       return;
     }
@@ -248,7 +248,11 @@ async function main(): Promise<void> {
           const limit = Math.max(1, Math.min(64, Number(args.limit) || 64));
           result = enumerateDesktopWindows(limit);
         } else if (op === "status") {
-          result = await collectWorkerStatus({ includeCapture: args.includeCapture === true });
+          // The capture probe reads the real desktop; it is part of the same
+          // capability as frames even though it returns metadata only.
+          result = await collectWorkerStatus({
+            includeCapture: args.includeCapture === true && context.capabilities?.capture === true,
+          });
         } else if (op === "frame") {
           result = await captureWorkerFrame(Number(args.scale) || 0.25, Number(args.quality) || 50);
         } else if (op === "input") {
@@ -414,7 +418,7 @@ async function main(): Promise<void> {
         }
       }, interval);
       heartbeat.unref();
-      void sendStatus(true);
+      void sendStatus(context.capabilities?.capture === true);
       statusTimer = setInterval(() => void sendStatus(false), STATUS_INTERVAL_MS);
       statusTimer.unref();
     };

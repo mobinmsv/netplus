@@ -19,13 +19,18 @@ pipe guard + supervisor. Evidence: `E-017-secure-ipc-2026-12-10.log`.
 | 10 | Reconnect | `session-supervisor`: forced supervisor kill → job kills worker; restart cleans the record and spawns | PASS |
 | 11 | Concurrent requests | `secure-ipc` step 9: two requests, responses correlated by UUID (also unit) | PASS |
 | 12 | Unauthorized privileged request | `secure-ipc` step 8: `service.elevate` → `forbidden_op` | PASS |
+| 13 | Capture/input without capability | `security-acceptance`: `frame`, `capture`, `security.probe`, `input`, `window` → `capability_denied`; `status.includeCapture` returns `capture: null` | PASS |
 
 ## Additional assertions
 
 - **Pipe ACL**: the guard reports
-  `D:P(A;;0x1f019f;;;SY)(A;;0x1f019f;;;S-1-5-21-...-1001)`.
-  The supervisor and secure-IPC suites assert `SY` + the session user and no
-  `WD`/`AN`/`BU`/`AU`/`IU` ACE. PASS.
+  `D:P(D;;0x1f019f;;;NU)(D;;0x1f019f;;;AN)(A;;0x12019b;;;SY)(A;;0x12019b;;;S-1-5-21-...-1001)`.
+  The security-acceptance test asserts the exact `D:P` prefix, the SYSTEM and
+  session-user **ReadWrite** masks, both NU and AN denies, and that no other
+  allow ACE exists (a FullControl regression fails). The SDDL is the guard's
+  live readback of the pipe it created; an external second open is impossible
+  while the single instance is connected (`ERROR_PIPE_BUSY`). PASS for the
+  applied DACL; independent cross-process read remains open (S-03).
 - **Replay**: `secure-ipc` step 12 resends the last sealed frame; the worker
   rejects the sequence, closes the channel and exits. PASS.
 - **Concurrent/handshake**: unit secure-channel tests cover replay,

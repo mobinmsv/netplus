@@ -9,6 +9,7 @@ import {
   encodeWorkerFrame,
   openWorkerMessages,
   sealWorkerMessage,
+  verifyWorkerHandshake,
   workerHandshakeProof,
   type SecureParseState,
   type WorkerContext,
@@ -231,7 +232,9 @@ export interface WorkerTestRig {
   dispose(): Promise<void>;
 }
 
-export async function startWorkerTestRig(): Promise<WorkerTestRig> {
+export async function startWorkerTestRig(
+  options: { capabilities?: { capture: boolean; input: boolean } } = {},
+): Promise<WorkerTestRig> {
   const workerScript = join(process.cwd(), "apps", "host-agent", "dist", "worker.js");
   if (!existsSync(workerScript)) throw new Error(`worker bundle missing: ${workerScript}`);
   const { publicKey } = generateKeyPairSync("ed25519");
@@ -275,7 +278,7 @@ export async function startWorkerTestRig(): Promise<WorkerTestRig> {
     workerSecret: secret,
     challenge,
     isolationRoots: [],
-    capabilities: { capture: true, input: true },
+    capabilities: options.capabilities ?? { capture: true, input: true },
   };
   const worker = platform.spawnWorker({ session, context });
   return {
@@ -312,6 +315,21 @@ export async function connectAndAuthenticate(rig: WorkerTestRig): Promise<Secure
   if (Number(helloOk.windowsSessionId) !== rig.windowsSessionId) {
     client.close();
     throw new Error("worker answered from the wrong session");
+  }
+  // Verify the worker's half of the handshake, not just the session id: a
+  // compromised worker must prove possession of the per-spawn secret too.
+  const expected = workerHandshakeProof({
+    secretHex: rig.secret,
+    challengeHex: rig.challenge,
+    role: "worker",
+    pid: Number(helloOk.pid),
+    windowsSessionId: Number(helloOk.windowsSessionId),
+    sessionId: String(helloOk.sessionId),
+    userSid: String(helloOk.userSid),
+  });
+  if (!verifyWorkerHandshake(expected, String(helloOk.proof ?? ""))) {
+    client.close();
+    throw new Error("worker hello-ok proof is invalid");
   }
   return client;
 }

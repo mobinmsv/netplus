@@ -47,11 +47,15 @@ Node/libuv cannot set a named-pipe DACL. A native guard
 proxies to the worker's internal pipe. Measured:
 
 ```
-D:P(A;;0x1f019f;;;SY)(A;;0x1f019f;;;S-1-5-21-...-1001)
+D:P(D;;0x1f019f;;;NU)(D;;0x1f019f;;;AN)
+   (A;;0x12019b;;;SY)(A;;0x12019b;;;S-1-5-21-...-1001)
 ```
 
-SYSTEM + the session user only; no Everyone/Anonymous/Users ACE. A second local
-user is denied by the ACL (not empirically tested with a second account).
+SYSTEM + the session user get **ReadWrite (0x12019b)**, not FullControl;
+Network and Anonymous are explicitly denied; there is no Everyone/Users allow
+ACE. A second local user is denied by the ACL (not empirically tested with a
+second account; the single public pipe instance cannot be opened a second time
+while the supervisor is connected — `ERROR_PIPE_BUSY`).
 
 After the mutual HMAC hello, messages are authenticated ordered frames
 (sequence + HMAC). Mitigations:

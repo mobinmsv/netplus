@@ -88,7 +88,8 @@ describe.skipIf(!RUN)("Windows isolation/security acceptance", () => {
         groupsCount: number;
         adminGroup: string;
         privilegesCount: number;
-        debugPrivilege: boolean;
+        debugPrivilegePresent: boolean;
+        debugPrivilegeEnabled: boolean;
       };
       process: { query: boolean; terminate: boolean; terminateError: number | null } | null;
       ownProcess: { query: boolean; terminate: boolean };
@@ -97,18 +98,32 @@ describe.skipIf(!RUN)("Windows isolation/security acceptance", () => {
       clipboard: { textAvailable: boolean };
     };
 
+    expect(snapshot.identity.pid).toBe(rig.worker.pid);
     expect(snapshot.identity.windowsSessionId).toBe(currentWindowsSessionId());
     expect(snapshot.identity.userSid).toBe(currentUserSid());
+    expect(snapshot.identity.userSid).toBe(rig.userSid);
     expect(snapshot.identity.station).toBe("WinSta0");
     expect(snapshot.identity.desktop.length).toBeGreaterThan(0);
+
+    // Independent token facts (whoami) rather than trusting the worker probe
+    // alone. The current host user is a UAC-filtered administrator and must
+    // not carry SeDebugPrivilege.
+    const groupOutput = powershell('& "$env:SystemRoot/System32/whoami.exe" /groups');
+    const adminLine = groupOutput.split(/\r?\n/).find((line) => line.includes("S-1-5-32-544"));
+    expect(adminLine, "current user must be a member of Administrators").toBeTruthy();
+    expect(adminLine!.toLowerCase()).toContain("deny");
+    const privOutput = powershell('& "$env:SystemRoot/System32/whoami.exe" /priv');
+    expect(privOutput.toLowerCase()).not.toContain("sedebugprivilege");
+
     expect(snapshot.token.integrityRid).toBe(8192); // Medium mandatory level
     expect(snapshot.token.appContainer).toBe(false);
     expect(snapshot.token.elevated).toBe(false);
     expect(snapshot.token.elevationType).toBe(3); // Limited
     expect(snapshot.token.groupsCount).toBeGreaterThan(0);
     expect(snapshot.token.privilegesCount).toBeGreaterThan(0);
-    expect(["deny_only", "absent"]).toContain(snapshot.token.adminGroup);
-    expect(snapshot.token.debugPrivilege).toBe(false);
+    expect(snapshot.token.adminGroup).toBe("deny_only");
+    expect(snapshot.token.debugPrivilegePresent).toBe(false);
+    expect(snapshot.token.debugPrivilegeEnabled).toBe(false);
 
     expect(snapshot.ownProcess.query).toBe(true);
     expect(snapshot.ownProcess.terminate).toBe(true);
@@ -124,12 +139,22 @@ describe.skipIf(!RUN)("Windows isolation/security acceptance", () => {
     // 2c. Public pipe ACL: SYSTEM + session user, Network/Anonymous denied.
     const aclFile = join(process.cwd(), "apps", "host-agent", "dist", "native", `worker-${rig.worker.pid}.acl.txt`);
     expect(await waitFor(() => existsSync(aclFile), 5_000)).toBe(true);
-    const acl = readFileSync(aclFile, "utf8");
-    expect(acl).toMatch(/\(A;;[^)]*;;;SY\)/);
-    expect(acl).toContain(rig.userSid);
-    expect(acl).toMatch(/\(D;;[^)]*;;;(NU|AN)\)/);
-    expect(acl).not.toMatch(/\(A;;[^)]*;;;(WD|AN|BU|AU|IU)\)/);
-
+    const acl = readFileSync(aclFile, "utf8").trim();
+    // Exact masks: SYSTEM and the session user get ReadWrite (0x12019b), never
+    // FullControl; Network and Anonymous are explicitly denied. A regression to
+    // FullControl must fail this test.
+    expect(acl).toContain("D:P");
+    expect(acl).toContain("(A;;0x12019b;;;SY)");
+    expect(acl).toContain(`(A;;0x12019b;;;${rig.userSid})`);
+    expect(acl).toContain("(D;;0x1f019f;;;NU)");
+    expect(acl).toContain("(D;;0x1f019f;;;AN)");
+    const allows = [...acl.matchAll(/\(A;;[^)]*;;;([^)]+)\)/g)].map((match) => match[1]);
+    expect(new Set(allows)).toEqual(new Set(["SY", rig.userSid]));
+    // NOTE: an external second open of the public pipe is impossible while its
+    // single instance is serving the supervisor (CreateFile/GetNamedPipeSecurityDescriptor
+    // fails with ERROR_PIPE_BUSY=231), so the exact SDDL above is the guard's live
+    // readback of the DACL it applied. See SECURITY_TEST_RESULTS.md for this
+    // limitation (S-03 single-instance residual).
     // 3. Session isolation: this host has one interactive session; the worker
     // is in it. Cross-session acceptance is impossible here (no RDS/VM).
     const sessions = activeSessions();
@@ -146,7 +171,8 @@ describe.skipIf(!RUN)("Windows isolation/security acceptance", () => {
         appContainer: snapshot.token.appContainer,
         groups: snapshot.token.groupsCount,
         privileges: snapshot.token.privilegesCount,
-        debugPrivilege: snapshot.token.debugPrivilege,
+        debugPrivilegePresent: snapshot.token.debugPrivilegePresent,
+        debugPrivilegeEnabled: snapshot.token.debugPrivilegeEnabled,
         systemProcessTerminate: snapshot.process!.terminate,
         samReadable: snapshot.file.samReadable,
         hklmSecurity: snapshot.registry.hklmSecurityOk,
@@ -156,16 +182,35 @@ describe.skipIf(!RUN)("Windows isolation/security acceptance", () => {
     );
     console.log("EVIDENCE_PIPE_ACL", acl);
 
-    // 1b. Crash containment: terminate the worker; the guard must be gone and
-    // the test (stand-in for the supervisor) must stay alive.
-    client.close();
+    // 1b. Crash containment while the authenticated channel is still open: a
+    // graceful client close would let the worker stop itself, so keep the
+    // client connected and force-kill the worker instead.
+    const guardQuery = `@(Get-CimInstance Win32_Process -Filter "Name='NetPlusPipeGuard.exe'" | Where-Object { $_.CommandLine -like '*${endpoint}*' }).Count`;
+    expect(Number(powershell(guardQuery))).toBeGreaterThanOrEqual(1);
     rig.platform.terminateWorker(rig.worker, "security_acceptance");
     rig.platform.closeWorker(rig.worker);
     expect(await waitFor(() => !processAlive(rig.worker.pid, workerCreation), 8_000)).toBe(true);
-    const guardsLeft = powershell(
-      `@(Get-CimInstance Win32_Process -Filter "Name='NetPlusPipeGuard.exe'" | Where-Object { $_.CommandLine -like '*${endpoint}*' }).Count`,
-    );
-    expect(guardsLeft).toBe("0");
+    expect(await waitFor(() => powershell(guardQuery) === "0", 8_000)).toBe(true);
+    client.close();
     expect(processAlive(process.pid, processCreationTime(process.pid))).toBe(true);
   }, 180_000);
+
+  it("denies capture/input/probe operations when capabilities are not granted", async () => {
+    const rig = await startWorkerTestRig({ capabilities: { capture: false, input: false } });
+    rigs.push(rig);
+    const client = await connectAndAuthenticate(rig);
+    const cases: { op: string; args?: Record<string, unknown> }[] = [
+      { op: "frame" },
+      { op: "capture" },
+      { op: "security.probe" },
+      { op: "input", args: { kind: "key", action: "down", code: "KeyA" } },
+      { op: "window", args: { action: "minimize" } },
+    ];
+    for (const entry of cases) {
+      await expect(client.request(entry.op, entry.args ?? {})).rejects.toThrow("capability_denied");
+    }
+    const status = (await client.request("status", { includeCapture: true })) as { capture: unknown };
+    expect(status.capture).toBeNull();
+    client.close();
+  }, 120_000);
 });

@@ -426,3 +426,19 @@ Do not treat the installer/authorization matrix as production-ready.
   SECURITY_FINDINGS.md; evidence E-019.
 - Same-user isolation REJECTED; private desktop REJECTED; per-user/multi-user
   BLOCKED_EXTERNAL; SYSTEM service IMPLEMENTED_UNVERIFIED.
+
+## 2026-12-10 - Isolation acceptance audit follow-up
+
+- Independent security audit found A-01..A-09; fixed A-01 (token probe ABI:
+  groups offset 8/stride 16, privileges 4/stride 12), A-02 (exact ACL masks:
+  D:P, 0x12019b SYSTEM/user, NU+AN 0x1f019f, no other allow; guard live
+  readback; external second open impossible ERROR_PIPE_BUSY), A-03 (capture/
+  security.probe/status capture/startup status capability gate + negative test),
+  A-04 (kill worker with client open; bounded guard wait), A-05 (identity.pid,
+  worker hello-ok proof verified by the test client, whoami cross-check), A-07
+  (64 frames/drain), A-08 (creation time captured while suspended; no PID-only
+  fallback kill), A-09 (SAM openSync, canonical SystemRoot validation).
+- Corrected evidence: adminGroup is deny_only, not absent; no SeDebug present.
+- Windows suites: 17 passed (2 security acceptance incl. capability denial).
+- A-06 reparse-point state dir and independent cross-process ACL read remain
+  open service residuals (S-03/S-07).

@@ -221,10 +221,14 @@ export function openWorkerMessages(
   key: Buffer,
   state: SecureParseState,
   buffer: Buffer,
+  maxMessages = Number.POSITIVE_INFINITY,
 ): { messages: unknown[]; rest: Buffer } {
   const messages: unknown[] = [];
   let offset = 0;
   while (buffer.length - offset >= SECURE_FRAME_HEADER_BYTES) {
+    // Bound the work per drain so a compromised worker cannot force an
+    // unbounded parse burst before the per-second rate cap closes the socket.
+    if (messages.length >= maxMessages) break;
     const length = buffer.readUInt32BE(offset);
     const seq = buffer.readUInt32BE(offset + 4);
     if (length < 2 || length > MAX_WORKER_FRAME_BYTES) throw new Error("worker frame length out of bounds");

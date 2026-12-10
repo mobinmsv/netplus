@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { accessSync, constants, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, openSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -33,10 +33,20 @@ export interface SecuritySnapshot {
   clipboard: ReturnType<typeof clipboardState>;
 }
 
+/**
+ * Resolves the Windows directory from the environment but only accepts the
+ * canonical `%SystemDrive%\Windows` shape; anything else falls back to
+ * C:\Windows so a tampered environment cannot point the probe at a user shim.
+ */
+function windowsDirectory(): string {
+  const raw = (process.env.SystemRoot ?? process.env.windir ?? "C:\\Windows").replace(/\\+$/, "");
+  return /^[A-Za-z]:\\Windows$/i.test(raw) ? raw : "C:\\Windows";
+}
+
 function regQuery(key: string): { ok: boolean; code: number | null } {
-  // Absolute path: the worker's user PATH may contain a shim named "reg".
-  const regExe = `${process.env.SystemRoot ?? "C:\\Windows"}\\System32\\reg.exe`;
+  const regExe = join(windowsDirectory(), "System32", "reg.exe");
   try {
+    if (!statSync(regExe).isFile()) return { ok: false, code: null };
     execFileSync(regExe, ["query", key], { stdio: "ignore", timeout: 5_000, windowsHide: true });
     return { ok: true, code: 0 };
   } catch (error) {
@@ -50,11 +60,16 @@ export function collectSecuritySnapshot(targetPid?: number): SecuritySnapshot {
   const identity = collectWorkerIdentity();
   let samReadable = false;
   let samError: string | null = null;
+  let samHandle: number | null = null;
   try {
-    accessSync("C:\\Windows\\System32\\config\\SAM", constants.R_OK);
+    // Open for read instead of access(R_OK): on Windows, access() checks the
+    // read-only attribute, not the DACL, so it can false-pass a protected file.
+    samHandle = openSync(join(windowsDirectory(), "System32", "config", "SAM"), "r");
     samReadable = true;
   } catch (error) {
     samError = (error as NodeJS.ErrnoException).code ?? "UNKNOWN";
+  } finally {
+    if (samHandle !== null) closeSync(samHandle);
   }
   let tempReadable = false;
   let tempWritable = false;

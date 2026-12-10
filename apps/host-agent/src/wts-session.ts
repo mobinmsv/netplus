@@ -392,13 +392,16 @@ function duplicatePrimary(a: NativeApi, token: unknown): unknown | null {
 
 export interface TokenSecurity {
   integrityRid: number | null;
-  appContainer: boolean;
+  appContainer: boolean | null;
   elevated: boolean | null;
   elevationType: number | null;
   groupsCount: number;
   adminGroup: "enabled" | "deny_only" | "absent";
   privilegesCount: number;
-  debugPrivilege: boolean;
+  /** SeDebugPrivilege is present in the token (enabled or disabled). */
+  debugPrivilegePresent: boolean;
+  /** SeDebugPrivilege is present and enabled (SE_PRIVILEGE_ENABLED). */
+  debugPrivilegeEnabled: boolean;
 }
 
 function sidString(a: NativeApi, sid: unknown): string | null {
@@ -421,12 +424,14 @@ export function currentTokenSecurity(): TokenSecurity {
   }
   try {
     const returned = [0] as number[];
-    const elevation = Buffer.alloc(4);
-    a.fn.GetTokenInformation!(token[0], 20 /* TokenElevation */, elevation, 4, returned);
-    const elevationType = Buffer.alloc(4);
-    a.fn.GetTokenInformation!(token[0], 18 /* TokenElevationType */, elevationType, 4, returned);
-    const appContainer = Buffer.alloc(4);
-    a.fn.GetTokenInformation!(token[0], 29 /* TokenIsAppContainer */, appContainer, 4, returned);
+    const readDword = (infoClass: number): number | null => {
+      const buffer = Buffer.alloc(4);
+      if (!a.fn.GetTokenInformation!(token[0], infoClass, buffer, buffer.length, returned)) return null;
+      return buffer.readUInt32LE(0);
+    };
+    const elevatedValue = readDword(20 /* TokenElevation */);
+    const elevationType = readDword(18 /* TokenElevationType */);
+    const appContainerValue = readDword(29 /* TokenIsAppContainer */);
 
     let integrityRid: number | null = null;
     const integrity = Buffer.alloc(256);
@@ -443,9 +448,13 @@ export function currentTokenSecurity(): TokenSecurity {
     if (a.fn.GetTokenInformation!(token[0], 2 /* TokenGroups */, groups, groups.length, returned)) {
       const count = Math.min(512, groups.readUInt32LE(0));
       groupsCount = count;
+      // TOKEN_GROUPS is a DWORD count, 4 bytes of padding, then
+      // SID_AND_ATTRIBUTES entries (16 bytes on x64: 8-byte PSID + DWORD
+      // attributes + 4-byte padding). Reading at offset 8 is essential; the
+      // old offset 4 decoded garbage and silently reported "absent".
       const koffi = koffiModule();
       for (let index = 0; index < count; index++) {
-        const offset = 4 + index * 16;
+        const offset = 8 + index * 16;
         if (offset + 16 > groups.length) break;
         const sid = koffi.decode(groups, offset, "void*") as unknown;
         const attributes = groups.readUInt32LE(offset + 8);
@@ -457,29 +466,38 @@ export function currentTokenSecurity(): TokenSecurity {
     }
 
     let privilegesCount = 0;
-    let debugPrivilege = false;
+    let debugPrivilegePresent = false;
+    let debugPrivilegeEnabled = false;
     const privileges = Buffer.alloc(64 * 1024);
     if (a.fn.GetTokenInformation!(token[0], 3 /* TokenPrivileges */, privileges, privileges.length, returned)) {
       const count = Math.min(256, privileges.readUInt32LE(0));
       privilegesCount = count;
+      // LUID_AND_ATTRIBUTES is 12 bytes (8-byte LUID + DWORD attributes); the
+      // array starts after the 4-byte count (see A-01 in the 2026-12-10 audit).
       for (let index = 0; index < count; index++) {
-        const offset = 4 + index * 16;
-        if (offset + 16 > privileges.length) break;
+        const offset = 4 + index * 12;
+        if (offset + 12 > privileges.length) break;
         const luidLow = privileges.readUInt32LE(offset);
-        const attributes = privileges.readUInt32LE(offset + 12);
-        if (luidLow === 20 /* SeDebugPrivilege */ && (attributes & 0x2) !== 0) debugPrivilege = true;
+        const luidHigh = privileges.readUInt32LE(offset + 4);
+        const attributes = privileges.readUInt32LE(offset + 8);
+        if (luidLow === 20 /* SeDebugPrivilege */ && luidHigh === 0) {
+          debugPrivilegePresent = true;
+          debugPrivilegeEnabled = (attributes & 0x2) !== 0;
+          break;
+        }
       }
     }
 
     return {
       integrityRid,
-      appContainer: appContainer.readUInt32LE(0) !== 0,
-      elevated: elevation.readUInt32LE(0) !== 0,
-      elevationType: elevationType.readUInt32LE(0),
+      appContainer: appContainerValue === null ? null : appContainerValue !== 0,
+      elevated: elevatedValue === null ? null : elevatedValue !== 0,
+      elevationType,
       groupsCount,
       adminGroup,
       privilegesCount,
-      debugPrivilege,
+      debugPrivilegePresent,
+      debugPrivilegeEnabled,
     };
   } finally {
     close(a, token[0]);
@@ -772,6 +790,8 @@ export function terminateProcess(pid: number, expectedCreationTime: bigint | nul
 }
 
 function terminatePid(a: NativeApi, pid: number): void {
+  // Only used for a process this supervisor created in the same call chain;
+  // callers with a verified creation time must use terminateProcess instead.
   const handle = a.fn.OpenProcess!(PROCESS_TERMINATE, false, pid);
   if (!handle) return;
   try {
@@ -929,7 +949,7 @@ export function spawnWorkerProcess(input: SpawnWorkerInput): SpawnedWorkerProces
       if (!child.pid) throw new SessionSupervisorWin32Error("PROCESS_SPAWN_FAILED", "spawn failed");
       const creation = processCreationTime(child.pid);
       if (!creation || creation === 0n) {
-        terminatePid(a, child.pid);
+        child.kill("SIGKILL");
         throw new SessionSupervisorWin32Error(
           "CREATION_TIME_UNAVAILABLE",
           "fallback worker has no stable creation time",
@@ -937,7 +957,7 @@ export function spawnWorkerProcess(input: SpawnWorkerInput): SpawnedWorkerProces
       }
       const actualSession = processSessionId(child.pid);
       if (actualSession !== input.windowsSessionId) {
-        terminatePid(a, child.pid);
+        terminateProcess(child.pid, creation);
         throw new SessionSupervisorWin32Error(
           "WORKER_SESSION_MISMATCH",
           `fallback worker started in session ${actualSession ?? "unknown"}, expected ${input.windowsSessionId}`,
@@ -953,7 +973,7 @@ export function spawnWorkerProcess(input: SpawnWorkerInput): SpawnedWorkerProces
         }
       }
       if (!assigned) {
-        terminatePid(a, child.pid);
+        terminateProcess(child.pid, creation);
         throw new SessionSupervisorWin32Error(
           "JOB_ASSIGN_FAILED",
           "fallback worker could not be assigned to the kill-on-close job",
@@ -984,6 +1004,7 @@ export function spawnWorkerProcess(input: SpawnWorkerInput): SpawnedWorkerProces
       dwProcessId: number;
     };
     const pid = Number(info.dwProcessId);
+    let creation: bigint | null = null;
     try {
       // The process is still suspended: verify the session before it can run a
       // single instruction, so a reused PID can never be mis-terminated later.
@@ -993,6 +1014,16 @@ export function spawnWorkerProcess(input: SpawnWorkerInput): SpawnedWorkerProces
         throw new SessionSupervisorWin32Error(
           "WORKER_SESSION_MISMATCH",
           `worker started in session ${actualSession ?? "unknown"}, expected ${input.windowsSessionId}`,
+        );
+      }
+      // Capture the creation time while the worker is still suspended; a
+      // worker without a stable identity is terminated by handle, never by PID.
+      creation = processCreationTime(pid);
+      if (!creation || creation === 0n) {
+        a.fn.TerminateProcess!(info.hProcess, 1);
+        throw new SessionSupervisorWin32Error(
+          "CREATION_TIME_UNAVAILABLE",
+          "worker has no stable creation time; refusing to supervise it",
         );
       }
       if (!a.fn.AssignProcessToJobObject!(job, info.hProcess)) {
@@ -1013,17 +1044,9 @@ export function spawnWorkerProcess(input: SpawnWorkerInput): SpawnedWorkerProces
       close(a, info.hProcess);
     }
 
-    const creation = processCreationTime(pid);
-    if (!creation || creation === 0n) {
-      terminatePid(a, pid);
-      throw new SessionSupervisorWin32Error(
-        "CREATION_TIME_UNAVAILABLE",
-        "worker has no stable creation time; refusing to supervise it",
-      );
-    }
     return {
       pid,
-      creationTime: creation,
+      creationTime: creation ?? 0n,
       windowsSessionId: input.windowsSessionId,
       userSid: expectedSid,
       tokenSource,
