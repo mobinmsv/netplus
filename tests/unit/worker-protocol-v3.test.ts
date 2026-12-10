@@ -4,6 +4,7 @@ import {
   generateConnectionNonce,
   openWorkerMessagesV3,
   sealWorkerMessageV3,
+  supervisorHelloProofV3,
   workerHandshakeProofV3,
 } from "../../apps/host-agent/src/worker-protocol.js";
 
@@ -29,6 +30,29 @@ function proof(overrides: Record<string, unknown> = {}) {
 }
 
 describe("IPC v3 core", () => {
+  it("binds the supervisor hello proof to nonce, challenge, pid, session and sid", () => {
+    const hello = (overrides: Record<string, unknown> = {}) =>
+      supervisorHelloProofV3({
+        secretHex: secret,
+        challengeHex: challenge,
+        nonceHex: sNonce,
+        pid: 42,
+        windowsSessionId: 1,
+        sessionId: "00000000-0000-4000-8000-000000000001",
+        userSid: "S-1-5-21-1-2-3-1001",
+        ...overrides,
+      });
+    const base = hello();
+    expect(base).toMatch(/^[0-9a-f]{64}$/);
+    expect(hello({ nonceHex: "e".repeat(64) })).not.toBe(base);
+    expect(hello({ challengeHex: "e".repeat(64) })).not.toBe(base);
+    expect(hello({ pid: 43 })).not.toBe(base);
+    expect(hello({ windowsSessionId: 2 })).not.toBe(base);
+    expect(hello({ sessionId: "00000000-0000-4000-8000-000000000002" })).not.toBe(base);
+    expect(hello({ userSid: "S-1-5-21-1-2-3-1002" })).not.toBe(base);
+    expect(() => hello({ nonceHex: "not-hex" })).toThrow("invalid connection nonce");
+  });
+
   it("derives distinct directional keys bound to both nonces", () => {
     const keys = deriveDirectionalKeys(secret, challenge, sNonce, wNonce);
     expect(keys.s2w.equals(keys.w2s)).toBe(false);

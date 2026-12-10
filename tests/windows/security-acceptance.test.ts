@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { connectAndAuthenticate, connectPipe, closed, startWorkerTestRig, waitFor, type WorkerTestRig } from "./ipc-test-client.js";
-import { encodeWorkerFrame } from "../../apps/host-agent/src/worker-protocol.js";
+import { encodeWorkerFrame, generateConnectionNonce } from "../../apps/host-agent/src/worker-protocol.js";
 import { currentUserSid, currentWindowsSessionId, processAlive, processCreationTime } from "../../apps/host-agent/src/wts-session.js";
 
 /**
@@ -54,12 +54,13 @@ describe.skipIf(!RUN)("Windows isolation/security acceptance", () => {
       encodeWorkerFrame({
         type: "hello",
         role: "supervisor",
-        ipcVersion: 2,
+        ipcVersion: 3,
         pid: process.pid,
         windowsSessionId: rig.windowsSessionId,
         sessionId: rig.context.sessionId,
         userSid: rig.userSid,
         challenge: rig.challenge,
+        nonce: generateConnectionNonce(),
         proof: "f".repeat(64),
       }),
     );

@@ -6,12 +6,12 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
   decodeWorkerFrames,
-  deriveSessionKey,
-  encodeWorkerContext,
+  deriveDirectionalKeys,
   encodeWorkerFrame,
-  openWorkerMessages,
-  sealWorkerMessage,
-  workerHandshakeProof,
+  generateConnectionNonce,
+  openWorkerMessagesV3,
+  sealWorkerMessageV3,
+  supervisorHelloProofV3,
   type SecureParseState,
   type WorkerContext,
 } from "../../apps/host-agent/src/worker-protocol.js";
@@ -93,9 +93,11 @@ class SecureClient {
   private buffer: Buffer = Buffer.alloc(0);
   private queue: Array<Record<string, unknown>> = [];
   private waiters: Waiter[] = [];
-  private secureKey: Buffer | null = null;
+  private sendKey: Buffer | null = null;
+  private recvKey: Buffer | null = null;
   private inState: SecureParseState = { lastSeq: 0 };
   private outSeq = 0;
+  supervisorNonce = "";
   lastFrame: Buffer | null = null;
 
   constructor(
@@ -115,8 +117,8 @@ class SecureClient {
     try {
       while (this.buffer.length > 0) {
         const before = this.buffer.length;
-        if (this.secureKey) {
-          const { messages, rest } = openWorkerMessages(this.secureKey, this.inState, this.buffer);
+        if (this.recvKey) {
+          const { messages, rest } = openWorkerMessagesV3(this.recvKey, this.inState, this.buffer, "w2s");
           this.buffer = rest;
           for (const message of messages) this.push(message);
         } else {
@@ -135,9 +137,17 @@ class SecureClient {
     const message = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
     // Switch synchronously on hello-ok so a secure frame in the same chunk is
     // parsed with the secure parser, mirroring the supervisor.
-    if (!this.secureKey && message.type === "hello-ok") {
-      expect(Number(message.ipcVersion)).toBe(2);
-      this.secureKey = deriveSessionKey(this.secret, this.challenge);
+    if (!this.sendKey && message.type === "hello-ok") {
+      const workerNonce = String(message.nonce ?? "");
+      expect(Number(message.ipcVersion)).toBe(3);
+      expect(workerNonce).toMatch(/^[0-9a-f]{64}$/i);
+      if (!/^[0-9a-f]{64}$/i.test(this.supervisorNonce)) {
+        this.socket.destroy();
+        return;
+      }
+      const keys = deriveDirectionalKeys(this.secret, this.challenge, this.supervisorNonce, workerNonce);
+      this.sendKey = keys.s2w;
+      this.recvKey = keys.w2s;
       this.outSeq = 0;
       this.inState = { lastSeq: 0 };
     }
@@ -175,11 +185,38 @@ class SecureClient {
   }
 
   sendSecure(message: Record<string, unknown>): void {
-    if (!this.secureKey) throw new Error("secure channel not ready");
+    if (!this.sendKey) throw new Error("secure channel not ready");
     this.outSeq += 1;
-    const frame = sealWorkerMessage(this.secureKey, this.outSeq, message);
+    const frame = sealWorkerMessageV3(this.sendKey, this.outSeq, message, "s2w");
     this.socket.write(frame);
     this.lastFrame = frame;
+  }
+
+  sendHello(sessionId: string, windowsSessionId: number, userSid: string, pid = process.pid): void {
+    this.supervisorNonce = generateConnectionNonce();
+    this.socket.write(
+      encodeWorkerFrame({
+        type: "hello",
+        role: "supervisor",
+        ipcVersion: 3,
+        pid,
+        windowsSessionId,
+        sessionId,
+        userSid,
+        challenge: this.challenge,
+        nonce: this.supervisorNonce,
+        proof: supervisorHelloProofV3({
+          secretHex: this.secret,
+          challengeHex: this.challenge,
+          nonceHex: this.supervisorNonce,
+          pid,
+          windowsSessionId,
+          sessionId,
+          userSid,
+        }),
+        heartbeatIntervalMs: 2_000,
+      }),
+    );
   }
 
   writeRaw(frame: Buffer): void {
@@ -271,12 +308,13 @@ describe.skipIf(!RUN)("secure worker IPC (real Windows)", () => {
           encodeWorkerFrame({
             type: "hello",
             role: "supervisor",
-            ipcVersion: 2,
+            ipcVersion: 3,
             pid: process.pid,
             windowsSessionId,
             sessionId: context.sessionId,
             userSid: context.userSid,
             challenge,
+            nonce: generateConnectionNonce(),
             proof: "f".repeat(64),
           }),
         );
@@ -287,20 +325,22 @@ describe.skipIf(!RUN)("secure worker IPC (real Windows)", () => {
       {
         const socket = await connectPipe(endpoint);
         const wrongSession = windowsSessionId + 1;
+        const nonce = generateConnectionNonce();
         socket.write(
           encodeWorkerFrame({
             type: "hello",
             role: "supervisor",
-            ipcVersion: 2,
+            ipcVersion: 3,
             pid: process.pid,
             windowsSessionId: wrongSession,
             sessionId: context.sessionId,
             userSid: context.userSid,
             challenge,
-            proof: workerHandshakeProof({
+            nonce,
+            proof: supervisorHelloProofV3({
               secretHex: secret,
               challengeHex: challenge,
-              role: "supervisor",
+              nonceHex: nonce,
               pid: process.pid,
               windowsSessionId: wrongSession,
               sessionId: context.sessionId,
@@ -315,20 +355,22 @@ describe.skipIf(!RUN)("secure worker IPC (real Windows)", () => {
       {
         const socket = await connectPipe(endpoint);
         const wrongSid = "S-1-5-21-0-0-0-9999";
+        const nonce = generateConnectionNonce();
         socket.write(
           encodeWorkerFrame({
             type: "hello",
             role: "supervisor",
-            ipcVersion: 2,
+            ipcVersion: 3,
             pid: process.pid,
             windowsSessionId,
             sessionId: context.sessionId,
             userSid: wrongSid,
             challenge,
-            proof: workerHandshakeProof({
+            nonce,
+            proof: supervisorHelloProofV3({
               secretHex: secret,
               challengeHex: challenge,
-              role: "supervisor",
+              nonceHex: nonce,
               pid: process.pid,
               windowsSessionId,
               sessionId: context.sessionId,
@@ -339,32 +381,40 @@ describe.skipIf(!RUN)("secure worker IPC (real Windows)", () => {
         expect(await closed(socket, 5_000)).toBe(true);
         expect(processAlive(worker.pid, workerCreation)).toBe(true);
       }
-
-      // 6. Allowed connection: real handshake over the proxied public pipe.
-      const socket = await connectPipe(endpoint);
-      const client = new SecureClient(socket, secret, challenge);
-      socket.write(
-        encodeWorkerFrame({
-          type: "hello",
-          role: "supervisor",
-          ipcVersion: 2,
-          pid: process.pid,
-          windowsSessionId,
-          sessionId: context.sessionId,
-          userSid: context.userSid,
-          challenge,
-          proof: workerHandshakeProof({
-            secretHex: secret,
-            challengeHex: challenge,
+      // 5b. A v2 hello is rejected even with a valid v3-format proof.
+      {
+        const socket = await connectPipe(endpoint);
+        const nonce = generateConnectionNonce();
+        socket.write(
+          encodeWorkerFrame({
+            type: "hello",
             role: "supervisor",
+            ipcVersion: 2,
             pid: process.pid,
             windowsSessionId,
             sessionId: context.sessionId,
             userSid: context.userSid,
+            challenge,
+            nonce,
+            proof: supervisorHelloProofV3({
+              secretHex: secret,
+              challengeHex: challenge,
+              nonceHex: nonce,
+              pid: process.pid,
+              windowsSessionId,
+              sessionId: context.sessionId,
+              userSid: context.userSid,
+            }),
           }),
-          heartbeatIntervalMs: 2_000,
-        }),
-      );
+        );
+        expect(await closed(socket, 5_000)).toBe(true);
+        expect(processAlive(worker.pid, workerCreation)).toBe(true);
+      }
+
+      // 6. Allowed connection: real handshake over the proxied public pipe.
+      const socket = await connectPipe(endpoint);
+      const client = new SecureClient(socket, secret, challenge);
+      client.sendHello(context.sessionId, windowsSessionId, context.userSid);
       const helloOk = await client.next((message) => message.type === "hello-ok");
       expect(Number(helloOk.windowsSessionId)).toBe(windowsSessionId);
 

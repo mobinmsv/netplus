@@ -41,15 +41,19 @@ second account, but no ACE grants it).
 
 1. The worker listens on the internal pipe; the guard creates the public pipe.
 2. The supervisor connects and sends a **plain** `hello`:
-   `{role:"supervisor", ipcVersion:2, pid, windowsSessionId, sessionId,
-   userSid, challenge, proof}`.
-3. The worker verifies the HMAC proof (secret + challenge, binding role, PID,
-   Windows session, remote session, SID), the IPC version, the SID/session and
-   the pipe/session match. It replies with a plain `hello-ok` carrying its own
-   proof.
-4. Both sides derive
-   `sessionKey = HMAC-SHA256(workerSecret, "netplus-ipc-session-v2" || challenge)`
-   (no NUL separator; the known-answer test pins these bytes)
+   `{role:"supervisor", ipcVersion:3, pid, windowsSessionId, sessionId,
+   userSid, challenge, nonce, proof}`. The proof is HMAC-SHA256 over
+   `netplus-worker-v3`, `supervisor`, `hello`, challenge, the supervisor nonce,
+   PID, Windows session, remote session and SID. The supervisor never reuses a
+   nonce; it is kept per connection.
+3. The worker verifies the version (3 only, no v2 acceptance), the 64-hex
+   nonce, the hello proof, the SID/session and the pipe/session match. It
+   generates its own nonce and replies with a plain `hello-ok`
+   `{ipcVersion:3, nonce, proof, ...}`, where the proof binds both nonces,
+   `worker`/`supervisor` roles, PID, Windows session, remote session and SID.
+4. The supervisor verifies the worker proof and derives the keys before
+   accepting any secure frame. Both sides use
+   `HKDF-SHA256(ikm=workerSecret, salt=challenge, info="netplus-ipc/v3|<challenge>|<supervisorNonce>|<workerNonce>|netplus-ipc/v3/{s2w,w2s}")`
    and switch to **secure frames**:
 
 ```
@@ -60,10 +64,14 @@ second account, but no ACE grants it).
   A replayed, out-of-order or tampered frame is rejected; the connection is
   closed (the supervisor restarts the worker; the worker exits when its active
   connection closes).
+- Direction is bound into the MAC (`S` for supervisor→worker, `W` for
+  worker→supervisor) and the keys are distinct per direction, so a frame cannot
+  be reflected.
 - Body size is capped at 1 MiB (both plain and secure frames).
 - The plain frame format is used only for hello/hello-ok; the handshake itself
   is authenticated by the mutual HMAC proofs.
-- `ipcVersion` is 2. A version mismatch fails authentication.
+- `ipcVersion` is 3. A version mismatch, missing/wrong nonce or a v2 hello
+  fails authentication. There is no fallback to the v2 key/frame scheme.
 
 ## Requests
 

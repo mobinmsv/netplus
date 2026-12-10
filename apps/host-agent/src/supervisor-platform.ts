@@ -8,8 +8,8 @@ import {
   encodeWorkerContext,
   encodeWorkerFrame,
   MAX_WORKER_FRAME_BYTES,
-  openWorkerMessages,
-  sealWorkerMessage,
+  openWorkerMessagesV3,
+  sealWorkerMessageV3,
   type SecureParseState,
   type WorkerContext,
 } from "./worker-protocol.js";
@@ -67,7 +67,8 @@ class SocketConnection implements WorkerConnection {
   private messageHandler: ((message: unknown) => void) | null = null;
   private closeHandler: (() => void) | null = null;
   private closed = false;
-  private secureKey: Buffer | null = null;
+  private sendKey: Buffer | null = null;
+  private recvKey: Buffer | null = null;
   private outSeq = 0;
   private inState: SecureParseState = { lastSeq: 0 };
   private inboundWindowAt = Date.now();
@@ -90,8 +91,8 @@ class SocketConnection implements WorkerConnection {
     try {
       while (this.buffer.length > 0) {
         const before = this.buffer.length;
-        if (this.secureKey) {
-          const { messages, rest } = openWorkerMessages(this.secureKey, this.inState, this.buffer, 64);
+        if (this.recvKey) {
+          const { messages, rest } = openWorkerMessagesV3(this.recvKey, this.inState, this.buffer, "w2s", 64);
           this.buffer = rest;
           for (const message of messages) {
             if (!this.acceptInbound()) return;
@@ -118,9 +119,10 @@ class SocketConnection implements WorkerConnection {
   }
 
   /** Switch to authenticated ordered frames after the plain hello-ok. */
-  secure(key: Buffer): void {
-    if (this.secureKey) return;
-    this.secureKey = key;
+  secure(keys: { sendKey: Buffer; recvKey: Buffer }): void {
+    if (this.sendKey) return;
+    this.sendKey = keys.sendKey;
+    this.recvKey = keys.recvKey;
     this.outSeq = 0;
     this.inState = { lastSeq: 0 };
     // A secure frame may already sit in the buffer after hello-ok; the next
@@ -129,9 +131,9 @@ class SocketConnection implements WorkerConnection {
 
   send(message: unknown): void {
     if (this.closed) throw new Error("worker connection is closed");
-    if (this.secureKey) {
+    if (this.sendKey) {
       this.outSeq += 1;
-      this.socket.write(sealWorkerMessage(this.secureKey, this.outSeq, message));
+      this.socket.write(sealWorkerMessageV3(this.sendKey, this.outSeq, message, "s2w"));
       return;
     }
     this.socket.write(encodeWorkerFrame(message));

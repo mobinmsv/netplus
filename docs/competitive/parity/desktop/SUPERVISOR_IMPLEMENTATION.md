@@ -65,17 +65,21 @@ the fallback.
   smallest working native adapter. Measured:
   `D:P(A;;0x1f019f;;;SY)(A;;0x1f019f;;;S-1-5-21-...-1001)` (no
   Everyone/Anonymous/Users).
-- After the mutual HMAC hello, IPC protocol v2 uses authenticated ordered
+- After the mutual HMAC hello, IPC protocol v3 uses authenticated ordered
   frames (4-byte length + 4-byte sequence + 32-byte HMAC-SHA256 + JSON) so a
   replayed, reordered or tampered message is rejected. Requests are
   UUID-correlated, allow-listed, rate-limited, cancellable and time-limited.
-  Full design: `SECURE_IPC_IMPLEMENTATION.md`.
-- The supervisor sends `hello` with `{role, ipcVersion, pid, windowsSessionId,
-  sessionId, userSid, challenge, proof, heartbeatIntervalMs}`.
-- The worker verifies the HMAC over role/challenge/pid/session/sessionId/SID,
-  refuses Session 0, a pipe/session mismatch or a SID mismatch, then replies
-  `hello-ok` with its own proof.
-- The supervisor verifies the worker proof **and** that the claimed PID equals
+  s2w/w2s keys are HKDF-derived from the spawn secret + challenge and bound to
+  both per-connection nonces, so direction reflection cannot verify. There is
+  no v2 fallback. Full design: `SECURE_IPC_IMPLEMENTATION.md`.
+- The supervisor sends `hello` with `{role, ipcVersion:3, pid,
+  windowsSessionId, sessionId, userSid, challenge, nonce, proof,
+  heartbeatIntervalMs}`.
+- The worker verifies the supervisor hello proof over role/challenge/nonce/PID/
+  session/sessionId/SID, refuses Session 0, a pipe/session mismatch or a SID
+  mismatch, then replies `hello-ok` with its own nonce and a proof binding both
+  nonces and both roles.
+- The supervisor verifies the v3 worker proof and that the claimed PID equals
   the spawned PID, and the session/SID equal the spawn identity.
 - Heartbeat every 2 s; 7 s timeout; heartbeat messages carry the same identity
   and are re-checked.

@@ -5,12 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   decodeWorkerFrames,
-  deriveSessionKey,
+  deriveDirectionalKeys,
   encodeWorkerFrame,
-  openWorkerMessages,
-  sealWorkerMessage,
+  generateConnectionNonce,
+  openWorkerMessagesV3,
+  sealWorkerMessageV3,
+  supervisorHelloProofV3,
   verifyWorkerHandshake,
-  workerHandshakeProof,
+  workerHandshakeProofV3,
   type SecureParseState,
   type WorkerContext,
 } from "../../apps/host-agent/src/worker-protocol.js";
@@ -72,9 +74,12 @@ export class SecureClient {
   private buffer: Buffer = Buffer.alloc(0);
   private queue: Array<Record<string, unknown>> = [];
   private waiters: Waiter[] = [];
-  private secureKey: Buffer | null = null;
+  private sendKey: Buffer | null = null;
+  private recvKey: Buffer | null = null;
   private inState: SecureParseState = { lastSeq: 0 };
   private outSeq = 0;
+  supervisorNonce = "";
+  workerNonce = "";
   lastFrame: Buffer | null = null;
 
   constructor(
@@ -94,8 +99,8 @@ export class SecureClient {
     try {
       while (this.buffer.length > 0) {
         const before = this.buffer.length;
-        if (this.secureKey) {
-          const { messages, rest } = openWorkerMessages(this.secureKey, this.inState, this.buffer);
+        if (this.recvKey) {
+          const { messages, rest } = openWorkerMessagesV3(this.recvKey, this.inState, this.buffer, "w2s");
           this.buffer = rest;
           for (const message of messages) this.push(message);
         } else {
@@ -112,12 +117,20 @@ export class SecureClient {
 
   private push(raw: unknown): void {
     const message = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
-    if (!this.secureKey && message.type === "hello-ok") {
-      if (Number(message.ipcVersion) !== 2) {
+    if (!this.sendKey && message.type === "hello-ok") {
+      const workerNonce = String(message.nonce ?? "");
+      if (
+        Number(message.ipcVersion) !== 3 ||
+        !/^[0-9a-f]{64}$/i.test(workerNonce) ||
+        !/^[0-9a-f]{64}$/i.test(this.supervisorNonce)
+      ) {
         this.socket.destroy();
         return;
       }
-      this.secureKey = deriveSessionKey(this.secret, this.challenge);
+      this.workerNonce = workerNonce.toLowerCase();
+      const keys = deriveDirectionalKeys(this.secret, this.challenge, this.supervisorNonce, this.workerNonce);
+      this.sendKey = keys.s2w;
+      this.recvKey = keys.w2s;
       this.outSeq = 0;
       this.inState = { lastSeq: 0 };
     }
@@ -155,28 +168,30 @@ export class SecureClient {
   }
 
   sendSecure(message: Record<string, unknown>): void {
-    if (!this.secureKey) throw new Error("secure channel not ready");
+    if (!this.sendKey) throw new Error("secure channel not ready");
     this.outSeq += 1;
-    const frame = sealWorkerMessage(this.secureKey, this.outSeq, message);
+    const frame = sealWorkerMessageV3(this.sendKey, this.outSeq, message, "s2w");
     this.socket.write(frame);
     this.lastFrame = frame;
   }
 
   sendHello(sessionId: string, windowsSessionId: number, userSid: string, pid = process.pid): void {
+    this.supervisorNonce = generateConnectionNonce();
     this.socket.write(
       encodeWorkerFrame({
         type: "hello",
         role: "supervisor",
-        ipcVersion: 2,
+        ipcVersion: 3,
         pid,
         windowsSessionId,
         sessionId,
         userSid,
         challenge: this.challenge,
-        proof: workerHandshakeProof({
+        nonce: this.supervisorNonce,
+        proof: supervisorHelloProofV3({
           secretHex: this.secret,
           challengeHex: this.challenge,
-          role: "supervisor",
+          nonceHex: this.supervisorNonce,
           pid,
           windowsSessionId,
           sessionId,
@@ -312,20 +327,27 @@ export async function connectAndAuthenticate(rig: WorkerTestRig): Promise<Secure
   const client = new SecureClient(socket, rig.secret, rig.challenge);
   client.sendHello(rig.context.sessionId, rig.windowsSessionId, rig.userSid);
   const helloOk = await client.next((message) => message.type === "hello-ok");
+  if (Number(helloOk.ipcVersion) !== 3) {
+    client.close();
+    throw new Error("worker hello-ok is not IPC v3");
+  }
   if (Number(helloOk.windowsSessionId) !== rig.windowsSessionId) {
     client.close();
     throw new Error("worker answered from the wrong session");
   }
   // Verify the worker's half of the handshake, not just the session id: a
   // compromised worker must prove possession of the per-spawn secret too.
-  const expected = workerHandshakeProof({
+  const expected = workerHandshakeProofV3({
     secretHex: rig.secret,
     challengeHex: rig.challenge,
     role: "worker",
+    peerRole: "supervisor",
     pid: Number(helloOk.pid),
     windowsSessionId: Number(helloOk.windowsSessionId),
     sessionId: String(helloOk.sessionId),
     userSid: String(helloOk.userSid),
+    supervisorNonceHex: client.supervisorNonce,
+    workerNonceHex: String(helloOk.nonce ?? ""),
   });
   if (!verifyWorkerHandshake(expected, String(helloOk.proof ?? ""))) {
     client.close();

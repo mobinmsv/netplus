@@ -10,7 +10,10 @@ import {
   type WorkerRegistryRecord,
 } from "../../apps/host-agent/src/session-supervisor.js";
 import {
-  workerHandshakeProof,
+  generateConnectionNonce,
+  supervisorHelloProofV3,
+  verifyWorkerHandshake,
+  workerHandshakeProofV3,
   type WorkerContext,
 } from "../../apps/host-agent/src/worker-protocol.js";
 
@@ -242,22 +245,29 @@ function hello(platform: FakePlatform, windowsSessionId = 2): void {
   const connection = platform.connections.get(windowsSessionId);
   const worker = [...platform.workers.values()].filter((entry) => entry.windowsSessionId === windowsSessionId).at(-1);
   if (!context || !connection || !worker) throw new Error("worker not spawned");
-  const proof = workerHandshakeProof({
+  const helloMessage = connection.sent.find((message) => message.type === "hello");
+  const supervisorNonce = String(helloMessage?.nonce ?? "");
+  const workerNonce = generateConnectionNonce();
+  const proof = workerHandshakeProofV3({
     secretHex: context.workerSecret,
     challengeHex: context.challenge,
     role: "worker",
+    peerRole: "supervisor",
     pid: worker.pid,
     windowsSessionId,
     sessionId: context.sessionId,
     userSid: context.userSid,
+    supervisorNonceHex: supervisorNonce,
+    workerNonceHex: workerNonce,
   });
   connection.emit({
     type: "hello-ok",
-    ipcVersion: 2,
+    ipcVersion: 3,
     pid: worker.pid,
     windowsSessionId,
     sessionId: context.sessionId,
     userSid: context.userSid,
+    nonce: workerNonce,
     proof,
   });
 }
@@ -308,6 +318,25 @@ describe("SessionSupervisor", () => {
     await tick(1);
     expect(platform.spawns).toBe(1);
     expect(platform.find("worker_spawned")).toHaveLength(1);
+
+    const context = platform.contexts.get(2)!;
+    const sentHello = platform.connections.get(2)!.sent.find((message) => message.type === "hello")!;
+    expect(sentHello.ipcVersion).toBe(3);
+    expect(String(sentHello.nonce)).toMatch(/^[0-9a-f]{64}$/);
+    expect(
+      verifyWorkerHandshake(
+        supervisorHelloProofV3({
+          secretHex: context.workerSecret,
+          challengeHex: context.challenge,
+          nonceHex: String(sentHello.nonce),
+          pid: Number(sentHello.pid),
+          windowsSessionId: 2,
+          sessionId: context.sessionId,
+          userSid: context.userSid,
+        }),
+        String(sentHello.proof ?? ""),
+      ),
+    ).toBe(true);
 
     hello(platform);
     await tick(1);
@@ -380,17 +409,109 @@ describe("SessionSupervisor", () => {
     const worker = [...platform.workers.values()][0]!;
     connection.emit({
       type: "hello-ok",
-      ipcVersion: 2,
+      ipcVersion: 3,
       pid: worker.pid,
       windowsSessionId: 2,
       sessionId: context.sessionId,
       userSid: context.userSid,
+      nonce: generateConnectionNonce(),
       proof: "f".repeat(64),
     });
     await tick(1);
     expect(supervisor.getSnapshot().workers).toHaveLength(0);
     expect(platform.terminations).toBe(1);
     expect(platform.find("worker_auth_failed")).toHaveLength(1);
+    await supervisor.stop();
+  });
+
+  it("rejects a v2 hello-ok even with a structurally valid proof", async () => {
+    const platform = new FakePlatform(session());
+    const supervisor = new SessionSupervisor(platform, options);
+    await supervisor.start();
+    await tick(1);
+    const context = platform.contexts.get(2)!;
+    const connection = platform.connections.get(2)!;
+    const worker = [...platform.workers.values()][0]!;
+    const supervisorNonce = String(connection.sent.find((message) => message.type === "hello")!.nonce);
+    const workerNonce = generateConnectionNonce();
+    connection.emit({
+      type: "hello-ok",
+      ipcVersion: 2,
+      pid: worker.pid,
+      windowsSessionId: 2,
+      sessionId: context.sessionId,
+      userSid: context.userSid,
+      nonce: workerNonce,
+      proof: workerHandshakeProofV3({
+        secretHex: context.workerSecret,
+        challengeHex: context.challenge,
+        role: "worker",
+        peerRole: "supervisor",
+        pid: worker.pid,
+        windowsSessionId: 2,
+        sessionId: context.sessionId,
+        userSid: context.userSid,
+        supervisorNonceHex: supervisorNonce,
+        workerNonceHex: workerNonce,
+      }),
+    });
+    await tick(1);
+    expect(supervisor.getSnapshot().workers).toHaveLength(0);
+    expect(platform.terminations).toBe(1);
+    expect(platform.find("worker_auth_failed")).toHaveLength(1);
+    await supervisor.stop();
+  });
+
+  it("rejects a hello-ok bound to the wrong worker nonce", async () => {
+    const platform = new FakePlatform(session());
+    const supervisor = new SessionSupervisor(platform, options);
+    await supervisor.start();
+    await tick(1);
+    const context = platform.contexts.get(2)!;
+    const connection = platform.connections.get(2)!;
+    const worker = [...platform.workers.values()][0]!;
+    const supervisorNonce = String(connection.sent.find((message) => message.type === "hello")!.nonce);
+    connection.emit({
+      type: "hello-ok",
+      ipcVersion: 3,
+      pid: worker.pid,
+      windowsSessionId: 2,
+      sessionId: context.sessionId,
+      userSid: context.userSid,
+      nonce: generateConnectionNonce(),
+      proof: workerHandshakeProofV3({
+        secretHex: context.workerSecret,
+        challengeHex: context.challenge,
+        role: "worker",
+        peerRole: "supervisor",
+        pid: worker.pid,
+        windowsSessionId: 2,
+        sessionId: context.sessionId,
+        userSid: context.userSid,
+        supervisorNonceHex: supervisorNonce,
+        workerNonceHex: generateConnectionNonce(),
+      }),
+    });
+    await tick(1);
+    expect(supervisor.getSnapshot().workers).toHaveLength(0);
+    expect(platform.terminations).toBe(1);
+    expect(platform.find("worker_auth_failed")).toHaveLength(1);
+    await supervisor.stop();
+  });
+
+  it("ignores a replayed hello-ok after the worker is running", async () => {
+    const platform = new FakePlatform(session());
+    const supervisor = new SessionSupervisor(platform, options);
+    await supervisor.start();
+    await tick(1);
+    hello(platform);
+    await tick(1);
+    expect(supervisor.getSnapshot().workers[0]?.phase).toBe("running");
+
+    hello(platform);
+    await tick(1);
+    expect(platform.terminations).toBe(0);
+    expect(supervisor.getSnapshot().workers[0]?.phase).toBe("running");
     await supervisor.stop();
   });
 

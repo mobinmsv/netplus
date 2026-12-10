@@ -49,7 +49,7 @@ NOT_APPLICABLE, REJECTED.
 | Same-user process isolation | REJECTED | same user can access its own process; not a boundary |
 | Isolation acceptance (3 levels) | TESTED_LOCALLY / BLOCKED_EXTERNAL | E-019; per-user session isolation needs RDS/VM |
 | SYSTEM service boundary | IMPLEMENTED_UNVERIFIED | no LocalSystem service run |
-| Secure supervisor↔worker IPC v2 | TESTED_LOCALLY | explicit pipe ACL via native guard, HMAC hello, ordered/MAC frames, request correlation/cancel, rate/size limits |
+| Secure supervisor↔worker IPC v3 | TESTED_LOCALLY | explicit pipe ACL via native guard, nonce-bound HMAC hello, HKDF s2w/w2s keys, ordered/MAC frames, request correlation/cancel, rate/size limits; v2 rejected |
 | Public worker pipe ACL | TESTED_LOCALLY | SDDL SYSTEM + session user only (no Everyone/Anonymous); guard-reported |
 | Native pipe client PID binding | NOT_STARTED | `GetNamedPipeClientProcessId`/server PID binding |
 | Live cross-user pipe denial | BLOCKED_EXTERNAL | no second account/RDS host; ACL is the evidence |

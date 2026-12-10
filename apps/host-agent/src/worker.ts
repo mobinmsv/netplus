@@ -4,15 +4,17 @@ import { appendFileSync, existsSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import {
-  IPC_PROTOCOL_VERSION,
+  IPC_PROTOCOL_VERSION_V3,
   decodeWorkerContext,
   decodeWorkerFrame,
-  deriveSessionKey,
+  deriveDirectionalKeys,
   encodeWorkerFrame,
-  openWorkerMessages,
-  sealWorkerMessage,
+  generateConnectionNonce,
+  openWorkerMessagesV3,
+  sealWorkerMessageV3,
+  supervisorHelloProofV3,
   verifyWorkerHandshake,
-  workerHandshakeProof,
+  workerHandshakeProofV3,
   type SecureParseState,
   type WorkerContext,
 } from "./worker-protocol.js";
@@ -48,6 +50,7 @@ const STATUS_INTERVAL_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 const REQUESTS_PER_SECOND = 50;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const NONCE = /^[0-9a-f]{64}$/i;
 const ALLOWED_OPS = new Set(["identity", "windows", "status", "capture", "frame", "input", "window", "security.probe"]);
 
 function log(event: Record<string, unknown>): void {
@@ -106,7 +109,8 @@ async function main(): Promise<void> {
   let statusTimer: NodeJS.Timeout | null = null;
   let statusBusy = false;
   let seq = 0;
-  let secureKey: Buffer | null = null;
+  let sendKey: Buffer | null = null;
+  let recvKey: Buffer | null = null;
   let outSeq = 0;
   let inState: SecureParseState = { lastSeq: 0 };
   const inFlight = new Map<string, { cancelled: boolean; timer: NodeJS.Timeout }>();
@@ -116,9 +120,9 @@ async function main(): Promise<void> {
 
   const send = (message: unknown): void => {
     if (!active || active.destroyed) return;
-    if (secureKey) {
+    if (sendKey) {
       outSeq += 1;
-      active.write(sealWorkerMessage(secureKey, outSeq, message));
+      active.write(sealWorkerMessageV3(sendKey, outSeq, message, "w2s"));
       return;
     }
     active.write(encodeWorkerFrame(message));
@@ -298,10 +302,12 @@ async function main(): Promise<void> {
     const claimedRemote = String(message.sessionId ?? "");
     const claimedSid = String(message.userSid ?? "");
     const challenge = String(message.challenge ?? "");
+    const nonce = String(message.nonce ?? "");
     const proof = String(message.proof ?? "");
     return Boolean(
-      Number(message.ipcVersion) === IPC_PROTOCOL_VERSION &&
+      Number(message.ipcVersion) === IPC_PROTOCOL_VERSION_V3 &&
         message.role === "supervisor" &&
+        NONCE.test(nonce) &&
         Number.isInteger(pid) &&
         pid > 0 &&
         claimedSession === windowsSessionId &&
@@ -309,10 +315,10 @@ async function main(): Promise<void> {
         claimedSid.toUpperCase() === context.userSid.toUpperCase() &&
         challenge === context.challenge &&
         verifyWorkerHandshake(
-          workerHandshakeProof({
+          supervisorHelloProofV3({
             secretHex: context.workerSecret,
             challengeHex: context.challenge,
-            role: "supervisor",
+            nonceHex: nonce,
             pid,
             windowsSessionId,
             sessionId: context.sessionId,
@@ -374,29 +380,42 @@ async function main(): Promise<void> {
       }
       pending.clear();
 
-      const ownProof = workerHandshakeProof({
+      const supervisorNonce = String(message.nonce).toLowerCase();
+      const workerNonce = generateConnectionNonce();
+      const ownProof = workerHandshakeProofV3({
         secretHex: context.workerSecret,
         challengeHex: context.challenge,
         role: "worker",
+        peerRole: "supervisor",
         pid: process.pid,
         windowsSessionId,
         sessionId: context.sessionId,
         userSid: context.userSid,
+        supervisorNonceHex: supervisorNonce,
+        workerNonceHex: workerNonce,
       });
       // hello-ok is the last plain frame; all subsequent messages are secure.
       socket.write(
         encodeWorkerFrame({
           type: "hello-ok",
-          ipcVersion: IPC_PROTOCOL_VERSION,
+          ipcVersion: IPC_PROTOCOL_VERSION_V3,
           pid: process.pid,
           windowsSessionId,
           sessionId: context.sessionId,
           userSid: context.userSid,
+          nonce: workerNonce,
           proof: ownProof,
           heartbeatIntervalMs: 2_000,
         }),
       );
-      secureKey = deriveSessionKey(context.workerSecret, context.challenge);
+      const keys = deriveDirectionalKeys(
+        context.workerSecret,
+        context.challenge,
+        supervisorNonce,
+        workerNonce,
+      );
+      sendKey = keys.w2s;
+      recvKey = keys.s2w;
       outSeq = 0;
       inState = { lastSeq: 0 };
       log({ event: "worker_authenticated", windowsSessionId, pid: process.pid });
@@ -449,8 +468,8 @@ async function main(): Promise<void> {
       try {
         while (buffer.length > 0) {
           const before = buffer.length;
-          if (secureKey) {
-            const { messages, rest } = openWorkerMessages(secureKey, inState, buffer);
+          if (recvKey) {
+            const { messages, rest } = openWorkerMessagesV3(recvKey, inState, buffer, "s2w");
             buffer = rest;
             for (const message of messages) handleSecure(message);
           } else {

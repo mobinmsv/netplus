@@ -1,11 +1,13 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   decodeWorkerFrames,
-  deriveSessionKey,
+  deriveDirectionalKeys,
   encodeWorkerFrame,
-  IPC_PROTOCOL_VERSION,
+  generateConnectionNonce,
+  IPC_PROTOCOL_VERSION_V3,
+  supervisorHelloProofV3,
   verifyWorkerHandshake,
-  workerHandshakeProof,
+  workerHandshakeProofV3,
   type WorkerContext,
 } from "./worker-protocol.js";
 
@@ -44,7 +46,7 @@ export interface WorkerConnection {
   onMessage(handler: (message: unknown) => void): void;
   onClose(handler: () => void): void;
   /** Called after hello-ok; subsequent messages use authenticated ordered frames. */
-  secure?(key: Buffer): void;
+  secure?(keys: { sendKey: Buffer; recvKey: Buffer }): void;
 }
 
 export interface WorkerJobStats {
@@ -131,6 +133,8 @@ interface WorkerRecord {
   session: SupervisorSession;
   remoteSessionId: string;
   context: WorkerContext;
+  /** Fresh per-connection nonce sent in hello and bound into the handshake. */
+  supervisorNonce: string;
   worker: SpawnedWorker;
   connection: WorkerConnection | null;
   phase: WorkerPhase;
@@ -497,6 +501,7 @@ export class SessionSupervisor {
     const remoteSessionId = randomUUID();
     const workerSecret = randomBytes(32).toString("hex");
     const challenge = randomBytes(32).toString("hex");
+    const supervisorNonce = generateConnectionNonce();
     let endpoint: string;
     try {
       endpoint = this.platform.createEndpoint(session);
@@ -539,6 +544,7 @@ export class SessionSupervisor {
       session,
       remoteSessionId,
       context,
+      supervisorNonce,
       worker,
       connection: null,
       phase: "starting",
@@ -613,10 +619,10 @@ export class SessionSupervisor {
       }
     });
 
-    const proof = workerHandshakeProof({
+    const proof = supervisorHelloProofV3({
       secretHex: workerSecret,
       challengeHex: challenge,
-      role: "supervisor",
+      nonceHex: supervisorNonce,
       pid: process.pid,
       windowsSessionId: session.windowsSessionId,
       sessionId: remoteSessionId,
@@ -630,8 +636,9 @@ export class SessionSupervisor {
       sessionId: remoteSessionId,
       userSid: worker.userSid,
       challenge,
+      nonce: supervisorNonce,
       proof,
-      ipcVersion: IPC_PROTOCOL_VERSION,
+      ipcVersion: IPC_PROTOCOL_VERSION_V3,
       heartbeatIntervalMs: 2_000,
     });
 
@@ -681,22 +688,27 @@ export class SessionSupervisor {
       const sessionId = cleanString(message.sessionId, 80);
       const userSid = cleanString(message.userSid, 256);
       const windowsSessionId = Number(message.windowsSessionId);
+      const workerNonce = cleanString(message.nonce, 64);
       const proof = cleanString(message.proof, 128);
       const valid =
-        Number(message.ipcVersion) === IPC_PROTOCOL_VERSION &&
+        Number(message.ipcVersion) === IPC_PROTOCOL_VERSION_V3 &&
+        /^[0-9a-f]{64}$/i.test(workerNonce) &&
         pid === record.worker.pid &&
         windowsSessionId === record.session.windowsSessionId &&
         sessionId === record.remoteSessionId &&
         userSid.toUpperCase() === record.worker.userSid.toUpperCase() &&
         verifyWorkerHandshake(
-          workerHandshakeProof({
+          workerHandshakeProofV3({
             secretHex: record.context.workerSecret,
             challengeHex: record.context.challenge,
             role: "worker",
+            peerRole: "supervisor",
             pid,
             windowsSessionId,
             sessionId,
             userSid,
+            supervisorNonceHex: record.supervisorNonce,
+            workerNonceHex: workerNonce,
           }),
           proof,
         );
@@ -710,10 +722,15 @@ export class SessionSupervisor {
         return;
       }
       // Switch to the authenticated ordered channel before accepting any
-      // post-handshake message.
-      record.connection?.secure?.(
-        deriveSessionKey(record.context.workerSecret, record.context.challenge),
+      // post-handshake message. s2w keys seal supervisor traffic; w2s keys
+      // verify worker traffic.
+      const keys = deriveDirectionalKeys(
+        record.context.workerSecret,
+        record.context.challenge,
+        record.supervisorNonce,
+        workerNonce,
       );
+      record.connection?.secure?.({ sendKey: keys.s2w, recvKey: keys.w2s });
       // Mark the worker ready here, before resolving, so a status frame that
       // arrives in the same tick is accepted rather than dropped by the
       // pre-auth guard.

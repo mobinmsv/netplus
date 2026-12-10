@@ -69,9 +69,10 @@ logs window titles or clipboard contents.
   pipe with an explicit **SYSTEM + session user** ACL (no Everyone/Anonymous)
   and proxies bytes to the worker's private internal pipe. Node cannot set a
   pipe DACL, so the guard is the native adapter.
-- After the mutual HMAC hello, IPC protocol v2 uses authenticated ordered
-  frames (sequence + HMAC-SHA256). Replay/out-of-order/tamper closes the
-  channel.
+- After the mutual HMAC hello, IPC protocol v3 uses authenticated ordered
+  frames (sequence + HMAC-SHA256). s2w/w2s keys are HKDF-derived from the spawn
+  secret, challenge and both connection nonces; replay/out-of-order/tamper
+  closes the channel. There is no v2 fallback.
 - Requests are UUID-correlated and allow-listed (`identity`, `windows`,
   `status`, `capture`); there is no privileged/service op. Requests are
   rate-limited (50/s), time-limited (10 s worker / 5 s supervisor) and

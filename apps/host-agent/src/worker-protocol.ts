@@ -261,6 +261,41 @@ export function generateConnectionNonce(): string {
 }
 
 /**
+ * Supervisor hello proof. The worker has no nonce to bind yet, so this proof
+ * covers the supervisor's fresh nonce and the claimed identity; the worker
+ * answers with workerHandshakeProofV3 once it has its own nonce.
+ */
+export function supervisorHelloProofV3(input: {
+  secretHex: string;
+  challengeHex: string;
+  nonceHex: string;
+  pid: number;
+  windowsSessionId: number;
+  sessionId: string;
+  userSid: string;
+}): string {
+  if (!HEX_256.test(input.secretHex) || !HEX_256.test(input.challengeHex)) throw new Error("invalid handshake secret/challenge");
+  if (!HEX_256.test(input.nonceHex)) throw new Error("invalid connection nonce");
+  if (!Number.isInteger(input.pid) || input.pid <= 0) throw new Error("invalid PID");
+  if (!Number.isInteger(input.windowsSessionId) || input.windowsSessionId <= 0) throw new Error("invalid Windows session");
+  return createHmac("sha256", Buffer.from(input.secretHex, "hex"))
+    .update(
+      [
+        "netplus-worker-v3",
+        "supervisor",
+        "hello",
+        input.challengeHex.toLowerCase(),
+        input.nonceHex.toLowerCase(),
+        String(input.pid),
+        String(input.windowsSessionId),
+        input.sessionId,
+        input.userSid,
+      ].join("\n"),
+    )
+    .digest("hex");
+}
+
+/**
  * HKDF-SHA256(salt=spawn challenge, ikm=per-spawn secret) with a transcript of
  * both connection nonces. The two directions get different labels, so a frame
  * sealed in one direction can never verify in the other.
