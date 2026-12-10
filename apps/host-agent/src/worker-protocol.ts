@@ -11,6 +11,9 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  */
 
 export const WORKER_CONTEXT_VERSION = 1;
+/** Bumped when the post-handshake secure framing/request set changes. */
+export const IPC_PROTOCOL_VERSION = 2;
+export const SECURE_FRAME_HEADER_BYTES = 4 + 4 + 32;
 export const MAX_WORKER_FRAME_BYTES = 1024 * 1024;
 
 export interface WorkerContext {
@@ -35,7 +38,22 @@ export type WorkerRole = "supervisor" | "worker";
 const HEX_256 = /^[0-9a-f]{64}$/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SID = /^S-1-(?:[0-9]+-){1,14}[0-9]+$/i;
-const PIPE = /^\\\\.\\pipe\\netplus-worker-[0-9]+-[0-9a-f]{32}$/i;
+const NAMED_PIPE = /^\\\\.\\pipe\\netplus-worker-[0-9]+-[0-9a-f]{16,32}$/i;
+const UNIX_SOCKET = /^[A-Za-z]:\\.*\\np-[0-9]+-[0-9a-f]{16}\.sock$/i;
+
+/**
+ * The worker endpoint is either the legacy named pipe or an AF_UNIX socket
+ * under a supervisor-created directory whose NTFS ACL is SYSTEM + the session
+ * user only. Node cannot set a named-pipe SDDL, so AF_UNIX is the least-
+ * privilege transport available without a native proxy.
+ */
+export function isWorkerEndpoint(value: string): boolean {
+  return (
+    value.length <= 260 &&
+    !value.includes("..") &&
+    (NAMED_PIPE.test(value) || UNIX_SOCKET.test(value))
+  );
+}
 
 function isString(value: unknown, max: number): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= max;
@@ -78,7 +96,7 @@ export function isWorkerContext(value: unknown): value is WorkerContext {
     SID.test(context.userSid) &&
     isStringArray(context.allowedPortalUserIds, 100, 80) &&
     isString(context.pipeName, 256) &&
-    PIPE.test(context.pipeName) &&
+    isWorkerEndpoint(context.pipeName) &&
     isString(context.workerSecret, 128) &&
     HEX_256.test(context.workerSecret) &&
     isString(context.challenge, 128) &&
@@ -142,6 +160,62 @@ export function decodeWorkerFrames(buffer: Buffer): { messages: unknown[]; rest:
     const body = buffer.subarray(offset + 4, offset + 4 + length);
     messages.push(JSON.parse(body.toString("utf8")));
     offset += 4 + length;
+  }
+  return { messages, rest: buffer.subarray(offset) };
+}
+
+
+/** Session key derived from the per-spawn secret and the hello challenge. */
+export function deriveSessionKey(workerSecretHex: string, challengeHex: string): Buffer {
+  if (!HEX_256.test(workerSecretHex) || !HEX_256.test(challengeHex)) throw new Error("invalid session key material");
+  return createHmac("sha256", Buffer.from(workerSecretHex, "hex"))
+    .update("netplus-ipc-session-v2")
+    .update(Buffer.from(challengeHex, "hex"))
+    .digest();
+}
+
+export interface SecureParseState {
+  lastSeq: number;
+}
+
+/**
+ * Authenticated, ordered frame: 4-byte body length, 4-byte sequence,
+ * 32-byte HMAC-SHA256, JSON body. A replayed or out-of-order frame is
+ * rejected. The plain frame format is used only for hello/hello-ok.
+ */
+export function sealWorkerMessage(key: Buffer, seq: number, message: unknown): Buffer {
+  if (!Number.isInteger(seq) || seq <= 0 || seq > 0xffffffff) throw new Error("invalid frame sequence");
+  const body = Buffer.from(JSON.stringify(message), "utf8");
+  if (body.length < 2 || body.length > MAX_WORKER_FRAME_BYTES) throw new Error("worker frame size out of bounds");
+  const header = Buffer.alloc(4 + 4);
+  header.writeUInt32BE(body.length, 0);
+  header.writeUInt32BE(seq, 4);
+  const mac = createHmac("sha256", key).update(header).update(body).digest();
+  return Buffer.concat([header, mac, body]);
+}
+
+export function openWorkerMessages(
+  key: Buffer,
+  state: SecureParseState,
+  buffer: Buffer,
+): { messages: unknown[]; rest: Buffer } {
+  const messages: unknown[] = [];
+  let offset = 0;
+  while (buffer.length - offset >= SECURE_FRAME_HEADER_BYTES) {
+    const length = buffer.readUInt32BE(offset);
+    const seq = buffer.readUInt32BE(offset + 4);
+    if (length < 2 || length > MAX_WORKER_FRAME_BYTES) throw new Error("worker frame length out of bounds");
+    if (buffer.length - offset < SECURE_FRAME_HEADER_BYTES + length) break;
+    if (seq <= state.lastSeq) throw new Error("replayed or out-of-order worker frame");
+    const mac = buffer.subarray(offset + 8, offset + 40);
+    const body = buffer.subarray(offset + 40, offset + 40 + length);
+    const expected = createHmac("sha256", key).update(buffer.subarray(offset, offset + 8)).update(body).digest();
+    if (mac.length !== expected.length || !timingSafeEqual(mac, expected)) {
+      throw new Error("worker frame authentication failed");
+    }
+    messages.push(JSON.parse(body.toString("utf8")));
+    state.lastSeq = seq;
+    offset += SECURE_FRAME_HEADER_BYTES + length;
   }
   return { messages, rest: buffer.subarray(offset) };
 }

@@ -16,4 +16,9 @@ const native = spawnSync(process.execPath, [path.join(scriptDir, "build-wgc-help
   cwd: root,
   stdio: "inherit",
 });
-process.exit(native.status ?? 1);
+if (native.status !== 0) process.exit(native.status ?? 1);
+const guard = spawnSync(process.execPath, [path.join(scriptDir, "build-pipe-guard.mjs")], {
+  cwd: root,
+  stdio: "inherit",
+});
+process.exit(guard.status ?? 1);

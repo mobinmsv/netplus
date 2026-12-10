@@ -3,11 +3,16 @@ import {
   MAX_WORKER_FRAME_BYTES,
   decodeWorkerContext,
   decodeWorkerFrames,
+  deriveSessionKey,
   encodeWorkerContext,
   encodeWorkerFrame,
   isWorkerContext,
+  isWorkerEndpoint,
+  openWorkerMessages,
+  sealWorkerMessage,
   workerHandshakeProof,
   verifyWorkerHandshake,
+  type SecureParseState,
   type WorkerContext,
 } from "../../apps/host-agent/src/worker-protocol.js";
 
@@ -91,5 +96,42 @@ describe("worker frame framing", () => {
     const tooSmall = Buffer.alloc(4);
     tooSmall.writeUInt32BE(1, 0);
     expect(() => decodeWorkerFrames(tooSmall)).toThrow("worker frame length out of bounds");
+  });
+});
+
+describe("secure post-handshake channel", () => {
+  const key = deriveSessionKey(context.workerSecret, context.challenge);
+
+  it("round-trips ordered messages and rejects replay/out-of-order frames", () => {
+    const state: SecureParseState = { lastSeq: 0 };
+    const first = sealWorkerMessage(key, 1, { type: "heartbeat", seq: 1 });
+    const second = sealWorkerMessage(key, 2, { type: "status", windows: 3 });
+    const parsed = openWorkerMessages(key, state, Buffer.concat([first, second]));
+    expect(parsed.messages).toEqual([
+      { type: "heartbeat", seq: 1 },
+      { type: "status", windows: 3 },
+    ]);
+    expect(state.lastSeq).toBe(2);
+    expect(() => openWorkerMessages(key, state, first)).toThrow(/replayed or out-of-order/);
+    const replayState: SecureParseState = { lastSeq: 0 };
+    expect(() => openWorkerMessages(key, replayState, Buffer.concat([second, first]))).toThrow();
+  });
+
+  it("rejects a tampered body and an oversized frame", () => {
+    const state: SecureParseState = { lastSeq: 0 };
+    const frame = sealWorkerMessage(key, 1, { type: "status", secret: "x" });
+    const tampered = Buffer.from(frame);
+    tampered[tampered.length - 1] ^= 0xff;
+    expect(() => openWorkerMessages(key, state, tampered)).toThrow(/authentication failed/);
+    const wrongKey = deriveSessionKey("b".repeat(64), context.challenge);
+    expect(() => openWorkerMessages(wrongKey, { lastSeq: 0 }, frame)).toThrow(/authentication failed/);
+    expect(() => sealWorkerMessage(key, 1, { type: "x", data: "a".repeat(MAX_WORKER_FRAME_BYTES) })).toThrow();
+  });
+
+  it("accepts the AF_UNIX endpoint and rejects traversal/foreign paths", () => {
+    expect(isWorkerEndpoint("C:\\ProgramData\\NetPlusHostAgent\\ipc\\2-abcd\\np-2-0123456789abcdef.sock")).toBe(true);
+    expect(isWorkerEndpoint("C:\\Users\\x\\..\\evil\\np-2-0123456789abcdef.sock")).toBe(false);
+    expect(isWorkerEndpoint("\\\\.\\pipe\\netplus-worker-2-0123456789abcdef0123456789abcdef")).toBe(true);
+    expect(isWorkerEndpoint("C:\\tmp\\other.sock")).toBe(false);
   });
 });

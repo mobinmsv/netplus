@@ -8,6 +8,7 @@ import { getCurrentWindowsUserSid } from "../../apps/host-agent/src/isolation.js
 import { SessionSupervisor } from "../../apps/host-agent/src/session-supervisor.js";
 import { WindowsSupervisorPlatform } from "../../apps/host-agent/src/supervisor-platform.js";
 import {
+  currentUserSid,
   currentWindowsSessionId,
   processAlive,
   processCreationTime,
@@ -92,6 +93,16 @@ describe.skipIf(!RUN)("SessionSupervisor (real Windows session)", () => {
       expect(first?.pid).toBeGreaterThan(0);
       expect(processAlive(first!.pid, processCreationTime(first!.pid))).toBe(true);
 
+      // The native pipe guard creates the public pipe with SYSTEM + the session
+      // user only; it reports the measured SDDL for the test.
+      const aclFile = join(process.cwd(), "apps", "host-agent", "dist", "native", `worker-${first!.pid}.acl.txt`);
+      const aclReady = await waitFor(() => existsSync(aclFile), 8_000);
+      expect(aclReady).toBe(true);
+      const acl = readFileSync(aclFile, "utf8");
+      expect(acl).toMatch(/;;;SY\)/);
+      expect(acl).toContain(currentUserSid() ?? "");
+      expect(acl).not.toMatch(/;;;(WD|AN|BU|AU|IU)\)/);
+
       const heartbeat = await waitFor(() => (supervisor.getSnapshot().workers[0]?.heartbeatSeq ?? 0) >= 1, 8_000);
       expect(heartbeat).toBe(true);
 
@@ -103,6 +114,28 @@ describe.skipIf(!RUN)("SessionSupervisor (real Windows session)", () => {
       const statusLine = readLines(logFile).find((entry) => entry.event === "worker_status");
       expect(Number(statusLine?.windows)).toBeGreaterThan(0);
       expect(String(statusLine?.station ?? "")).toBe("WinSta0");
+
+      const identity = (await supervisor.requestWorker(windowsSessionId, "identity", {}, 8_000)) as {
+        windowsSessionId?: number;
+        station?: string;
+        userSid?: string;
+      };
+      expect(identity.windowsSessionId).toBe(windowsSessionId);
+      expect(identity.station).toBe("WinSta0");
+      expect(identity.userSid).toBe(currentUserSid());
+
+      const [identityAgain, windows] = await Promise.all([
+        supervisor.requestWorker(windowsSessionId, "identity", {}, 8_000) as Promise<{ pid?: number }>,
+        supervisor.requestWorker(windowsSessionId, "windows", { limit: 8 }, 8_000) as Promise<{ windows?: unknown[] }>,
+      ]);
+      expect(identityAgain.pid).toBe(first!.pid);
+      expect(Array.isArray(windows.windows)).toBe(true);
+
+      const forbidden = await supervisor
+        .requestWorker(windowsSessionId, "service.elevate", {}, 8_000)
+        .then(() => null)
+        .catch((error: Error) => error);
+      expect(forbidden?.message).toBe("forbidden_op");
 
       process.kill(first!.pid);
       const replaced = await waitFor(() => {

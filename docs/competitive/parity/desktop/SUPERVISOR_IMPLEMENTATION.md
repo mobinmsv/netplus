@@ -59,15 +59,18 @@ the fallback.
 
 ## IPC and authentication
 
-- The **worker** creates `\\.\pipe\netplus-worker-<session>-<32 hex>`; the
-  SYSTEM supervisor connects. The measured default DACL of a libuv-created
-  pipe is broader than "user and SYSTEM": it also grants Everyone and
-  Anonymous read access (`D:... (A;;FR;;;WD)(A;;FR;;;AN)`). Control still
-  requires the per-spawn HMAC secret, and the worker now allows several
-  unauthenticated connections with an 8 s deadline each, so a local process
-  cannot hold the only slot. An explicit SDDL + `PIPE_REJECT_REMOTE_CLIENTS`
-  remains a native-adapter follow-up.
-- The supervisor sends `hello` with `{role: supervisor, pid, windowsSessionId,
+- The worker spawns `NetPlusPipeGuard.exe`; the guard creates the public named
+  pipe with an explicit SDDL (SYSTEM + the session user only) and proxies to the
+  worker's internal pipe. Node/libuv cannot set a pipe DACL; the guard is the
+  smallest working native adapter. Measured:
+  `D:P(A;;0x1f019f;;;SY)(A;;0x1f019f;;;S-1-5-21-...-1001)` (no
+  Everyone/Anonymous/Users).
+- After the mutual HMAC hello, IPC protocol v2 uses authenticated ordered
+  frames (4-byte length + 4-byte sequence + 32-byte HMAC-SHA256 + JSON) so a
+  replayed, reordered or tampered message is rejected. Requests are
+  UUID-correlated, allow-listed, rate-limited, cancellable and time-limited.
+  Full design: `SECURE_IPC_IMPLEMENTATION.md`.
+- The supervisor sends `hello` with `{role, ipcVersion, pid, windowsSessionId,
   sessionId, userSid, challenge, proof, heartbeatIntervalMs}`.
 - The worker verifies the HMAC over role/challenge/pid/session/sessionId/SID,
   refuses Session 0, a pipe/session mismatch or a SID mismatch, then replies
@@ -76,14 +79,17 @@ the fallback.
   the spawned PID, and the session/SID equal the spawn identity.
 - Heartbeat every 2 s; 7 s timeout; heartbeat messages carry the same identity
   and are re-checked.
-- Shutdown is a `shutdown` message; the worker acknowledges and exits. A dead
-  supervisor closes the pipe, so the worker exits; the job kills any survivor.
+- Shutdown is a secure `shutdown` message; the worker acknowledges and exits. A
+  dead supervisor closes the pipe, so the worker exits; the job kills any
+  survivor.
 
 **Residual risk:** a same-user process can read the worker environment before
-the worker clears it, or connect to the pipe; the per-spawn secret prevents
-control without the secret, but PID binding to the real pipe client requires a
-native `GetNamedPipeClientProcessId` adapter (not implemented). Do not call the
-pipe a cross-user boundary; it is authentication, not isolation.
+the worker clears it, or open the public pipe (the ACL grants the user), and
+the guard's internal pipe is a default-DACL random pipe. The HMAC/secure
+channel prevents control without the secret, but PID binding to the real pipe
+client requires a native `GetNamedPipeClientProcessId` adapter (not
+implemented). Do not call the pipe a cross-user boundary; it is authentication,
+not isolation.
 
 ## Lifecycle rules
 
@@ -133,9 +139,10 @@ found service-enablement gaps. The following were fixed before this commit:
 - `TOKEN_USER` SID is decoded as a pointer, not pointer+attributes as an
   integer.
 
-Still open: explicit pipe SDDL/`PIPE_REJECT_REMOTE_CLIENTS`,
-`GetNamedPipeClientProcessId`, and the SYSTEM/cross-user run. Do not enable the
-service without them.
+The public pipe ACL is now explicit via the guard (SYSTEM + session user; no
+Everyone/Anonymous). Still open: `GetNamedPipeClientProcessId`/server PID
+binding, the guard's internal random pipe ACL (HMAC-protected, not ACL'd), and
+the SYSTEM/cross-user run. Do not enable the service without them.
 
 ## Verification (2026-12-10)
 
@@ -177,5 +184,7 @@ host and are recorded in `BLOCKERS.md`.
   clipboard-availability and a capture **probe**, but it does not stream frames
   or inject input yet. Attaching the engine behind the authenticated pipe is
   the next cycle.
-- The pipe DACL is still broader than user+SYSTEM; see the measured SDDL above.
-  Do not describe the worker split as cross-user isolation.
+- The public pipe ACL is SYSTEM + the session user only (guard-enforced). The
+  guard's internal pipe is a random default-DACL pipe protected by the HMAC,
+  and same-user processes remain inside the trust boundary. Do not describe
+  the worker split as cross-user isolation.

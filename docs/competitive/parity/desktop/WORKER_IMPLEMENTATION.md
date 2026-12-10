@@ -65,17 +65,22 @@ logs window titles or clipboard contents.
 
 ## Pipe and authentication
 
-- The worker creates `\\.\pipe\netplus-worker-<session>-<32 hex>`; the
-  supervisor connects.
-- The first connection that presents the per-spawn HMAC secret becomes the
-  active supervisor. Up to several unauthenticated connections may wait, each
-  with an **8 s deadline**; an invalid or silent connection is dropped without
-  killing the worker. This prevents a local squatter from occupying the single
-  slot forever.
-- The worker refuses Session 0, a SID mismatch, and a pipe/session mismatch
-  before listening.
-- A failed handshake does not exit the worker; only losing the **authenticated**
-  connection does (the supervisor is gone).
+- The worker spawns `NetPlusPipeGuard.exe`; the guard creates the public named
+  pipe with an explicit **SYSTEM + session user** ACL (no Everyone/Anonymous)
+  and proxies bytes to the worker's private internal pipe. Node cannot set a
+  pipe DACL, so the guard is the native adapter.
+- After the mutual HMAC hello, IPC protocol v2 uses authenticated ordered
+  frames (sequence + HMAC-SHA256). Replay/out-of-order/tamper closes the
+  channel.
+- Requests are UUID-correlated and allow-listed (`identity`, `windows`,
+  `status`, `capture`); there is no privileged/service op. Requests are
+  rate-limited (50/s), time-limited (10 s worker / 5 s supervisor) and
+  cancellable.
+- Up to several unauthenticated connections may wait, each with an **8 s**
+  deadline; an invalid or silent connection is dropped without killing the
+  worker. Only losing the **authenticated** connection exits the worker.
+- Full protocol and threat notes: `SECURE_IPC_IMPLEMENTATION.md` and
+  `IPC_SECURITY_TESTS.md`.
 
 ## Verification (2026-12-10)
 

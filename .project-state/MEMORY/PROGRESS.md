@@ -377,3 +377,18 @@ Do not treat the installer/authorization matrix as production-ready.
 - Pipe default DACL measured to include Everyone/Anonymous read; explicit
   native SDDL and GetNamedPipeClientProcessId remain pending.
 - Worker does not stream frames or inject input yet.
+
+## 2026-12-10 - secure supervisor-worker IPC (CYCLE 03.4)
+
+- AF_UNIX bind failed EACCES on this Node/Windows build; replaced with a native
+  pipe guard (NetPlusPipeGuard.exe) that creates the public pipe with an
+  explicit SYSTEM+session-user SDDL and proxies to the worker's internal pipe.
+- IPC v2: mutual HMAC hello, then ordered frames with HMAC-SHA256; replay,
+  out-of-order and tampered frames close the channel; 1 MiB limit.
+- Requests: UUID correlation, allow-list identity/windows/status/capture,
+  50/s, 10 s worker / 5 s supervisor timeout, cancel-ack; no privileged op.
+- Tests: 31 unit + 14 Windows, including malformed/oversized/wrong proof/wrong
+  session/SID, concurrent requests, forbidden op, cancel, replay, ACL SDDL.
+- Residual: same-user boundary, guard internal pipe, GetNamedPipeClientProcessId,
+  SYSTEM/cross-user run, capture engine/input not attached.
+- Evidence: E-017; docs SECURE_IPC_IMPLEMENTATION.md, IPC_SECURITY_TESTS.md.

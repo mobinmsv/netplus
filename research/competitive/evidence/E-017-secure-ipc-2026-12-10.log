@@ -1,0 +1,88 @@
+NetPlus secure supervisor-worker IPC - 2026-12-10
+
+Host: Windows 11 Pro 22000, session 2 (console, user khattesabz), Medium
+integrity (not elevated), 8 GB RAM. Supervisor/worker run in the current user
+session; WTSQueryUserToken/SYSTEM is not available.
+
+Design decision
+---------------
+Node/libuv cannot set a named-pipe DACL. An AF_UNIX socket was attempted first
+(openWorkerMessages/sealWorkerMessage + a directory ACL'd to SYSTEM + user), but
+`net.Server.listen(<filesystem path>)` failed with EACCES on this Node/Windows
+build even in a user-writable NTFS directory:
+  listen EACCES: permission denied C:\Users\...\Temp\np-af-*.sock
+The replacement is a small native guard (NetPlusPipeGuard.exe, in-box csc):
+- runs in the worker's session;
+- creates the public named pipe with an explicit PipeSecurity (SYSTEM + the
+  session user full control, protection on, no inherited Everyone/Anonymous);
+- proxies bytes to the worker's private random internal pipe;
+- loops so a rejected pre-auth client cannot block the real supervisor;
+- exits when the worker/parent exits.
+
+Measured public pipe SDDL (guard report; asserted by tests):
+  D:P(A;;0x1f019f;;;SY)(A;;0x1f019f;;;S-1-5-21-1594837261-1229612363-3615011590-1001)
+No WD/AN/BU/AU/IU ACE.
+
+Protocol
+--------
+- Plain hello/hello-ok with ipcVersion=2 and mutual HMAC proofs binding role,
+  pid, Windows session, remote session and SID.
+- Session key = HMAC-SHA256(secret, "netplus-ipc-session-v2\0" || challenge).
+- Secure frame: 4-byte length | 4-byte sequence | 32-byte HMAC | JSON body.
+  Strictly increasing sequence; replay/out-of-order/tamper closes the channel;
+  1 MiB body limit.
+- Requests: UUID id, allow-listed ops identity/windows/status/capture,
+  50/s per connection, 10 s worker timer, 5 s supervisor timer + cancel,
+  duplicate-id rejection, cancel-ack. No privileged/service operation exists.
+
+Real Windows tests
+------------------
+  pnpm vitest run tests/unit/worker-protocol.test.ts tests/unit/session-supervisor.test.ts
+  31 passed (secure framing replay/order/tamper, endpoint validation, request
+  correlation/timeout/cancel, lifecycle, pre-auth guard, circuit breaker).
+
+  NETPLUS_WINDOWS_SUPERVISOR=1 NETPLUS_WINDOWS_WORKER=1 NETPLUS_WINDOWS_IPC=1 \
+    pnpm exec vitest run --config vitest.windows.config.ts \
+    tests/windows/session-supervisor.test.ts \
+    tests/windows/worker-diagnostics.test.ts \
+    tests/windows/secure-ipc.test.ts
+  14 passed (5 supervisor + 8 worker diagnostics + 1 secure-IPC flow).
+
+Secure-IPC flow (one worker survives all hostile inputs, then serves a valid
+channel):
+  1 allowed hello/hello-ok over the guard + identity request
+  2 wrong HMAC proof -> socket closed, worker alive
+  3 wrong session id -> closed, worker alive
+  4 wrong SID -> closed, worker alive
+  5 malformed JSON frame -> closed, worker alive
+  6 oversized declared frame (2 MiB) -> closed, worker alive
+  7 valid handshake + identity (session/SID/station match)
+  8 service.elevate -> forbidden_op
+  9 concurrent identity + windows requests -> correct ids/results
+ 10 capture + cancel -> cancel-ack
+ 11 guard ACL report asserted (SY+user, no Everyone/Anonymous)
+ 12 replayed secure frame -> channel closed, worker exited
+
+Supervisor tests also assert:
+- worker status station=WinSta0, windows>0, capture 400x225/6852 bytes;
+- concurrent requests; forbidden op; ACL report;
+- worker kill -> restart; forced supervisor kill -> job kills worker, restart
+  cleans the record; wrong SID/unknown session refused.
+
+Full default suite: see the companion run result (pnpm test); Windows suites are
+opt-in and excluded.
+
+Not verified / residual
+-----------------------
+- A second local user is denied by the ACL only in theory; no second account or
+  RDS host exists to attempt it.
+- SYSTEM WTSQueryUserToken / service install / Global mutex path.
+- GetNamedPipeClientProcessId / server PID binding: same-user pipe clients are
+  not cryptographically bound to a PID.
+- The guard's internal pipe is a random default-DACL pipe; only the end-to-end
+  HMAC/secure channel protects it.
+- Same-user processes can read the worker environment before the secret is
+  cleared; this is not a cross-user boundary.
+- Input injection and frame streaming are not attached.
+- Timeout is proven in unit tests; the live worker answers too quickly for a
+  deterministic timeout case.

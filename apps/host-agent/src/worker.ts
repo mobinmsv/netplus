@@ -1,22 +1,38 @@
 import { createServer, type Server, type Socket } from "node:net";
-import { decodeWorkerContext, decodeWorkerFrames, encodeWorkerFrame, verifyWorkerHandshake, workerHandshakeProof } from "./worker-protocol.js";
-import type { WorkerContext } from "./worker-protocol.js";
-import { collectWorkerStatus } from "./worker-diagnostics.js";
+import { spawn, type ChildProcess } from "node:child_process";
+import { appendFileSync, existsSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { randomBytes } from "node:crypto";
+import {
+  IPC_PROTOCOL_VERSION,
+  decodeWorkerContext,
+  decodeWorkerFrames,
+  deriveSessionKey,
+  encodeWorkerFrame,
+  openWorkerMessages,
+  sealWorkerMessage,
+  verifyWorkerHandshake,
+  workerHandshakeProof,
+  type SecureParseState,
+  type WorkerContext,
+} from "./worker-protocol.js";
+import {
+  captureProbe,
+  collectWorkerIdentity,
+  collectWorkerStatus,
+  enumerateDesktopWindows,
+} from "./worker-diagnostics.js";
 import { currentUserSid, currentWindowsSessionId } from "./wts-session.js";
 
 /**
  * Session worker bootstrap.
  *
- * Runs inside the user's real Windows session with that user's token.
- * Responsibilities in this cycle: identity/desktop discovery, window and
- * process observation, a bounded capture probe, clipboard availability and the
- * authenticated supervisor pipe. Input injection is not wired yet; the
- * diagnostics prove the worker is on the session's input desktop without
- * sending synthetic input.
- *
- * Unauthenticated connections are bounded by a short deadline and can never
- * occupy the single authenticated slot; a failed handshake does not kill the
- * worker, so a local process cannot deny the supervisor by squatting the pipe.
+ * Runs inside the user's real Windows session with that user's token. The IPC
+ * channel is an AF_UNIX socket in a supervisor-created directory ACL'd to
+ * SYSTEM + the session user. After the mutual HMAC hello, every message is an
+ * authenticated, ordered frame (HMAC-SHA256 + sequence); requests are
+ * correlated by UUID, allow-listed, rate-limited, time-limited and
+ * cancellable. Input injection and frame streaming are not wired yet.
  */
 
 const EXIT_INVALID_CONTEXT = 64;
@@ -24,9 +40,23 @@ const EXIT_AUTH_FAILED = 65;
 const EXIT_PIPE_FAILED = 66;
 const AUTH_DEADLINE_MS = 8_000;
 const STATUS_INTERVAL_MS = 30_000;
+const REQUEST_TIMEOUT_MS = 10_000;
+const REQUESTS_PER_SECOND = 50;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const ALLOWED_OPS = new Set(["identity", "windows", "status", "capture"]);
 
 function log(event: Record<string, unknown>): void {
-  console.log(JSON.stringify({ ts: new Date().toISOString(), component: "session-worker", ...event }));
+  const line = JSON.stringify({ ts: new Date().toISOString(), component: "session-worker", ...event });
+  console.log(line);
+  const path = process.env.NETPLUS_WORKER_LOG_FILE;
+  if (path) {
+    try {
+      appendFileSync(path, `${line}
+`, "utf8");
+    } catch {
+      /* diagnostics must not kill the worker */
+    }
+  }
 }
 
 function fail(code: number, event: string, detail?: string): never {
@@ -51,20 +81,45 @@ async function main(): Promise<void> {
     fail(EXIT_INVALID_CONTEXT, "worker_identity_unavailable", (error as Error).message);
   }
   if (windowsSessionId <= 0) fail(EXIT_INVALID_CONTEXT, "worker_refused_session_zero");
-  const pipeSession = /netplus-worker-(\d+)-/i.exec(context.pipeName)?.[1];
-  if (!pipeSession || Number(pipeSession) !== windowsSessionId) {
+  const endpointSession = /(?:netplus-worker|np)-(\d+)-/i.exec(context.pipeName)?.[1];
+  if (!endpointSession || Number(endpointSession) !== windowsSessionId) {
     fail(EXIT_INVALID_CONTEXT, "worker_pipe_session_mismatch");
   }
   if (!ownSid || ownSid.toUpperCase() !== context.userSid.toUpperCase()) {
     fail(EXIT_INVALID_CONTEXT, "worker_sid_mismatch");
   }
 
+  const guardPath =
+    process.env.NETPLUS_PIPE_GUARD ??
+    join(dirname(process.argv[1] ?? process.execPath), "native", "NetPlusPipeGuard.exe");
+  if (!existsSync(guardPath)) fail(67, "worker_pipe_guard_missing", guardPath);
+  const internalName = `\\\\.\\pipe\\netplus-internal-${windowsSessionId}-${randomBytes(8).toString("hex")}`;
+  let guard: ChildProcess | null = null;
+  let stopping = false;
+  const aclReport = join(dirname(process.argv[1] ?? process.execPath), "native", `worker-${process.pid}.acl.txt`);
   const pending = new Set<Socket>();
   let active: Socket | null = null;
   let heartbeat: NodeJS.Timeout | null = null;
   let statusTimer: NodeJS.Timeout | null = null;
   let statusBusy = false;
   let seq = 0;
+  let secureKey: Buffer | null = null;
+  let outSeq = 0;
+  let inState: SecureParseState = { lastSeq: 0 };
+  const inFlight = new Map<string, { cancelled: boolean; timer: NodeJS.Timeout }>();
+  const cancelledIds = new Set<string>();
+  let rateWindowAt = Date.now();
+  let rateCount = 0;
+
+  const send = (message: unknown): void => {
+    if (!active || active.destroyed) return;
+    if (secureKey) {
+      outSeq += 1;
+      active.write(sealWorkerMessage(secureKey, outSeq, message));
+      return;
+    }
+    active.write(encodeWorkerFrame(message));
+  };
 
   const stopTimers = (): void => {
     if (heartbeat) clearInterval(heartbeat);
@@ -74,14 +129,11 @@ async function main(): Promise<void> {
   };
 
   const stopWorker = (code: number): void => {
+    stopping = true;
     stopTimers();
-    for (const socket of pending) {
-      try {
-        socket.destroy();
-      } catch {
-        /* best effort */
-      }
-    }
+    for (const timer of inFlight.values()) clearTimeout(timer.timer);
+    inFlight.clear();
+    for (const socket of pending) socket.destroy();
     pending.clear();
     try {
       active?.destroy();
@@ -94,6 +146,16 @@ async function main(): Promise<void> {
     } catch {
       /* best effort */
     }
+    try {
+      guard?.kill();
+    } catch {
+      /* best effort */
+    }
+    try {
+      rmSync(aclReport, { force: true });
+    } catch {
+      /* best effort */
+    }
     setTimeout(() => process.exit(code), 20).unref();
   };
 
@@ -102,16 +164,104 @@ async function main(): Promise<void> {
     statusBusy = true;
     try {
       const status = await collectWorkerStatus({ includeCapture });
-      if (!active || active.destroyed) return;
-      active.write(encodeWorkerFrame({ type: "status", ...status }));
-    } catch (error) {
-      log({ event: "worker_status_failed", windowsSessionId, pid: process.pid, error: (error as Error).message });
+      send({ type: "status", ...status });
+    } catch {
+      /* status is best-effort; heartbeat remains authoritative */
     } finally {
       statusBusy = false;
     }
   };
 
-  const authenticate = (socket: Socket, message: Record<string, unknown>): boolean => {
+  const sendResponse = (id: string, ok: boolean, resultOrCode: unknown, extra?: Record<string, unknown>): void => {
+    try {
+      send(
+        ok
+          ? { type: "response", id, ok: true, result: resultOrCode }
+          : { type: "response", id, ok: false, error: { code: String(resultOrCode) }, ...extra },
+      );
+    } catch {
+      try {
+        send({ type: "response", id, ok: false, error: { code: "response_unavailable" } });
+      } catch {
+        /* active socket gone */
+      }
+    }
+  };
+
+  const handleRequest = (message: Record<string, unknown>): void => {
+    const id = String(message.id ?? "");
+    if (!UUID.test(id)) return;
+    if (inFlight.has(id)) {
+      sendResponse(id, false, "duplicate_id");
+      return;
+    }
+    // Bound the request rate even for the authenticated supervisor; a buggy or
+    // compromised client must not spin the worker.
+    const now = Date.now();
+    if (now - rateWindowAt > 1_000) {
+      rateWindowAt = now;
+      rateCount = 0;
+    }
+    rateCount += 1;
+    if (rateCount > REQUESTS_PER_SECOND) {
+      sendResponse(id, false, "rate_limited");
+      return;
+    }
+    if (cancelledIds.delete(id)) {
+      sendResponse(id, false, "cancelled");
+      return;
+    }
+    const op = String(message.op ?? "");
+    if (!ALLOWED_OPS.has(op)) {
+      // No service/privileged operation exists on this channel by design.
+      sendResponse(id, false, "forbidden_op");
+      return;
+    }
+    const args = message.args && typeof message.args === "object" ? (message.args as Record<string, unknown>) : {};
+    const state = {
+      cancelled: false,
+      timer: setTimeout(() => {
+        state.cancelled = true;
+        sendResponse(id, false, "timeout");
+        inFlight.delete(id);
+      }, REQUEST_TIMEOUT_MS),
+    };
+    state.timer.unref();
+    inFlight.set(id, state);
+    void (async () => {
+      try {
+        let result: unknown;
+        if (op === "identity") {
+          result = collectWorkerIdentity();
+        } else if (op === "windows") {
+          const limit = Math.max(1, Math.min(64, Number(args.limit) || 64));
+          result = enumerateDesktopWindows(limit);
+        } else if (op === "status") {
+          result = await collectWorkerStatus({ includeCapture: args.includeCapture === true });
+        } else {
+          result = await captureProbe();
+        }
+        if (state.cancelled) return;
+        sendResponse(id, true, result);
+      } catch {
+        if (!state.cancelled) sendResponse(id, false, "internal_error");
+      } finally {
+        clearTimeout(state.timer);
+        inFlight.delete(id);
+      }
+    })();
+  };
+
+  const handleCancel = (message: Record<string, unknown>): void => {
+    const id = String(message.id ?? "");
+    if (!UUID.test(id)) return;
+    const state = inFlight.get(id);
+    if (state) state.cancelled = true;
+    else if (cancelledIds.size < 100) cancelledIds.add(id);
+    send({ type: "cancel-ack", id });
+  };
+
+  const authenticate = (message: Record<string, unknown>): boolean => {
     const pid = Number(message.pid);
     const claimedSession = Number(message.windowsSessionId);
     const claimedRemote = String(message.sessionId ?? "");
@@ -119,7 +269,8 @@ async function main(): Promise<void> {
     const challenge = String(message.challenge ?? "");
     const proof = String(message.proof ?? "");
     return Boolean(
-      message.role === "supervisor" &&
+      Number(message.ipcVersion) === IPC_PROTOCOL_VERSION &&
+        message.role === "supervisor" &&
         Number.isInteger(pid) &&
         pid > 0 &&
         claimedSession === windowsSessionId &&
@@ -159,111 +310,131 @@ async function main(): Promise<void> {
       pending.delete(socket);
     };
 
-    socket.on("data", (chunk: Buffer) => {
-      buffer = Buffer.concat([buffer, chunk]);
-      let messages: unknown[];
-      try {
-        const decoded = decodeWorkerFrames(buffer);
-        messages = decoded.messages;
-        buffer = decoded.rest;
-      } catch (error) {
-        log({ event: "worker_frame_invalid", windowsSessionId, error: (error as Error).message });
+    const handlePlain = (rawMessage: unknown): void => {
+      const message = rawMessage && typeof rawMessage === "object" ? (rawMessage as Record<string, unknown>) : null;
+      if (!message || typeof message.type !== "string") {
         socket.destroy();
         return;
       }
-      for (const rawMessage of messages) {
-        const message = rawMessage && typeof rawMessage === "object" ? (rawMessage as Record<string, unknown>) : null;
-        if (!message || typeof message.type !== "string") continue;
+      if (authenticated) return;
+      if (message.type !== "hello") {
+        socket.destroy();
+        return;
+      }
+      if (!authenticate(message)) {
+        log({ event: "worker_auth_failed", windowsSessionId, pid: process.pid });
+        try {
+          socket.write(encodeWorkerFrame({ type: "error", code: "auth_failed" }));
+        } catch {
+          /* best effort */
+        }
+        socket.destroy();
+        return;
+      }
+      authenticated = true;
+      closePending();
+      active = socket;
+      for (const other of pending) {
+        if (other !== socket) other.destroy();
+      }
+      pending.clear();
 
-        if (!authenticated) {
-          if (message.type !== "hello") {
-            socket.destroy();
-            return;
-          }
-          if (!authenticate(socket, message)) {
-            log({ event: "worker_auth_failed", windowsSessionId, pid: process.pid });
-            try {
-              socket.write(encodeWorkerFrame({ type: "error", code: "auth_failed" }));
-            } catch {
-              /* best effort */
-            }
-            socket.destroy();
-            return;
-          }
-          authenticated = true;
-          closePending();
-          active = socket;
-          // Any other unauthenticated connection is irrelevant once the
-          // supervisor has proven possession of the per-spawn secret.
-          for (const other of pending) {
-            if (other !== socket) other.destroy();
-          }
-          pending.clear();
-
-          const ownProof = workerHandshakeProof({
-            secretHex: context.workerSecret,
-            challengeHex: context.challenge,
-            role: "worker",
+      const ownProof = workerHandshakeProof({
+        secretHex: context.workerSecret,
+        challengeHex: context.challenge,
+        role: "worker",
+        pid: process.pid,
+        windowsSessionId,
+        sessionId: context.sessionId,
+        userSid: context.userSid,
+      });
+      // hello-ok is the last plain frame; all subsequent messages are secure.
+      socket.write(
+        encodeWorkerFrame({
+          type: "hello-ok",
+          ipcVersion: IPC_PROTOCOL_VERSION,
+          pid: process.pid,
+          windowsSessionId,
+          sessionId: context.sessionId,
+          userSid: context.userSid,
+          proof: ownProof,
+          heartbeatIntervalMs: 2_000,
+        }),
+      );
+      secureKey = deriveSessionKey(context.workerSecret, context.challenge);
+      outSeq = 0;
+      inState = { lastSeq: 0 };
+      log({ event: "worker_authenticated", windowsSessionId, pid: process.pid });
+      const interval = Number(message.heartbeatIntervalMs) >= 500 ? Number(message.heartbeatIntervalMs) : 2_000;
+      heartbeat = setInterval(() => {
+        if (!active || active.destroyed) return;
+        try {
+          send({
+            type: "heartbeat",
+            seq: ++seq,
+            ts: Date.now(),
             pid: process.pid,
             windowsSessionId,
             sessionId: context.sessionId,
             userSid: context.userSid,
           });
-          socket.write(
-            encodeWorkerFrame({
-              type: "hello-ok",
-              pid: process.pid,
-              windowsSessionId,
-              sessionId: context.sessionId,
-              userSid: context.userSid,
-              proof: ownProof,
-              heartbeatIntervalMs: 2_000,
-            }),
-          );
-          log({ event: "worker_authenticated", windowsSessionId, pid: process.pid });
-          const interval = Number(message.heartbeatIntervalMs) >= 500 ? Number(message.heartbeatIntervalMs) : 2_000;
-          heartbeat = setInterval(() => {
-            if (!active || active.destroyed) return;
-            try {
-              active.write(
-                encodeWorkerFrame({
-                  type: "heartbeat",
-                  seq: ++seq,
-                  ts: Date.now(),
-                  pid: process.pid,
-                  windowsSessionId,
-                  sessionId: context.sessionId,
-                  userSid: context.userSid,
-                }),
-              );
-            } catch {
-              /* close handler exits */
-            }
-          }, interval);
-          heartbeat.unref();
-          void sendStatus(true);
-          statusTimer = setInterval(() => void sendStatus(false), STATUS_INTERVAL_MS);
-          statusTimer.unref();
-          continue;
+        } catch {
+          /* close handler exits */
         }
+      }, interval);
+      heartbeat.unref();
+      void sendStatus(true);
+      statusTimer = setInterval(() => void sendStatus(false), STATUS_INTERVAL_MS);
+      statusTimer.unref();
+    };
 
-        if (message.type === "shutdown") {
-          log({ event: "worker_shutdown", windowsSessionId, pid: process.pid, reason: String(message.reason ?? "") });
-          try {
-            socket.write(encodeWorkerFrame({ type: "shutdown-ack", reason: String(message.reason ?? "") }));
-          } catch {
-            /* best effort */
-          }
-          stopWorker(0);
-          return;
+    const handleSecure = (rawMessage: unknown): void => {
+      const message = rawMessage && typeof rawMessage === "object" ? (rawMessage as Record<string, unknown>) : null;
+      if (!message || typeof message.type !== "string") return;
+      if (message.type === "shutdown") {
+        log({ event: "worker_shutdown", windowsSessionId, pid: process.pid, reason: String(message.reason ?? "") });
+        try {
+          send({ type: "shutdown-ack", reason: String(message.reason ?? "") });
+        } catch {
+          /* best effort */
         }
-        if (message.type === "status-request") {
-          void sendStatus(message.includeCapture === true);
-          continue;
-        }
+        stopWorker(0);
+        return;
       }
-    });
+      if (message.type === "request") {
+        handleRequest(message);
+        return;
+      }
+      if (message.type === "cancel") {
+        handleCancel(message);
+      }
+    };
 
+    const drain = (): void => {
+      try {
+        while (buffer.length > 0) {
+          const before = buffer.length;
+          if (secureKey) {
+            const { messages, rest } = openWorkerMessages(secureKey, inState, buffer);
+            buffer = rest;
+            for (const message of messages) handleSecure(message);
+          } else {
+            const { messages, rest } = decodeWorkerFrames(buffer);
+            buffer = rest;
+            for (const message of messages) handlePlain(message);
+          }
+          if (buffer.length === before) break;
+        }
+      } catch {
+        // Malformed/MAC-failing/oversized frames close only this connection.
+        socket.destroy();
+      }
+    };
+
+    socket.on("data", (chunk: Buffer) => {
+      buffer = Buffer.concat([buffer, chunk]);
+      drain();
+    });
     socket.on("error", () => {
       closePending();
       if (socket === active) {
@@ -287,7 +458,27 @@ async function main(): Promise<void> {
     process.exit(EXIT_PIPE_FAILED);
   });
 
-  server.listen(context.pipeName, () => {
+  server.listen(internalName, () => {
+    // The public pipe is created by the native guard with an explicit ACL:
+    // SYSTEM + the session user, no Everyone/Anonymous. The guard proxies to
+    // this private internal pipe. Node cannot set a named-pipe DACL itself.
+    guard = spawn(
+      guardPath,
+      [
+        "--public", context.pipeName,
+        "--internal", internalName,
+        "--sid", context.userSid,
+        "--parent", String(process.pid),
+        "--acl-report", aclReport,
+      ],
+      { windowsHide: true, stdio: "ignore", detached: false },
+    );
+    guard.on("error", (error) => fail(67, "worker_pipe_guard_failed", error.message));
+    guard.on("exit", (code) => {
+      // Before authentication the public channel is gone; exit so the
+      // supervisor can retry cleanly. After auth the socket close drives exit.
+      if (!active && !stopping) fail(67, "worker_pipe_guard_exited", String(code ?? "unknown"));
+    });
     log({ event: "worker_listening", windowsSessionId, pid: process.pid });
   });
 

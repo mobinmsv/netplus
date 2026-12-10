@@ -53,13 +53,13 @@ session.
   included.
 - Mutual handshake binds the connection to the spawned PID, session and SID; one
   accepted connection per pipe; no message before authentication.
-- Node cannot set an explicit pipe SDDL or `FILE_FLAG_FIRST_PIPE_INSTANCE`. The
-  default DACL direction must be measured: a LocalSystem-created pipe normally
-  grants SYSTEM/Administrators, so a standard-user worker may be **denied**
-  connect; a worker-created pipe may expose the secret to same-user processes.
-  Prefer an AF_UNIX socket in an ACL-restricted directory (the worker owns it,
-  the service is granted access) or a small native pipe adapter that sets the
-  SDDL. Do not accept a permissive DACL.
+- Node cannot set an explicit pipe SDDL or `FILE_FLAG_FIRST_PIPE_INSTANCE`.
+  **Implemented:** `NetPlusPipeGuard.exe` creates the public pipe with an
+  explicit SYSTEM + session-user SDDL and proxies to the worker's internal
+  pipe (AF_UNIX was attempted but returned EACCES on this Node/Windows host).
+  See `docs/competitive/parity/desktop/SECURE_IPC_IMPLEMENTATION.md`. Do not
+  accept a permissive DACL; the guard's internal pipe remains HMAC-protected,
+  not ACL-scoped.
 - The HMAC PID is self-asserted by Node; bind the connection to the real client
   PID with `GetNamedPipeClientProcessId` (native adapter) or an AF_UNIX peer
   credential check. Otherwise a same-user process can claim the spawned PID.

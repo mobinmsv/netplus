@@ -1,7 +1,9 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   decodeWorkerFrames,
+  deriveSessionKey,
   encodeWorkerFrame,
+  IPC_PROTOCOL_VERSION,
   verifyWorkerHandshake,
   workerHandshakeProof,
   type WorkerContext,
@@ -41,6 +43,8 @@ export interface WorkerConnection {
   close(): void;
   onMessage(handler: (message: unknown) => void): void;
   onClose(handler: () => void): void;
+  /** Called after hello-ok; subsequent messages use authenticated ordered frames. */
+  secure?(key: Buffer): void;
 }
 
 export interface WorkerJobStats {
@@ -63,6 +67,9 @@ export interface SupervisorPlatform {
   enumerateSessions(): SupervisorSession[];
   currentWindowsSessionId(): number;
   spawnWorker(input: { session: SupervisorSession; context: WorkerContext }): SpawnedWorker;
+  /** Create the ACL'd worker endpoint (AF_UNIX path or legacy named pipe). */
+  createEndpoint(session: SupervisorSession): string;
+  cleanupEndpoint?(endpoint: string): void;
   connectWorker(pipeName: string, timeoutMs: number): Promise<WorkerConnection>;
   processAlive(pid: number, creationTime: bigint): boolean;
   terminateWorker(worker: SpawnedWorker, reason: string): void;
@@ -139,6 +146,13 @@ interface WorkerRecord {
   stats: WorkerJobStats | null;
   logWindowAt: number;
   logCount: number;
+  requests: Map<string, PendingRequest>;
+}
+
+interface PendingRequest {
+  resolve: (value: unknown) => void;
+  reject: (error: Error) => void;
+  timer: NodeJS.Timeout;
 }
 
 interface AttemptState {
@@ -355,6 +369,57 @@ export class SessionSupervisor {
     this.attempts.delete(windowsSessionId);
   }
 
+  /**
+   * Send an allow-listed diagnostic request to the running worker and await
+   * its correlated response. Privileged operations are not exposed here; the
+   * worker rejects unknown ops with `forbidden_op`.
+   */
+  requestWorker(
+    windowsSessionId: number,
+    op: string,
+    args: Record<string, unknown> = {},
+    timeoutMs = 5_000,
+  ): Promise<unknown> {
+    const record = this.workers.get(windowsSessionId);
+    if (!record || record.phase !== "running" || !record.connection) {
+      return Promise.reject(new Error("worker_not_running"));
+    }
+    if (!/^[a-z][a-z0-9._-]{0,63}$/.test(op)) return Promise.reject(new Error("invalid_op"));
+    if (!Number.isInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 60_000) {
+      return Promise.reject(new Error("invalid_timeout"));
+    }
+    const id = randomUUID();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        if (!record.requests.delete(id)) return;
+        safeSend(record.connection, { type: "cancel", id });
+        reject(new Error("request_timeout"));
+      }, timeoutMs);
+      record.requests.set(id, { resolve, reject, timer });
+      safeSend(record.connection, { type: "request", id, op, args });
+    });
+  }
+
+  /** Cancel an in-flight request; the worker acknowledges with cancel-ack. */
+  cancelWorkerRequest(windowsSessionId: number, requestId: string): boolean {
+    const record = this.workers.get(windowsSessionId);
+    if (!record || !record.requests.has(requestId)) return false;
+    const pending = record.requests.get(requestId)!;
+    record.requests.delete(requestId);
+    clearTimeout(pending.timer);
+    safeSend(record.connection, { type: "cancel", id: requestId });
+    pending.reject(new Error("request_cancelled"));
+    return true;
+  }
+
+  private rejectRequests(record: WorkerRecord, reason: string): void {
+    for (const [id, pending] of record.requests) {
+      clearTimeout(pending.timer);
+      pending.reject(new Error(reason));
+      record.requests.delete(id);
+    }
+  }
+
   private readonly loggedKeys = new Set<string>();
   private logOnce(key: string, event: Record<string, unknown>): void {
     if (this.loggedKeys.has(key)) return;
@@ -430,11 +495,18 @@ export class SessionSupervisor {
     const remoteSessionId = randomUUID();
     const workerSecret = randomBytes(32).toString("hex");
     const challenge = randomBytes(32).toString("hex");
-    const pipeName = `\\\\.\\pipe\\netplus-worker-${session.windowsSessionId}-${randomBytes(16).toString("hex")}`;
+    let endpoint: string;
+    try {
+      endpoint = this.platform.createEndpoint(session);
+    } catch (error) {
+      this.scheduleFailure(session.windowsSessionId, "endpoint_failed", (error as Error).message, undefined, session.userSid);
+      return;
+    }
     let context: WorkerContext;
     try {
-      context = this.platform.createContext({ session, remoteSessionId, workerSecret, challenge, pipeName });
+      context = this.platform.createContext({ session, remoteSessionId, workerSecret, challenge, pipeName: endpoint });
     } catch (error) {
+      this.platform.cleanupEndpoint?.(endpoint);
       this.scheduleFailure(session.windowsSessionId, "context_failed", (error as Error).message, undefined, session.userSid);
       return;
     }
@@ -480,6 +552,7 @@ export class SessionSupervisor {
       stats: null,
       logWindowAt: now,
       logCount: 0,
+      requests: new Map(),
     };
     this.workers.set(session.windowsSessionId, record);
     try {
@@ -502,7 +575,7 @@ export class SessionSupervisor {
 
     let connection: WorkerConnection;
     try {
-      connection = await this.platform.connectWorker(pipeName, this.options.handshakeTimeoutMs);
+      connection = await this.platform.connectWorker(endpoint, this.options.handshakeTimeoutMs);
     } catch (error) {
       await this.fail(record, `connect_failed:${(error as Error).message}`);
       return;
@@ -554,6 +627,7 @@ export class SessionSupervisor {
       userSid: worker.userSid,
       challenge,
       proof,
+      ipcVersion: IPC_PROTOCOL_VERSION,
       heartbeatIntervalMs: 2_000,
     });
 
@@ -605,6 +679,7 @@ export class SessionSupervisor {
       const windowsSessionId = Number(message.windowsSessionId);
       const proof = cleanString(message.proof, 128);
       const valid =
+        Number(message.ipcVersion) === IPC_PROTOCOL_VERSION &&
         pid === record.worker.pid &&
         windowsSessionId === record.session.windowsSessionId &&
         sessionId === record.remoteSessionId &&
@@ -630,6 +705,11 @@ export class SessionSupervisor {
         void this.fail(record, "worker_auth_failed");
         return;
       }
+      // Switch to the authenticated ordered channel before accepting any
+      // post-handshake message.
+      record.connection?.secure?.(
+        deriveSessionKey(record.context.workerSecret, record.context.challenge),
+      );
       // Mark the worker ready here, before resolving, so a status frame that
       // arrives in the same tick is accepted rather than dropped by the
       // pre-auth guard.
@@ -660,6 +740,21 @@ export class SessionSupervisor {
       record.heartbeatSeq = Number(message.seq) || record.heartbeatSeq + 1;
       return;
     }
+    if (type === "response") {
+      const id = cleanString(message.id, 64);
+      const pending = record.requests.get(id);
+      if (!pending) return;
+      record.requests.delete(id);
+      clearTimeout(pending.timer);
+      if (message.ok === true) {
+        pending.resolve(message.result);
+      } else {
+        const error = asRecord(message.error);
+        pending.reject(new Error(cleanString(error?.code, 80) || "worker_error"));
+      }
+      return;
+    }
+    if (type === "cancel-ack") return;
     if (type === "status") {
       const identity = asRecord(message.identity);
       if (
@@ -723,6 +818,7 @@ export class SessionSupervisor {
     record.lastReason = reason;
     record.failures += 1;
     this.rejectHandshake(record, new Error(reason));
+    this.rejectRequests(record, "worker_failed");
     try {
       record.connection?.close();
     } catch {
@@ -740,6 +836,11 @@ export class SessionSupervisor {
     }
     try {
       this.platform.clearWorkerRecord(record.session.windowsSessionId);
+    } catch {
+      /* best effort */
+    }
+    try {
+      this.platform.cleanupEndpoint?.(record.context.pipeName);
     } catch {
       /* best effort */
     }
@@ -826,6 +927,12 @@ export class SessionSupervisor {
           error: (error as Error).message,
         });
       }
+      try {
+        this.platform.cleanupEndpoint?.(record.context.pipeName);
+      } catch {
+        /* best effort */
+      }
+      this.rejectRequests(record, "worker_stopped");
       this.workers.delete(record.session.windowsSessionId);
       // A clean stop (session inactive/logoff/supervisor shutdown) is not a
       // failure; clear the backoff state so a returning session starts at once.

@@ -428,29 +428,22 @@ function stringSid(a: NativeApi, value: string): unknown {
  * kill, so it must not be writable by standard users: ProgramData grants Users
  * Write with container inheritance by default.
  */
-export function protectDirectoryForSystem(path: string): void {
+export function protectDirectory(path: string, sids: string[]): void {
   const a = api();
-  const system = stringSid(a, "S-1-5-18");
-  const admins = stringSid(a, "S-1-5-32-544");
+  if (sids.length === 0 || sids.length > 8) throw new SessionSupervisorWin32Error("ACL_SIDS_INVALID", "invalid SID list");
+  const pointers = sids.map((sid) => stringSid(a, sid));
   try {
-    const acl = Buffer.alloc(1024);
+    const acl = Buffer.alloc(2048);
     if (!a.fn.InitializeAcl!(acl, acl.length, 2)) {
       throw new SessionSupervisorWin32Error("ACL_INIT_FAILED", "InitializeAcl failed", lastError(a));
     }
-    // OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE, FILE_ALL_ACCESS.
-    if (!a.fn.AddAccessAllowedAceEx!(acl, 2, 0x3, 0x001f01ff, system)) {
-      throw new SessionSupervisorWin32Error("ACL_ADD_FAILED", "AddAccessAllowedAceEx(SYSTEM) failed", lastError(a));
+    for (const pointer of pointers) {
+      // OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE, FILE_ALL_ACCESS.
+      if (!a.fn.AddAccessAllowedAceEx!(acl, 2, 0x3, 0x001f01ff, pointer)) {
+        throw new SessionSupervisorWin32Error("ACL_ADD_FAILED", "AddAccessAllowedAceEx failed", lastError(a));
+      }
     }
-    if (!a.fn.AddAccessAllowedAceEx!(acl, 2, 0x3, 0x001f01ff, admins)) {
-      throw new SessionSupervisorWin32Error("ACL_ADD_FAILED", "AddAccessAllowedAceEx(Administrators) failed", lastError(a));
-    }
-    const descriptor = Buffer.alloc(64);
-    if (!a.fn.InitializeSecurityDescriptor!(descriptor, 1)) {
-      throw new SessionSupervisorWin32Error("SD_INIT_FAILED", "InitializeSecurityDescriptor failed", lastError(a));
-    }
-    if (!a.fn.SetSecurityDescriptorDacl!(descriptor, true, acl, false)) {
-      throw new SessionSupervisorWin32Error("SD_DACL_FAILED", "SetSecurityDescriptorDacl failed", lastError(a));
-    }
+    // SetNamedSecurityInfoW takes a PACL for pDacl, not a SECURITY_DESCRIPTOR.
     const result = Number(
       a.fn.SetNamedSecurityInfoW!(
         path,
@@ -458,7 +451,7 @@ export function protectDirectoryForSystem(path: string): void {
         0x4 /* DACL_SECURITY_INFORMATION */ | 0x80000000 /* PROTECTED_DACL_SECURITY_INFORMATION */,
         null,
         null,
-        descriptor,
+        acl,
         null,
       ),
     );
@@ -466,9 +459,13 @@ export function protectDirectoryForSystem(path: string): void {
       throw new SessionSupervisorWin32Error("ACL_APPLY_FAILED", "SetNamedSecurityInfoW failed", result);
     }
   } finally {
-    a.fn.LocalFree!(system);
-    a.fn.LocalFree!(admins);
+    for (const pointer of pointers) a.fn.LocalFree!(pointer);
   }
+}
+
+/** State directories drive a SYSTEM-level orphan kill; keep them admin-only. */
+export function protectDirectoryForSystem(path: string): void {
+  protectDirectory(path, ["S-1-5-18", "S-1-5-32-544"]);
 }
 
 export interface SupervisorMutex {

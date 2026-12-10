@@ -26,7 +26,11 @@ NOT_APPLICABLE, REJECTED.
 | Worker clipboard availability | TESTED_LOCALLY | format/sequence only, contents never read |
 | Worker capture probe | TESTED_LOCALLY | 400x225 JPEG, dimensions/bytes only; not streaming |
 | Worker input injection / frame streaming | NOT_STARTED | engine attaches behind the authenticated pipe next |
-| Cross-user pipe DACL / native PID binding | BLOCKED_EXTERNAL | measured default DACL includes Everyone/Anonymous read; needs native SDDL adapter |
+| Secure supervisor↔worker IPC v2 | TESTED_LOCALLY | explicit pipe ACL via native guard, HMAC hello, ordered/MAC frames, request correlation/cancel, rate/size limits |
+| Public worker pipe ACL | TESTED_LOCALLY | SDDL SYSTEM + session user only (no Everyone/Anonymous); guard-reported |
+| Native pipe client PID binding | NOT_STARTED | `GetNamedPipeClientProcessId`/server PID binding |
+| Live cross-user pipe denial | BLOCKED_EXTERNAL | no second account/RDS host; ACL is the evidence |
+| Guard internal pipe ACL | TESTED_LOCALLY (HMAC) | random default-DACL internal pipe; only the HMAC protects it |
 | Worker capture/input engine behind the pipe | NOT_STARTED | worker authenticates/supervises only in this cycle |
 | SYSTEM/Session-0 service wiring | IMPLEMENTED_UNVERIFIED | entry + singleton + state-dir ACL exist; no elevated service run on this host |
 | Cross-user pipe DACL / WTSQueryUserToken | BLOCKED_EXTERNAL | needs SYSTEM/elevated service or RDS host |

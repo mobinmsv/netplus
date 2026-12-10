@@ -1,4 +1,5 @@
 import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import type { WriteStream } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { dirname, join } from "node:path";
@@ -6,6 +7,9 @@ import {
   decodeWorkerFrames,
   encodeWorkerContext,
   encodeWorkerFrame,
+  openWorkerMessages,
+  sealWorkerMessage,
+  type SecureParseState,
   type WorkerContext,
 } from "./worker-protocol.js";
 import type {
@@ -48,6 +52,8 @@ export interface WindowsSupervisorPlatformOptions {
   nodePath: string;
   stateDir: string;
   logFile?: string | null;
+  /** Optional worker-side JSON log (diagnostics; no secrets are ever written). */
+  workerLogFile?: string | null;
   allowUsers?: string[] | null;
 }
 
@@ -56,24 +62,56 @@ class SocketConnection implements WorkerConnection {
   private messageHandler: ((message: unknown) => void) | null = null;
   private closeHandler: (() => void) | null = null;
   private closed = false;
+  private secureKey: Buffer | null = null;
+  private outSeq = 0;
+  private inState: SecureParseState = { lastSeq: 0 };
 
   constructor(private readonly socket: Socket) {
     socket.on("data", (chunk: Buffer) => {
       this.buffer = Buffer.concat([this.buffer, chunk]);
-      try {
-        const { messages, rest } = decodeWorkerFrames(this.buffer);
-        this.buffer = rest;
-        for (const message of messages) this.messageHandler?.(message);
-      } catch {
-        this.failClosed();
-      }
+      this.drain();
     });
     socket.on("error", () => this.failClosed());
     socket.on("close", () => this.failClosed());
   }
 
+  private drain(): void {
+    try {
+      while (this.buffer.length > 0) {
+        const before = this.buffer.length;
+        if (this.secureKey) {
+          const { messages, rest } = openWorkerMessages(this.secureKey, this.inState, this.buffer);
+          this.buffer = rest;
+          for (const message of messages) this.messageHandler?.(message);
+        } else {
+          const { messages, rest } = decodeWorkerFrames(this.buffer);
+          this.buffer = rest;
+          for (const message of messages) this.messageHandler?.(message);
+        }
+        if (this.buffer.length === before) break;
+      }
+    } catch {
+      this.failClosed();
+    }
+  }
+
+  /** Switch to authenticated ordered frames after the plain hello-ok. */
+  secure(key: Buffer): void {
+    if (this.secureKey) return;
+    this.secureKey = key;
+    this.outSeq = 0;
+    this.inState = { lastSeq: 0 };
+    // A secure frame may already sit in the buffer after hello-ok; the next
+    // drain pass (or this call, if it is not re-entrant) handles it.
+  }
+
   send(message: unknown): void {
     if (this.closed) throw new Error("worker connection is closed");
+    if (this.secureKey) {
+      this.outSeq += 1;
+      this.socket.write(sealWorkerMessage(this.secureKey, this.outSeq, message));
+      return;
+    }
     this.socket.write(encodeWorkerFrame(message));
   }
 
@@ -104,15 +142,19 @@ export class WindowsSupervisorPlatform implements SupervisorPlatform {
   private readonly logFile: string | null;
   private readonly allowUsers: string[] | null;
   private readonly logStream: WriteStream | null;
+  private readonly isSystem: boolean;
 
   constructor(private readonly options: WindowsSupervisorPlatformOptions) {
     this.stateDir = options.stateDir;
     this.logFile = options.logFile ?? null;
     this.allowUsers = options.allowUsers ?? null;
+    const currentSid = currentUserSid();
+    if (!currentSid) throw new Error("cannot resolve the current user SID");
+    this.isSystem = currentSid === "S-1-5-18";
     mkdirSync(this.stateDir, { recursive: true });
     // The state directory feeds a SYSTEM-level orphan kill. A standard user
     // must not be able to create records in it.
-    if (currentUserSid() === "S-1-5-18") {
+    if (this.isSystem) {
       protectDirectoryForSystem(this.stateDir);
     }
     if (this.logFile) mkdirSync(dirname(this.logFile), { recursive: true });
@@ -165,6 +207,20 @@ export class WindowsSupervisorPlatform implements SupervisorPlatform {
     return currentWindowsSessionId();
   }
 
+  /**
+   * Public named pipe. The worker-side pipe guard creates it with an explicit
+   * SDDL (SYSTEM + the session user only), because Node/libuv cannot set a
+   * named-pipe DACL from JavaScript.
+   */
+  createEndpoint(session: SupervisorSession): string {
+    if (!session.userSid) throw new Error("session user SID is unavailable");
+    return `\\\\.\\pipe\\netplus-worker-${session.windowsSessionId}-${randomBytes(16).toString("hex")}`;
+  }
+
+  cleanupEndpoint(): void {
+    /* the guard/worker owns the pipe lifetime */
+  }
+
   spawnWorker(input: { session: SupervisorSession; context: WorkerContext }) {
     if (!input.session.userSid) throw new Error("session user SID is unavailable");
     const worker = spawnWorkerProcess({
@@ -172,7 +228,10 @@ export class WindowsSupervisorPlatform implements SupervisorPlatform {
       expectedUserSid: input.session.userSid,
       workerScript: this.options.workerScript,
       nodePath: this.options.nodePath,
-      environment: { NETPLUS_WORKER_CONTEXT: encodeWorkerContext(input.context) },
+      environment: {
+        NETPLUS_WORKER_CONTEXT: encodeWorkerContext(input.context),
+        ...(this.options.workerLogFile ? { NETPLUS_WORKER_LOG_FILE: this.options.workerLogFile } : {}),
+      },
       workingDirectory: dirname(this.options.workerScript),
     });
     return {

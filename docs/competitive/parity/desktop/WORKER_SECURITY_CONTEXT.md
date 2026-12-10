@@ -42,32 +42,35 @@ before spawning, and `ProcessIdToSessionId` after spawning.
 
 ## Pipe security (measured, with residual risk)
 
-An independent review measured the default DACL of a libuv-created pipe on this
-host:
+Node/libuv cannot set a named-pipe DACL. A native guard
+(`NetPlusPipeGuard.exe`) creates the public pipe with an explicit SDDL and
+proxies to the worker's internal pipe. Measured:
 
 ```
-D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;S-1-5-21-...-1001)(A;;FR;;;WD)(A;;FR;;;AN)
+D:P(A;;0x1f019f;;;SY)(A;;0x1f019f;;;S-1-5-21-...-1001)
 ```
 
-SYSTEM, Administrators and the user have full access; **Everyone** and
-**Anonymous** have read access. The per-spawn HMAC secret is still required to
-control the worker, but the DACL is broader than "user and SYSTEM only".
+SYSTEM + the session user only; no Everyone/Anonymous/Users ACE. A second local
+user is denied by the ACL (not empirically tested with a second account).
 
-Mitigations implemented:
+After the mutual HMAC hello, messages are authenticated ordered frames
+(sequence + HMAC). Mitigations:
 
-- multiple unauthenticated connections are allowed, each with an **8 s**
-  deadline; a squatter cannot hold the only slot;
-- a failed pre-auth handshake closes that socket but keeps the worker alive;
+- multiple unauthenticated connections, 8 s each; a failed handshake drops only
+  that socket;
 - the first connection that proves the HMAC secret becomes the sole active
-  supervisor and the others are dropped;
-- the supervisor verifies the worker's PID, session and SID in `hello-ok`, and
-  re-checks identity on every heartbeat/status.
+  supervisor;
+- replay/out-of-order/tampered frames close the channel;
+- the supervisor verifies the worker's PID, session and SID in `hello-ok` and
+  re-checks identity on heartbeat/status.
 
-Residual: another local process can open the pipe (read) and can read the
-worker's environment secret before the worker clears it if it can access the
-process. A native pipe adapter with an explicit SDDL and
-`GetNamedPipeClientProcessId` is the next security step; until then, do not
-describe the pipe as a cross-user boundary.
+Residual: the guard's **internal** pipe is a random default-DACL pipe; only the
+guard is intended to connect, but a same-user process that learns the name
+could connect (HMAC/secure framing still applies). A same-user process can read
+the worker environment before the secret is cleared and can open the public
+pipe (the ACL grants the user). `GetNamedPipeClientProcessId` is not bound, so
+the worker cannot prove the pipe client's PID. This is not a cross-user
+boundary; it is least privilege and correct capture location.
 
 ## Input and clipboard
 
@@ -89,8 +92,8 @@ showed GDI black and WGC `target window is not valid` for a private desktop
 
 - Verified: identity, station/desktop, window/process observation, clipboard
   availability, capture probe, handle cleanup, invalid SID/pipe rejection.
-- Not verified: SYSTEM `WTSQueryUserToken`, cross-session spawn, pipe DACL
-  against another user, input injection, capture streaming, service install.
-- Do not infer a security boundary from the worker split. The security review's
-  verdict was PASS for a source-only lifecycle slice, FAIL for service
-  enablement until the pipe DACL/native PID binding is implemented.
+- Not verified: SYSTEM `WTSQueryUserToken`, cross-session spawn, a live
+  second-user pipe denial, input injection, capture streaming, service install.
+- Do not infer a security boundary from the worker split. The explicit pipe ACL
+  is implemented; native PID binding and the SYSTEM/cross-user run remain
+  release gates for service enablement.

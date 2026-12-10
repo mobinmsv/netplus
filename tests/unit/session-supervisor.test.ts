@@ -104,6 +104,14 @@ class FakePlatform implements SupervisorPlatform {
     return 2;
   }
 
+  createEndpoint(session: SupervisorSession): string {
+    return `C:\fake\np-${session.windowsSessionId}-0123456789abcdef.sock`;
+  }
+
+  cleanupEndpoint(): void {
+    /* no-op */
+  }
+
   spawnWorker(input: { session: SupervisorSession; context: WorkerContext }) {
     if (this.failNextSpawn) {
       this.failNextSpawn = false;
@@ -245,6 +253,7 @@ function hello(platform: FakePlatform, windowsSessionId = 2): void {
   });
   connection.emit({
     type: "hello-ok",
+    ipcVersion: 2,
     pid: worker.pid,
     windowsSessionId,
     sessionId: context.sessionId,
@@ -513,6 +522,65 @@ describe("SessionSupervisor", () => {
     expect(platform.find("spawn_failed")).toHaveLength(1);
     await tick(150);
     expect(platform.spawns).toBe(1);
+    await supervisor.stop();
+  });
+
+  it("correlates concurrent worker requests by id", async () => {
+    const platform = new FakePlatform(session());
+    const supervisor = new SessionSupervisor(platform, options);
+    await supervisor.start();
+    await tick(1);
+    hello(platform);
+    await tick(1);
+    const connection = platform.connections.get(2)!;
+    const first = supervisor.requestWorker(2, "identity", {}, 1_000);
+    const second = supervisor.requestWorker(2, "windows", { limit: 8 }, 1_000);
+    const requests = connection.sent.filter((message) => message.type === "request");
+    expect(requests).toHaveLength(2);
+    const identityRequest = requests.find((message) => message.op === "identity")!;
+    const windowsRequest = requests.find((message) => message.op === "windows")!;
+    expect(identityRequest.id).not.toBe(windowsRequest.id);
+    optimistic: {
+      connection.emit({ type: "response", id: windowsRequest.id, ok: true, result: { windows: 2 } });
+      connection.emit({ type: "response", id: identityRequest.id, ok: true, result: { sid: "S-1-5-21-x" } });
+    }
+    await expect(first).resolves.toEqual({ sid: "S-1-5-21-x" });
+    await expect(second).resolves.toEqual({ windows: 2 });
+    await supervisor.stop();
+  });
+
+  it("times out an unanswered request and sends a cancel", async () => {
+    const platform = new FakePlatform(session());
+    const supervisor = new SessionSupervisor(platform, options);
+    await supervisor.start();
+    await tick(1);
+    hello(platform);
+    await tick(1);
+    const connection = platform.connections.get(2)!;
+    const pending = supervisor.requestWorker(2, "status", {}, 100);
+    const failure = pending.catch((error: Error) => error);
+    const request = connection.sent.find((message) => message.type === "request")!;
+    await tick(150);
+    const error = await failure;
+    expect((error as Error).message).toBe("request_timeout");
+    expect(connection.sent.some((message) => message.type === "cancel" && message.id === request.id)).toBe(true);
+    await supervisor.stop();
+  });
+
+  it("cancels an in-flight request locally", async () => {
+    const platform = new FakePlatform(session());
+    const supervisor = new SessionSupervisor(platform, options);
+    await supervisor.start();
+    await tick(1);
+    hello(platform);
+    await tick(1);
+    const connection = platform.connections.get(2)!;
+    const pending = supervisor.requestWorker(2, "capture", {}, 5_000);
+    const failure = pending.catch((error: Error) => error);
+    const request = connection.sent.find((message) => message.type === "request")!;
+    expect(supervisor.cancelWorkerRequest(2, String(request.id))).toBe(true);
+    expect((await failure as Error).message).toBe("request_cancelled");
+    expect(connection.sent.some((message) => message.type === "cancel" && message.id === request.id)).toBe(true);
     await supervisor.stop();
   });
 
