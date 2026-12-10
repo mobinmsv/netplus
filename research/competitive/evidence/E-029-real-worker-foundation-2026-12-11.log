@@ -1,0 +1,28 @@
+NetPlus MULTI-USER 09 real per-session worker foundation - 2026-12-11
+Host: Windows 11 Pro 22000, non-elevated, one active console session (1).
+Resource precheck: free 1267 MB, total 8124 MB, C: free 18.2 GB.
+
+Ran the existing supervisor in the current user session (not SYSTEM):
+  node apps/host-agent/dist/supervisor.js --config .data/agent-demo.json
+    --session 1 --state-dir .data/supervisor09 --allow-capture --allow-input --max-restarts 1
+
+Evidence:
+  supervisor_bootstrap isSystem=false, sessionFilter [1], consoleSessionId 1
+  worker_spawned pid 3780 tokenSource=current-token
+    userSid S-1-5-21-...-1001 (correct)
+  worker_ready setupMs 2444.8 (authenticated IPC)
+  worker_status station WinSta0, desktop Default, windows 64 (truncated),
+    sameSessionProcesses 131, clipboardTextAvailable true,
+    capture 400x225 / 12234 bytes / source desktop, handles 199
+  worker_stats activeProcesses 3, total 3, peakJobMemory 105 MB
+  after the 15s harness timeout: worker_failed connection_closed (expected),
+  no stray worker processes.
+
+VERIFIED: WTS discovery, one worker launched in the actual session 1, SID and
+station/desktop verified, authenticated IPC ready, bounded capture metadata,
+clean teardown. This is a single-session foundation, NOT multi-user isolation.
+
+BLOCKED (no elevation): LocalSystem service start, WTSQueryUserToken as SYSTEM,
+CreateProcessAsUser into a service-selected session, second session.
+Admin handoff: scripts/windows/run-session-supervisor-admin.ps1 (temporary
+SYSTEM scheduled task diagnostic; no persistent service, no security weakening).

@@ -503,3 +503,12 @@ Do not treat the installer/authorization matrix as production-ready.
 - Dashboard running-apps section with lifecycle buttons + backend refresh.
 - Tests: 7 integration + 4 dashboard E2E pass; build/typecheck pass.
 - Two-user concurrent windows remain BLOCKED_EXTERNAL.
+
+## 2026-12-11 - Real per-session worker foundation (MULTI-USER 09)
+
+- Non-elevated host; supervisor ran in the current user session: WTS discovery,
+  worker PID 3780 in session 1 with the correct SID, worker_ready over
+  authenticated IPC, WinSta0\Default, 400x225/12,234 B capture, clean teardown.
+- SYSTEM service/WTSQueryUserToken/second session remain BLOCKED (no elevation,
+  no RDS/VM). Admin diagnostic script: scripts/windows/run-session-supervisor-admin.ps1.
+- Evidence E-029; test matrix/blockers updated.

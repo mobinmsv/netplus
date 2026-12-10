@@ -29,3 +29,5 @@
 | D-19 | No per-session worker | second RDS session cannot be served | P0/P1 per-session worker + broker routing |
 | D-20 | No licensed RDS lab | two-user/CAL/cross-session acceptance untested | Server + RDSH + RD Licensing + CALs |
 | D-21 | No VM-per-user lifecycle | VM isolation untested | VM orchestration + per-VM agent |
+- **D-18 update (2026-12-11):** the supervisor/worker run is verified in the current user session; the LocalSystem service start and `WTSQueryUserToken` path remain BLOCKED because this terminal is not elevated. Admin handoff provided.
+- **D-19 update (2026-12-11):** one real worker in one real session is verified; a per-session worker for a second RDS session remains BLOCKED_EXTERNAL.
