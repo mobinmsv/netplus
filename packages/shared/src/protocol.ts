@@ -417,6 +417,17 @@ export interface SessionShadowTicket {
 }
 
 /** Binary frame layout: uint32 big-endian JSON header length, JSON header, encoded image. */
+export interface FrameTile {
+  /** Destination rectangle on the full desktop canvas. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Source rectangle inside the atlas image (width×height of the frame). */
+  ax: number;
+  ay: number;
+}
+
 export interface FrameHeader {
   type: "frame";
   seq: number;
@@ -429,14 +440,17 @@ export interface FrameHeader {
   /** Screen-space rectangle of the captured window for input mapping diagnostics. */
   sourceRect?: { x: number; y: number; width: number; height: number };
   /**
-   * Partial JPEG frame: draw `width`×`height` at (x, y) on a persistent canvas
-   * of fullWidth×fullHeight. Missing/full=false is a complete frame.
+   * Partial JPEG frame. Missing/full=false is a complete frame.
+   * Either a single crop at (x,y) or an atlas of `tiles`.
    */
   partial?: boolean;
   x?: number;
   y?: number;
   fullWidth?: number;
   fullHeight?: number;
+  /** Tile atlas: draw each source rect inside the atlas at its canvas rect. */
+  tiles?: FrameTile[];
+  atlas?: boolean;
 }
 
 export const FRAME_HEADER_BYTES = 4;

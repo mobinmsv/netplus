@@ -169,3 +169,19 @@ JPEG crop → browser persistent canvas. Host active; **not a clean benchmark**.
   savings are small for large changes; the earlier 14 FPS was a small-change
   test. **No clean FPS claim; WGC remains default.**
 - Evidence: `E-010-dxgi-partial-recording-2026-12-10.log`.
+
+## 2026-12-10 DXGI tile atlas (option 3)
+
+| Path | Live page | Notes |
+|---|---:|---|
+| WGC full | ~2 FPS | active host |
+| union partial | ~6 FPS | active host; 1093×706 union |
+| **tile atlas** | **10 FPS** | 3 tiles, atlas 256×256, encodeMs 4, 60.3 KB/s |
+
+- 128×128 tiles; max 64; full fallback for >60% area; full resync every 2 s.
+- Helper tile test: 36 tiles / 768×768 atlas, 26 partial + 3 full in 6.3 s.
+- Recording app `sessionRecording=true`: 272 complete frames recorded while
+  tile frames were skipped; full keyframes at 2 s (plus fallbacks).
+- Host active; **not a clean 3-run matrix**; no default change. WGC remains
+  default/fallback; tile path is `NETPLUS_DXGI_PARTIAL=1`.
+- Evidence: `E-011-dxgi-tile-atlas-2026-12-10.log`.

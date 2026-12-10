@@ -175,3 +175,15 @@ signing, pentest, real IdP, devices.
   H.264/server WebRTC remain full-only. WGC remains default; fast path is
   opt-in (`NETPLUS_DXGI_PARTIAL=1`).
 - Evidence: `E-010-dxgi-partial-recording-2026-12-10.log`.
+
+## DXGI tile atlas (option 3, 2026-12-10)
+
+- Partial mode is now a **128×128 tile atlas** (max 64 tiles) instead of one
+  union crop. The agent encodes the atlas once; the browser composites each
+  tile at its screen position; full resync every 2 s/large dirty area.
+- Live real recording app: `captureSource=dxgi-monitor`, 3 tiles, atlas
+  256×256, **10 FPS / 60.3 KB/s**, encodeMs 4, recording on with 272 complete
+  recorded frames; screenshot correct.
+- Host active; not a clean 3-run matrix. WGC remains default/fallback; tile
+  path is opt-in (`NETPLUS_DXGI_PARTIAL=1`). H.264/WebRTC full-only.
+- Evidence: `E-011-dxgi-tile-atlas-2026-12-10.log`.

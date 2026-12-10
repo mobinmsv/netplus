@@ -27,6 +27,7 @@ import {
   CLIPBOARD_FILES_MAX,
   decodeAgentAudio,
   decodeAgentFrame,
+  type FrameTile,
   isAllowedFileExtension,
   type ClientToServer,
   type CaptureSource,
@@ -389,7 +390,7 @@ export function SessionPage() {
     source: CanvasImageSource,
     width: number,
     height: number,
-    header?: { partial?: boolean; x?: number; y?: number; fullWidth?: number; fullHeight?: number; seq?: number },
+    header?: { partial?: boolean; x?: number; y?: number; fullWidth?: number; fullHeight?: number; seq?: number; tiles?: FrameTile[] },
   ) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -429,7 +430,15 @@ export function SessionPage() {
     const ctx = canvas.getContext("2d", { alpha: false });
     if (ctx) {
       ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(source, drawX, drawY, width, height);
+      if (partial && header?.tiles?.length) {
+        for (const tile of header.tiles) {
+          const tw = Math.max(1, Math.min(tile.w, fullWidth - tile.x));
+          const th = Math.max(1, Math.min(tile.h, fullHeight - tile.y));
+          ctx.drawImage(source, tile.ax, tile.ay, tw, th, tile.x, tile.y, tw, th);
+        }
+      } else {
+        ctx.drawImage(source, drawX, drawY, width, height);
+      }
       if (LATENCY_DEBUG && latencyMetaRef.current) {
         const meta = latencyMetaRef.current;
         const timing = {

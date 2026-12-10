@@ -24,6 +24,7 @@ import {
 import type { AgentConfig } from "./config.js";
 import { signHandshake } from "./config.js";
 import { frameTraceEnabled, writeFrameTrace, type FrameTrace } from "./frame-trace.js";
+import type { FrameTile } from "@netplus/shared";
 import { verifyCompactToken } from "./token.js";
 import {
   capture,
@@ -394,7 +395,7 @@ export class HostAgent {
     format: "jpeg" | "webp" | "h264" = "jpeg",
     key = false,
     trace: FrameTrace | null = null,
-    frameMeta?: { partial: boolean; x: number; y: number; fullWidth: number; fullHeight: number },
+    frameMeta?: { partial: boolean; x: number; y: number; fullWidth: number; fullHeight: number; tiles?: FrameTile[]; atlas?: boolean },
   ): void {
     session.captureBurstUntil = 0;
     if (this.ws?.readyState !== WebSocket.OPEN) return;
@@ -418,6 +419,7 @@ export class HostAgent {
               y: frameMeta.y,
               fullWidth: frameMeta.fullWidth,
               fullHeight: frameMeta.fullHeight,
+              ...(frameMeta.tiles ? { tiles: frameMeta.tiles, atlas: true } : {}),
             }
           : {}),
       },
@@ -1368,9 +1370,9 @@ export class HostAgent {
               backend,
               partial: backend === "dxgi" && partialAllowed,
               // Recording receives the full keyframes while the browser can
-              // consume the deltas. 1 s keeps an audit recording at ~1 fps
-              // without forcing every interactive frame to be full.
-              fullIntervalMs: session.app.policy.sessionRecording ? 1000 : 2000,
+              // consume the deltas. 2 s keeps an audit recording at ~0.5 fps
+              // without adding a 1 s full-frame encode to an already 2-core host.
+              fullIntervalMs: 2000,
             },
       );
     void start(preferDxgi ? "dxgi" : "wgc")
@@ -1475,7 +1477,7 @@ export class HostAgent {
         }
 
         let result: CaptureResult | null = null;
-        let frameMeta: { partial: boolean; x: number; y: number; fullWidth: number; fullHeight: number } | undefined;
+        let frameMeta: { partial: boolean; x: number; y: number; fullWidth: number; fullHeight: number; tiles?: FrameTile[]; atlas?: boolean } | undefined;
         if (session.wgc) {
           const frame = session.wgc.takeFrame();
           if (!frame) {
@@ -1533,15 +1535,33 @@ export class HostAgent {
                 true,
               );
               if (result) {
+                const encodedWidth = result.width;
+                const encodedHeight = result.height;
                 const scale = session.quality.scale;
                 const fullWidth = Math.max(1, Math.round((frame.fullWidth ?? frame.width) * scale));
                 const fullHeight = Math.max(1, Math.round((frame.fullHeight ?? frame.height) * scale));
-                const x = Math.max(0, Math.min(Math.round((frame.x ?? 0) * scale), Math.max(0, fullWidth - result.width)));
-                const y = Math.max(0, Math.min(Math.round((frame.y ?? 0) * scale), Math.max(0, fullHeight - result.height)));
-                frameMeta = { partial: true, x, y, fullWidth, fullHeight };
-                if (!session.partialLogged) {
-                  session.partialLogged = true;
-                  console.info(`[agent] session ${session.id}: DXGI partial frames active (${result.width}x${result.height} at ${x},${y})`);
+                if (frame.tiles?.length) {
+                  const tiles: FrameTile[] = frame.tiles.map((tile) => ({
+                    x: Math.max(0, Math.min(fullWidth - 1, Math.round(tile.x * scale))),
+                    y: Math.max(0, Math.min(fullHeight - 1, Math.round(tile.y * scale))),
+                    w: Math.max(1, Math.min(fullWidth, Math.round(tile.w * scale))),
+                    h: Math.max(1, Math.min(fullHeight, Math.round(tile.h * scale))),
+                    ax: Math.max(0, Math.min(encodedWidth - 1, Math.round(tile.ax * scale))),
+                    ay: Math.max(0, Math.min(encodedHeight - 1, Math.round(tile.ay * scale))),
+                  }));
+                  frameMeta = { partial: true, x: 0, y: 0, fullWidth, fullHeight, tiles, atlas: true };
+                  if (!session.partialLogged) {
+                    session.partialLogged = true;
+                    console.info(`[agent] session ${session.id}: DXGI tile atlas active (${encodedWidth}x${encodedHeight}, ${tiles.length} tiles)`);
+                  }
+                } else {
+                  const x = Math.max(0, Math.min(Math.round((frame.x ?? 0) * scale), Math.max(0, fullWidth - encodedWidth)));
+                  const y = Math.max(0, Math.min(Math.round((frame.y ?? 0) * scale), Math.max(0, fullHeight - encodedHeight)));
+                  frameMeta = { partial: true, x, y, fullWidth, fullHeight };
+                  if (!session.partialLogged) {
+                    session.partialLogged = true;
+                    console.info(`[agent] session ${session.id}: DXGI partial frames active (${encodedWidth}x${encodedHeight} at ${x},${y})`);
+                  }
                 }
               }
             } else {

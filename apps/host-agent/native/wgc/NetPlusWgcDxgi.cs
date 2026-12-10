@@ -100,42 +100,39 @@ internal static partial class NetPlusWgcCapture
 
                         if (options.Partial)
                         {
-                            DxgiRect union;
                             int dirtyCount;
                             int moveCount;
-                            if (!ReadDxgiMetadata(state, (int)desc.Width, (int)desc.Height, out union, out dirtyCount, out moveCount))
+                            int tileCount;
+                            if (!ReadDxgiTiles(state, (int)desc.Width, (int)desc.Height, out dirtyCount, out moveCount, out tileCount))
                             {
-                                // Pointer-only or no dirty/move rectangles: nothing to send.
                                 if (options.Verbose) Console.Error.WriteLine("[dxgi] no dirty/move metadata");
                                 continue;
                             }
-                            int unionWidth = union.Right - union.Left;
-                            int unionHeight = union.Bottom - union.Top;
-                            int unionArea = unionWidth * unionHeight;
+                            int tileArea = tileCount * DxgiTileSize * DxgiTileSize;
                             bool forceFull =
                                 state.Buffer.RgbBuffer == null ||
-                                unionWidth < 2 || unionHeight < 2 ||
-                                unionArea >= (int)(desc.Width * desc.Height * 6 / 10) ||
+                                tileCount < 1 ||
+                                tileCount > DxgiMaxTiles ||
+                                tileArea >= (int)(desc.Width * desc.Height * 6 / 10) ||
                                 state.SinceLastFull.ElapsedMilliseconds >= state.FullIntervalMs;
-                            if (options.Verbose) Console.Error.WriteLine("[dxgi] meta dirty=" + dirtyCount + " move=" + moveCount + " union=" + unionWidth + "x" + unionHeight + " forceFull=" + forceFull);
+                            if (options.Verbose) Console.Error.WriteLine("[dxgi] tiles=" + tileCount + " dirty=" + dirtyCount + " move=" + moveCount + " forceFull=" + forceFull);
                             if (!forceFull)
                             {
-                                byte[] crop;
-                                int cropWidth;
-                                int cropHeight;
-                                if (CopyDxgiPartial(state, texture, union, out crop, out cropWidth, out cropHeight))
+                                byte[] atlas;
+                                int atlasWidth;
+                                int atlasHeight;
+                                string manifest;
+                                if (CopyDxgiTiles(state, texture, (int)desc.Width, (int)desc.Height, tileCount, out atlas, out atlasWidth, out atlasHeight, out manifest))
                                 {
                                     sequence++;
-                                    string header = "{\"type\":\"frame\",\"source\":\"dxgi\",\"seq\":" + sequence + ",\"width\":" + cropWidth + ",\"height\":" + cropHeight + ",\"format\":\"rgb\",\"stride\":" + (cropWidth * 3) + ",\"full\":false,\"partial\":true,\"x\":" + union.Left + ",\"y\":" + union.Top + ",\"fullWidth\":" + state.Buffer.BufferWidth + ",\"fullHeight\":" + state.Buffer.BufferHeight + ",\"dirty\":" + dirtyCount + ",\"move\":" + moveCount + "}";
-                                    WriteMessage(pipe, header, crop);
+                                    string header = "{\"type\":\"frame\",\"source\":\"dxgi\",\"seq\":" + sequence + ",\"width\":" + atlasWidth + ",\"height\":" + atlasHeight + ",\"format\":\"rgb\",\"stride\":" + (atlasWidth * 3) + ",\"full\":false,\"partial\":true,\"atlas\":true,\"fullWidth\":" + state.Buffer.BufferWidth + ",\"fullHeight\":" + state.Buffer.BufferHeight + ",\"tiles\":" + manifest + ",\"dirty\":" + dirtyCount + ",\"move\":" + moveCount + "}";
+                                    WriteMessage(pipe, header, atlas);
                                     state.SinceLastSent.Restart();
-                                    state.Buffer.HasLastFrameHash = false;
                                     sent = true;
-                                    if (options.Verbose) Console.Error.WriteLine("[dxgi] partial " + sequence + " " + cropWidth + "x" + cropHeight + " at " + union.Left + "," + union.Top + " dirty=" + dirtyCount + " move=" + moveCount);
+                                    if (options.Verbose) Console.Error.WriteLine("[dxgi] tile atlas " + sequence + " " + atlasWidth + "x" + atlasHeight + " tiles=" + tileCount);
                                 }
                             }
                         }
-
                         if (!sent)
                         {
                             if (state.StagingTexture == IntPtr.Zero || state.StagingWidth != (int)desc.Width || state.StagingHeight != (int)desc.Height)
@@ -223,77 +220,6 @@ internal static partial class NetPlusWgcCapture
         state.SinceLastFull.Restart();
     }
 
-    private static bool ReadDxgiMetadata(DxgiState state, int width, int height, out DxgiRect union, out int dirtyCount, out int moveCount)
-    {
-        union = new DxgiRect();
-        dirtyCount = 0;
-        moveCount = 0;
-        if (state.Meta == IntPtr.Zero || state.DirtyRects == null || state.MoveRects == null) return false;
-        bool any = false;
-
-        uint required;
-        int hr = state.DirtyRects(state.Duplication, (uint)state.MetaSize, state.Meta, out required);
-        if ((uint)hr == DxgiErrorMoreData)
-        {
-            int next = Math.Min(MaxMetaBytes, Math.Max(state.MetaSize * 2, (int)required + 4096));
-            if (next <= state.MetaSize) return false;
-            Marshal.FreeHGlobal(state.Meta);
-            state.Meta = Marshal.AllocHGlobal(next);
-            state.MetaSize = next;
-            hr = state.DirtyRects(state.Duplication, (uint)state.MetaSize, state.Meta, out required);
-        }
-        if (hr == 0 && required > 0)
-        {
-            int count = Math.Min(MaxDirtyRects, (int)(required / (uint)Marshal.SizeOf(typeof(DxgiRect))));
-            dirtyCount = count;
-            for (int i = 0; i < count; i++)
-            {
-                IntPtr pointer = new IntPtr(state.Meta.ToInt64() + i * Marshal.SizeOf(typeof(DxgiRect)));
-                DxgiRect rect = (DxgiRect)Marshal.PtrToStructure(pointer, typeof(DxgiRect));
-                DxgiRect clamped = ClampDxgi(rect, width, height);
-                if (clamped.Right <= clamped.Left || clamped.Bottom <= clamped.Top) continue;
-                union = any ? UnionDxgi(union, clamped) : clamped;
-                any = true;
-            }
-        }
-
-        hr = state.MoveRects(state.Duplication, (uint)state.MetaSize, state.Meta, out required);
-        if ((uint)hr == DxgiErrorMoreData)
-        {
-            int next = Math.Min(MaxMetaBytes, Math.Max(state.MetaSize * 2, (int)required + 4096));
-            if (next <= state.MetaSize) return any;
-            Marshal.FreeHGlobal(state.Meta);
-            state.Meta = Marshal.AllocHGlobal(next);
-            state.MetaSize = next;
-            hr = state.MoveRects(state.Duplication, (uint)state.MetaSize, state.Meta, out required);
-        }
-        if (hr == 0 && required > 0)
-        {
-            int count = Math.Min(MaxDirtyRects, (int)(required / (uint)Marshal.SizeOf(typeof(DxgiMoveRect))));
-            moveCount = count;
-            for (int i = 0; i < count; i++)
-            {
-                IntPtr pointer = new IntPtr(state.Meta.ToInt64() + i * Marshal.SizeOf(typeof(DxgiMoveRect)));
-                DxgiMoveRect move = (DxgiMoveRect)Marshal.PtrToStructure(pointer, typeof(DxgiMoveRect));
-                int moveWidth = move.Destination.Right - move.Destination.Left;
-                int moveHeight = move.Destination.Bottom - move.Destination.Top;
-                DxgiRect destination = ClampDxgi(move.Destination, width, height);
-                DxgiRect source = ClampDxgi(new DxgiRect { Left = move.Source.X, Top = move.Source.Y, Right = move.Source.X + moveWidth, Bottom = move.Source.Y + moveHeight }, width, height);
-                if (destination.Right > destination.Left && destination.Bottom > destination.Top)
-                {
-                    union = any ? UnionDxgi(union, destination) : destination;
-                    any = true;
-                }
-                if (source.Right > source.Left && source.Bottom > source.Top)
-                {
-                    union = any ? UnionDxgi(union, source) : source;
-                    any = true;
-                }
-            }
-        }
-        return any;
-    }
-
     private static DxgiRect ClampDxgi(DxgiRect rect, int width, int height)
     {
         DxgiRect result = rect;
@@ -302,91 +228,6 @@ internal static partial class NetPlusWgcCapture
         result.Right = Math.Max(result.Left, Math.Min(width, result.Right));
         result.Bottom = Math.Max(result.Top, Math.Min(height, result.Bottom));
         return result;
-    }
-
-    private static DxgiRect UnionDxgi(DxgiRect a, DxgiRect b)
-    {
-        return new DxgiRect
-        {
-            Left = Math.Min(a.Left, b.Left),
-            Top = Math.Min(a.Top, b.Top),
-            Right = Math.Max(a.Right, b.Right),
-            Bottom = Math.Max(a.Bottom, b.Bottom),
-        };
-    }
-
-    private static unsafe bool CopyDxgiPartial(DxgiState state, IntPtr texture, DxgiRect union, out byte[] crop, out int width, out int height)
-    {
-        crop = null;
-        width = union.Right - union.Left;
-        height = union.Bottom - union.Top;
-        if (width < 2 || height < 2 || state.Buffer.RgbBuffer == null) return false;
-        int fullWidth = state.Buffer.BufferWidth;
-        int fullHeight = state.Buffer.BufferHeight;
-        if (fullWidth < 2 || fullHeight < 2 || state.Buffer.RgbBuffer.Length < fullWidth * fullHeight * 3) return false;
-
-        if (state.PartialStaging == IntPtr.Zero || state.PartialWidth != width || state.PartialHeight != height)
-        {
-            if (state.PartialStaging != IntPtr.Zero) Marshal.Release(state.PartialStaging);
-            D3D11Texture2DDesc desc = new D3D11Texture2DDesc();
-            desc.Width = (uint)width;
-            desc.Height = (uint)height;
-            desc.MipLevels = 1;
-            desc.ArraySize = 1;
-            desc.Format = PixelFormatBgra8;
-            desc.SampleCount = 1;
-            desc.Usage = D3D11UsageStaging;
-            desc.CPUAccessFlags = D3D11CpuAccessRead;
-            IntPtr staging;
-            int stageHr = state.Buffer.CreateTexture2D(state.Device, ref desc, IntPtr.Zero, out staging);
-            if (stageHr != 0) { Console.Error.WriteLine("[dxgi] partial staging failed 0x" + stageHr.ToString("x")); return false; }
-            state.PartialStaging = staging;
-            state.PartialWidth = width;
-            state.PartialHeight = height;
-        }
-
-        D3D11Box box = new D3D11Box { Left = union.Left, Top = union.Top, Front = 0, Right = union.Right, Bottom = union.Bottom, Back = 1 };
-        state.CopySubresource(state.Context, state.PartialStaging, 0, 0, 0, 0, texture, 0, ref box);
-        D3D11MappedSubresource mapped;
-        int mapHr = state.Buffer.Map(state.Context, state.PartialStaging, 0, D3D11MapRead, 0, out mapped);
-        if (mapHr != 0) { Console.Error.WriteLine("[dxgi] partial map failed 0x" + mapHr.ToString("x")); return false; }
-        try
-        {
-            int bundle = width * height * 3;
-            if (state.CropBuffer == null || state.CropBuffer.Length != bundle)
-            {
-                state.CropBuffer = new byte[bundle];
-                state.CropWidth = width;
-                state.CropHeight = height;
-            }
-            byte[] rgb = state.CropBuffer;
-            byte[] full = state.Buffer.RgbBuffer;
-            for (int y = 0; y < height; y++)
-            {
-                byte* row = (byte*)mapped.Data + y * (int)mapped.RowPitch;
-                int cropTarget = y * width * 3;
-                int fullTarget = ((union.Top + y) * fullWidth + union.Left) * 3;
-                for (int x = 0; x < width; x++)
-                {
-                    byte blue = row[0];
-                    byte green = row[1];
-                    byte red = row[2];
-                    rgb[cropTarget++] = red;
-                    rgb[cropTarget++] = green;
-                    rgb[cropTarget++] = blue;
-                    full[fullTarget++] = red;
-                    full[fullTarget++] = green;
-                    full[fullTarget++] = blue;
-                    row += 4;
-                }
-            }
-            crop = rgb;
-            return true;
-        }
-        finally
-        {
-            state.Buffer.Unmap(state.Context, state.PartialStaging, 0);
-        }
     }
 
     private static void CreateDxgiDuplication(DxgiState state, Options options)

@@ -5,6 +5,7 @@ import { createServer, type Server, type Socket } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WgcMessageParser, WgcProtocolError } from "./wgc-protocol.js";
+import type { FrameTile } from "@netplus/shared";
 
 /**
  * Node-side owner of one Windows Graphics Capture helper process.
@@ -47,6 +48,9 @@ export interface WgcFrame {
   fullHeight?: number;
   dirty?: number;
   moves?: number;
+  /** Tile atlas: the payload is the atlas, draw each source rect at x/y. */
+  tiles?: FrameTile[];
+  atlas?: boolean;
 }
 
 export interface WgcCaptureOptions {
@@ -276,23 +280,61 @@ export class WgcCaptureSession {
       const seq = Number(header.seq) || 0;
       const partial = header.partial === true || header.full === false;
       if (partial) {
-        const x = Number(header.x);
-        const y = Number(header.y);
         const fullWidth = Number(header.fullWidth);
         const fullHeight = Number(header.fullHeight);
+        const rawTiles = Array.isArray(header.tiles) ? header.tiles : null;
+        const tiles: FrameTile[] | undefined = rawTiles
+          ? rawTiles.slice(0, 128).map((value) => {
+              const tile = value as Record<string, unknown>;
+              return {
+                x: Number(tile.x), y: Number(tile.y), w: Number(tile.w), h: Number(tile.h),
+                ax: Number(tile.ax), ay: Number(tile.ay),
+              };
+            })
+          : undefined;
         if (
-          !Number.isInteger(x) || !Number.isInteger(y) ||
           !Number.isInteger(fullWidth) || !Number.isInteger(fullHeight) ||
-          x < 0 || y < 0 || fullWidth < 2 || fullHeight < 2 ||
-          x + width > fullWidth || y + height > fullHeight
+          fullWidth < 2 || fullHeight < 2
         ) {
           this.fail("helper_protocol_error", "DXGI helper sent an invalid partial frame");
           return;
         }
+        if (tiles) {
+          for (const tile of tiles) {
+            if (
+              !Number.isInteger(tile.x) || !Number.isInteger(tile.y) ||
+              !Number.isInteger(tile.w) || !Number.isInteger(tile.h) ||
+              !Number.isInteger(tile.ax) || !Number.isInteger(tile.ay) ||
+              tile.x < 0 || tile.y < 0 || tile.w < 1 || tile.h < 1 ||
+              tile.ax < 0 || tile.ay < 0 ||
+              tile.x + tile.w > fullWidth || tile.y + tile.h > fullHeight ||
+              tile.ax + tile.w > width || tile.ay + tile.h > height
+            ) {
+              this.fail("helper_protocol_error", "DXGI helper sent an invalid tile");
+              return;
+            }
+          }
+        } else {
+          const x = Number(header.x);
+          const y = Number(header.y);
+          if (
+            !Number.isInteger(x) || !Number.isInteger(y) ||
+            x < 0 || y < 0 ||
+            x + width > fullWidth || y + height > fullHeight
+          ) {
+            this.fail("helper_protocol_error", "DXGI helper sent an invalid partial frame");
+            return;
+          }
+        }
         if (this.partialOverflow) return;
         this.pendingPartials.push({
           pixels: payload, width, height, seq, receivedAt: Date.now(),
-          partial: true, x, y, fullWidth, fullHeight,
+          partial: true,
+          x: tiles ? undefined : Number(header.x),
+          y: tiles ? undefined : Number(header.y),
+          fullWidth, fullHeight,
+          tiles,
+          atlas: tiles ? true : undefined,
           dirty: Number(header.dirty) || 0, moves: Number(header.move) || 0,
         });
         // Bounded delta queue. A dropped delta is not silently stitched:

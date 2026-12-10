@@ -327,6 +327,9 @@ internal static partial class NetPlusWgcCapture
         public int CropHeight;
         public int FullIntervalMs = 2000;
         public Stopwatch SinceLastFull = Stopwatch.StartNew();
+        public bool[] TileMask;
+        public int TileCols;
+        public int TileRows;
     }
 
     private sealed class Options

@@ -282,3 +282,13 @@ Do not treat the installer/authorization matrix as production-ready.
 - Trade-off: ~1 fps audit recording, not 30 fps; H.264/WebRTC full-only.
   WGC remains default; no clean FPS claim.
 - Evidence: E-010.
+
+## 2026-12-10 - DXGI tile atlas (option 3)
+
+- Replaced the union crop with 128x128 dirty tiles in a single atlas (max 64,
+  full fallback >60% area). Browser composites each tile; agent encodes once.
+- Live recording app: DXGI tile, 3 tiles/256x256, 10 FPS/60.3 KB/s, encodeMs 4;
+  recording received 272 complete frames. Screenshot correct.
+- WGC 2 FPS / union 6 FPS / tile 10 FPS under the active host; not a clean
+  3-run matrix. WGC default; tile opt-in; no FPS claim.
+- Evidence: E-011; docs/DXGI_DUPLICATION.md.

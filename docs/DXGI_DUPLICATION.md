@@ -84,8 +84,8 @@ Evidence: `research/competitive/evidence/E-009-dxgi-partial-2026-12-10.log`.
 
 ## Limits / non-claims
 
-- **Union crop, not a tile grid.** A large union degrades to a full frame; the
-  next slice is a tile manifest and a persistent tile accumulator.
+- **Tile atlas, not per-tile independent messages.** A large dirty area or
+  >64 tiles degrades to a full frame; the atlas is still one encoded image.
 - `GetFrameMoveRects` returned 0 on this driver even while a window moved;
   dirty rects covered it. Move-rect emission is unverified on this hardware.
 - No clean three-run comparison against WGC/full DXGI yet; no default change.
@@ -111,3 +111,36 @@ The 5a probe:
 
 The 5b helper check:
 `NETPLUS_DXGI_PARTIAL=1 pnpm exec tsx scripts/bench/dxgi-helper.mjs`.
+
+## Tile-level partial (2026-12-10, current partial mode)
+
+The union-crop slice was replaced by a **128×128 tile atlas** for the partial
+path:
+
+- Dirty/move rectangles mark only affected tiles (max 64). A >60% area,
+  >64 tiles, resize, access loss or the 2 s resync falls back to a full frame.
+- Marked tiles are copied with `CopySubresourceRegion` into one atlas; the
+  agent encodes the atlas **once**; the browser draws each tile from the atlas
+  at its original screen position. A tile manifest travels in the frame header
+  (`tiles:[{x,y,w,h,ax,ay}]`, `atlas:true`).
+- The persistent full RGB buffer is updated per tile for the full resync and
+  recording. Encoding is H.264/WebRTC full-only.
+
+Measured on the acceptance host (active, so not a clean 3-run matrix):
+
+| Path | Live page |
+|---|---:|
+| WGC full | ~2 FPS |
+| union partial | ~6 FPS |
+| **tile atlas** | **10 FPS**, 60.3 KB/s, 3 tiles, encodeMs 4 |
+
+The helper-only tile test with a 30 fps motion fixture produced 36 tiles per
+768×768 atlas (26 partial + 3 full in 6.3 s) on the loaded 2C/4T host. The
+recording app had `sessionRecording=true`; 272 complete frames were recorded
+over the session while tile frames were skipped by the gateway. Recording is
+still an audit stream, not 30 fps. Evidence:
+`research/competitive/evidence/E-011-dxgi-tile-atlas-2026-12-10.log`.
+
+WGC remains the product default and the automatic fallback; the tile path is
+opt-in (`NETPLUS_DXGI_PARTIAL=1`). No clean 3-run cross-path benchmark or
+default change yet.

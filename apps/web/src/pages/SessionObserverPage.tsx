@@ -2,7 +2,7 @@ import * as React from "react";
 import { useParams } from "react-router-dom";
 import { Eye, Loader2, LogOut, ShieldCheck, XCircle } from "lucide-react";
 import { Badge, Button } from "@netplus/ui";
-import { decodeAgentFrame, type ServerToClient } from "@netplus/shared";
+import { decodeAgentFrame, type ServerToClient, type FrameTile } from "@netplus/shared";
 import { wsUrl } from "../lib/api";
 
 /**
@@ -147,9 +147,17 @@ export function SessionObserverPage() {
     const context = canvas.getContext("2d", { alpha: false });
     if (context) {
       context.imageSmoothingEnabled = true;
-      const x = partial ? Math.max(0, Math.min(header.x ?? 0, fullWidth - header.width)) : 0;
-      const y = partial ? Math.max(0, Math.min(header.y ?? 0, fullHeight - header.height)) : 0;
-      context.drawImage(bitmap, x, y, header.width, header.height);
+      if (partial && header.tiles?.length) {
+        for (const tile of header.tiles as FrameTile[]) {
+          const tw = Math.max(1, Math.min(tile.w, fullWidth - tile.x));
+          const th = Math.max(1, Math.min(tile.h, fullHeight - tile.y));
+          context.drawImage(bitmap, tile.ax, tile.ay, tw, th, tile.x, tile.y, tw, th);
+        }
+      } else {
+        const x = partial ? Math.max(0, Math.min(header.x ?? 0, fullWidth - header.width)) : 0;
+        const y = partial ? Math.max(0, Math.min(header.y ?? 0, fullHeight - header.height)) : 0;
+        context.drawImage(bitmap, x, y, header.width, header.height);
+      }
     }
     bitmap.close();
     if (header.seq !== undefined) lastFrameSeqRef.current = header.seq;

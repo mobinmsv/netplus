@@ -21,6 +21,7 @@ const root = path.resolve(scriptDir, "..");
 const sources = [
   path.join(root, "apps", "host-agent", "native", "wgc", "NetPlusWgcCapture.cs"),
   path.join(root, "apps", "host-agent", "native", "wgc", "NetPlusWgcDxgi.cs"),
+  path.join(root, "apps", "host-agent", "native", "wgc", "NetPlusWgcDxgiTiles.cs"),
 ];
 const outputDirs = [
   path.join(root, "apps", "host-agent", "native", "bin"),

@@ -1,0 +1,32 @@
+NetPlus DXGI tile-atlas partial (option 3) - 2026-12-10
+Host: Windows 11 22000, i5-3360M 2C/4T, Radeon HD 7570M, 1600x900.
+Host active; absolute FPS contaminated; no clean 3-run matrix yet.
+
+Implementation:
+- DXGI dirty/move rects mark 128x128 tiles; only marked tiles are copied into
+  an atlas (max 64 tiles; fallback full for >60% area or >64 tiles).
+- The atlas is encoded once; the browser draws each source tile at its screen
+  rectangle. Full keyframes every 2 s; recording receives those full frames.
+- H.264/WebRTC full-only; WGC remains default/fallback; opt-in with
+  NETPLUS_DXGI_PARTIAL=1.
+
+Live session a3018a33-274f-45a2-8823-6c02213c8890 (real recording app):
+- captureSource=dxgi-monitor; agent log: "DXGI tile atlas active (256x256, 3 tiles)";
+- encodeMs=4; agent fps=13.3; browser page **10 FPS / 60.3 KB/s** at 1414x795;
+- recording true; full keyframes recorded (tile frames skipped by the gateway);
+- screenshot inspected: desktop content correct, no visible tile tearing.
+Not committed because it contains the operator's desktop.
+
+Comparison under the active host (not a clean same-run A/B):
+- WGC full: ~2 FPS;
+- union partial: ~6 FPS (live), 2.73 FPS in the CPU-bound motion harness;
+- tile atlas: **10 FPS** (live).
+
+Helper-only tile test with 30 fps motion fixture:
+- 36 tiles per atlas, 768x768; 26 partial + 3 full frames in 6.3 s, ~4.6 fps;
+  the host CPU is the limit; the atlas/wire is still sizable for a large
+  dirty region.
+
+Tests: tile frame roundtrip + WGC wrapper 6 passed; typecheck/build green.
+Full suite was 829 passed + 3 skipped before this tile slice; the tile full
+suite is not yet run. WGC remains the default; no FPS superiority claim.
