@@ -330,3 +330,17 @@ Do not treat the installer/authorization matrix as production-ready.
   blockers). Evidence: E-014.
 - Next: worker/service split (HOST-009) for correct capture location; RDS host
   or VMs are the only path to per-user isolation.
+
+## 2026-12-10 - desktop input fixes (Win / Alt+Tab)
+
+- Found: the web client treated Ctrl and Meta as one modifier and silently
+  dropped Meta+R/L/T/W, so Win+R could not reach the desktop; an earlier
+  acceptance claim was invalid (the Notepad was pre-existing) and E-014 was
+  corrected.
+- Fixed: only Ctrl suppresses browser shortcuts; Meta combos now go to the
+  session. Added Win and Alt+Tab toolbar buttons because the local OS
+  intercepts those physical keys before the browser.
+- Verified on the shared console: Win button opens Search/Start, Alt+Tab button
+  changes the host foreground, remote Win+Down minimizes (iconic=True),
+  Alt+Space/M/arrows moves the window. Maximize/pointer drag still unverified.
+- Web typecheck/build green; no full suite after the UI change.

@@ -8,9 +8,9 @@ NOT_APPLICABLE, REJECTED.
 | Capability | Status | Notes |
 |---|---|---|
 | Real Windows desktop stream (console) | INTEGRATION_VERIFIED | WGC monitor, taskbar/Start/real windows; E-014 |
-| Real keyboard/mouse input | INTEGRATION_VERIFIED | Win+R, typing, Alt+Tab; E-014 |
-| Window move/minimize/maximize | TESTED_LOCALLY (partial) | drag test inconclusive; retest needed |
-| Taskbar / Start menu | INTEGRATION_VERIFIED | real Windows UI in the stream |
+| Real keyboard/mouse input | INTEGRATION_VERIFIED | typing, Alt+Tab, Win+Down minimize, keyboard window move; E-014 |
+| Window move/minimize/maximize | TESTED_LOCALLY (partial) | keyboard move and Win+Down minimize verified; maximize/pointer drag need a retest |
+| Taskbar / Start menu | INTEGRATION_VERIFIED | real Windows UI; the Win button opens Search/Start |
 | Multiple real applications | INTEGRATION_VERIFIED | OpenCode, Chrome, Notepad via Alt+Tab |
 | Reconnect keeps desktop/apps | INTEGRATION_VERIFIED | same session + window rect preserved |
 | Full desktop fullscreen / resolution | TESTED_LOCALLY | existing client controls; no new run |

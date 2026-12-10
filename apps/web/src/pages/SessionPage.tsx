@@ -1016,11 +1016,13 @@ export function SessionPage() {
       setKeyboardActive(false);
       return;
     }
+    // Only Ctrl belongs to the browser (reload/close/devtools). The Windows key
+    // combinations are remote-desktop input and must reach the session.
     const browserShortcut =
       event.key === "F5" ||
       event.key === "F12" ||
-      ((event.ctrlKey || event.metaKey) && ["r", "R", "l", "L", "t", "T", "w", "W"].includes(event.key)) ||
-      ((event.ctrlKey || event.metaKey) && event.shiftKey && ["i", "I", "j", "J", "c", "C"].includes(event.key));
+      (event.ctrlKey && ["r", "R", "l", "L", "t", "T", "w", "W"].includes(event.key)) ||
+      (event.ctrlKey && event.shiftKey && ["i", "I", "j", "J", "c", "C"].includes(event.key));
     if (browserShortcut) return;
     event.preventDefault();
     send({
@@ -1980,6 +1982,40 @@ export function SessionPage() {
           >
             <Settings2 className="size-4" />
           </Button>
+          {isDesktop && (
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  const modifiers = { ctrl: false, alt: false, shift: false, meta: false };
+                  send({ type: "input", event: { kind: "key", action: "down", code: "MetaLeft", key: "Meta", modifiers } });
+                  send({ type: "input", event: { kind: "key", action: "up", code: "MetaLeft", key: "Meta", modifiers } });
+                  requestAnimationFrame(() => canvasRef.current?.focus());
+                }}
+                aria-label="کلید ویندوز روی نشست"
+                title="کلید ویندوز (Start) روی نشست"
+              >
+                Win
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  const base = { ctrl: false, alt: false, shift: false, meta: false };
+                  send({ type: "input", event: { kind: "key", action: "down", code: "AltLeft", key: "Alt", modifiers: base } });
+                  send({ type: "input", event: { kind: "key", action: "down", code: "Tab", key: "Tab", modifiers: { ...base, alt: true } } });
+                  send({ type: "input", event: { kind: "key", action: "up", code: "Tab", key: "Tab", modifiers: { ...base, alt: true } } });
+                  send({ type: "input", event: { kind: "key", action: "up", code: "AltLeft", key: "Alt", modifiers: base } });
+                  requestAnimationFrame(() => canvasRef.current?.focus());
+                }}
+                aria-label="تعویض پنجره (Alt+Tab) روی نشست"
+                title="تعویض پنجره روی نشست (Alt+Tab)"
+              >
+                Alt+Tab
+              </Button>
+            </>
+          )}
           <Button
             id="session-keyboard-toggle"
             variant="ghost"

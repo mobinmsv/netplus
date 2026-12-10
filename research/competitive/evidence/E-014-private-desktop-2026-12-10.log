@@ -34,8 +34,19 @@ B. Shared-console desktop acceptance (real session 2)
 Session a64cd09b (real desktop app, WGC monitor, JPEG, WebSocket):
 - The browser showed the host's real taskbar, Start button, OpenCode window and
   the user's Chrome window. This is the host console, not a private desktop.
-- Win+R typed through the browser opened the Run dialog and launched Notepad
-  (host process + real window). Alt+Tab changed the host foreground window.
+- First attempt: Win+R was NOT delivered. The web client treated Ctrl and Meta
+  as the same modifier and swallowed Meta+R as a browser shortcut; the Notepad
+  found on the host was a pre-existing window. This was a real product bug,
+  not a successful test.
+- Fixed: only Ctrl is treated as a browser shortcut; Meta (Windows key) combos
+  are sent to the session. Added explicit Win and Alt+Tab buttons because the
+  local OS intercepts those physical keys before the browser sees them.
+- After the fix: the Win button brought Windows Search/Start to the foreground;
+  the Alt+Tab button changed the host foreground window; remote Win+Down
+  minimized Notepad (iconic=True); Alt+Space -> M -> arrows -> Enter moved it
+  (rect 156,156 -> -7,426). Maximize and pointer drag are still unverified
+  because the host-side observer process can steal focus; retest with a
+  non-focus-stealing observer.
 - Disconnect + reconnect to the same session preserved the desktop and the
   Notepad window (rect 156,156 1176x505 before and after).
 - Drag test: inconclusive. The Notepad window was behind the full-screen

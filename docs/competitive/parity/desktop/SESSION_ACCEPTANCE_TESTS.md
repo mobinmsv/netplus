@@ -6,9 +6,9 @@ Run on Windows 11 Pro 22000, console session 2, real desktop app
 
 | Test | What was done | Result | Evidence |
 |---|---|---|---|
-| A. Desktop experience | Real desktop streamed; Win+R launched Notepad; Alt+Tab changed the foreground window | **PARTIAL PASS** (real desktop + input); drag test inconclusive | a1/a2/a4 |
-| A. Window drag | Pointer drag on the Notepad title bar | **INCONCLUSIVE** — Notepad was behind the full-screen OpenCode window, so the gesture hit the foreground window | a3 |
-| B. Host separation | Remote input observed on the host console | **FAIL** — Win+R/Alt+Tab changed the host; stream showed the host's own windows | E-014 |
+| A. Desktop experience | Real desktop streamed; Win/Alt+Tab buttons inject the keys the local OS would swallow; remote Win+Down minimized Notepad (iconic=True); Alt+Space/M/arrows moved it | **PARTIAL PASS** (real desktop + input + minimize/move); maximize and pointer drag still unverified; Win+R was initially swallowed by a client bug, now fixed | E-014 |
+| A. Window drag | Pointer drag on the Notepad title bar | **INCONCLUSIVE** — the target was behind another window and the host-side state query can steal focus; keyboard move passed instead | E-014 |
+| B. Host separation | Remote input observed on the host console | **FAIL** — Win/Alt+Tab buttons changed the host; stream showed the host's own windows | E-014 |
 | C. Multi-application | Multiple real windows present (OpenCode, Chrome, Notepad); taskbar and Alt+Tab work | **PASS** (Windows-managed, not simulated) | a3/a4/a5 |
 | D. Reconnect | Closed the browser page, reopened the same session; Notepad window rect unchanged (156,156 1176x505) | **PASS** | a5 |
 | E. Multi-user isolation | Two concurrent users with separate desktops | **BLOCKED_EXTERNAL** — client OS, one interactive session | `qwinsta` |
