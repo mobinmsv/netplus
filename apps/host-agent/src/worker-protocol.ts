@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
 
 /**
  * Pure worker/supervisor IPC foundation for the Session-0 design in
@@ -240,6 +240,125 @@ export function openWorkerMessages(
     if (mac.length !== expected.length || !timingSafeEqual(mac, expected)) {
       throw new Error("worker frame authentication failed");
     }
+    messages.push(JSON.parse(body.toString("utf8")));
+    state.lastSeq = seq;
+    offset += SECURE_FRAME_HEADER_BYTES + length;
+  }
+  return { messages, rest: buffer.subarray(offset) };
+}
+
+
+// ---------------------------------------------------------------------------
+// IPC v3: nonce-bound handshake and domain-separated directional keys
+// ---------------------------------------------------------------------------
+
+export const IPC_PROTOCOL_VERSION_V3 = 3;
+export type IpcDirection = "s2w" | "w2s";
+
+/** Fresh 256-bit connection nonce, hex encoded. */
+export function generateConnectionNonce(): string {
+  return randomBytes(32).toString("hex");
+}
+
+/**
+ * HKDF-SHA256(salt=spawn challenge, ikm=per-spawn secret) with a transcript of
+ * both connection nonces. The two directions get different labels, so a frame
+ * sealed in one direction can never verify in the other.
+ */
+export function deriveDirectionalKeys(
+  workerSecretHex: string,
+  challengeHex: string,
+  supervisorNonceHex: string,
+  workerNonceHex: string,
+): Record<IpcDirection, Buffer> {
+  if (!HEX_256.test(workerSecretHex) || !HEX_256.test(challengeHex)) throw new Error("invalid key material");
+  if (!HEX_256.test(supervisorNonceHex) || !HEX_256.test(workerNonceHex)) throw new Error("invalid connection nonce");
+  if (supervisorNonceHex.toLowerCase() === workerNonceHex.toLowerCase()) throw new Error("connection nonces must differ");
+  const ikm = Buffer.from(workerSecretHex, "hex");
+  const salt = Buffer.from(challengeHex, "hex");
+  const transcript = `netplus-ipc/v3|${challengeHex.toLowerCase()}|${supervisorNonceHex.toLowerCase()}|${workerNonceHex.toLowerCase()}`;
+  return {
+    s2w: Buffer.from(hkdfSync("sha256", ikm, salt, `${transcript}|netplus-ipc/v3/s2w`, 32)),
+    w2s: Buffer.from(hkdfSync("sha256", ikm, salt, `${transcript}|netplus-ipc/v3/w2s`, 32)),
+  };
+}
+
+/** v3 proof binds the version, roles, both nonces and the peer identity. */
+export function workerHandshakeProofV3(input: {
+  secretHex: string;
+  challengeHex: string;
+  role: WorkerRole;
+  peerRole: WorkerRole;
+  pid: number;
+  windowsSessionId: number;
+  sessionId: string;
+  userSid: string;
+  supervisorNonceHex: string;
+  workerNonceHex: string;
+}): string {
+  if (!HEX_256.test(input.secretHex) || !HEX_256.test(input.challengeHex)) throw new Error("invalid handshake secret/challenge");
+  if (!HEX_256.test(input.supervisorNonceHex) || !HEX_256.test(input.workerNonceHex)) throw new Error("invalid connection nonce");
+  if (!Number.isInteger(input.pid) || input.pid <= 0) throw new Error("invalid PID");
+  if (!Number.isInteger(input.windowsSessionId) || input.windowsSessionId <= 0) throw new Error("invalid Windows session");
+  return createHmac("sha256", Buffer.from(input.secretHex, "hex"))
+    .update(
+      [
+        "netplus-worker-v3",
+        input.role,
+        input.peerRole,
+        input.challengeHex.toLowerCase(),
+        input.supervisorNonceHex.toLowerCase(),
+        input.workerNonceHex.toLowerCase(),
+        String(input.pid),
+        String(input.windowsSessionId),
+        input.sessionId,
+        input.userSid,
+      ].join("\n"),
+    )
+    .digest("hex");
+}
+
+/** Direction-bound secure frame (same wire layout as v2). */
+export function sealWorkerMessageV3(
+  key: Buffer,
+  seq: number,
+  message: unknown,
+  direction: IpcDirection,
+): Buffer {
+  if (direction !== "s2w" && direction !== "w2s") throw new Error("invalid direction");
+  if (!Number.isInteger(seq) || seq <= 0 || seq > 0xffffffff) throw new Error("invalid frame sequence");
+  const body = Buffer.from(JSON.stringify(message), "utf8");
+  if (body.length < 2 || body.length > MAX_WORKER_FRAME_BYTES) throw new Error("worker frame size out of bounds");
+  const header = Buffer.alloc(4 + 4);
+  header.writeUInt32BE(body.length, 0);
+  header.writeUInt32BE(seq, 4);
+  const tag = Buffer.from(direction === "s2w" ? "S" : "W");
+  const mac = createHmac("sha256", key).update(tag).update(header).update(body).digest();
+  return Buffer.concat([header, mac, body]);
+}
+
+export function openWorkerMessagesV3(
+  key: Buffer,
+  state: SecureParseState,
+  buffer: Buffer,
+  direction: IpcDirection,
+  maxMessages = Number.POSITIVE_INFINITY,
+): { messages: unknown[]; rest: Buffer } {
+  if (direction !== "s2w" && direction !== "w2s") throw new Error("invalid direction");
+  const messages: unknown[] = [];
+  let offset = 0;
+  const tag = Buffer.from(direction === "s2w" ? "S" : "W");
+  while (buffer.length - offset >= SECURE_FRAME_HEADER_BYTES) {
+    if (messages.length >= maxMessages) break;
+    const length = buffer.readUInt32BE(offset);
+    const seq = buffer.readUInt32BE(offset + 4);
+    if (length < 2 || length > MAX_WORKER_FRAME_BYTES) throw new Error("worker frame length out of bounds");
+    if (buffer.length - offset < SECURE_FRAME_HEADER_BYTES + length) break;
+    if (seq <= state.lastSeq) throw new Error("replayed or out-of-order worker frame");
+    const mac = buffer.subarray(offset + 8, offset + 40);
+    const body = buffer.subarray(offset + 40, offset + 40 + length);
+    const expected = createHmac("sha256", key).update(tag).update(buffer.subarray(offset, offset + 8)).update(body).digest();
+    if (mac.length !== expected.length || !timingSafeEqual(mac, expected)) throw new Error("worker frame authentication failed");
     messages.push(JSON.parse(body.toString("utf8")));
     state.lastSeq = seq;
     offset += SECURE_FRAME_HEADER_BYTES + length;
