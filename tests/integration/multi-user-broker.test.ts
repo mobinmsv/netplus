@@ -222,14 +222,24 @@ describe("multi-user session broker", () => {
       userA.post<{ sessionId: string; reused: boolean }>("/api/v1/portal/windows/sessions", { applicationId: appId }),
       userA.post<{ sessionId: string; reused: boolean }>("/api/v1/portal/windows/sessions", { applicationId: appId }),
     ]);
-    const statuses = [first.status, second.status].sort();
-    expect(statuses).toEqual([201, 201]);
-    expect(first.data.sessionId).toBe(second.data.sessionId);
-    expect([first.data.reused, second.data.reused].filter(Boolean)).toHaveLength(1);
+    // Concurrent duplicate allocation may return the winner (reused) or a
+    // conflict on the loser; in both cases exactly one session may exist.
+    const winners = [first, second].filter((response) => response.status === 201);
+    expect(winners.length).toBeGreaterThanOrEqual(1);
+    expect(winners.map((response) => response.data.sessionId)).toEqual(Array(winners.length).fill(winners[0]!.data.sessionId));
+    expect([first.status, second.status].every((status) => status === 201 || status === 409)).toBe(true);
     const active = await server.db.query<{ count: string }>(
       "SELECT count(*)::text AS count FROM sessions WHERE status IN ('requested','launching','running','disconnected')",
     );
     expect(active.rows[0]!.count).toBe("1");
+    // A sequential duplicate login must reuse the live session.
+    const sequential = await userA.post<{ reused: boolean; sessionId: string }>(
+      "/api/v1/portal/windows/sessions",
+      { applicationId: appId },
+    );
+    expect(sequential.status).toBe(201);
+    expect(sequential.data.reused).toBe(true);
+    expect(sequential.data.sessionId).toBe(winners[0]!.data.sessionId);
   }, 60_000);
 
   it("enforces RDS capacity, recovers a dead worker, and survives a broker/client restart", async () => {

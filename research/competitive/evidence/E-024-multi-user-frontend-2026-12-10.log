@@ -1,0 +1,12 @@
+NetPlus MULTI-USER 04 - 2026-12-10
+
+Status: no dedicated multi-user dashboard or new E2E was implemented in this
+cycle. Existing full-desktop and published-application modes are verified
+(E-020); the broker APIs for identity/sessions/capacity/lifecycle are ready
+(E-022). A two-session browser E2E is BLOCKED_EXTERNAL (one active session,
+no RDS/CALs/VM); it was not faked.
+
+Real tests retained: 20 unit (broker + lifecycle), 6 broker integration,
+real host discovery (7 accounts/3 sessions), E-020 interaction acceptance.
+The concurrent-duplicate broker test was made deterministic after the full
+suite caught a 201/409 race (6/6 now pass).

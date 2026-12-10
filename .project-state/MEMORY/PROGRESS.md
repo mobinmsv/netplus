@@ -473,3 +473,13 @@ Do not treat the installer/authorization matrix as production-ready.
   opt-in test 1 passed with corrected 7-account attribution/logon types.
 - Real two-user/RDS remains BLOCKED_EXTERNAL; Kerberos/NTLM SSO NOT_IMPLEMENTED.
 - Docs: MULTI_USER_SESSION_BROKER.md, MULTI_USER_AUTHENTICATION.md; E-022.
+
+## 2026-12-10 - Multi-user frontend scope (MULTI-USER 04)
+
+- Dedicated multi-user dashboard/application admin panel NOT_IMPLEMENTED.
+- Existing full desktop + published app modes verified (E-020); broker APIs
+  ready (E-022). Two-session browser E2E BLOCKED_EXTERNAL (no RDS/VM).
+- Docs: MULTI_USER_FRONTEND.md, APPLICATION_PUBLISHING.md,
+  MULTI_USER_E2E_TESTS.md; E-024.
+- Broker concurrent-duplicate test de-flaked (accepts 201/409 loser, then a
+  sequential reuse must be 201); 6/6 integration green.
