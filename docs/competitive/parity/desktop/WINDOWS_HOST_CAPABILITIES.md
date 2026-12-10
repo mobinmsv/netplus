@@ -50,7 +50,7 @@ capability of the agent, **not** isolation or per-user entitlement.
 ## Real host result (2026-12-10)
 
 ```json
-{"productType":"client","build":"22000","users":8,"sessions":3,
+{"productType":"client","build":"22000","users":7,"sessions":3,
  "active":1,"disconnected":0,"localUsers":true,"domainUsers":false,
  "independentSessionSupport":"no","capacity":1,
  "warnings":["CLIENT_OS_SINGLE_INTERACTIVE_SESSION"]}
@@ -61,7 +61,9 @@ Details:
 - OS: Windows 11 Pro build 22000.2538 (the legacy registry `ProductName` says
   "Windows 10 Pro"; edition `Professional`, installation type `Client`).
 - RDS: Terminal Services present and enabled; Session Host role
-  `not_installed`; licensing mode `unknown`; CAL count/grace `null`.
+  `not_installed`; licensing mode `unknown`; licensing configured `false`
+  (modern `RCM\Licensing Core\LicensingMode=1`, which is not per-user/device);
+  CAL count/grace `null` and RDS capacity UNKNOWN.
 - Sessions: 3 total; 1 active console; 0 disconnected user sessions; 1
   `rdp-tcp` listener; the services session 0 is counted under "other".
 - Domain: WORKGROUP (`domainJoined=false`), so domain discovery is `false` and
@@ -87,8 +89,9 @@ Details:
 
 - `installedCalCount`, `gracePeriodDays` and licensing-server data are not read;
   RDS capacity remains `UNKNOWN` by design.
-- `TSAppCompat` is the RDS Session Host signal used here; an unusual or
-  partially installed RDS deployment may report `unknown`.
+- `TSAppCompat` is a legacy RDS Session Host signal; an unusual or partially
+  installed RDS deployment may report `unknown`. Server/RDS rows are
+  IMPLEMENTED_UNVERIFIED until run on a real RDS host.
 - On a domain controller or a Server Core host the same rules apply, but this
   lab only measured Windows 11 Pro.
 - Registry `ProductName` is a legacy label; use edition/build.

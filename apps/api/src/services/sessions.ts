@@ -33,10 +33,11 @@ export interface SessionRow {
   ended_at: Date | null;
   end_reason: string | null;
   metadata: Record<string, unknown>;
+  windows_sid: string | null;
 }
 
 const SESSION_COLUMNS = `id, org_id, user_id, application_id, host_id, status, jti, pid, client_ip, user_agent,
-  created_at, connected_at, last_heartbeat_at, ended_at, end_reason, metadata`;
+  created_at, connected_at, last_heartbeat_at, ended_at, end_reason, metadata, windows_sid`;
 
 export function issueSessionToken(config: RuntimeConfig, sessionId: string, userId: string, authSessionId: string, ttlSeconds = 900): {
   token: string;
@@ -77,8 +78,15 @@ async function hostCandidates(db: Db, orgId: string, hub: AgentHub): Promise<Hos
   }));
 }
 
-export async function chooseHostForApplication(db: Db, orgId: string, app: ApplicationRow, hub: AgentHub): Promise<HostCandidate | null> {
+export async function chooseHostForApplication(
+  db: Db,
+  orgId: string,
+  app: { host_id: string | null },
+  hub: AgentHub,
+  forcedHostId?: string,
+): Promise<HostCandidate | null> {
   const candidates = await hostCandidates(db, orgId, hub);
+  if (forcedHostId) return candidates.find((candidate) => candidate.id === forcedHostId && candidate.status === "online") ?? null;
   return selectHost(candidates, app.host_id);
 }
 
@@ -107,6 +115,12 @@ export async function launchApplication(
      * against the host's last reported monitor list before the launch message.
      */
     monitorId?: unknown;
+    /** Broker allocation: the validated Windows SID of the requesting user. */
+    windowsSid?: string;
+    /** Broker flags, e.g. shared-console allocation, merged into session metadata. */
+    sessionMetadata?: Record<string, unknown>;
+    /** Broker allocation: use this already-checked host instead of load balancing. */
+    forcedHostId?: string;
   },
 ): Promise<LaunchResult> {
   const { application, policy } = await requireApplicationLaunchAccess(
@@ -120,7 +134,7 @@ export async function launchApplication(
   if (application.kind === "application" && !application.executable_path) {
     throw conflict("این برنامه مسیر اجرایی ندارد", "APPLICATION_NOT_CONFIGURED");
   }
-  const host = await chooseHostForApplication(db, args.orgId, application, hub);
+  const host = await chooseHostForApplication(db, args.orgId, application, hub, args.forcedHostId);
   if (!host) throw serviceUnavailable("هیچ میزبان آنلاینی برای اجرای این برنامه وجود ندارد", "NO_HOST_AVAILABLE");
 
   // Server-side isolation gate: hiding the launch button is not enforcement.
@@ -175,8 +189,8 @@ export async function launchApplication(
       throw conflict("حداکثر تعداد نشست هم‌زمان این برنامه برای شما باز است", "INSTANCE_LIMIT");
     }
     const inserted = await client.query<SessionRow>(
-      `INSERT INTO sessions (org_id, user_id, application_id, host_id, status, jti, client_ip, user_agent, metadata)
-       VALUES ($1,$2,$3,$4,'launching',$5,$6,$7,$8::jsonb) RETURNING ${SESSION_COLUMNS}`,
+      `INSERT INTO sessions (org_id, user_id, application_id, host_id, status, jti, client_ip, user_agent, metadata, windows_sid)
+       VALUES ($1,$2,$3,$4,'launching',$5,$6,$7,$8::jsonb,$9) RETURNING ${SESSION_COLUMNS}`,
       [
         args.orgId,
         args.userId,
@@ -185,7 +199,12 @@ export async function launchApplication(
         jti,
         args.ip,
         args.userAgent,
-        JSON.stringify({ policy, ...(selectedMonitorId !== undefined ? { monitorId: selectedMonitorId } : {}) }),
+        JSON.stringify({
+          policy,
+          ...(selectedMonitorId !== undefined ? { monitorId: selectedMonitorId } : {}),
+          ...(args.sessionMetadata ?? {}),
+        }),
+        args.windowsSid ?? null,
       ],
     );
     await client.query(

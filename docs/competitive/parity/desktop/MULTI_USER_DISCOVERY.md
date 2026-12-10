@@ -88,13 +88,13 @@ failure, not hidden.
 
 ```
 EVIDENCE_WINDOWS_DISCOVERY {"productType":"client","build":"22000",
- "users":8,"sessions":3,"active":1,"disconnected":0,
+ "users":7,"sessions":3,"active":1,"disconnected":0,
  "localUsers":true,"domainUsers":false,
  "independentSessionSupport":"no","capacity":1,
  "warnings":["CLIENT_OS_SINGLE_INTERACTIVE_SESSION"]}
 
 Live API: refresh 200 productType=client capacity=1 support=no
-GET cached 200; users/discover 200 users=8 sessions=3
+GET cached 200; users/discover 200 users=7 sessions=3
 users: Administrator disabled; Guest guest+disabled; khattesabz enabled
 sessions: console active, rdp-tcp listener, services (excluded from user counts)
 ```
@@ -111,6 +111,28 @@ sessions: console active, rdp-tcp listener, services (excluded from user counts)
 - `tests/windows/windows-discovery.test.ts` — opt-in real host:
   `NETPLUS_WINDOWS_DISCOVERY=1`; discovers 8 accounts/3 sessions, the current
   user by SID, the current session, and the client-OS capacity rule.
+
+## 2026-12-10 audit corrections
+
+An independent Windows-internals review found and these were fixed before the
+broker cycle:
+
+- session→account attribution now uses a name→SID map (the current user owns
+  session 1; the duplicate session-only row is gone → 7 accounts);
+- `Win32_LoggedOnUser` SID is resolved via the account object when the link SID
+  is empty; logon types attach by SID or domain|name (current user:
+  `interactive`);
+- PowerShell stdout is forced to UTF-8 (was IBM437 and corrupted Persian
+  labels);
+- RDS licensing reads `RCM\Licensing Core\LicensingMode` first, and
+  `licensingConfigured` is true only for per-user/per-device (2/4); CAL count is
+  still unverified;
+- CIM failures are terminating and produce warnings; `domainJoined` and
+  `active/disconnectedSessions` are tri-state when unreadable;
+- `sessionIds` is capped at 64; the CIM user query is bounded to 501 rows;
+  capability-only refresh skips the account/logon/link queries.
+
+Server/RDS rows remain IMPLEMENTED_UNVERIFIED; `TSAppCompat` is a legacy signal.
 
 ## Limits
 

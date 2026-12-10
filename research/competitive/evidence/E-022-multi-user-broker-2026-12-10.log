@@ -1,0 +1,79 @@
+NetPlus multi-user session broker - 2026-12-10
+
+Host: Windows 11 Pro 22000, one active console session, no RDS/CALs.
+Evidence: migration 025, unit + integration tests, real PostgreSQL.
+
+Implemented
+-----------
+- Migration 025_multi_user_broker.sql:
+  windows_identities (SID key, NO credentials), sessions.windows_sid,
+  sessions_shared_console_unique partial unique index, session_workers,
+  session_connections.
+- Broker service (apps/api/src/services/multi-user-broker.ts):
+  SID ownership, capability-gated allocation, duplicate reuse, attach/detach/
+  disconnect/reconnect/logoff, worker/session recovery, capacity view.
+- Allocation safety:
+  * client OS (independentSessionSupport=no): exactly one shared-console
+    session per host; second owner -> HOST_SINGLE_SESSION_IN_USE;
+  * server limited or RDS without the agent's multi-session-worker ->
+    MULTI_USER_WORKER_UNAVAILABLE (never faked);
+  * RDS + worker + numeric capacity -> HOST_CAPACITY_EXHAUSTED;
+  * RDS + worker + unknown CAL capacity -> allowed without claiming a number;
+  * unknown capability -> HOST_CAPABILITY_UNKNOWN (fail closed).
+- APIs: /api/v1/portal/windows/{identity,sessions,capacity,sessions/:id/
+  attach,detach,disconnect,reconnect,logoff}; admin windows-identity link.
+- Windows authentication: POST /api/v1/auth/windows (opt-in), LogonUserW
+  network logon, SID from the token, no password/hash storage; MFA users are
+  refused; 10/min; see MULTI_USER_AUTHENTICATION.md.
+
+Tests (targeted)
+----------------
+  pnpm vitest run tests/unit/multi-user-broker.test.ts
+   11 passed
+  pnpm vitest run tests/integration/multi-user-broker.test.ts
+   6 passed:
+   - one shared-console session; second Windows owner 409; duplicate login
+     reused; unlinked user 403; exactly one active session
+   - foreign attach/disconnect/logoff 404; owner attach/detach/disconnect/
+     reconnect/logoff; session ended
+   - disabled Windows identity 403; capacity canCreate/reason
+   - concurrent duplicate allocation -> one active session, one reused
+   - RDS-like capability + worker: capacity exhausted for a second user;
+     stale worker heartbeat -> reconcile -> disconnected; a new client
+     login sees and attaches the recovered session
+   - /auth/windows wrong credential -> 401, no password echo
+  NETPLUS_WINDOWS_DISCOVERY=1 real host
+   1 passed (7 local accounts, session 1 attributed to the current SID,
+   logonTypes=["interactive"], client OS capacity=1/no)
+
+Discovery audit fixes included
+------------------------------
+- name->SID session attribution (7 accounts, no duplicate session-only row),
+  current session userSid + sessionIds, logon types attached by SID or name
+  (current user: interactive);
+- PowerShell UTF-8 output (Persian labels no longer become ????);
+- RDS licensing read from RCM\Licensing Core\LicensingMode; licensing
+  configured only for 2/4; CAL state unverified warning;
+- CIM failures terminate into warnings; domainJoined and active/disconnected
+  sessions tri-state; sessionIds capped at 64; user query bounded to 501 and
+  skipped on capability-only refresh.
+
+What is NOT verified
+--------------------
+- Real two-user Windows sessions: BLOCKED_EXTERNAL (one interactive session,
+  no RDS/CALs, no per-session worker).
+- The RDS/server allocation rows are exercised with injected capability values
+  and a fake agent; no real RDS host was run.
+- Successful Windows logon: the reject path is real (LogonUser on this host);
+  no test Windows password is available for a success run.
+- Kerberos/NTLM HTTP SSO, AD/Entra, smart cards: NOT_IMPLEMENTED / no lab.
+- The portal UI is not wired to the broker endpoints yet.
+- Session ownership SID is admin-asserted at link time; Windows auth verifies
+  it at logon, but the broker does not compare it to a live host account list.
+
+Docs
+----
+- docs/competitive/parity/desktop/MULTI_USER_SESSION_BROKER.md
+- docs/competitive/parity/desktop/MULTI_USER_AUTHENTICATION.md
+- docs/competitive/parity/desktop/MULTI_USER_DISCOVERY.md (audit corrections)
+- docs/competitive/parity/desktop/MULTI_USER_LIMITATIONS.md

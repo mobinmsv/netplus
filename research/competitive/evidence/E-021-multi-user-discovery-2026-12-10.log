@@ -10,7 +10,7 @@ Real Windows test
 
   1 passed (2.1 s)
   EVIDENCE_WINDOWS_DISCOVERY {"productType":"client","build":"22000",
-   "users":8,"sessions":3,"active":1,"disconnected":0,"localUsers":true,
+   "users":7,"sessions":3,"active":1,"disconnected":0,"localUsers":true,
    "domainUsers":false,"independentSessionSupport":"no","capacity":1,
    "warnings":["CLIENT_OS_SINGLE_INTERACTIVE_SESSION"]}
 
@@ -23,7 +23,7 @@ Live API (real API + real agent)
        concurrentSessionCapacity=1
   GET  /api/v1/admin/hosts/<DEMO-HOST>/capability          -> 200 (cached)
   POST /api/v1/admin/hosts/<DEMO-HOST>/users/discover      -> 200
-       users=8 sessions=3 usersTruncated=false sessionsTruncated=false
+       users=7 sessions=3 usersTruncated=false sessionsTruncated=false
 
   Users (examples):
    S-1-5-21-...-500  Administrator       local  disabled  remote=no
@@ -80,3 +80,20 @@ Docs
 - docs/competitive/parity/desktop/MULTI_USER_DISCOVERY.md
 - docs/competitive/parity/desktop/WINDOWS_HOST_CAPABILITIES.md
 - docs/competitive/parity/desktop/MULTI_USER_LIMITATIONS.md
+
+Windows-internals audit corrections (2026-12-10, included in the broker cycle)
+-----------------------------------------------------------------------------
+- Session attribution fixed with a name->SID map: the current user owns
+  session 1 (userSid = the current SID, sessionIds [1]); the duplicate
+  session-only row is gone, so the real count is 7 accounts.
+- Win32_LoggedOnUser link SIDs are resolved via the account object; logon
+  types attach by SID or domain|name (current user: ["interactive"]).
+- PowerShell stdout forced to UTF-8 (was IBM437 and corrupted non-ASCII labels).
+- RDS licensing reads RCM\Licensing Core\LicensingMode first;
+  licensingConfigured is true only for per-user/per-device; CAL state remains
+  unverified.
+- CIM failures terminate into warnings; domainJoined and active/disconnected
+  sessions are tri-state when unreadable; sessionIds capped at 64; the CIM user
+  query is bounded to 501 rows and skipped on capability-only refresh.
+- Server/RDS capability rows remain IMPLEMENTED_UNVERIFIED (TSAppCompat is a
+  legacy signal; no RDS host was run).

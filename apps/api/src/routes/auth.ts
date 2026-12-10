@@ -6,14 +6,16 @@ import {
   DEFAULT_FOOTER_URL,
   LoginSchema,
   MfaEnableSchema,
+  WindowsLogonSchema,
 } from "@netplus/shared";
 import type { Db } from "../db/index.js";
 import type { RuntimeConfig } from "../config.js";
 import { assertCsrf, clientIp, requireAuth, requireRecentAuth, userAgent, SESSION_COOKIE, CSRF_COOKIE } from "../auth/context.js";
-import { login, revokeAllUserSessions, verifyUserPassword, setUserPassword, enrollRecoveryCodes, ensureStrongPassword } from "../auth/service.js";
+import { login, revokeAllUserSessions, verifyUserPassword, setUserPassword, enrollRecoveryCodes, ensureStrongPassword, issueSessionForUser } from "../auth/service.js";
 import { decryptSecret, encryptSecret } from "../lib/crypto.js";
-import { badRequest, parseBody, unauthorized } from "../lib/errors.js";
+import { badRequest, notFound, parseBody, unauthorized } from "../lib/errors.js";
 import { verifyTotp, generateTotpSecret, otpauthUri } from "../lib/totp.js";
+import { validateWindowsLogon } from "../auth/windows-logon.js";
 import { recordAudit } from "../lib/audit.js";
 import { closeSessionSocketsForAuthSession, closeSessionSocketsForUser } from "../ws/session-sockets.js";
 import {
@@ -129,6 +131,76 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; c
       user: result.user,
       csrfToken: result.csrfToken,
       expiresAt: result.expiresAt.toISOString(),
+    });
+  });
+
+  app.post("/api/v1/auth/windows", {
+    config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+  }, async (req, reply) => {
+    if (!config.windowsAuthEnabled) {
+      // Do not advertise the endpoint when the operator has not enabled it.
+      throw notFound("موردی یافت نشد");
+    }
+    const input = parseBody(WindowsLogonSchema, req.body);
+    const result = validateWindowsLogon(input);
+    if (!result.ok || !result.sid) {
+      // No org is known before the SID is established; do not write an
+      // org-less audit row. Log a bounded reason without the password.
+      console.warn(`[auth] windows logon rejected (${result.error ?? "INVALID_CREDENTIALS"})`);
+      throw unauthorized("ورود ویندوز ناموفق بود", "WINDOWS_LOGIN_FAILED");
+    }
+    const identities = await db.query<{
+      id: string;
+      user_id: string;
+      disabled: boolean;
+      status: string;
+      totp_enabled: boolean;
+    }>(
+      `SELECT wi.id, wi.user_id, wi.disabled, u.status, u.totp_enabled
+         FROM windows_identities wi
+         JOIN users u ON u.id = wi.user_id
+        WHERE wi.sid = $1`,
+      [result.sid],
+    );
+    if (identities.rows.length !== 1) {
+      console.warn("[auth] windows identity is not linked to exactly one NetPlus user");
+      throw unauthorized("ورود ویندوز ناموفق بود", "WINDOWS_LOGIN_FAILED");
+    }
+    const identity = identities.rows[0]!;
+    if (identity.disabled || identity.status !== "active") {
+      throw unauthorized("این حساب غیرفعال است", "ACCOUNT_DISABLED");
+    }
+    if (identity.totp_enabled) {
+      // The Windows credential is one factor; a TOTP user must complete the
+      // normal password + TOTP login path. Never issue a session that bypasses
+      // the configured second factor.
+      throw unauthorized("برای این حساب ورود دومرحله‌ای لازم است", "MFA_REQUIRED");
+    }
+    const issued = await issueSessionForUser(
+      db,
+      config,
+      identity.user_id,
+      { ip: clientIp(req), userAgent: userAgent(req) },
+      "windows",
+      { assurance: "single_factor" },
+    );
+    await db.query("UPDATE windows_identities SET last_seen_at = now() WHERE id = $1", [identity.id]);
+    await recordAudit(db, {
+      orgId: issued.user.orgId,
+      category: "security",
+      actorType: "user",
+      actorId: issued.user.id,
+      actorLabel: issued.user.email,
+      action: "auth.windows_login",
+      ip: clientIp(req),
+      userAgent: userAgent(req),
+      detail: { sid: result.sid, provider: "logonuser", method: "windows" },
+    });
+    setSessionCookies(reply, config, issued.sessionToken, issued.csrfToken, issued.expiresAt);
+    return reply.send({
+      user: issued.user,
+      csrfToken: issued.csrfToken,
+      expiresAt: issued.expiresAt.toISOString(),
     });
   });
 

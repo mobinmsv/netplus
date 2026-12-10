@@ -447,7 +447,7 @@ Do not treat the installer/authorization matrix as production-ready.
 
 - Read-only collector: CIM Win32_UserAccount/LogonSession/LoggedOnUser +
   Win32_ComputerSystem, WTS session table, registry OS/RDS/BIOS facts.
-- Real host: 8 local accounts (SID/disabled/guest), 3 sessions (1 active,
+- Real host: 7 local accounts (SID/disabled/guest), 3 sessions (1 active,
   listener, services), WORKGROUP, client OS -> no/1, no domain users.
 - API: GET capability (cached), POST capability/refresh, POST users/discover;
   new hosts.discover permission; org scoped; CSRF; 6/min; audit counts only;
@@ -457,3 +457,19 @@ Do not treat the installer/authorization matrix as production-ready.
   LSA->WTS mapping unproven); documented. Domain/RDS/multi-user BLOCKED.
 - Docs: MULTI_USER_DISCOVERY.md, WINDOWS_HOST_CAPABILITIES.md,
   MULTI_USER_LIMITATIONS.md; E-021.
+
+## 2026-12-10 - Multi-user session broker (MULTI-USER 02)
+
+- Migration 025: windows_identities (SID key, no credentials), sessions.windows_sid,
+  shared-console partial unique index, session_workers, session_connections.
+- Broker: SID ownership + capability-gated allocation; one shared-console
+  session per client host; second owner HOST_SINGLE_SESSION_IN_USE; RDS without
+  a per-session worker MULTI_USER_WORKER_UNAVAILABLE; capacity 1/exhausted and
+  unknown-CAL rules; duplicate login reuse; create/attach/detach/disconnect/
+  reconnect/logoff/recover.
+- APIs under /portal/windows + admin windows-identity link; Windows LogonUser
+  auth endpoint (opt-in, no credential storage; invalid path tested).
+- Tests: 11 unit + 6 integration (real Postgres + fake agent); Windows discovery
+  opt-in test 1 passed with corrected 7-account attribution/logon types.
+- Real two-user/RDS remains BLOCKED_EXTERNAL; Kerberos/NTLM SSO NOT_IMPLEMENTED.
+- Docs: MULTI_USER_SESSION_BROKER.md, MULTI_USER_AUTHENTICATION.md; E-022.

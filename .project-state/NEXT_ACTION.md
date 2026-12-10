@@ -592,3 +592,11 @@ Tests: **174 passed + 1 skipped, 29 files**; Playwright portal/accessibility/Ele
   required (documented koffi failure).
 - Multi-user capability remains BLOCKED_EXTERNAL: Windows Server RDS + CALs
   (or VM-per-user), two active sessions, cross-session denial, licensed load.
+
+## MULTI-USER 02 follow-up
+
+- Wire the portal UI to /portal/windows (identity link, capacity, create/attach).
+- Add a per-session Windows worker (RDS/VM) before enabling a second RDS session.
+- Test a successful Windows logon on a real domain/local test account; add
+  Kerberos/SPNEGO only with a real domain front end.
+- Run licensed RDS + CAL acceptance and cross-session denial on a Server/VM lab.

@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { cpus, freemem, totalmem } from "node:os";
 import { join } from "node:path";
 import {
   HostDiscoveryReportSchema,
@@ -34,19 +35,25 @@ import { currentWindowsSessionId, enumerateWtsSessions } from "./wts-session.js"
  */
 
 const POWER_SHELL_QUERY = `
-$ErrorActionPreference = "SilentlyContinue"
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+$OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+$ErrorActionPreference = "Stop"
+$includeUsers = __INCLUDE_USERS__
 $out = [ordered]@{ users = @(); logons = @(); links = @(); computer = $null; errors = @() }
-try {
-  $out.users = @(Get-CimInstance Win32_UserAccount | Select-Object Name,SID,Disabled,FullName,Domain,LocalAccount,AccountType)
-} catch { $out.errors += "USERS_QUERY_FAILED" }
-try {
-  $out.logons = @(Get-CimInstance Win32_LogonSession | Select-Object LogonId,LogonType)
-} catch { $out.errors += "LOGONS_QUERY_FAILED" }
-try {
-  $out.links = @(Get-CimInstance Win32_LoggedOnUser | ForEach-Object {
-    [pscustomobject]@{ domain = $_.Antecedent.Domain; name = $_.Antecedent.Name; sid = $_.Antecedent.SID; logonId = [string]$_.Dependent.LogonId }
-  })
-} catch { $out.errors += "LINKS_QUERY_FAILED" }
+if ($includeUsers) {
+  try {
+    $out.users = @(Get-CimInstance Win32_UserAccount | Select-Object -First 501 | Select-Object Name,SID,Disabled,FullName,Domain,LocalAccount,AccountType)
+  } catch { $out.errors += "USERS_QUERY_FAILED" }
+  try {
+    $out.logons = @(Get-CimInstance Win32_LogonSession | Select-Object @{n='LogonId';e={[string]$_.LogonId}},LogonType)
+  } catch { $out.errors += "LOGONS_QUERY_FAILED" }
+  try {
+    $out.links = @(Get-CimInstance Win32_LoggedOnUser | ForEach-Object {
+      $acct = Get-CimInstance -InputObject $_.Antecedent -ErrorAction SilentlyContinue
+      [pscustomobject]@{ domain = $_.Antecedent.Domain; name = $_.Antecedent.Name; sid = if ($acct) { $acct.SID } else { $null }; logonId = [string]$_.Dependent.LogonId }
+    })
+  } catch { $out.errors += "LINKS_QUERY_FAILED" }
+}
 try {
   $c = Get-CimInstance Win32_ComputerSystem
   $out.computer = [pscustomobject]@{
@@ -119,6 +126,8 @@ export interface RawWindowsAccount {
   sid: string | null;
   source: "local" | "domain";
   flags: number | null;
+  /** Explicit tri-state; null means Disabled was unreadable. */
+  enabled?: boolean | null;
   logonTypes?: string[];
 }
 
@@ -169,7 +178,7 @@ export function buildDiscoveryReport(input: {
       }
       continue;
     }
-    const enabled = raw.flags === null ? null : (raw.flags & UF_ACCOUNTDISABLE) === 0;
+    const enabled = raw.enabled !== undefined ? raw.enabled : raw.flags === null ? null : (raw.flags & UF_ACCOUNTDISABLE) === 0;
     const eligibility = evaluateRemoteSessionEligibility({
       enabled,
       guest,
@@ -195,6 +204,11 @@ export function buildDiscoveryReport(input: {
     });
   }
 
+  const nameIndex = new Map<string, string>();
+  for (const [key, account] of accounts) {
+    nameIndex.set(`name:${(account.domain ?? "").toUpperCase()}|${account.username.toUpperCase()}`, key);
+  }
+
   const sessions: WindowsSessionInfo[] = [];
   for (const raw of [...input.sessions].sort((a, b) => a.id - b.id).slice(0, WINDOWS_DISCOVERY_MAX_SESSIONS)) {
     const state = mapWtsState(raw.state);
@@ -212,31 +226,42 @@ export function buildDiscoveryReport(input: {
       remote: raw.remote,
     });
     if (!raw.username) continue;
-    const key = keyFor(raw.userSid, raw.domain, raw.username);
+    const nameKey = `name:${(raw.domain ?? "").toUpperCase()}|${raw.username.toUpperCase()}`;
+    const key = raw.userSid ? keyFor(raw.userSid, raw.domain, raw.username) : nameIndex.get(nameKey) ?? nameKey;
     let account = accounts.get(key);
     if (!account) {
       // A live logon that account enumeration did not return (deleted account,
       // filtered domain query). Keep the SID identity and unknown enabled state.
+      const guest = Boolean(raw.userSid?.endsWith("-501")) || raw.username.toLowerCase() === "guest";
+      const service = Boolean(raw.userSid && /^S-1-5-(18|19|20)$/i.test(raw.userSid));
+      const accountType = classifyAccountType({ source: "session", sid: raw.userSid, flags: null });
+      const eligibility = evaluateRemoteSessionEligibility({
+        enabled: null,
+        guest,
+        service,
+        accountType,
+        independentSessionSupport: input.capability.independentSessionSupport,
+      });
       account = {
         sid: raw.userSid,
         username: raw.username,
         displayName: null,
         domain: raw.domain,
-        accountType: "unknown",
+        accountType,
         enabled: null,
-        guest: false,
-        service: false,
+        guest,
+        service,
         sessionIds: [],
         sessionStates: [],
         logonTypes: [],
-        remoteSessionEligible: "unknown",
-        remoteSessionReason: "ACCOUNT_STATE_UNKNOWN",
+        remoteSessionEligible: eligibility.eligible,
+        remoteSessionReason: eligibility.reason,
         sources: ["session"],
       };
       accounts.set(key, account);
     }
-    if (!account.sessionIds.includes(raw.id)) account.sessionIds.push(raw.id);
-    if (!account.sessionStates.includes(state)) account.sessionStates.push(state);
+    if (!account.sessionIds.includes(raw.id) && account.sessionIds.length < 64) account.sessionIds.push(raw.id);
+    if (!account.sessionStates.includes(state) && account.sessionStates.length < 64) account.sessionStates.push(state);
   }
 
   return HostDiscoveryReportSchema.parse({
@@ -350,10 +375,10 @@ function powershellPath(): string {
   return existsSync(candidate) ? candidate : "powershell.exe";
 }
 
-function collectCimFacts(): CimFacts {
+function collectCimFacts(includeUsers: boolean): CimFacts {
   const output = execFileSync(
     powershellPath(),
-    ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", POWER_SHELL_QUERY],
+    ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", POWER_SHELL_QUERY.replace("__INCLUDE_USERS__", includeUsers ? "$true" : "$false")],
     { encoding: "utf8", timeout: 20_000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 },
   ).trim();
   const parsed = JSON.parse(output.replace(/^\uFEFF/, "")) as Partial<CimFacts>;
@@ -408,6 +433,7 @@ export interface HostFacts {
   };
   localUsers: boolean;
   domainUsers: boolean;
+  sessionsCollected: boolean;
   domainJoined: boolean | null;
   domainName: string | null;
   vmManufacturer: string | null;
@@ -485,12 +511,12 @@ export function computeHostCapability(facts: HostFacts): HostCapability {
     accountDiscovery: facts.localUsers || facts.domainUsers,
     localUsers: facts.localUsers,
     domainUsers: facts.domainUsers,
-    activeSessions: facts.sessionCounts.active > 0,
-    disconnectedSessions: facts.sessionCounts.disconnected > 0,
+    activeSessions: facts.sessionsCollected ? facts.sessionCounts.active > 0 : null,
+    disconnectedSessions: facts.sessionsCollected ? facts.sessionCounts.disconnected > 0 : null,
     independentSessionSupport,
     concurrentSessionCapacity,
-    applicationPublishingSupport: true,
-    fullDesktopSupport: true,
+    applicationPublishingSupport: facts.sessionCounts.currentSessionId !== 0,
+    fullDesktopSupport: facts.sessionCounts.currentSessionId !== 0,
     domainJoined: facts.domainJoined,
     domainName: facts.domainName,
     virtualization: { hostIsVm, hypervisorPresent: facts.hypervisorPresent, hyperVFeature },
@@ -505,6 +531,7 @@ export function computeHostCapability(facts: HostFacts): HostCapability {
 const CURRENT_VERSION_KEY = "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
 const TERMINAL_SERVER_KEY = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server";
 const RCM_KEY = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\RCM";
+const RCM_LICENSING_KEY = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\RCM\\Licensing Core";
 const PRODUCT_OPTIONS_KEY = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\ProductOptions";
 const BIOS_KEY = "HKLM\\HARDWARE\\DESCRIPTION\\System\\BIOS";
 const HYPERV_SERVICE_KEY = "HKLM\\SYSTEM\\CurrentControlSet\\Services\\vmcompute";
@@ -522,7 +549,7 @@ export function collectWindowsDiscovery(options: { includeUsers: boolean }): Hos
   const warnings: string[] = [];
   let cim: CimFacts;
   try {
-    cim = collectCimFacts();
+    cim = collectCimFacts(options.includeUsers);
   } catch {
     throw new Error("WINDOWS_DISCOVERY_CIM_FAILED");
   }
@@ -538,23 +565,32 @@ export function collectWindowsDiscovery(options: { includeUsers: boolean }): Hos
     }
   }
   const logonTypesBySid = new Map<string, Set<string>>();
+  const logonTypesByName = new Map<string, Set<string>>();
   for (const link of cim.links) {
     const sid = String(link.sid ?? "").toUpperCase();
     const logonId = String(link.logonId ?? "");
-    if (!sid || !logonId) continue;
-    const type = logonTypeByLogonId.get(logonId);
+    const type = logonId ? logonTypeByLogonId.get(logonId) : undefined;
     if (type === undefined) continue;
     const name = LOGON_TYPE_NAMES[type];
     if (!name) continue;
-    const set = logonTypesBySid.get(sid) ?? new Set<string>();
-    set.add(name);
-    logonTypesBySid.set(sid, set);
+    if (sid) {
+      const set = logonTypesBySid.get(sid) ?? new Set<string>();
+      set.add(name);
+      logonTypesBySid.set(sid, set);
+    }
+    // Antecedent.SID is empty on some hosts; join by domain|name as well.
+    if (link.name) {
+      const nameKey = `name:${String(link.domain ?? "").toUpperCase()}|${String(link.name).toUpperCase()}`;
+      const set = logonTypesByName.get(nameKey) ?? new Set<string>();
+      set.add(name);
+      logonTypesByName.set(nameKey, set);
+    }
   }
-
   const accounts: RawWindowsAccount[] = [];
   let localCount = 0;
   let domainCount = 0;
   const samByKey = new Map<string, { sid: string | null; name: string; domain: string | null }>();
+  const samByName = new Map<string, string | null>();
   for (const user of cim.users) {
     const name = String(user.Name ?? "");
     if (!name) continue;
@@ -563,8 +599,9 @@ export function collectWindowsDiscovery(options: { includeUsers: boolean }): Hos
     const local = user.LocalAccount === true;
     if (local) localCount++;
     else domainCount++;
-    const key = sid ? `sid:${sid.toUpperCase()}` : `name:${(domainName ?? "").toUpperCase()}\\${name.toUpperCase()}`;
+    const key = sid ? `sid:${sid.toUpperCase()}` : `name:${(domainName ?? "").toUpperCase()}|${name.toUpperCase()}`;
     samByKey.set(key, { sid, name, domain: domainName });
+    samByName.set(`name:${(domainName ?? "").toUpperCase()}|${name.toUpperCase()}`, sid);
     accounts.push({
       name,
       fullName: String(user.FullName ?? "") || null,
@@ -572,13 +609,18 @@ export function collectWindowsDiscovery(options: { includeUsers: boolean }): Hos
       sid,
       source: local ? "local" : "domain",
       flags: flagsFromAccountType(Number(user.AccountType ?? 512), user.Disabled === true),
-      logonTypes: sid ? [...(logonTypesBySid.get(sid.toUpperCase()) ?? [])] : [],
+      enabled: typeof user.Disabled === "boolean" ? !user.Disabled : null,
+      logonTypes: [
+        ...(sid ? [...(logonTypesBySid.get(sid.toUpperCase()) ?? [])] : []),
+        ...(logonTypesByName.get(`name:${(domainName ?? "").toUpperCase()}|${name.toUpperCase()}`) ?? []),
+      ],
     });
   }
-  const domainJoined = cim.computer?.partOfDomain === true;
+  const domainJoined = cim.computer ? cim.computer.partOfDomain === true : null;
   const domainName = String(cim.computer?.domain ?? "") || null;
 
   const rawSessions: RawWindowsSession[] = [];
+  let sessionsCollected = false;
   let sessionCounts: HostFacts["sessionCounts"] = {
     total: 0,
     active: 0,
@@ -608,8 +650,8 @@ export function collectWindowsDiscovery(options: { includeUsers: boolean }): Hos
       else other++;
       let userSid: string | null = null;
       if (session.username) {
-        const key = `name:${(session.domain ?? "").toUpperCase()}\\${session.username.toUpperCase()}`;
-        userSid = samByKey.get(key)?.sid ?? null;
+        const key = `name:${(session.domain ?? "").toUpperCase()}|${session.username.toUpperCase()}`;
+        userSid = samByName.get(key) ?? null;
         if (!userSid) {
           // Fall back to a SID seen in a logon link for the same domain\name.
           const link = cim.links.find(
@@ -632,6 +674,7 @@ export function collectWindowsDiscovery(options: { includeUsers: boolean }): Hos
         current: session.windowsSessionId === currentId,
       });
     }
+    sessionsCollected = true;
     sessionCounts = {
       total: sessions.length,
       active,
@@ -646,10 +689,12 @@ export function collectWindowsDiscovery(options: { includeUsers: boolean }): Hos
   }
 
   const tsAppCompat = regDword(TERMINAL_SERVER_KEY, "TSAppCompat");
-  const licensingModeValue = regDword(RCM_KEY, "Licensing Mode");
+  const licensingModeValue =
+    regDword(RCM_LICENSING_KEY, "LicensingMode") ?? regDword(RCM_KEY, "Licensing Mode");
   const licensingMode = licensingModeValue === 2 ? "per-device" : licensingModeValue === 4 ? "per-user" : "unknown";
   const deny = regDword(TERMINAL_SERVER_KEY, "fDenyTSConnections");
 
+  if (tsAppCompat === 1) warnings.push("RDS_CAL_STATE_UNVERIFIED");
   const facts: HostFacts = {
     productName: regString(CURRENT_VERSION_KEY, "ProductName"),
     edition: regString(CURRENT_VERSION_KEY, "EditionID"),
@@ -661,11 +706,13 @@ export function collectWindowsDiscovery(options: { includeUsers: boolean }): Hos
     terminalServicesPresent: deny !== null,
     sessionHostRole: tsAppCompat === null ? "unknown" : tsAppCompat === 1 ? "installed" : "not_installed",
     licensingMode,
-    licensingConfigured: licensingModeValue === null ? null : true,
+    licensingConfigured:
+      licensingModeValue === null ? null : licensingModeValue === 2 || licensingModeValue === 4,
     terminalServicesEnabled: deny === null ? null : deny === 0,
     sessionCounts,
+    sessionsCollected,
     localUsers: usersQueryOk && localCount > 0,
-    domainUsers: domainJoined && usersQueryOk && domainCount > 0,
+    domainUsers: domainJoined === true && usersQueryOk && domainCount > 0,
     domainJoined,
     domainName,
     vmManufacturer: regString(BIOS_KEY, "SystemManufacturer") ?? (String(cim.computer?.manufacturer ?? "") || null),
@@ -675,10 +722,21 @@ export function collectWindowsDiscovery(options: { includeUsers: boolean }): Hos
     warnings,
   };
 
-  return buildDiscoveryReport({
+  const report = buildDiscoveryReport({
     capability: computeHostCapability(facts),
     accounts,
     sessions: rawSessions,
     includeUsers: options.includeUsers,
   });
+  return {
+    ...report,
+    resources: options.includeUsers
+      ? {
+          collectedAt: new Date().toISOString(),
+          cpuCount: cpus().length,
+          freeMemMb: Math.round(freemem() / (1024 * 1024)),
+          totalMemMb: Math.round(totalmem() / (1024 * 1024)),
+        }
+      : report.resources ?? null,
+  };
 }

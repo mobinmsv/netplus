@@ -38,6 +38,14 @@ describe.skipIf(!RUN)("Windows user/session discovery (real host)", () => {
     const currentSession = report.sessions.find((session) => session.id === currentWindowsSessionId());
     expect(currentSession, "the worker/session table must include the current session").toBeTruthy();
     expect(currentSession!.current).toBe(true);
+    expect(currentSession!.userSid).toBe(currentSid);
+    expect(me!.sessionIds).toContain(currentWindowsSessionId());
+    expect(report.users.filter((user) => user.username.toUpperCase() === me!.username.toUpperCase())).toHaveLength(1);
+    // Logon types are account-level; at least the current interactive logon
+    // should be attached when CIM exposes the links on this host.
+    if (report.users.some((user) => user.logonTypes.length > 0)) {
+      expect(me!.logonTypes).toContain("interactive");
+    }
     expect(report.capability.sessions.active).toBeGreaterThanOrEqual(1);
 
     for (const user of report.users) {

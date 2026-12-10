@@ -76,6 +76,16 @@ export const WindowsSessionInfoSchema = z
   .strict();
 export type WindowsSessionInfo = z.infer<typeof WindowsSessionInfoSchema>;
 
+export const HostResourceInfoSchema = z
+  .object({
+    collectedAt: z.string().datetime(),
+    cpuCount: z.number().int().min(0).max(4096),
+    freeMemMb: z.number().int().min(0),
+    totalMemMb: z.number().int().min(0),
+  })
+  .strict();
+export type HostResourceInfo = z.infer<typeof HostResourceInfoSchema>;
+
 export const HOST_OS_PRODUCT_TYPES = ["client", "server", "domain_controller", "unknown"] as const;
 export const RDS_SESSION_HOST_ROLES = ["installed", "not_installed", "unknown"] as const;
 export const RDS_LICENSING_MODES = ["per-user", "per-device", "unknown"] as const;
@@ -121,8 +131,8 @@ export const HostCapabilitySchema = z
     accountDiscovery: z.boolean(),
     localUsers: z.boolean(),
     domainUsers: z.boolean(),
-    activeSessions: z.boolean(),
-    disconnectedSessions: z.boolean(),
+    activeSessions: z.boolean().nullable(),
+    disconnectedSessions: z.boolean().nullable(),
     independentSessionSupport: z.enum(SUPPORT_LEVELS),
     /** "unknown" means the licensing/CAL configuration could not be read; never guessed. */
     concurrentSessionCapacity: z.union([z.number().int().min(0).max(1_000_000), z.literal("unknown")]),
@@ -153,6 +163,7 @@ export const HostDiscoveryReportSchema = z
     sessions: z.array(WindowsSessionInfoSchema).max(WINDOWS_DISCOVERY_MAX_SESSIONS),
     usersTruncated: z.boolean(),
     sessionsTruncated: z.boolean(),
+    resources: HostResourceInfoSchema.nullable().optional(),
   })
   .strict();
 export type HostDiscoveryReport = z.infer<typeof HostDiscoveryReportSchema>;

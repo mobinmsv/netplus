@@ -25,6 +25,7 @@ import type { DirectoryAdapterFactory } from "./auth/directory/types.js";
 import { registerOidcRoutes } from "./routes/auth-oidc.js";
 import { registerWebAuthnRoutes } from "./routes/auth-webauthn.js";
 import { registerPortalRoutes } from "./routes/portal.js";
+import { registerPortalWindowsRoutes } from "./routes/portal-windows.js";
 import { registerAdminIdentityRoutes } from "./routes/admin-identity.js";
 import { registerApplicationRoutes } from "./routes/admin-applications.js";
 import { registerHostRoutes } from "./routes/hosts.js";
@@ -253,6 +254,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
   await registerOidcRoutes(app, deps);
   await registerWebAuthnRoutes(app, deps);
   await registerPortalRoutes(app, deps);
+  await registerPortalWindowsRoutes(app, deps);
   await registerAdminIdentityRoutes(app, deps);
   await registerApplicationRoutes(app, deps);
   await registerHostRoutes(app, deps);

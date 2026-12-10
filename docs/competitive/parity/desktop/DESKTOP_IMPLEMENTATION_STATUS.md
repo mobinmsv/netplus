@@ -32,11 +32,16 @@ NOT_APPLICABLE, REJECTED.
 | Published-app window state sync + reconnect | TESTED_LOCALLY | real Win32 maximize/restore/minimize mirrored; reload re-requests the real state (E-020) |
 | Real desktop interaction suite | TESTED_LOCALLY (partial) | render/Explorer/multiple windows/Alt+Tab PASS; Start BLOCKED_HOST; drag/desktop states contended; clipboard/desktop reconnect not reached (E-020) |
 | Real-host clipboard E2E | NOT_VERIFIED | client path exists and is policy-bound; the final run timed out before the step |
-| Windows user discovery | TESTED_LOCALLY | CIM Win32_UserAccount/LogonSession/LoggedOnUser + WTS + registry; 8 local accounts, 3 sessions, SIDs/disabled/guest; E-021 |
+| Windows user discovery | TESTED_LOCALLY | CIM Win32_UserAccount/LogonSession/LoggedOnUser + WTS + registry; 7 local accounts, 3 sessions, SIDs/disabled/guest; E-021 |
 | Host capability detection | TESTED_LOCALLY (client) | client OS => independentSessionSupport=no, capacity=1; RDS CAL capacity UNKNOWN by design; E-021 |
 | Domain/AD discovery | IMPLEMENTED_UNVERIFIED | WORKGROUP host; domain CIM path not run against AD/Entra |
 | Multi-user/RDS acceptance | BLOCKED_EXTERNAL | no Windows Server RDS host/CALs/second active session |
-| Discovery API security | TESTED_LOCALLY | hosts.discover, org scope, CSRF, 6/min, audit counts only, schema-validated agent result |
+| Discovery API security | TESTED_LOCALLY (partial) | permission/offline/malformed/audit covered by integration tests; CSRF, cross-org and 429 verified by code review |
+| Multi-user session broker | TESTED_LOCALLY | SID ownership + capability-gated allocation; real DB + fake agent; 11 unit + 6 integration; E-022 |
+| Session ownership / concurrency | TESTED_LOCALLY | owner + SID checks; advisory lock, shared-console unique index, duplicate reuse; worker recovery |
+| Windows credential validation | IMPLEMENTED_UNVERIFIED (success) / reject TESTED | LogonUserW via /auth/windows; no credential storage; invalid credential 401 tested on Windows |
+| Kerberos/NTLM HTTP SSO | NOT_IMPLEMENTED | requires SPNEGO front end + domain; do not claim |
+| Real two-user Windows sessions | BLOCKED_EXTERNAL | one active session on this client OS; no RDS/CALs; worker not attached |
 | Browser input routing through the supervisor | NOT_STARTED | worker input ops exist; API/portal authorization/routing not attached |
 | Cross-session input/capture proof | BLOCKED_EXTERNAL | one interactive session on Windows 11 Pro; needs RDS/VM |
 | Worker security context | TESTED_LOCALLY | medium 8192, non-elevated, non-AppContainer, Administrators deny-only, no SeDebug (present/enabled false); winlogon terminate / SAM / HKLM\SECURITY denied (corrected probe, whoami cross-check) |

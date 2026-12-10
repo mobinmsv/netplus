@@ -1,0 +1,35 @@
+NetPlus concurrent sessions engine - 2026-12-10
+
+Host: Windows 11 Pro 22000, one active console session, no RDS/CALs, no VM.
+Implemented: session lifecycle state machine and provisioning decisions
+(apps/api/src/services/session-lifecycle.ts), worker/session mapping rules,
+resource snapshot (discovery) and CPU/free-RAM gate (2 CPUs / 1024 MB),
+migration 026 (sessions.lifecycle_state; session_workers worker_pid/sid/
+windows_session_id and host+worker key uniqueness).
+
+Tests:
+  pnpm vitest run tests/unit/session-lifecycle.test.ts tests/unit/multi-user-broker.test.ts
+    2 files, 20 tests passed (11 broker allocation + 9 lifecycle/provisioning/resource)
+  Real Windows discovery (E-021 corrected): 7 local accounts, 3 WTS sessions,
+    console active current, 1 interactive session, client capacity 1/no.
+  Broker integration (E-022): 6 passed (ownership, duplicate/concurrent,
+    capacity, recovery, reconnect, Windows logon rejection).
+
+Verified: state transitions (valid/invalid), provisioning decisions for
+existing/reconnect/new/vm, unsupported-host reasons, resource floor,
+one-worker-per-session mapping, ownership and reconnect at the broker/DB level.
+
+BLOCKED_EXTERNAL:
+- two concurrent independent Windows sessions on this host (client OS, one
+  active session; RDS Session Host + CALs or VM-per-user required);
+- cross-worker crash isolation and independent capture/input/clipboard;
+- real RDS CAL capacity (UNKNOWN by design);
+- VM-per-user lifecycle (not implemented).
+
+PARTIAL / NOT_IMPLEMENTED:
+- full gateway-driven lifecycle_state wiring for every agent status;
+- provisioning-decision API/UI exposure;
+- per-session OS worker attachment for a second session;
+- per-user CPU/RAM/GPU/network quotas.
+
+Docs: CONCURRENT_SESSIONS.md, SESSION_PROVISIONING.md, CONCURRENT_SESSION_ACCEPTANCE.md.

@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { WebSocket } from "ws";
 import {
   CLIPBOARD_FILES_MAX,
+  HostCapabilitySchema,
   HostInventorySchema,
   decodeAgentAudio,
   decodeAgentFrame,
@@ -339,7 +340,12 @@ export async function registerGateway(
                     // Store a bounded normalized copy for launch validation.
                     monitors: parseMonitorList(message.monitors),
                     reportedIsolation: message.isolation ?? null,
-                    ...(message.hostCapability ? { hostCapability: message.hostCapability } : {}),
+                    ...(message.hostCapability
+                      ? (() => {
+                          const parsed = HostCapabilitySchema.safeParse(message.hostCapability);
+                          return parsed.success ? { hostCapability: parsed.data } : {};
+                        })()
+                      : {}),
                   }),
                 ]);
                 break;

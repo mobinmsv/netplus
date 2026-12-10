@@ -1,7 +1,7 @@
 import { createPublicKey, createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { HostDiscoveryReportSchema, HostEnrollSchema, HostUpdateSchema, PaginationSchema } from "@netplus/shared";
+import { HostCapabilitySchema, HostDiscoveryReportSchema, HostEnrollSchema, HostUpdateSchema, PaginationSchema, type HostResourceInfo } from "@netplus/shared";
 import type { Db } from "../db/index.js";
 import type { RuntimeConfig } from "../config.js";
 import type { AgentHub } from "../services/agent-hub.js";
@@ -20,7 +20,12 @@ export async function registerHostRoutes(
   const { db, config, hub } = deps;
 
   /** Persists only the capability summary (never the account list). */
-  const storeHostCapability = async (hostId: string, orgId: string, capability: unknown): Promise<void> => {
+  const storeHostCapability = async (
+    hostId: string,
+    orgId: string,
+    capability: unknown,
+    resources?: HostResourceInfo | null,
+  ): Promise<void> => {
     const row = await db.query<{ capabilities: unknown }>(
       "SELECT capabilities FROM hosts WHERE id=$1 AND org_id=$2",
       [hostId, orgId],
@@ -29,7 +34,13 @@ export async function registerHostRoutes(
     const current = (row.rows[0].capabilities ?? {}) as Record<string, unknown>;
     await db.query("UPDATE hosts SET capabilities=$2 WHERE id=$1", [
       hostId,
-      JSON.stringify({ ...current, hostCapability: capability }),
+      JSON.stringify({
+        ...current,
+        hostCapability: capability,
+        ...(resources
+          ? { hostResources: resources, hostResourcesAt: resources.collectedAt }
+          : {}),
+      }),
     ]);
   };
 
@@ -283,7 +294,7 @@ export async function registerHostRoutes(
     } catch {
       throw conflict("گزارش کشف میزبان نامعتبر است", "DISCOVERY_INVALID");
     }
-    await storeHostCapability(params.id, auth.user.orgId, report.capability);
+    await storeHostCapability(params.id, auth.user.orgId, report.capability, report.resources ?? null);
     await recordAudit(db, {
       orgId: auth.user.orgId,
       category: "admin",
@@ -326,7 +337,7 @@ export async function registerHostRoutes(
     } catch {
       throw conflict("گزارش کشف میزبان نامعتبر است", "DISCOVERY_INVALID");
     }
-    await storeHostCapability(params.id, auth.user.orgId, report.capability);
+    await storeHostCapability(params.id, auth.user.orgId, report.capability, report.resources ?? null);
     await recordAudit(db, {
       orgId: auth.user.orgId,
       category: "admin",

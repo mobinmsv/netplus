@@ -58,6 +58,12 @@ export class AgentHub {
     if (!existing) return;
     if (socket && existing.socket !== socket) return;
     this.agents.delete(hostId);
+    for (const [requestId, waiter] of this.discoveryWaiters) {
+      if (waiter.hostId !== hostId) continue;
+      clearTimeout(waiter.timer);
+      this.discoveryWaiters.delete(requestId);
+      waiter.reject(new Error("Host is offline"));
+    }
     // Only notify sessions that actually run on the disconnected host. A
     // global notification falsely marks unrelated sessions as disconnected.
     for (const [sessionId, clients] of this.sessionClients) {
@@ -298,5 +304,10 @@ export class AgentHub {
       waiter.reject(new Error("Server shutting down"));
     }
     this.inventoryWaiters.clear();
+    for (const waiter of this.discoveryWaiters.values()) {
+      clearTimeout(waiter.timer);
+      waiter.reject(new Error("Server shutting down"));
+    }
+    this.discoveryWaiters.clear();
   }
 }

@@ -38,7 +38,7 @@ multi-user execution.
 ## Measured host facts (this lab)
 
 - Windows 11 Pro build 22000.2538, WORKGROUP, one active console session.
-- 8 local accounts discovered by SID; Administrator/DefaultAccount disabled,
+- 7 local accounts discovered by SID; the current user owns session 1; Administrator/DefaultAccount disabled,
   Guest disabled+guest; the current user enabled.
 - 3 WTS sessions: console active, `rdp-tcp` listener, services session 0
   (excluded from user-session counts). No disconnected user session.

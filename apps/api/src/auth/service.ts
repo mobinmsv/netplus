@@ -233,7 +233,7 @@ export async function issueSessionForUser(
   config: AppConfig,
   userId: string,
   meta: { ip: string; userAgent: string },
-  method: "password" | "passkey" | "oidc" | "directory" | "trusted_device",
+  method: "password" | "passkey" | "oidc" | "directory" | "trusted_device" | "windows",
   options: { assurance?: SessionAssurance; deviceId?: string | null } = {},
 ): Promise<LoginResult> {
   const user = (

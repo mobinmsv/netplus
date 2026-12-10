@@ -29,6 +29,8 @@ const EnvSchema = z.object({
   SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(12),
   SESSION_SECRET: z.string().min(32).default("netplus-development-secret-change-me"),
   LOGIN_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(10000).default(10),
+  // Windows credential validation endpoint; disabled unless the operator opts in.
+  WINDOWS_AUTH_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   CONTROL_KEY_DIR: z.string().default(".data/keys"),
   TRUST_PROXY: z
     .string()
@@ -172,6 +174,7 @@ export type AppConfig = z.infer<typeof EnvSchema> & {
   isolationRequired: boolean;
   isolationProfile: "off" | "restricted" | "restricted-desktop";
   isolationRequireFileBoundary: boolean;
+  windowsAuthEnabled: boolean;
   rdpGateway: RdpGatewayConfig;
   trustedProxies: ParsedCidr[];
   accessControlLoopbackBypass: boolean;
@@ -379,6 +382,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     isolationRequired: value.REQUIRE_APP_ISOLATION ?? value.NODE_ENV === "production",
     isolationProfile: value.ISOLATION_PROFILE,
     isolationRequireFileBoundary: value.ISOLATION_REQUIRE_FILE_BOUNDARY ?? true,
+    windowsAuthEnabled: value.WINDOWS_AUTH_ENABLED,
     trustedProxies,
     accessControlLoopbackBypass: value.ACCESS_CONTROL_LOOPBACK_BYPASS,
     accessControlCacheMs: value.ACCESS_CONTROL_CACHE_SECONDS * 1000,

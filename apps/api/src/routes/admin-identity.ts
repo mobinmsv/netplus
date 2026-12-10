@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { GroupCreateSchema, PaginationSchema, PERMISSIONS, RoleCreateSchema, UserCreateSchema, UserUpdateSchema } from "@netplus/shared";
+import { GroupCreateSchema, PaginationSchema, PERMISSIONS, RoleCreateSchema, UserCreateSchema, UserUpdateSchema, WindowsIdentityLinkSchema } from "@netplus/shared";
 import type { Db } from "../db/index.js";
 import type { RuntimeConfig } from "../config.js";
 import type { AgentHub } from "../services/agent-hub.js";
@@ -216,6 +216,79 @@ export async function registerAdminIdentityRoutes(
       detail: { email: body.email, roleId: body.roleId, generatedPassword: generated },
     });
     return reply.code(201).send({ id: userId, temporaryPassword: generated ? password : undefined });
+  });
+
+  app.get("/api/v1/admin/users/:id/windows-identity", async (req, reply) => {
+    const auth = requirePermission(req, "users.read");
+    const params = req.params as { id: string };
+    const user = await db.query("SELECT 1 FROM users WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
+    if (!user.rows[0]) throw notFound("کاربر یافت نشد");
+    const row = await db.query(
+      "SELECT sid, username, domain, provider, source, disabled, created_at, last_seen_at FROM windows_identities WHERE org_id=$1 AND user_id=$2",
+      [auth.user.orgId, params.id],
+    );
+    return reply.send({ identity: row.rows[0] ?? null });
+  });
+
+  app.post("/api/v1/admin/users/:id/windows-identity", async (req, reply) => {
+    const auth = requirePermission(req, "users.write");
+    assertCsrf(req);
+    const params = req.params as { id: string };
+    const body = parseBody(WindowsIdentityLinkSchema, req.body);
+    const user = await db.query("SELECT 1 FROM users WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
+    if (!user.rows[0]) throw notFound("کاربر یافت نشد");
+    try {
+      await db.query(
+        `INSERT INTO windows_identities (org_id, user_id, sid, username, domain, provider, source, disabled)
+         VALUES ($1,$2,$3,$4,$5,'windows-logon','manual',$6)
+         ON CONFLICT (user_id) DO UPDATE SET sid=excluded.sid, username=excluded.username,
+           domain=excluded.domain, disabled=excluded.disabled, provider='windows-logon'`,
+        [auth.user.orgId, params.id, body.sid, body.username, body.domain ?? null, body.disabled ?? false],
+      );
+    } catch (error) {
+      if ((error as { code?: string }).code === "23505") {
+        throw conflict("این SID ویندوزی قبلاً به کاربر دیگری متصل شده است", "WINDOWS_SID_ALREADY_LINKED");
+      }
+      throw error;
+    }
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "admin",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "user.windows_identity_linked",
+      objectType: "user",
+      objectId: params.id,
+      ip: clientIp(req),
+      userAgent: userAgent(req),
+      detail: { sid: body.sid, username: body.username, domain: body.domain ?? null, disabled: body.disabled ?? false },
+    });
+    return reply.send({ ok: true });
+  });
+
+  app.delete("/api/v1/admin/users/:id/windows-identity", async (req, reply) => {
+    const auth = requirePermission(req, "users.write");
+    assertCsrf(req);
+    const params = req.params as { id: string };
+    const removed = await db.query("DELETE FROM windows_identities WHERE org_id=$1 AND user_id=$2", [
+      auth.user.orgId,
+      params.id,
+    ]);
+    if (!removed.rowCount) throw notFound("هویت ویندوزی متصل نشده است");
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "admin",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "user.windows_identity_unlinked",
+      objectType: "user",
+      objectId: params.id,
+      ip: clientIp(req),
+      userAgent: userAgent(req),
+    });
+    return reply.send({ ok: true });
   });
 
   app.patch("/api/v1/admin/users/:id", async (req, reply) => {
