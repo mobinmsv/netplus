@@ -390,6 +390,121 @@ function duplicatePrimary(a: NativeApi, token: unknown): unknown | null {
   return primary[0];
 }
 
+export interface TokenSecurity {
+  integrityRid: number | null;
+  appContainer: boolean;
+  elevated: boolean | null;
+  elevationType: number | null;
+  groupsCount: number;
+  adminGroup: "enabled" | "deny_only" | "absent";
+  privilegesCount: number;
+  debugPrivilege: boolean;
+}
+
+function sidString(a: NativeApi, sid: unknown): string | null {
+  if (!sid) return null;
+  const text = [null] as unknown[];
+  if (!a.fn.ConvertSidToStringSidW!(sid, text) || !text[0]) return null;
+  try {
+    return decodeWide(text[0]);
+  } finally {
+    a.fn.LocalFree!(text[0]);
+  }
+}
+
+/** Read-only token security facts; no token handle leaves this function. */
+export function currentTokenSecurity(): TokenSecurity {
+  const a = api();
+  const token = [null] as unknown[];
+  if (!a.fn.OpenProcessToken!(a.fn.GetCurrentProcess!(), TOKEN_QUERY, token) || !token[0]) {
+    throw new SessionSupervisorWin32Error("TOKEN_OPEN_FAILED", "OpenProcessToken failed", lastError(a));
+  }
+  try {
+    const returned = [0] as number[];
+    const elevation = Buffer.alloc(4);
+    a.fn.GetTokenInformation!(token[0], 20 /* TokenElevation */, elevation, 4, returned);
+    const elevationType = Buffer.alloc(4);
+    a.fn.GetTokenInformation!(token[0], 18 /* TokenElevationType */, elevationType, 4, returned);
+    const appContainer = Buffer.alloc(4);
+    a.fn.GetTokenInformation!(token[0], 29 /* TokenIsAppContainer */, appContainer, 4, returned);
+
+    let integrityRid: number | null = null;
+    const integrity = Buffer.alloc(256);
+    if (a.fn.GetTokenInformation!(token[0], 25 /* TokenIntegrityLevel */, integrity, integrity.length, returned)) {
+      const koffi = koffiModule();
+      const sid = koffi.decode(integrity, 0, "void*") as unknown;
+      const sidText = sidString(a, sid);
+      if (sidText) integrityRid = Number(sidText.split("-").at(-1)) || null;
+    }
+
+    let groupsCount = 0;
+    let adminGroup: TokenSecurity["adminGroup"] = "absent";
+    const groups = Buffer.alloc(64 * 1024);
+    if (a.fn.GetTokenInformation!(token[0], 2 /* TokenGroups */, groups, groups.length, returned)) {
+      const count = Math.min(512, groups.readUInt32LE(0));
+      groupsCount = count;
+      const koffi = koffiModule();
+      for (let index = 0; index < count; index++) {
+        const offset = 4 + index * 16;
+        if (offset + 16 > groups.length) break;
+        const sid = koffi.decode(groups, offset, "void*") as unknown;
+        const attributes = groups.readUInt32LE(offset + 8);
+        if (sidString(a, sid) === "S-1-5-32-544") {
+          adminGroup = (attributes & 0x10) !== 0 ? "deny_only" : "enabled";
+          break;
+        }
+      }
+    }
+
+    let privilegesCount = 0;
+    let debugPrivilege = false;
+    const privileges = Buffer.alloc(64 * 1024);
+    if (a.fn.GetTokenInformation!(token[0], 3 /* TokenPrivileges */, privileges, privileges.length, returned)) {
+      const count = Math.min(256, privileges.readUInt32LE(0));
+      privilegesCount = count;
+      for (let index = 0; index < count; index++) {
+        const offset = 4 + index * 16;
+        if (offset + 16 > privileges.length) break;
+        const luidLow = privileges.readUInt32LE(offset);
+        const attributes = privileges.readUInt32LE(offset + 12);
+        if (luidLow === 20 /* SeDebugPrivilege */ && (attributes & 0x2) !== 0) debugPrivilege = true;
+      }
+    }
+
+    return {
+      integrityRid,
+      appContainer: appContainer.readUInt32LE(0) !== 0,
+      elevated: elevation.readUInt32LE(0) !== 0,
+      elevationType: elevationType.readUInt32LE(0),
+      groupsCount,
+      adminGroup,
+      privilegesCount,
+      debugPrivilege,
+    };
+  } finally {
+    close(a, token[0]);
+  }
+}
+
+export interface ProcessAccessProbe {
+  query: boolean;
+  terminate: boolean;
+  queryError: number | null;
+  terminateError: number | null;
+}
+
+/** Tests OpenProcess access only; never calls TerminateProcess. */
+export function probeProcessAccess(pid: number): ProcessAccessProbe {
+  const a = api();
+  const query = a.fn.OpenProcess!(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+  const queryError = query ? null : lastError(a);
+  if (query) close(a, query);
+  const terminate = a.fn.OpenProcess!(PROCESS_TERMINATE, false, pid);
+  const terminateError = terminate ? null : lastError(a);
+  if (terminate) close(a, terminate);
+  return { query: Boolean(query), terminate: Boolean(terminate), queryError, terminateError };
+}
+
 export function currentUserSid(): string | null {
   const a = api();
   const token = [null] as unknown[];

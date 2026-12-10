@@ -408,3 +408,21 @@ Do not treat the installer/authorization matrix as production-ready.
 - Cross-session live test BLOCKED: one interactive session on Windows 11 Pro.
   Browser/control-plane streaming and browser input routing are not attached.
 - Evidence: E-018; docs CAPTURE_INPUT_SESSION_RESULTS.md.
+
+## 2026-12-10 - Windows isolation/security acceptance (CYCLE 03.6)
+
+- Security acceptance (real worker): session 1, WinSta0/Default, Medium 8192,
+  non-elevated, non-AppContainer, admin absent, no SeDebug; SYSTEM winlogon
+  terminate denied; SAM unreadable; HKLM\SECURITY denied; HKCU allowed;
+  public pipe deny NU/AN + ReadWrite for SYSTEM/user; job active 3; worker kill
+  leaves no guard and the supervisor stand-in alive.
+- 12 required security tests mapped: wrong proof/malformed/oversized/replay/
+  crash/reconnect/same-user PASS or expected; cross-session/input/capture
+  leakage BLOCKED (one interactive session); service boundary BLOCKED.
+- Fixed: one-frame parser, creationTime 0 fail-closed, state-dir owner/ACL,
+  pipe deny Network/Anonymous + ReadWrite, guard env override removal, AF_UNIX
+  removal, capability gate, KAT, inbound/status rate bounds.
+- Docs: ISOLATION_ACCEPTANCE_MATRIX.md, SECURITY_TEST_RESULTS.md,
+  SECURITY_FINDINGS.md; evidence E-019.
+- Same-user isolation REJECTED; private desktop REJECTED; per-user/multi-user
+  BLOCKED_EXTERNAL; SYSTEM service IMPLEMENTED_UNVERIFIED.

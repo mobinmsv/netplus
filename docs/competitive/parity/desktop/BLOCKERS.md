@@ -11,6 +11,10 @@
 | D-07 | No second session to test cross-session attacks | Security boundary tests stay PARTIAL | RDS host or a second machine/VM |
 | D-08 | RDP target has no credential provider/real session | Browser RDP path remains scaffold-only | Real RDS target + credentials, or Guacamole/FreeRDP integration |
 | D-09 | Host resource contention | Any performance/acceptance numbers are contaminated | Quiet host, close WSL/browsers |
+| D-10 | No second interactive session/RDS host | Cross-session IPC/input/capture and multi-user isolation cannot be tested | Windows Server RDS + CALs or a second VM/account |
+| D-11 | No SYSTEM service run | `WTSQueryUserToken`, LocalSystem state-dir/pipe path and service boundary unverified | Elevated service install on a lab host |
+| D-12 | Same-user process access | The worker is accessible to the same user; not a security boundary | Separate user/session/VM; do not claim same-user isolation |
+| D-13 | App-scoped input/frame authorization | Worker ops are capability-gated but not bound to a published app/portal user | API/supervisor authorization + app binding before browser exposure |
 
 ## Not blockers (do not use as excuses)
 

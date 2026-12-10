@@ -146,6 +146,8 @@ interface WorkerRecord {
   stats: WorkerJobStats | null;
   logWindowAt: number;
   logCount: number;
+  statusWindowAt: number;
+  statusCount: number;
   requests: Map<string, PendingRequest>;
 }
 
@@ -552,6 +554,8 @@ export class SessionSupervisor {
       stats: null,
       logWindowAt: now,
       logCount: 0,
+      statusWindowAt: now,
+      statusCount: 0,
       requests: new Map(),
     };
     this.workers.set(session.windowsSessionId, record);
@@ -770,6 +774,13 @@ export class SessionSupervisor {
       const clipboard = asRecord(message.clipboard);
       const capture = asRecord(message.capture);
       const windows = Array.isArray(message.windows) ? message.windows.length : 0;
+      const now = this.clock();
+      if (now - record.statusWindowAt > 1_000) {
+        record.statusWindowAt = now;
+        record.statusCount = 0;
+      }
+      record.statusCount += 1;
+      if (record.statusCount > 2) return;
       this.platform.log({
         event: "worker_status",
         windowsSessionId: record.session.windowsSessionId,

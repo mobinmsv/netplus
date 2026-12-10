@@ -7,6 +7,7 @@ import {
   decodeWorkerFrame,
   encodeWorkerContext,
   encodeWorkerFrame,
+  MAX_WORKER_FRAME_BYTES,
   openWorkerMessages,
   sealWorkerMessage,
   type SecureParseState,
@@ -69,9 +70,15 @@ class SocketConnection implements WorkerConnection {
   private secureKey: Buffer | null = null;
   private outSeq = 0;
   private inState: SecureParseState = { lastSeq: 0 };
+  private inboundWindowAt = Date.now();
+  private inboundCount = 0;
 
   constructor(private readonly socket: Socket) {
     socket.on("data", (chunk: Buffer) => {
+      if (this.buffer.length + chunk.length > MAX_WORKER_FRAME_BYTES * 4) {
+        this.failClosed();
+        return;
+      }
       this.buffer = Buffer.concat([this.buffer, chunk]);
       this.drain();
     });
@@ -86,11 +93,15 @@ class SocketConnection implements WorkerConnection {
         if (this.secureKey) {
           const { messages, rest } = openWorkerMessages(this.secureKey, this.inState, this.buffer);
           this.buffer = rest;
-          for (const message of messages) this.messageHandler?.(message);
+          for (const message of messages) {
+            if (!this.acceptInbound()) return;
+            this.messageHandler?.(message);
+          }
         } else {
           const decoded = decodeWorkerFrame(this.buffer);
           if (!decoded) break;
           this.buffer = decoded.rest;
+          if (!this.acceptInbound()) return;
           this.messageHandler?.(decoded.message);
         }
         if (this.buffer.length === before) break;
@@ -132,6 +143,20 @@ class SocketConnection implements WorkerConnection {
 
   onClose(handler: () => void): void {
     this.closeHandler = handler;
+  }
+
+  private acceptInbound(): boolean {
+    const now = Date.now();
+    if (now - this.inboundWindowAt > 1_000) {
+      this.inboundWindowAt = now;
+      this.inboundCount = 0;
+    }
+    this.inboundCount += 1;
+    if (this.inboundCount > 500) {
+      this.failClosed();
+      return false;
+    }
+    return true;
   }
 
   private failClosed(): void {

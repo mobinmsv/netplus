@@ -29,6 +29,11 @@ NOT_APPLICABLE, REJECTED.
 | Browser/control-plane frame streaming | NOT_STARTED | worker capture exists; API/portal routing not attached |
 | Browser input routing through the supervisor | NOT_STARTED | worker input ops exist; API/portal authorization/routing not attached |
 | Cross-session input/capture proof | BLOCKED_EXTERNAL | one interactive session on Windows 11 Pro; needs RDS/VM |
+| Worker security context | TESTED_LOCALLY | medium 8192, non-elevated, non-AppContainer, no admin/SeDebug; SYSTEM process/file/registry denied |
+| Public pipe ACL | TESTED_LOCALLY | SYSTEM + session user ReadWrite; Network/Anonymous deny |
+| Same-user process isolation | REJECTED | same user can access its own process; not a boundary |
+| Isolation acceptance (3 levels) | TESTED_LOCALLY / BLOCKED_EXTERNAL | E-019; per-user session isolation needs RDS/VM |
+| SYSTEM service boundary | IMPLEMENTED_UNVERIFIED | no LocalSystem service run |
 | Secure supervisor↔worker IPC v2 | TESTED_LOCALLY | explicit pipe ACL via native guard, HMAC hello, ordered/MAC frames, request correlation/cancel, rate/size limits |
 | Public worker pipe ACL | TESTED_LOCALLY | SDDL SYSTEM + session user only (no Everyone/Anonymous); guard-reported |
 | Native pipe client PID binding | NOT_STARTED | `GetNamedPipeClientProcessId`/server PID binding |

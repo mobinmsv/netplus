@@ -24,6 +24,7 @@ import {
 } from "./worker-diagnostics.js";
 import { captureWorkerFrame } from "./worker-capture.js";
 import { WorkerInputError, executeInput, executeWindow } from "./worker-input.js";
+import { collectSecuritySnapshot } from "./worker-security.js";
 import { currentUserSid, currentWindowsSessionId } from "./wts-session.js";
 
 /**
@@ -47,7 +48,7 @@ const STATUS_INTERVAL_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 const REQUESTS_PER_SECOND = 50;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const ALLOWED_OPS = new Set(["identity", "windows", "status", "capture", "frame", "input", "window"]);
+const ALLOWED_OPS = new Set(["identity", "windows", "status", "capture", "frame", "input", "window", "security.probe"]);
 
 function log(event: Record<string, unknown>): void {
   const line = JSON.stringify({ ts: new Date().toISOString(), component: "session-worker", ...event });
@@ -254,6 +255,9 @@ async function main(): Promise<void> {
           result = executeInput(args);
         } else if (op === "window") {
           result = executeWindow(args);
+        } else if (op === "security.probe") {
+          // Read-only acceptance probe: booleans/counts/error codes only.
+          result = collectSecuritySnapshot(Number(args.targetPid) || undefined);
         } else {
           result = await captureProbe();
         }
@@ -319,6 +323,10 @@ async function main(): Promise<void> {
     if (active) {
       socket.destroy();
       return;
+    }
+    if (pending.size >= 8) {
+      const oldest = pending.values().next().value as Socket | undefined;
+      oldest?.destroy();
     }
     pending.add(socket);
     const timer = setTimeout(() => {
@@ -456,6 +464,10 @@ async function main(): Promise<void> {
     };
 
     socket.on("data", (chunk: Buffer) => {
+      if (buffer.length + chunk.length > 4 * 1024 * 1024) {
+        socket.destroy();
+        return;
+      }
       buffer = Buffer.concat([buffer, chunk]);
       drain();
     });

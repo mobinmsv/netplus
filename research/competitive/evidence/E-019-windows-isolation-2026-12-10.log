@@ -1,0 +1,81 @@
+NetPlus Windows isolation/security acceptance - 2026-12-10
+
+Host: Windows 11 Pro 22000, x64, one active interactive console session **1**,
+user MOBIN\khattesabz, Medium integrity (8192), non-elevated, 1600x900.
+No RDS/CALs, no second account, no second VM. The supervisor/worker ran in the
+current user session; WTSQueryUserToken/SYSTEM was not available.
+
+Security acceptance (real Windows)
+----------------------------------
+  pnpm --filter @netplus/host-agent build
+  NETPLUS_WINDOWS_SECURITY=1 pnpm exec vitest run --config vitest.windows.config.ts tests/windows/security-acceptance.test.ts
+  1 passed.
+
+  EVIDENCE_SECURITY {"windowSession":1,"activeSessions":[1],
+   "station":"WinSta0","desktop":"Default","integrityRid":8192,
+   "adminGroup":"absent","appContainer":false,"groups":17,
+   "privileges":5,"debugPrivilege":false,
+   "systemProcessTerminate":false,"samReadable":false,
+   "hklmSecurity":false,"hkcuEnvironment":true,"jobActiveProcesses":3}
+
+  EVIDENCE_PIPE_ACL D:P(D;;0x1f019f;;;NU)(D;;0x1f019f;;;AN)
+   (A;;0x12019b;;;SY)(A;;0x12019b;;;S-1-5-21-1594837261-1229612363-3615011590-1001)
+
+Interpretation:
+- Worker token = session user, Medium integrity, not elevated, not AppContainer,
+  no admin group enabled, no SeDebugPrivilege.
+- Opening SYSTEM `winlogon` for terminate: denied. Own process: allowed.
+- Reading the SAM file: denied. User temp: read/write.
+- Querying `HKLM\SECURITY`: denied. `HKCU\Environment`: allowed.
+- Public pipe: Network/Anonymous deny; SYSTEM + session user ReadWrite.
+- Job active processes 3 at the probe; after terminating the worker the guard
+  process is gone and the test process (supervisor stand-in) is alive.
+- One active interactive session only: cross-session input/capture/IPC tests
+  are BLOCKED_EXTERNAL; the ACL/session guards are evidence, not a live
+  second-session attempt.
+
+Test counts
+-----------
+  Unit: 34 passed (worker-protocol/session-supervisor; includes one-frame
+  secure-switch, KAT, capability validation, request correlation).
+  Windows: 16 passed:
+   5 session-supervisor + 8 worker-diagnostics + 1 secure-IPC + 1 capture/input
+   + 1 security acceptance.
+  Full default suite: pnpm test -> 859 passed + 3 skipped across 106 files,
+  0 failed (577.52 s). Windows suites are opt-in and excluded from that run.
+
+Isolation status
+----------------
+- Level 1 process isolation: TESTED_LOCALLY (job kill-on-close, job stats,
+  crash cleanup, orphan scan; no stress test of the 64-process cap).
+- Level 2 security context: TESTED_LOCALLY (user token, Medium 8192,
+  non-elevated, non-AppContainer, protected process/file/registry denied,
+  pipe ACL). Same-user isolation is NOT provided.
+- Level 3 Windows session isolation: BLOCKED_EXTERNAL for a second session;
+  private desktop REJECTED (E-014); multi-worker in one session is not
+  multi-user isolation; Windows 11 Pro has one active interactive session.
+- SYSTEM service boundary: IMPLEMENTED_UNVERIFIED/BLOCKED (no service run).
+- Input/frame: capability-gated, default off; capture is full-desktop, not
+  app-only; browser/control-plane authorization/routing is not attached.
+
+Fixed before this acceptance
+----------------------------
+- one-frame plain parser (hello-ok + secure/plain coalescing);
+- creationTime 0/null fail-closed; nonzero creation required;
+- state-dir owner check + protected DACL for SYSTEM;
+- pipe guard denies Network/Anonymous and grants ReadWrite (not FullControl);
+- guard env override removed; AF_UNIX branch removed;
+- input/frame capability gate;
+- key-derivation KAT + docs NUL correction;
+- supervisor inbound buffer/rate caps, status log rate, worker pending/buffer
+  caps.
+
+Open service blockers (documented in SECURITY_FINDINGS.md)
+----------------------------------------------------------
+S-01 internal pipe default DACL; S-02 MAC direction binding; S-03
+first-pipe-instance; S-04 per-connection handshake nonce; S-05 named-pipe
+client PID binding; S-06 app-scoped input/frame authorization; S-07 opt-in
+Windows CI/independent ACL attempt; S-08 real RDS/SYSTEM/cross-user lab.
+
+No multi-user isolation, no SYSTEM-service, no private-desktop security
+boundary, and no AppContainer-as-full-isolation claim is made.
