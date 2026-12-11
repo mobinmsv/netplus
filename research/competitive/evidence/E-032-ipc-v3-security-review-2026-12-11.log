@@ -1,0 +1,19 @@
+NetPlus IPC v3 independent security review - 2026-12-11
+Reviewed commit c971d0b; full suite d5d3f96.
+
+Evidence rerun by reviewer: unit 43/43, real Windows secure-ipc 1/1,
+supervisor 5/5, security acceptance 2/2, host-agent typecheck pass.
+
+Verdict: (a) lab slice PASS; (b) production claim FAIL.
+Findings:
+- M-1 Medium: no GetNamedPipeClientProcessId OS binding; a secret-holder can
+  claim any supervisor PID. Same-user only; cross-user blocked by ACL/session.
+  Blocks a SYSTEM/production claim.
+- L-1 Low/Medium: worker has no pre-hello challenge, so a captured valid hello
+  can occupy the single slot before the real supervisor (local DoS/metadata).
+- L-2 Low: per-spawn secret/challenge retained after key derivation.
+- L-3 Low: WorkerConnection.secure optional (fake platform exercises unsecured).
+- L-4 Low: secure-ipc test's inline client does not verify hello-ok proof.
+- L-5 Low: stale v2 docs/finding text.
+No Critical/High authentication bypass; direction reflection and v2 downgrade
+closed; nonces/fresh keys on reconnect verified.

@@ -33,3 +33,4 @@
 - **D-19 update (2026-12-11):** one real worker in one real session is verified; a per-session worker for a second RDS session remains BLOCKED_EXTERNAL.
 - **D-18a (2026-12-11):** WinSW wrapper binary is not vendored (license only); vendor a pinned `WinSW.exe`, then install the supervisor service elevated and verify LocalSystem token/worker. Service install/start remain BLOCKED.
 - **IPC v3 update (2026-12-11):** v3 handshake/nonces/directional MAC verified in unit + real Windows secure-ipc; v2 rejected. `GetNamedPipeClientProcessId` PID/creation/SID/Session binding remains NOT_IMPLEMENTED (pipe ACL + HMAC controls); LocalSystem service remains BLOCKED.
+- **IPC v3 review (2026-12-11, E-032):** lab PASS; production FAIL. M-1 pipe-peer PID/SID binding via the guard preamble is NOT_IMPLEMENTED; L-1 worker pre-hello challenge, L-2 secret zeroization, L-3 secure-required, L-4 test proof, L-5 stale docs are open. Do not claim a production IPC boundary or SYSTEM service.

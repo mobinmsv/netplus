@@ -34,3 +34,7 @@ strictly required (avoid), service SID, protected state dir, signed binary.
 - A worker process is not a security boundary against the same user.
 - Two workers in one Windows session are one desktop.
 - This design does not prove multi-user until two real sessions pass.
+
+## 2026-12-11 IPC v3 status (E-032)
+
+Directional HKDF keys, per-connection nonces, transcript proofs and v2 rejection are implemented and Windows-verified in the lab. **Production remains FAIL:** the named-pipe peer PID/SID is not OS-bound (a same-user secret holder can claim a PID), worker hello replay before the real supervisor is possible, and secrets are not zeroized after key derivation. These are required before a SYSTEM-service/enterprise claim.
