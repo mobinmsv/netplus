@@ -597,4 +597,6 @@ export function handleWindowsAccountsRequest(message: {
   } catch (error) {
     return fail(error);
   }
+  // Only reachable if a caller bypasses control validation.
+  return fail(new AccountOperationError("VALIDATION_FAILED", "Unsupported Windows account action"));
 }
