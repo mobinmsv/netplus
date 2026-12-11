@@ -18,8 +18,10 @@ Date: 2026-12-10. The two-session browser E2E **cannot run on this host**
 
 ## What is real
 
-- 11 broker unit + 6 broker integration tests (ownership, duplicate, capacity,
+- 11 broker unit + 7 broker integration tests (ownership, duplicate, capacity,
   recovery, Windows logon rejection) pass with real PostgreSQL and a fake agent.
+  The broker suite grew from 6 to 7 tests in cycle 07; `tests/integration/multi-user-broker.test.ts`
+  now contains 7 cases.
 - Real host discovery: 7 local accounts, 3 WTS sessions, one interactive session.
 
 ## What must not be claimed

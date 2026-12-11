@@ -1,9 +1,11 @@
 # Multi-user frontend
 
-Date: 2026-12-10. Status: **backend ready, dedicated multi-user dashboard NOT_IMPLEMENTED**.
-This document is deliberately honest: the React dashboard requested in MULTI-USER 04
-was not built in this cycle. The existing UI and the new broker APIs are listed so
-the remaining work is unambiguous.
+Date: 2026-12-10 (updated 2026-12-11). Status: **admin multi-user dashboard IMPLEMENTED;
+portal user flow and worker streaming NOT wired**.
+This document is deliberately honest. The admin dashboard requested in MULTI-USER 04
+was built in MULTI-USER 05 (`/admin/multi-user`, mocked E2E only). The portal-side
+user flow and browser streaming from a per-session worker remain unimplemented;
+the existing UI and the broker APIs are listed so the remaining work is unambiguous.
 
 ## Existing frontend (verified)
 
@@ -24,9 +26,10 @@ the remaining work is unambiguous.
 
 ## Not implemented / next
 
-A dedicated page (Windows users by SID, session state, assigned worker, running
-apps, connect/disconnect/reconnect/logoff) with permission-scoped data and the
-broker actions above. Until it exists, do not claim a multi-user dashboard.
+The dedicated admin page was delivered in MULTI-USER 05 (next section). Still not
+implemented: portal-side wiring of the broker actions for a user's own sessions,
+and forwarding per-session worker frames/input to the browser. Do not claim real
+multi-user streaming from the dashboard alone.
 
 ## 2026-12-10 — MULTI-USER 05 dashboard (implemented)
 
@@ -50,6 +53,7 @@ broker actions above. Until it exists, do not claim a multi-user dashboard.
   layout using the existing admin/UI components.
 - Admin users list now exposes `windowsSid` for the SID→NetPlus mapping.
 
-Tests: `tests/e2e/multi-user-dashboard.spec.ts` (3 passed): load/search,
-permission denial with no user rows, and lifecycle confirmation. Real two-user
-session execution remains BLOCKED_EXTERNAL (single Windows session).
+Tests: `tests/e2e/multi-user-dashboard.spec.ts` (4 mocked Playwright tests):
+load/search, permission denial with no user rows, lifecycle confirmation and the
+running-apps/window-actions section. Real two-user session execution remains
+BLOCKED_EXTERNAL (single Windows session).

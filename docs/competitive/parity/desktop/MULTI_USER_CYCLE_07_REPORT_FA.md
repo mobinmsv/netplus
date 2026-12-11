@@ -2,6 +2,9 @@
 
 تاریخ: 2026-12-10.
 
+> به‌روزرسانی 2026-12-11: اعداد این گزارش snapshot چرخه ۰۷ است. آخرین اجرای
+> Full Suite پروژه **933 passed + 3 skipped across 115 files** است.
+
 ## نتیجه اجرایی
 
 - Full regression: **907 passed + 3 skipped across 112 files, 0 failed**

@@ -1,0 +1,37 @@
+NetPlus multi-user / session-isolation audit - 2026-12-11
+Read-only review; no host changes (no VM/ISO/service/firewall/feature/reboot, no file edits).
+
+Verdict: multi-user isolation on this host = FAIL / BLOCKED_EXTERNAL.
+  - one ISO found: D:\NetPlusLab\media\SERVER_EVAL_x64FRE_en-us.iso (not started)
+  - Windows 11 Pro, one active console session, capacity=1, RDSH not installed,
+    licensingConfigured=false, CAL count unknown
+  - 8 GB / 4-thread laptop; free RAM fluctuates ~1.3-2.8 GB (not a stable
+    two-session lab)
+
+Levels:
+- Host discovery/capability (E-021): TESTED_LOCALLY.
+- Broker ownership + single-session gate (E-022): INTEGRATION_TESTED with real
+  PostgreSQL + fake agent, 11 unit + 7 integration (suite grew from 6).
+- One worker in the current session (E-029): TESTED_LOCALLY, single-session.
+- Per-session worker for a second RDS session: NOT_IMPLEMENTED / BLOCKED_EXTERNAL.
+- SYSTEM service / WTSQueryUserToken: BLOCKED_LOCAL_ELEVATION (WinSW.exe not
+  vendored; service not installed/run).
+- Cross-session pipe/input/capture/process/file/clipboard denial: BLOCKED_EXTERNAL.
+- Private desktop isolation (E-014) and same-user isolation: REJECTED.
+- Multi-user parity claim: forbidden.
+
+Documentation corrections applied in this pass (drift only, no capability claim):
+- MULTI_USER_FRONTEND.md: header now says the admin dashboard is implemented and
+  the portal user flow/worker streaming is not; E2E count corrected 3 -> 4.
+- MULTI_USER_E2E_TESTS.md: broker integration count 6 -> 7.
+- MULTI_USER_SESSION_BROKER.md: admin dashboard does consume the endpoints;
+  portal user flow does not.
+- MULTI_USER_CYCLE_07_REPORT_FA.md: historical 907 note plus current 933.
+- BLOCKERS.md: table structure repaired, duplicate D-19/D-20/D-21 merged into
+  D-14/D-15/D-16, stale paging figure replaced with the measured RAM range.
+
+Minimum real multi-user lab: Windows Server 2022/2025 with RDS Session Host +
+RD Licensing + real CALs, a per-session worker (WTSQueryUserToken +
+CreateProcessAsUser) advertised as multi-session-worker, two active sessions and
+two browsers, plus cross-session denial tests. Minimum ~16 GB RAM / 8 vCPU /
+~200 GB SSD or cloud; VM-per-user lifecycle remains NOT_IMPLEMENTED.

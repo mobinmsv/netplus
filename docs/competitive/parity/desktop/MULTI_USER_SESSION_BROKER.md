@@ -78,8 +78,9 @@ All routes are under `/api/v1/portal/windows` except the admin link:
 | POST | `/sessions/:id/logoff` | terminate the session |
 | GET/POST/DELETE | `/api/v1/admin/users/:id/windows-identity` | link/read/unlink an admin-asserted Windows SID (`users.read`/`users.write`) |
 
-The portal UI does not consume these endpoints yet; they are the server-side
-broker contract.
+The admin dashboard (`/admin/multi-user`, MULTI-USER 05) consumes the discovery,
+session and identity endpoints. The portal user flow does not consume them yet;
+the broker contract is server-side either way.
 
 ## Data model (migration `025_multi_user_broker.sql`)
 
@@ -151,7 +152,7 @@ pnpm vitest run tests/integration/multi-user-broker.test.ts
   faked.
 - The broker does not implement Kerberos/NTLM HTTP SSO; see
   `MULTI_USER_AUTHENTICATION.md`.
-- The portal UI is not wired to these endpoints yet.
+- The portal user flow is not wired to these endpoints yet (the admin dashboard is).
 - Host capability data is only as fresh as the last discovery/hello; a stale
   capability fails closed or refuses capacity that cannot be proven.
 - RDS CAL capacity, real domain identities and per-user isolation remain
