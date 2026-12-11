@@ -36,6 +36,7 @@ const USER_PRIV_USER = 1;
 const LG_INCLUDE_INDIRECT = 0x1;
 const MAX_PREFERRED_LENGTH = 0xffffffff;
 const BUILTIN_ADMINISTRATORS = "S-1-5-32-544";
+const BUILTIN_USERS = "S-1-5-32-545";
 const BUILTIN_REMOTE_DESKTOP_USERS = "S-1-5-32-555";
 const SID_TYPE_USER = 1;
 
@@ -465,15 +466,18 @@ function createAccount(input: WindowsAccountCreateInput): WindowsAccountsData {
   if (status !== 0) throw operationError(status, "NetUserAdd");
 
   const created = readLocalAccount(input.username);
-  if (input.rdp) {
+  // NetUserAdd does not add the account to Users; without it the account has
+  // no interactive-logon right and does not appear on the sign-in screen.
+  for (const groupSid of requiredGroupSids(input.rdp)) {
     try {
-      setRemoteDesktopAccess(input.username, true);
+      setLocalGroupMembership(input.username, groupSid, true);
     } catch (error) {
-      // Do not leave a half-configured account behind. Report the RDP failure;
+      // Do not leave a half-configured account behind. Report the failure;
       // if rollback also fails the message says so without exposing secrets.
       const rollback = Number(api.fn.NetUserDel!(null, input.username));
       const suffix = rollback === 0 ? "account rolled back" : `rollback failed (NetAPI ${rollback})`;
-      throw new AccountOperationError("RDP_GROUP_FAILED", `Remote Desktop Users membership failed; ${suffix}`);
+      const code = groupSid === BUILTIN_REMOTE_DESKTOP_USERS ? "RDP_GROUP_FAILED" : "ACCOUNT_OPERATION_FAILED";
+      throw new AccountOperationError(code, `Local group ${groupSid} membership failed; ${suffix}`);
     }
   }
   if (!created) {
@@ -485,11 +489,20 @@ function createAccount(input: WindowsAccountCreateInput): WindowsAccountsData {
   return { elevated: true, account: summarize(created, currentUserSid(), readLocalGroups(created.name), [], []) };
 }
 
+/** Standard users get Users (interactive logon); RDP is an explicit opt-in. */
+export function requiredGroupSids(rdp: boolean): string[] {
+  return rdp ? [BUILTIN_USERS, BUILTIN_REMOTE_DESKTOP_USERS] : [BUILTIN_USERS];
+}
+
 function setRemoteDesktopAccess(username: string, enabled: boolean): void {
+  setLocalGroupMembership(username, BUILTIN_REMOTE_DESKTOP_USERS, enabled);
+}
+
+function setLocalGroupMembership(username: string, groupSid: string, enabled: boolean): void {
   const api = nativeApi();
-  const groupName = cachedLocalGroupName(BUILTIN_REMOTE_DESKTOP_USERS);
+  const groupName = cachedLocalGroupName(groupSid);
   if (!groupName) {
-    throw new AccountOperationError("ACCOUNT_OPERATION_FAILED", "Remote Desktop Users group is missing");
+    throw new AccountOperationError("ACCOUNT_OPERATION_FAILED", `Local group ${groupSid} is missing`);
   }
   const memberBuffer = Buffer.alloc(koffiModule().sizeof("NP_ACCT_LGRMI_3"));
   koffiModule().encode(memberBuffer, "NP_ACCT_LGRMI_3", { lgrmi3_domainandname: wideBuffer(username) });

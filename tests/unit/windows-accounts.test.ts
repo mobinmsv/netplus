@@ -9,6 +9,7 @@ import {
   groupMembershipFlags,
   mapNetApiStatusForTests,
   protectedAccountReason,
+  requiredGroupSids,
 } from "../../apps/host-agent/src/windows-accounts.js";
 import { parseServerToAgent } from "../../apps/host-agent/src/control-validation.js";
 
@@ -44,6 +45,14 @@ describe("Windows local account validation", () => {
       payload: { username: "npuser", password: PASSWORD, groups: ["Administrators"] },
     };
     expect(WindowsAccountPayloadSchema.safeParse(createWithGroup).success).toBe(false);
+  });
+
+  it("always grants Users (interactive logon) and never Administrators", () => {
+    expect(requiredGroupSids(false)).toEqual(["S-1-5-32-545"]);
+    expect(requiredGroupSids(true)).toEqual(["S-1-5-32-545", "S-1-5-32-555"]);
+    for (const rdp of [false, true]) {
+      expect(requiredGroupSids(rdp)).not.toContain("S-1-5-32-544");
+    }
   });
 });
 

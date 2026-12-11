@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { randomBytes } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { handleWindowsAccountsRequest } from "../../apps/host-agent/src/windows-accounts.js";
 import { currentTokenElevation } from "../../apps/host-agent/src/wts-session.js";
 
@@ -62,6 +63,14 @@ describe.skipIf(!RUN)("real Windows local account lifecycle", () => {
     expect(account?.administrators).toBe(false);
     expect(account?.remoteDesktopUsers).toBe(true);
     createdSid = account?.sid ?? null;
+    // NetUserAdd alone leaves the account outside Users (no interactive logon).
+    // Resolve by SID so the assertion survives localized group names.
+    const usersGroupSids = execFileSync(
+      "powershell",
+      ["-NoProfile", "-Command", "(Get-LocalGroupMember -SID S-1-5-32-545).SID.Value"],
+      { encoding: "utf8" },
+    );
+    expect(usersGroupSids).toContain(account?.sid);
 
     const listed = handleWindowsAccountsRequest({ requestId: "list", action: "list", payload: {} });
     expect(listed.ok).toBe(true);
