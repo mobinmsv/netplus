@@ -1,0 +1,16 @@
+NetPlus IPC v3 end-to-end - 2026-12-11
+Commit: c971d0b (on top of 95b9c72 v3 core).
+
+Implemented: supervisor/worker/test-client v3 handshake with per-connection
+nonces, supervisorHelloProofV3 + workerHandshakeProofV3 transcript, HKDF
+directional keys (s2w/w2s), direction-tagged V3 frames; v2 hello rejected;
+reconnect uses fresh nonces/keys.
+Verified:
+- unit protocol/session-supervisor: 43 passed (11 + 6 + 26)
+- real Windows secure-ipc v3: 1 passed (v2 hello rejected, replay closes)
+- Windows supervisor/worker/secure-ipc: 14 passed; security acceptance: 2 passed
+- host-agent build + full typecheck success
+- full suite: 916 passed + 3 skipped across 113 files (112 passed + 1 skipped),
+  0 failed, 617.93 s
+NOT implemented: GetNamedPipeClientProcessId PID/creation/SID/Session binding
+(residual; pipe ACL + HMAC remain controls). LocalSystem service still BLOCKED.

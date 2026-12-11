@@ -15,3 +15,13 @@
 | WinSW service package built | TEMPLATE/SCRIPTS only (no WinSW.exe in repo) |
 | Service install/start/recovery | BLOCKED (non-elevated, wrapper missing) |
 | LocalSystem / WTSQueryUserToken | BLOCKED |
+
+## 2026-12-11 IPC v3
+
+| Control | Status |
+|---|---|
+| v3 handshake Supervisor/Worker | INTEGRATION_VERIFIED (real Windows secure-ipc) |
+| Directional keys + direction MAC | UNIT_TESTED + WINDOWS_VERIFIED (secure-ipc) |
+| Per-connection nonce / replay | WINDOWS_VERIFIED (replay closes) |
+| v2 downgrade rejected | WINDOWS_VERIFIED |
+| Named-pipe client PID/SID binding | NOT_IMPLEMENTED (residual) |
