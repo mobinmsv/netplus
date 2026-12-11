@@ -1,0 +1,28 @@
+NetPlus Windows account management vertical - 2026-12-11
+Commits: 953d7e8, 80fc34e, 58c6ecd, d4a6527.
+
+Implemented: host-agent NetAPI module (list/create/enable/disable/delete/RDP
+membership), strict shared schemas + protocol, admin API with users.write/CSRF/
+rate limit/org scope and password-free audit, admin Windows Accounts page
+(list/create/confirm/delete/BLOCKED_PRIVILEGE banner).
+Safety: new accounts standard user only; no Administrators path; protected
+SIDs (current user, SYSTEM/service SIDs, RID 500/501/503/504); password never
+returned/logged/stored; BLOCKED_PRIVILEGE before any mutation when non-elevated.
+
+Verification:
+- pnpm typecheck (api/host-agent/web): pass
+- host-agent build, web build: pass
+- pnpm test: 933 passed + 3 skipped (114 files passed + 1 skipped), 752.47 s
+- unit 10 + integration 7 new; password-leak and duplicate/invalid input covered
+- NETPLUS_WINDOWS_ACCOUNTS=1 real Windows test: 4 passed (agent non-elevated;
+  mutations correctly skipped with BLOCKED_PRIVILEGE; 7 local accounts listed
+  with real SIDs/groups; current user protected)
+- independent verification rerun: 4 passed
+
+Not verified / blocked:
+- Real create/disable/RDP/delete lifecycle requires an elevated agent/service;
+  NetPlusHostAgent is stopped and the current agent is non-elevated.
+- Browser E2E click-through of the new page (build/typecheck only).
+- Domain/AD provisioning, RDS/CAL bypass: none, out of scope.
+- Two Windows accounts do NOT prove two independent sessions (client capacity 1;
+  RDS CALs or two VMs required).
