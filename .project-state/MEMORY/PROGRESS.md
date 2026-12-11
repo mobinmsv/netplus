@@ -512,3 +512,17 @@ Do not treat the installer/authorization matrix as production-ready.
 - SYSTEM service/WTSQueryUserToken/second session remain BLOCKED (no elevation,
   no RDS/VM). Admin diagnostic script: scripts/windows/run-session-supervisor-admin.ps1.
 - Evidence E-029; test matrix/blockers updated.
+
+## 2026-12-11 - Windows local account management vertical
+
+- Agent NetAPI module (`windows-accounts.ts`): elevation precheck, local SAM
+  list with SID/groups (Administrators/RDP)/sessions/description, create
+  (standard flags, optional RDP only), enable/disable (USER_INFO_1008), delete,
+  protected SIDs (current/SYSTEM/admin 500/Guest 501/503-504/builtin groups).
+- Protocol `host.accounts.request/result`, strict shared zod, API routes with
+  hosts.read (list) / users.write (mutations), CSRF, rate limit, org scope,
+  audit without password; 409 BLOCKED_PRIVILEGE mapping; Admin UI page.
+- Tests: 10 unit + 7 integration pass; opt-in Windows test measured
+  BLOCKED_PRIVILEGE (agent non-elevated) and skipped mutations. Full suite
+  933 passed + 3 skipped.
+- Elevated create/disable/delete on a disposable lab remains pending.

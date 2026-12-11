@@ -17,7 +17,9 @@ multi-user execution.
 | Logon type per WTS session | **NOT_IMPLEMENTED** | CIM logon links attach logon types to accounts; a reliable LSA logon-session → WTS session mapping was not proven on this host. |
 | RDS CAL capacity | **UNKNOWN by design** | Installed CAL count/grace is not read through this path. The capability reports `UNKNOWN`, never a guess. |
 | Async discovery collector | **NOT_IMPLEMENTED** | The agent runs the CIM/PowerShell collector synchronously; a live discovery can briefly stall capture/input. |
-| Native NetAPI/LSA collector | **NOT_SHIPPED** | koffi's NetAPI marshalling returned USER_INFO_1-shaped data for level 2 and `entriesread=0` while the buffer held 7 accounts; a C# P/Invoke also observed `entriesread=0`. The supported CIM path is shipped. A native helper remains possible work. |
+| Native NetAPI/LSA enumeration collector | **NOT_SHIPPED** | koffi's `NetUserEnum` marshalling returned USER_INFO_1-shaped data for level 2 and `entriesread=0` while the buffer held 7 accounts; a C# P/Invoke also observed `entriesread=0`. The read-only collector therefore uses CIM. |
+| Windows local account management | **IMPLEMENTED (lab)** | `users.write` UI/API + agent NetAPI (`NetUserAdd`/`NetUserDel`/`NetUserSetInfo`/`NetUserGetLocalGroups`) with an elevation precheck. Unelevated agents return `BLOCKED_PRIVILEGE` before any mutation. Group writes are limited to Remote Desktop Users (`S-1-5-32-555`); Administrators is never offered. Not domain/AD account management and not an RDS/CAL bypass. See `docs/MULTI_USER_MANUAL_LAB_GUIDE_FA.md`. |
+| Real elevated account lifecycle on this host | **BLOCKED_PRIVILEGE (measured)** | The lab agent is non-elevated: list and protection checks pass; create/delete/disable correctly refuse with `BLOCKED_PRIVILEGE`. The elevated create/verify/delete path is covered by an opt-in Windows test and still needs a disposable elevated lab run. |
 
 ## Security and privacy boundaries
 

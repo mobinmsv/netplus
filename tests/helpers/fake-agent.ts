@@ -75,9 +75,15 @@ export class FakeAgent {
   readonly displayRequests: FakeDisplayRequest[] = [];
   /** Every control message the control plane sent, for leak/negative assertions. */
   readonly received: ServerToAgent[] = [];
+  /** Account requests received by the fake agent (contains a password on create). */
+  readonly accountsRequests: Extract<ServerToAgent, { type: "host.accounts.request" }>[] = [];
   /** Optional live discovery response used by the host-discovery API tests. */
   discoveryHandler:
     | ((message: Extract<ServerToAgent, { type: "host.discovery.request" }>) => Extract<AgentToServer, { type: "host.discovery.result" }>)
+    | null = null;
+  /** Optional Windows account response used by the account API tests. */
+  accountsHandler:
+    | ((message: Extract<ServerToAgent, { type: "host.accounts.request" }>) => Extract<AgentToServer, { type: "host.accounts.result" }>)
     | null = null;
   private readonly downloadFiles = new Map<string, Buffer>();
   private readonly launchWaiters: ((launch: FakeLaunch) => void)[] = [];
@@ -181,6 +187,12 @@ export class FakeAgent {
       const result = this.discoveryHandler
         ? this.discoveryHandler(message)
         : ({ type: "host.discovery.result", requestId: message.requestId, ok: false, error: "FAKE_DISCOVERY_UNCONFIGURED" } as const);
+      this.socket.send(JSON.stringify(result));
+    } else if (message.type === "host.accounts.request") {
+      this.accountsRequests.push(message);
+      const result = this.accountsHandler
+        ? this.accountsHandler(message)
+        : ({ type: "host.accounts.result", requestId: message.requestId, ok: false, error: { code: "ACCOUNT_OPERATION_FAILED", message: "FAKE_ACCOUNTS_UNCONFIGURED" } } as const);
       this.socket.send(JSON.stringify(result));
     } else if (message.type === "inventory.request") {
       this.socket.send(
