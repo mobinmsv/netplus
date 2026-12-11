@@ -198,6 +198,7 @@ const ADMIN_GROUPS = [
     items: [
       { to: "/admin/applications", labelKey: "nav.applications", icon: AppWindow, permission: "applications.read" },
       { to: "/admin/hosts", labelKey: "nav.hosts", icon: Server, permission: "hosts.read" },
+      { to: "/admin/windows-accounts", labelKey: "nav.windowsAccounts", icon: Users, permission: "hosts.read" },
       { to: "/admin/host-pairings", labelKey: "nav.hostPairings", icon: Monitor, permission: "hosts.enroll" },
       { to: "/admin/rdp", labelKey: "nav.rdp", icon: Monitor, permission: "applications.write" },
       { to: "/admin/sessions", labelKey: "nav.liveSessions", icon: Monitor, permission: "sessions.read" },

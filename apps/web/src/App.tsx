@@ -24,6 +24,7 @@ import { RdpTargetsPage } from "./pages/admin/RdpTargetsPage";
 import { HostPairingsPage } from "./pages/admin/HostPairingsPage";
 import { AdminSessionsPage } from "./pages/admin/AdminSessionsPage";
 import { AdminMultiUserPage } from "./pages/admin/AdminMultiUserPage";
+import { AdminWindowsAccountsPage } from "./pages/admin/AdminWindowsAccountsPage";
 import { AuditPage } from "./pages/admin/AuditPage";
 import { SecurityPage } from "./pages/admin/SecurityPage";
 import { ReportsPage } from "./pages/admin/ReportsPage";
@@ -241,6 +242,14 @@ export function App() {
           element={
             <RequirePermission permission="hosts.discover">
               <AdminMultiUserPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="windows-accounts"
+          element={
+            <RequirePermission permission="hosts.read">
+              <AdminWindowsAccountsPage />
             </RequirePermission>
           }
         />

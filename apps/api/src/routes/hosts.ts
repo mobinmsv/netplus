@@ -1,17 +1,65 @@
 import { createPublicKey, createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { HostCapabilitySchema, HostDiscoveryReportSchema, HostEnrollSchema, HostUpdateSchema, PaginationSchema, type HostResourceInfo } from "@netplus/shared";
+import {
+  HostCapabilitySchema,
+  HostDiscoveryReportSchema,
+  HostEnrollSchema,
+  HostUpdateSchema,
+  PaginationSchema,
+  WindowsAccountCreateInputSchema,
+  WindowsAccountSidSchema,
+  WindowsAccountsDataSchema,
+  type HostResourceInfo,
+  type WindowsAccountActionPayload,
+} from "@netplus/shared";
 import type { Db } from "../db/index.js";
 import type { RuntimeConfig } from "../config.js";
 import type { AgentHub } from "../services/agent-hub.js";
 import { assertCsrf, clientIp, requirePermission, requireRecentAuth, userAgent } from "../auth/context.js";
-import { badRequest, conflict, notFound, parseBody } from "../lib/errors.js";
+import { ApiError, badRequest, conflict, notFound, parseBody } from "../lib/errors.js";
 import { recordAudit } from "../lib/audit.js";
 import { randomToken, sha256Hex } from "../lib/crypto.js";
 import { hostIsolationSummary, type HostCapabilities } from "../services/isolation.js";
 
 const TokenCreateSchema = z.object({ expiresMinutes: z.number().int().min(5).max(1440).default(15) }).strict();
+
+/** PATCH accepts exactly one of enabled/rdp; unknown fields are rejected. */
+const WindowsAccountPatchSchema = z.union([
+  z.strictObject({ enabled: z.boolean() }),
+  z.strictObject({ rdp: z.boolean() }),
+]);
+
+const WINDOWS_ACCOUNT_ERROR_MESSAGES: Record<string, string> = {
+  BLOCKED_PRIVILEGE:
+    "عامل میزبان با دسترسی Administrator اجرا نشده است؛ مدیریت حساب‌ها بدون توکن Administrator ممکن نیست.",
+  ACCOUNT_EXISTS: "حسابی با این نام از قبل روی میزبان وجود دارد.",
+  ACCOUNT_NOT_FOUND: "حساب ویندوزی با این SID روی میزبان یافت نشد.",
+  ACCOUNT_HAS_SESSION: "این حساب نشست ویندوز فعال یا قطع‌شده دارد و حذف آن مجاز نیست.",
+  PROTECTED_ACCOUNT: "این حساب محافظت‌شده است و تغییر یا حذف آن مجاز نیست.",
+  INVALID_USERNAME: "نام کاربری برای حساب محلی ویندوز معتبر نیست.",
+  INVALID_PASSWORD: "رمز عبور باید بین ۸ تا ۲۵۶ نویسه باشد.",
+  INVALID_DESCRIPTION: "توضیح حساب نباید بیش از ۲۵۶ نویسه باشد.",
+  VALIDATION_FAILED: "داده‌های حساب معتبر نیست.",
+  PASSWORD_REJECTED: "رمز عبور توسط سیاست رمز عبور ویندوز رد شد.",
+  RDP_GROUP_FAILED: "افزودن به گروه Remote Desktop Users ناموفق بود.",
+  UNSUPPORTED_PLATFORM: "مدیریت حساب ویندوز فقط روی میزبان ویندوزی پشتیبانی می‌شود.",
+};
+
+function windowsAccountFailure(error: { code: string; message: string }): never {
+  const message = WINDOWS_ACCOUNT_ERROR_MESSAGES[error.code] ?? error.message;
+  if (error.code === "ACCOUNT_NOT_FOUND") throw new ApiError(404, "NOT_FOUND", message);
+  if (
+    error.code === "INVALID_USERNAME" ||
+    error.code === "INVALID_PASSWORD" ||
+    error.code === "INVALID_DESCRIPTION" ||
+    error.code === "VALIDATION_FAILED" ||
+    error.code === "PASSWORD_REJECTED"
+  ) {
+    throw new ApiError(400, error.code, message);
+  }
+  throw new ApiError(409, error.code, message);
+}
 
 export async function registerHostRoutes(
   app: FastifyInstance,
@@ -42,6 +90,31 @@ export async function registerHostRoutes(
           : {}),
       }),
     ]);
+  };
+
+  /**
+   * Sends one account request to the online agent and parses its result. The
+   * create payload contains a password in memory only; nothing is stored or
+   * logged here.
+   */
+  const requestWindowsAccounts = async (
+    hostId: string,
+    orgId: string,
+    request: WindowsAccountActionPayload,
+  ) => {
+    const host = await db.query("SELECT 1 FROM hosts WHERE id=$1 AND org_id=$2", [hostId, orgId]);
+    if (!host.rows[0]) throw notFound("میزبان یافت نشد");
+    if (!hub.isOnline(hostId)) throw conflict("میزبان آفلاین است", "HOST_OFFLINE");
+    let result;
+    try {
+      result = await hub.requestWindowsAccounts(hostId, request, 30_000);
+    } catch (error) {
+      throw conflict((error as Error).message, "WINDOWS_ACCOUNTS_UNAVAILABLE");
+    }
+    if (!result.ok) windowsAccountFailure(result.error);
+    const parsed = WindowsAccountsDataSchema.safeParse(result.data);
+    if (!parsed.success) throw conflict("پاسخ عامل میزبان برای حساب‌های ویندوز نامعتبر است", "WINDOWS_ACCOUNTS_INVALID");
+    return parsed.data;
   };
 
   app.post("/api/v1/hosts/enroll", {
@@ -366,6 +439,105 @@ export async function registerHostRoutes(
       usersTruncated: report.usersTruncated,
       sessionsTruncated: report.sessionsTruncated,
     });
+  });
+
+  app.get("/api/v1/admin/hosts/:id/windows-accounts", {
+    config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+  }, async (req, reply) => {
+    // Reading the local inventory is hosts.read; every mutation below needs
+    // users.write. The UI hides controls without users.write.
+    const auth = requirePermission(req, "hosts.read");
+    const params = req.params as { id: string };
+    const data = await requestWindowsAccounts(params.id, auth.user.orgId, { action: "list", payload: {} });
+    return reply.send({ elevated: data.elevated, accounts: data.accounts ?? [] });
+  });
+
+  app.post("/api/v1/admin/hosts/:id/windows-accounts", {
+    config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+  }, async (req, reply) => {
+    const auth = requirePermission(req, "users.write");
+    assertCsrf(req);
+    const params = req.params as { id: string };
+    const body = parseBody(WindowsAccountCreateInputSchema, req.body);
+    const data = await requestWindowsAccounts(params.id, auth.user.orgId, { action: "create", payload: body });
+    const account = data.account;
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "admin",
+      severity: "warning",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "host.windows_account_created",
+      objectType: "host",
+      objectId: params.id,
+      ip: clientIp(req),
+      // Never the password, never the description.
+      detail: { username: account?.username ?? body.username, sid: account?.sid ?? null, rdp: body.rdp },
+    });
+    return reply.code(201).send({ elevated: data.elevated, account });
+  });
+
+  app.delete("/api/v1/admin/hosts/:id/windows-accounts/:sid", {
+    config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+  }, async (req, reply) => {
+    const auth = requirePermission(req, "users.write");
+    assertCsrf(req);
+    const params = req.params as { id: string; sid: string };
+    const sid = WindowsAccountSidSchema.safeParse(params.sid);
+    if (!sid.success) throw badRequest("SID معتبر نیست", "INVALID_SID");
+    const data = await requestWindowsAccounts(params.id, auth.user.orgId, { action: "delete", payload: { sid: sid.data } });
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "admin",
+      severity: "warning",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: "host.windows_account_deleted",
+      objectType: "host",
+      objectId: params.id,
+      ip: clientIp(req),
+      detail: { username: data.account?.username ?? null, sid: sid.data },
+    });
+    return reply.send({ elevated: data.elevated, account: data.account });
+  });
+
+  app.patch("/api/v1/admin/hosts/:id/windows-accounts/:sid", {
+    config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+  }, async (req, reply) => {
+    const auth = requirePermission(req, "users.write");
+    assertCsrf(req);
+    const params = req.params as { id: string; sid: string };
+    const sid = WindowsAccountSidSchema.safeParse(params.sid);
+    if (!sid.success) throw badRequest("SID معتبر نیست", "INVALID_SID");
+    const body = parseBody(WindowsAccountPatchSchema, req.body);
+    const enabledChange = "enabled" in body;
+    const data = await requestWindowsAccounts(
+      params.id,
+      auth.user.orgId,
+      enabledChange
+        ? { action: "set-enabled", payload: { sid: sid.data, enabled: body.enabled } }
+        : { action: "set-rdp", payload: { sid: sid.data, rdp: (body as { rdp: boolean }).rdp } },
+    );
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "admin",
+      severity: "warning",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.email,
+      action: enabledChange ? "host.windows_account_enabled" : "host.windows_account_rdp_changed",
+      objectType: "host",
+      objectId: params.id,
+      ip: clientIp(req),
+      detail: {
+        username: data.account?.username ?? null,
+        sid: sid.data,
+        ...(enabledChange ? { enabled: body.enabled } : { rdp: (body as { rdp: boolean }).rdp }),
+      },
+    });
+    return reply.send({ elevated: data.elevated, account: data.account });
   });
 
   app.post("/api/v1/admin/hosts/:id/ping", async (req, reply) => {
