@@ -8,11 +8,13 @@
 - Supervisor, secure IPC, worker capture/input and isolation acceptance are
   tested in-session (E-015..E-019). The public pipe ACL is explicit via
   NetPlusPipeGuard.exe; same-user/private-desktop isolation is rejected and
-  per-user isolation is BLOCKED on RDS/VM. Next: close the service blockers
-  (internal pipe ACL, MAC direction binding, first-pipe-instance, handshake
-  nonce, GetNamedPipeClientProcessId), add app-scoped API authorization for
-  frame/input, install the supervisor as a Session-0 service, and run
-  cross-user acceptance on RDS/VM.
+  per-user isolation is BLOCKED on RDS/VM. IPC v3 (per-connection nonce,
+  directional HKDF/MAC, transcript, v2 rejected) is integrated and
+  Windows-verified (E-031/E-032). Remaining IPC items: GetNamedPipeClientProcessId
+  PID/creation/SID binding, worker pre-hello challenge, secret zeroization,
+  secure-required, first-pipe-instance and the internal pipe DACL. Also add
+  app-scoped API authorization for frame/input, install the supervisor as a
+  Session-0 service, and run cross-user acceptance on RDS/VM.
 - Acceptance matrix: `docs/competitive/parity/desktop/SESSION_ACCEPTANCE_TESTS.md`;
   evidence E-014.
 

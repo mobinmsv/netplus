@@ -8,6 +8,6 @@
 4. Desktop Duplication for full desktop sessions; true multi-monitor acceptance on real hardware.
 5. Maintained CVE/SBOM process and independent penetration test.
 6. Re-run the real-host WGC/window-control acceptance after the next installer rebuild.
-7. Windows local accounts: run the opt-in elevated create/disable/RDP/delete lifecycle on a disposable lab VM (`NETPLUS_WINDOWS_ACCOUNTS=1`); the current lab agent is non-elevated and correctly reports BLOCKED_PRIVILEGE.
+7. Windows local accounts: create/disable/RDP/delete verified live against the elevated lab agent on 2026-12-11; created accounts now join Users (interactive logon) — fix `a787b16`. Still re-run the opt-in lifecycle (`NETPLUS_WINDOWS_ACCOUNTS=1`) on a disposable lab VM before release; the opt-in test now asserts Users membership by group SID.
 
 Canonical next action: `.project-state/NEXT_ACTION.md`.
