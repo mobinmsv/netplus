@@ -10,6 +10,7 @@ export * from "./protocol.js";
 export * from "./isolation.js";
 export * from "./discovery.js";
 export * from "./windows-auth.js";
+export * from "./windows-accounts.js";
 export * from "./rdp.js";
 
 export const PRODUCT = {

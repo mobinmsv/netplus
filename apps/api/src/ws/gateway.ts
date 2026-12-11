@@ -354,6 +354,10 @@ export async function registerGateway(
                 hub.resolveDiscovery(host.id, message);
                 break;
               }
+              case "host.accounts.result": {
+                hub.resolveWindowsAccounts(host.id, message);
+                break;
+              }
               case "inventory.result": {
                 const parsed = HostInventorySchema.safeParse({ apps: message.apps, scannedAt: message.scannedAt });
                 if (parsed.success) {

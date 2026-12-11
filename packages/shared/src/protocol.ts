@@ -2,6 +2,10 @@
 
 import type { IsolationHealth } from "./isolation.js";
 import type { HostCapability, HostDiscoveryReport } from "./discovery.js";
+import type {
+  HostAccountsResultMessage,
+  WindowsAccountActionPayload,
+} from "./windows-accounts.js";
 
 /** Maximum number of files accepted in one clipboard file-list operation. */
 export const CLIPBOARD_FILES_MAX = 20;
@@ -78,6 +82,10 @@ export type ServerToAgent =
   | { type: "terminate"; sessionId: string; reason: string }
   | { type: "inventory.request"; requestId: string }
   | { type: "host.discovery.request"; requestId: string; includeUsers: boolean }
+  | ({
+      type: "host.accounts.request";
+      requestId: string;
+    } & WindowsAccountActionPayload)
   | { type: "session.input"; sessionId: string; event: InputEvent }
   | { type: "session.quality"; sessionId: string; quality: QualitySettings }
   | { type: "session.keyframe"; sessionId: string }
@@ -262,6 +270,7 @@ export type AgentToServer =
   | { type: "inventory.result"; requestId: string; apps: { name: string; executablePath: string; version: string; publisher: string }[]; scannedAt: string }
   | { type: "host.discovery.result"; requestId: string; ok: true; report: HostDiscoveryReport }
   | { type: "host.discovery.result"; requestId: string; ok: false; error: string }
+  | HostAccountsResultMessage
   | { type: "session.status"; sessionId: string; status: "launching" | "running" | "disconnected" | "ended" | "failed"; reason?: string; pid?: number; windowTitle?: string }
   | { type: "session.metrics"; sessionId: string; fps: number; encodeMs: number; width: number; height: number; bytesPerSecond: number; captureSource?: CaptureSource; codec?: "jpeg" | "webp" | "h264"; quality?: QualitySettings; auto?: boolean }
   | { type: "session.cursor"; sessionId: string; visible: boolean; x: number; y: number; shape: CursorShape }

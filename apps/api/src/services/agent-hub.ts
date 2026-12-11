@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import WebSocket from "ws";
-import type { ServerToAgent, AgentToServer } from "@netplus/shared";
+import type { AgentToServer, ServerToAgent, WindowsAccountActionPayload } from "@netplus/shared";
 import { isObserverSocket, observerMayReceiveServerMessage } from "./session-observer.js";
 
 interface AgentConnection {
@@ -24,6 +24,13 @@ interface DiscoveryWaiter {
   hostId: string;
 }
 
+interface AccountsWaiter {
+  resolve: (message: Extract<AgentToServer, { type: "host.accounts.result" }>) => void;
+  reject: (error: Error) => void;
+  timer: NodeJS.Timeout;
+  hostId: string;
+}
+
 /**
  * In-memory live connection registry. The database is the durable source of
  * truth; this hub only routes messages for currently connected agents and
@@ -37,6 +44,7 @@ export class AgentHub {
   private readonly sessionHosts = new Map<string, string>();
   private readonly inventoryWaiters = new Map<string, InventoryWaiter>();
   private readonly discoveryWaiters = new Map<string, DiscoveryWaiter>();
+  private readonly accountsWaiters = new Map<string, AccountsWaiter>();
   /** Frame delivery counters per session, consumed by the adaptive ladder. */
   private readonly deliveryStats = new Map<string, { sent: number; dropped: number }>();
   private readonly nonceCache = new Map<string, number>();
@@ -62,6 +70,12 @@ export class AgentHub {
       if (waiter.hostId !== hostId) continue;
       clearTimeout(waiter.timer);
       this.discoveryWaiters.delete(requestId);
+      waiter.reject(new Error("Host is offline"));
+    }
+    for (const [requestId, waiter] of this.accountsWaiters) {
+      if (waiter.hostId !== hostId) continue;
+      clearTimeout(waiter.timer);
+      this.accountsWaiters.delete(requestId);
       waiter.reject(new Error("Host is offline"));
     }
     // Only notify sessions that actually run on the disconnected host. A
@@ -270,6 +284,44 @@ export class AgentHub {
     waiter.resolve(message);
   }
 
+  /**
+   * Local Windows account management. The request payload carries a password
+   * on create; it is routed straight to the agent and never stored or logged.
+   */
+  requestWindowsAccounts(
+    hostId: string,
+    request: WindowsAccountActionPayload,
+    timeoutMs = 30_000,
+  ): Promise<Extract<AgentToServer, { type: "host.accounts.result" }>> {
+    if (!this.isOnline(hostId)) return Promise.reject(new Error("Host is offline"));
+    const requestId = randomUUID();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.accountsWaiters.delete(requestId);
+        reject(new Error("Windows account request timed out"));
+      }, timeoutMs);
+      this.accountsWaiters.set(requestId, { resolve, reject, timer, hostId });
+      const sent = this.sendToAgent(hostId, {
+        type: "host.accounts.request",
+        requestId,
+        ...request,
+      } as ServerToAgent);
+      if (!sent) {
+        clearTimeout(timer);
+        this.accountsWaiters.delete(requestId);
+        reject(new Error("Host is offline"));
+      }
+    });
+  }
+
+  resolveWindowsAccounts(hostId: string, message: Extract<AgentToServer, { type: "host.accounts.result" }>): void {
+    const waiter = this.accountsWaiters.get(message.requestId);
+    if (!waiter || waiter.hostId !== hostId) return;
+    clearTimeout(waiter.timer);
+    this.accountsWaiters.delete(message.requestId);
+    waiter.resolve(message);
+  }
+
   /** Signed agent handshakes carry a nonce; reject re-use within the clock window. */
   useNonce(hostId: string, nonce: string): boolean {
     const key = `${hostId}:${nonce}`;
@@ -309,5 +361,10 @@ export class AgentHub {
       waiter.reject(new Error("Server shutting down"));
     }
     this.discoveryWaiters.clear();
+    for (const waiter of this.accountsWaiters.values()) {
+      clearTimeout(waiter.timer);
+      waiter.reject(new Error("Server shutting down"));
+    }
+    this.accountsWaiters.clear();
   }
 }

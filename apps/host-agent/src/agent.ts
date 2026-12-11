@@ -78,6 +78,7 @@ import {
 } from "./win32.js";
 import { scanInstalledApplications } from "./inventory.js";
 import { collectWindowsDiscovery } from "./windows-discovery.js";
+import { handleWindowsAccountsRequest } from "./windows-accounts.js";
 import { JtiStore } from "./jti-store.js";
 import { clampQuality, parseServerToAgent } from "./control-validation.js";
 import { H264Encoder, availableH264Encoders, findFfmpeg, normalizeH264Encoder, type H264EncoderName } from "./h264.js";
@@ -706,6 +707,12 @@ export class HostAgent {
             error: (error as Error).message.slice(0, 200),
           });
         }
+        break;
+      }
+      case "host.accounts.request": {
+        // Account requests are handled synchronously and never logged: a create
+        // payload contains a password that must not reach any log or audit row.
+        this.send(handleWindowsAccountsRequest(message));
         break;
       }
       case "session.input":

@@ -1,5 +1,10 @@
 import { z } from "zod";
-import type { QualitySettings, ServerToAgent } from "@netplus/shared";
+import {
+  WindowsAccountCreateInputSchema,
+  WindowsAccountSidSchema,
+  type QualitySettings,
+  type ServerToAgent,
+} from "@netplus/shared";
 
 /**
  * Runtime validation for every message arriving on the agent's authenticated
@@ -88,8 +93,7 @@ const launchApp = z.object({
  * exactly one of the four documented values with no dimensions. Unknown
  * actions and mixed payloads are rejected.
  */
-const sessionWindow = z.discriminatedUnion("action", [
-  z.strictObject({
+const sessionWindow = z.discriminatedUnion("action", [  z.strictObject({
     type: z.literal("session.window"),
     sessionId: identifier,
     action: z.literal("resize"),
@@ -103,7 +107,8 @@ const sessionWindow = z.discriminatedUnion("action", [
   }),
 ]);
 
-export const ServerToAgentSchema = z.discriminatedUnion("type", [
+export const ServerToAgentSchema = z.union([
+  z.discriminatedUnion("type", [
   z.object({
     type: z.literal("hello"),
     hostId: identifier,
@@ -199,6 +204,38 @@ export const ServerToAgentSchema = z.discriminatedUnion("type", [
     data: z.string().min(1).max(64 * 1024),
   }),
   z.object({ type: z.literal("pong"), ts: timestamp }),
+  ]),
+  // Account payloads are strict; a password is bounded and never logged.
+  z.strictObject({
+    type: z.literal("host.accounts.request"),
+    requestId: z.string().min(1).max(64),
+    action: z.literal("list"),
+    payload: z.strictObject({}),
+  }),
+  z.strictObject({
+    type: z.literal("host.accounts.request"),
+    requestId: z.string().min(1).max(64),
+    action: z.literal("create"),
+    payload: WindowsAccountCreateInputSchema,
+  }),
+  z.strictObject({
+    type: z.literal("host.accounts.request"),
+    requestId: z.string().min(1).max(64),
+    action: z.literal("delete"),
+    payload: z.strictObject({ sid: WindowsAccountSidSchema }),
+  }),
+  z.strictObject({
+    type: z.literal("host.accounts.request"),
+    requestId: z.string().min(1).max(64),
+    action: z.literal("set-enabled"),
+    payload: z.strictObject({ sid: WindowsAccountSidSchema, enabled: z.boolean() }),
+  }),
+  z.strictObject({
+    type: z.literal("host.accounts.request"),
+    requestId: z.string().min(1).max(64),
+    action: z.literal("set-rdp"),
+    payload: z.strictObject({ sid: WindowsAccountSidSchema, rdp: z.boolean() }),
+  }),
 ]);
 
 export type ValidatedServerMessage = z.infer<typeof ServerToAgentSchema>;
