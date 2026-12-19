@@ -159,7 +159,16 @@ export function applyNetworkSettings(
       "پیکربندی خودکار در این نصب فعال نیست؛ فایل تنظیمات را با اسکریپت PowerShell تغییر دهید",
     );
   }
-  return adapter.apply(validateNetworkSettings(settings));
+  // Callers pass the persisted view; validate only the contract fields so
+  // updatedAt/updatedBy metadata is not rejected by the strict schema.
+  const input = validateNetworkSettings({
+    bindMode: settings.bindMode,
+    httpPort: settings.httpPort,
+    tlsPort: settings.tlsPort,
+    publicOrigin: settings.publicOrigin,
+    firewallOptIn: settings.firewallOptIn,
+  });
+  return adapter.apply(input);
 }
 
 // ---------------------------------------------------------------------------

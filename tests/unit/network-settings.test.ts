@@ -10,6 +10,7 @@ import {
 } from "@netplus/shared";
 import {
   NetworkConfigFileAdapter,
+  applyNetworkSettings,
   createNetworkApplyAdapterFromEnv,
   mergeNetworkConfigText,
 } from "../../apps/api/src/services/network-settings.js";
@@ -281,5 +282,21 @@ describe("network config file adapter", () => {
       kind: "config-file",
       path: "C:\\NetPlus\\network.env",
     });
+  });
+
+  it("applies the persisted view (updatedAt/updatedBy ignored) without NETWORK_SETTINGS_INVALID", async () => {
+    const directory = await tempDir();
+    const path = join(directory, "network.env");
+    const adapter = new NetworkConfigFileAdapter(path);
+    const view = {
+      ...validateNetworkSettings(settings({ httpPort: 8443 })),
+      updatedAt: "2026-12-19T10:00:00.000Z",
+      updatedBy: "admin@netplus.local",
+    };
+    const result = await applyNetworkSettings(adapter, view);
+    expect(result.changedKeys).toContain("httpPort");
+    const written = await readFile(path, "utf8");
+    expect(written).toContain("PORT=8443");
+    expect(written).not.toContain("updatedAt");
   });
 });
