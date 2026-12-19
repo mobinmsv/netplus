@@ -7,6 +7,7 @@ import type {
 } from "@netplus/shared";
 import { ApiError, post, put } from "../lib/api";
 import { useApi } from "../lib/useApi";
+import { toNetworkSettingsPayload } from "../lib/network-settings";
 
 interface NetworkSettingsResponse {
   settings: NetworkSettingsView;
@@ -60,11 +61,7 @@ export function NetworkSettingsPanel({
     setError(null);
     setNotice(null);
     try {
-      const payload: NetworkSettingsInput = {
-        ...form,
-        httpPort: Number(form.httpPort),
-        tlsPort: tlsPortText.trim() === "" ? null : Number(tlsPortText),
-      };
+      const payload = toNetworkSettingsPayload(form, tlsPortText);
       const saved = await put<{ settings: NetworkSettingsView }>(
         "/admin/network-settings",
         payload,
