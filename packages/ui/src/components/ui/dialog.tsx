@@ -28,6 +28,13 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
   const titleId = React.useId();
   const descId = React.useId();
   const [mounted, setMounted] = React.useState(false);
+  // Callers usually pass an inline onOpenChange; re-running the open effect on
+  // every keystroke would steal focus back to the first control (the X button).
+  const onOpenChangeRef = React.useRef(onOpenChange);
+
+  React.useEffect(() => {
+    onOpenChangeRef.current = onOpenChange;
+  }, [onOpenChange]);
 
   React.useEffect(() => setMounted(true), []);
 
@@ -39,7 +46,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
     focusFirstWithin(panel.current);
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      onOpenChange(false);
+      onOpenChangeRef.current(false);
     };
     document.addEventListener("keydown", onKey);
     return () => {
@@ -47,7 +54,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
       document.body.style.overflow = prevOverflow;
       if (prev?.isConnected) prev.focus({ preventScroll: true });
     };
-  }, [open, mounted, onOpenChange]);
+  }, [open, mounted]);
 
   if (!open || !mounted) return null;
 
