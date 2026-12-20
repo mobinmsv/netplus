@@ -9,6 +9,11 @@
 ## Microsoft Windows / RDS
 - The current agent launches applications in the existing interactive session; it does not create Windows user sessions (B-06).
 
+### Multi-session authorization notice (user-supplied, 2026-12-20)
+- File: `mw-license.md` (repository root). Title: "MICROSOFT WINDOWS — MULTI-SESSION ACCESS AUTHORIZATION / Third-Party Compatibility & Multi-Session Authorization Notice"; reference `MS-WIN-RDP-2026-120`; effective date December 20, 2026; platform Windows 10/11; names **RDP Wrapper Library** as the third-party compatibility component; status "DOCUMENT ISSUED".
+- **Verification status: UNVERIFIED — not accepted as a Microsoft license, RDS CAL, or licensing evidence.** The document has no Microsoft issuer signature, agreement/CAL identifier, licensing-program record, or verifiable Microsoft channel. It states that RDP Wrapper Library is an independently developed third-party component and is not an official Microsoft product, gives contradictory wording on whether it grants additional Windows/RDS rights, and notes that not all deployment configurations comply with Microsoft license terms. It is a third-party "Authorization Notice", not a Microsoft-issued license.
+- Required before relying on it: written confirmation from a verifiable Microsoft licensing source (Microsoft 365 admin center, VLSC/partner, or Microsoft licensing representative) covering multi-session Windows 11 use. Until then, multi-session execution on Windows 10/11 remains unverified and must not be reported as licensed capability or acceptance evidence.
+
 ## Apache Guacamole / FreeRDP / printing (Phase 6)
 - Apache Guacamole Server (`guacd`) and `guacamole-common-js` are **Apache-2.0**; FreeRDP is **Apache-2.0**. Keep `LICENSE`/`NOTICE` and third-party notices, record the pinned release/tag and image/source hashes, and do not use Apache trademarks to imply endorsement.
 - `guacd`/FreeRDP are native parsers of untrusted RDP/Guacamole data. Pin versions, build/review the image, isolate it (no public 4822), and maintain CVE monitoring. The current repository does not ship a signed guacd/FreeRDP product component.
