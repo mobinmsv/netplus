@@ -78,7 +78,8 @@ powershell -ExecutionPolicy Bypass -File scripts\windows\install-session-service
 ## محدودیت‌های صادقانهٔ نسخهٔ حاضر
 
 - فقط **دسکتاپ کامل** برای SID متفاوت پشتیبانی می‌شود؛ اجرای برنامهٔ منتشرشده (application) در Session کاربر دیگر هنوز Worker launch ندارد و با `remote_session_desktop_only` رد می‌شود.
-- در مسیر Remote: کلیپ‌بورد، فایل‌ترنسفر، صدا/میکروفون/وبکم، چاپ و H.264 پیاده‌سازی نشده (فقط JPEG تا ~۵fps با scale ≤ 0.5). monitor انتخاب‌شده هم نادیده گرفته می‌شود و primary monitor آن Session گرفته می‌شود.
+- در مسیر Remote: کلیپ‌بورد، فایل‌ترنسفر، صدا/میکروفون/وبکم، چاپ و H.264 پیاده‌سازی نشده (فقط JPEG؛ اکنون scale تا ۱، quality تا ۹۰، helper پایدار WGC تا ۱۵fps و polling تا ۲۰fps). monitor انتخاب‌شده هم نادیده گرفته می‌شود و primary monitor آن Session گرفته می‌شود. نرخ واقعی به CPU میزبان و رزولوشن RDP وابسته است.
+- نشانگر ماوس در مسیر Remote از طریق متادیتای `cursor` در پاسخ Worker و پیام `session.cursor` به‌صورت overlay مرورگر رسم می‌شود. اگر پنجرهٔ RDP مینیمایز یا Session قفل شود، ویندوز تصویر/نشانگر Session را متوقف می‌کند (فریم سیاه)؛ پنجرهٔ RDP باید restore/باز بماند (حتی اگر پشت مرورگر باشد).
 - وجود Windows Session فعال برای SID هدف الزامی است؛ نشست‌ها توسط خود ویندوز/RDP ساخته می‌شوند و NetPlus نشست Windows نمی‌سازد. اگر Session فعال نباشد `launch` با `windows_session_not_active` شکست می‌خورد.
 - نصب دائمی سرویس همچنان به باینری WinSW وابسته است (بلاکر بسته‌بندی 10A)؛ اسکریپت لازم است ولی WinSW داخل مخزن vendor نشده است.
 - روی همان ویندوز، باید Terminal Services واقعاً multi-session شود (مثلاً RDP Wrapper نصب و فعال باشد): `ServiceDll` باید به `rdpwrap.dll` اشاره کند. صرف وجود فایل‌های نصب‌کننده کافی نیست.
@@ -120,3 +121,13 @@ powershell -ExecutionPolicy Bypass -File scripts\windows\install-session-service
 - **تست زندهٔ دوباره با Session فعال (RDP موقت):** Worker واقعی Session 4 آماده شد؛ `POST /portal/windows/sessions` پاسخ `201` داد؛ WebSocket وضعیت `launching → running` و اولین فریم JPEG 400×300 (9009 بایت) را گرفت؛ `input` ارسال و `logoff` با `200` انجام شد؛ کاربر موقت ویندوز/NetPlus و cmdkey پاک شدند.
 - تست‌ها: 47 تست unit پاس؛ integration `multi-user-broker` (8 تست) پاس؛ 20 تست Playwright پاس؛ `pnpm typecheck` پاس.
 - شواهد: `research/competitive/evidence/E-037-multi-session-launch-fix-2026-12-20.log`.
+
+### بهبود کیفیت تصویر، سرعت و نشانگر ماوس (2026-12-20)
+
+- **رزولوشن RDP:** فایل `NetPlus-Test-RDP.rdp` روی دسکتاپ از حالت پیش‌فرض ۸۰۰×۶۰۰ به `1440×810` (windowed) تغییر کرد تا Worker تصویر واقعی‌تری از Session بگیرد.
+- **Capture پایدار Worker:** قبلاً برای هر فریم یک helper جدید WGC اجرا می‌شد (هر فریم ۰٫۷–۱٫۹ ثانیه، عملاً ~۱fps در ۴۰۰×۳۰۰). اکنون یک helper پایدار تا ۱۵fps با `scale` تا ۱ و `quality` تا ۹۰ و `4:4:4` نگه داشته می‌شود، فریم‌های بدون تغییر کش می‌شوند و helper بعد از ۲۰ ثانیه بی‌کاری بسته می‌شود. اندازه‌گیری مستقیم روی Session 3 (۱۴۴۰×۸۱۰، quality 70): فریم تازهٔ warm ~۰٫۱۶ ثانیه و پاسخ کش‌شده ۵–۳۵ میلی‌ثانیه؛ اولین فریم پس از spawn سرد Worker چند ثانیه طول می‌کشد.
+- **سقف‌های RemoteWorkerSession:** از `5fps / scale 0.5 / quality 60` به polling تا ۲۰fps (سقف ۳۰)، `scale` تا ۱ و `quality` تا ۹۰ افزایش یافت؛ فریم‌های JPEG تکراری دیگر دوباره ارسال نمی‌شوند.
+- **نشانگر ماوس:** پاسخ `frame` اکنون متادیتای `cursor` (visible/x/y/shape) را برمی‌گرداند و `RemoteWorkerSession` آن را با پیام `session.cursor` به مرورگر می‌فرستد تا overlay موجود `SessionPage` رسم شود. در Sessionهای RDP که `GetCursorInfo` حالت hidden برمی‌گرداند، موقعیت از `GetCursorPos` نرمال می‌شود.
+- **محدودیت مهم:** با مینیمایز شدن پنجرهٔ RDP، ویندوز رندر Session را متوقف می‌کند و فریم سیاه می‌شود؛ پنجره باید restore/bاز بماند (پشت مرورگر بودن مشکلی ندارد). Sessionهای Remote هنوز فقط دسکتاپ کامل و JPEG هستند.
+- تست‌ها: `pnpm typecheck` پاس؛ ۱۲ تست unit در `remote-session`، `agent-remote-session` و `wgc-capture` پاس؛ build کامل host-agent و helper بومی پاس.
+- شواهد: `research/competitive/evidence/E-038-multi-session-quality-cursor-2026-12-20.log`.

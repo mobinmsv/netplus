@@ -523,7 +523,7 @@ internal static partial class NetPlusWgcCapture
             string readyTarget = options.Monitor != IntPtr.Zero
                 ? "\"pid\":0,\"hwnd\":\"0x0\",\"monitor\":\"0x" + options.Monitor.ToInt64().ToString("x") + "\""
                 : "\"pid\":" + options.Pid + ",\"hwnd\":\"0x" + options.Hwnd.ToInt64().ToString("x") + "\"";
-            WriteMessage(pipe, "{\"type\":\"ready\",\"source\":\"wgc\",\"version\":\"" + HelperVersion + "\",\"width\":" + state.ItemSize.Width + ",\"height\":" + state.ItemSize.Height + ",\"format\":\"rgb\"," + readyTarget + ",\"cursorEmbedded\":false}", null);
+            WriteMessage(pipe, "{\"type\":\"ready\",\"source\":\"wgc\",\"version\":\"" + HelperVersion + "\",\"width\":" + state.ItemSize.Width + ",\"height\":" + state.ItemSize.Height + ",\"format\":\"rgb\"," + readyTarget + ",\"cursorEmbedded\":" + (options.Cursor ? "true" : "false") + "}", null);
 
             long sequence = 0;
             double minFrameIntervalMs = 1000.0 / options.Fps;

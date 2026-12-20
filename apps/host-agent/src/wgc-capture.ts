@@ -66,6 +66,8 @@ export interface WgcCaptureOptions {
   /** Full-frame resync interval for the partial path (default 2000 ms). */
   fullIntervalMs?: number;
   fps?: number;
+  /** Include the OS pointer in captured frames (worker desktop path). */
+  cursor?: boolean;
   /** Test-only override; production resolves a fixed candidate list. */
   helperPath?: string | null;
   timeoutMs?: number;
@@ -206,6 +208,7 @@ export class WgcCaptureSession {
       ...targetArgs,
       "--pipe", pipeName,
       "--fps", String(fps),
+      ...(options.cursor ? ["--cursor", "1"] : []),
     ], {
       windowsHide: false,
       stdio: ["ignore", "ignore", "pipe"],

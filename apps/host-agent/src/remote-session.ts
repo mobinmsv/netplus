@@ -1,4 +1,4 @@
-import { encodeAgentFrame, type InputEvent, type QualitySettings } from "@netplus/shared";
+import { encodeAgentFrame, type CaptureSource, type CursorShape, type InputEvent, type QualitySettings } from "@netplus/shared";
 import type { WorkerSessionInfo } from "./session-supervisor.js";
 
 /**
@@ -42,6 +42,50 @@ interface WorkerFrameResult {
   sourceHeight?: number;
   source?: string;
   jpegBase64: string;
+  cursor?: unknown;
+}
+
+interface WorkerCursor {
+  visible: boolean;
+  x: number;
+  y: number;
+  shape: CursorShape;
+}
+
+const CURSOR_SHAPES: readonly CursorShape[] = [
+  "arrow",
+  "ibeam",
+  "hand",
+  "sizeall",
+  "sizenesw",
+  "sizens",
+  "sizewe",
+  "wait",
+  "cross",
+  "help",
+  "no",
+];
+
+function parseWorkerCursor(value: unknown): WorkerCursor | null {
+  if (typeof value !== "object" || value === null) return null;
+  const record = value as Record<string, unknown>;
+  if (
+    typeof record.visible !== "boolean" ||
+    typeof record.x !== "number" ||
+    !Number.isFinite(record.x) ||
+    typeof record.y !== "number" ||
+    !Number.isFinite(record.y) ||
+    typeof record.shape !== "string" ||
+    !CURSOR_SHAPES.includes(record.shape as CursorShape)
+  ) {
+    return null;
+  }
+  return {
+    visible: record.visible,
+    x: clamp(record.x, 0, 1),
+    y: clamp(record.y, 0, 1),
+    shape: record.shape as CursorShape,
+  };
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -128,15 +172,18 @@ export class RemoteWorkerSession {
   private startedAt: number;
   private sourceWidth = 0;
   private sourceHeight = 0;
-  private maxFpsSetting = 5;
-  private quality = 55;
-  private scale = 0.5;
+  private maxFpsSetting = 15;
+  private quality = 70;
+  private scale = 1;
   private frameTimer: NodeJS.Timeout | null = null;
   private watchdog: NodeJS.Timeout | null = null;
   private frameInFlight = false;
   private frameFailures = 0;
   private frames = 0;
   private bytes = 0;
+  private lastSentJpeg: Buffer | null = null;
+  private lastCursorSignature = "";
+  private lastCaptureSource: CaptureSource = "wgc-monitor";
   private metricsAt: number;
   private textCodes = new Set<string>();
 
@@ -149,7 +196,7 @@ export class RemoteWorkerSession {
     this.onLimit = options.onLimit;
     this.now = options.now ?? Date.now;
     this.waitTimeoutMs = options.waitTimeoutMs ?? 20_000;
-    this.maxFps = clamp(options.maxFps ?? 5, 1, 10);
+    this.maxFps = clamp(options.maxFps ?? 20, 1, 30);
     this.maxFpsSetting = this.maxFps;
     const started = this.now();
     this.startedAt = started;
@@ -205,8 +252,8 @@ export class RemoteWorkerSession {
 
   setQuality(quality: QualitySettings): void {
     this.maxFpsSetting = clamp(Math.round(quality.maxFps), 1, this.maxFps);
-    this.quality = clamp(Math.round(quality.quality), 30, 60);
-    this.scale = clamp(quality.scale, 0.1, 0.5);
+    this.quality = clamp(Math.round(quality.quality), 30, 90);
+    this.scale = clamp(quality.scale, 0.25, 1);
   }
 
   handleInput(event: InputEvent): void {
@@ -269,27 +316,44 @@ export class RemoteWorkerSession {
       );
       this.frameFailures = 0;
       if (!this.stopped && isWorkerFrame(result) && result.windowsSessionId === this.worker.windowsSessionId) {
+        const cursor = parseWorkerCursor(result.cursor);
+        if (cursor) this.sendCursor(cursor);
         const jpeg = Buffer.from(result.jpegBase64, "base64");
         if (jpeg.length >= 2 && jpeg[0] === 0xff && jpeg[1] === 0xd8) {
           if (typeof result.sourceWidth === "number" && result.sourceWidth > 0) this.sourceWidth = result.sourceWidth;
           if (typeof result.sourceHeight === "number" && result.sourceHeight > 0) this.sourceHeight = result.sourceHeight;
-          const frame = encodeAgentFrame(
-            {
-              type: "frame",
-              sessionId: this.sessionId,
-              seq: this.seq++,
-              width: result.width,
-              height: result.height,
-              format: "jpeg",
-              capturedAt: Date.now(),
-              channel: "screen",
-            },
-            jpeg,
-          );
-          this.sink.sendFrame(frame);
-          this.frames += 1;
-          this.bytes += jpeg.length;
-          this.sendMetricsIfDue();
+          if (
+            result.source === "wgc" ||
+            result.source === "wgc-monitor" ||
+            result.source === "dxgi-monitor" ||
+            result.source === "window" ||
+            result.source === "desktop" ||
+            result.source === "composited-screen"
+          ) {
+            this.lastCaptureSource = result.source;
+          }
+          // Static desktops reuse the cached JPEG; do not repaint/decode
+          // identical pixels or count them as new frames.
+          if (!this.lastSentJpeg || !this.lastSentJpeg.equals(jpeg)) {
+            this.lastSentJpeg = jpeg;
+            const frame = encodeAgentFrame(
+              {
+                type: "frame",
+                sessionId: this.sessionId,
+                seq: this.seq++,
+                width: result.width,
+                height: result.height,
+                format: "jpeg",
+                capturedAt: Date.now(),
+                channel: "screen",
+              },
+              jpeg,
+            );
+            this.sink.sendFrame(frame);
+            this.frames += 1;
+            this.bytes += jpeg.length;
+            this.sendMetricsIfDue();
+          }
         }
       }
     } catch {
@@ -309,6 +373,20 @@ export class RemoteWorkerSession {
     }
   }
 
+  private sendCursor(cursor: WorkerCursor): void {
+    const signature = `${cursor.visible ? 1 : 0}:${cursor.x.toFixed(3)}:${cursor.y.toFixed(3)}:${cursor.shape}`;
+    if (signature === this.lastCursorSignature) return;
+    this.lastCursorSignature = signature;
+    this.sink.send({
+      type: "session.cursor",
+      sessionId: this.sessionId,
+      visible: cursor.visible,
+      x: cursor.x,
+      y: cursor.y,
+      shape: cursor.shape,
+    });
+  }
+
   private sendMetricsIfDue(): void {
     const now = Date.now();
     const windowMs = now - this.metricsAt;
@@ -323,7 +401,7 @@ export class RemoteWorkerSession {
       width: Math.round((this.sourceWidth || 1) * this.scale),
       height: Math.round((this.sourceHeight || 1) * this.scale),
       bytesPerSecond,
-      captureSource: "worker-wgc",
+      captureSource: this.lastCaptureSource,
       codec: "jpeg",
     });
     this.metricsAt = now;

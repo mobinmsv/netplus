@@ -1,0 +1,61 @@
+NetPlus multi-session quality, FPS and cursor improvements — 2026-12-20
+
+Reported symptoms:
+- Very low image quality on NetPlus remote desktop.
+- Remote mouse pointer never visible.
+- Very low FPS/latency.
+- User suspected the tiny 1/4-screen RDP window; confirmed source resolution was 800x600.
+
+Root causes found:
+1. Desktop RDP file had no desktopwidth/desktopheight -> RDP session was 800x600.
+2. Worker capture called WgcCaptureSession.start() + wait + stop for every single frame,
+   spawning a fresh WGC helper process per frame. Probe on session 3:
+   - first request: 5478 ms -> internal_error
+   - later requests: 1855 ms, 875 ms, 678 ms at 400x300 source 800x600
+   => ~1 fps practical throughput.
+3. RemoteWorkerSession hard caps: maxFps <= 5, scale <= 0.5, quality <= 60.
+4. Remote worker frames had no cursor metadata, and the browser canvas hides the local
+   cursor when connected (cursor:none), so no pointer was rendered at all. WGC
+   IsCursorCaptureEnabled(true) did not embed cursor in server-side RDP frames
+   (verified from captured JPEG).
+
+Changes:
+- Desktop file C:\Users\mobinrgb\Desktop\NetPlus-Test-RDP.rdp:
+  desktopwidth=1440, desktopheight=810 (windowed), smart sizing.
+  Verified capture source 1440x810 via worker frame result.
+- apps/host-agent/src/worker-capture.ts:
+  - persistent WGC session per monitor at 15 fps with 20s idle close + close on worker stop
+  - scale 0.25..1, quality 30..90, JPEG chroma 4:4:4, no resize when scale=1
+  - cached encoded frame per frame seq/scale/quality when desktop is static
+  - fresh cursor metadata from GetCursorPos + getCursorState, normalized against
+    captured monitor (RDP hidden-cursor fallback included)
+- apps/host-agent/src/remote-session.ts:
+  - default 20fps poll (cap 30), scale 0.25..1, quality 30..90
+  - skip identical JPEG bytes on static desktops
+  - parse/validate cursor metadata and emit session.cursor messages (updates even when
+    pixels are unchanged)
+  - report real capture source (wgc-monitor/desktop) in metrics instead of unknown worker-wgc
+- apps/host-agent/src/wgc-capture.ts + native/wgc/NetPlusWgcCapture.cs:
+  optional --cursor 1 support and truthful cursorEmbedded field (worker currently uses overlay).
+- apps/host-agent/src/worker.ts: close persistent capture helper on worker shutdown.
+- tests/unit/remote-session.test.ts: updated assertions for scale 1/quality 70, static-frame
+  dedup and cursor updates while pixels stay unchanged.
+
+Measurements (session 3, 1440x810):
+- worker frame scale 1 quality 70: 139,515 bytes JPEG, source 1440x810
+- warm fresh frame request: ~162 ms
+- cached frame responses: 5-35 ms
+- first frame after cold worker spawn: ~3.2-3.9 s (WGC helper startup/warm-up)
+- cursor after worker input move (720,405): visible=true, x=0.5, y=0.5, shape=arrow;
+  subsequent moves x=0.347,y=0.370 and x=0.694,y=0.802 returned updated normalized position.
+- IMPORTANT: minimizing the mstsc window makes session 3 render black (WGC black frame,
+  GetCursorPos null) until the RDP window is restored. Occluding it with another maximized
+  window (Notepad) did NOT break capture. Keep RDP window restored, not minimized.
+
+Verification:
+- pnpm typecheck: pass (api, host-agent, web)
+- pnpm vitest run tests/unit/{remote-session,agent-remote-session,wgc-capture}.test.ts:
+  3 files / 12 tests passed
+- pnpm --filter @netplus/host-agent build: pass (ESM index/supervisor/worker + native WGC/pipe guard)
+- supervisor scheduled task and host agent restarted with new build; host online, workers for
+  session 1 and session 3 running; RDP window left restored and active for user testing.

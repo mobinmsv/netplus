@@ -24,7 +24,7 @@ import {
   collectWorkerStatus,
   enumerateDesktopWindows,
 } from "./worker-diagnostics.js";
-import { captureWorkerFrame } from "./worker-capture.js";
+import { captureWorkerFrame, closeWorkerCapture } from "./worker-capture.js";
 import { WorkerInputError, executeInput, executeWindow } from "./worker-input.js";
 import { collectSecuritySnapshot } from "./worker-security.js";
 import { currentUserSid, currentWindowsSessionId } from "./wts-session.js";
@@ -148,6 +148,7 @@ async function main(): Promise<void> {
       /* best effort */
     }
     active = null;
+    void closeWorkerCapture().catch(() => undefined);
     try {
       server.close();
     } catch {

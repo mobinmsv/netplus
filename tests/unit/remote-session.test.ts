@@ -58,6 +58,7 @@ describe("remote worker session", () => {
     const requests: Array<{ session: number; op: string; args: Record<string, unknown> | undefined }> = [];
     const statuses: Record<string, unknown>[] = [];
     const frames: Uint8Array[] = [];
+    let cursorX = 0.5;
     const bridge: RemoteWorkerBridge = {
       waitForWorkerBySid: async (sid) => ({
         worker: {
@@ -87,6 +88,7 @@ describe("remote worker session", () => {
             source: "wgc-monitor",
             format: "jpeg",
             jpegBase64: JPEG.toString("base64"),
+            cursor: { visible: true, x: cursorX, y: 0.25, shape: "arrow" },
           };
         }
         return { ok: true };
@@ -125,7 +127,27 @@ describe("remote worker session", () => {
         channel: "screen",
       });
       expect(Buffer.from(decoded!.image).equals(JPEG)).toBe(true);
-      expect(requests.some((request) => request.op === "frame" && request.args?.scale === 0.5)).toBe(true);
+      expect(requests.some((request) => request.op === "frame" && request.args?.scale === 1)).toBe(true);
+      expect(requests.some((request) => request.op === "frame" && request.args?.quality === 70)).toBe(true);
+      expect(statuses).toContainEqual({
+        type: "session.cursor",
+        sessionId: "session-1",
+        visible: true,
+        x: 0.5,
+        y: 0.25,
+        shape: "arrow",
+      });
+      // Identical JPEG bytes from a static desktop are not re-sent.
+      await sleep(200);
+      expect(frames).toHaveLength(1);
+      session.setQuality({ maxFps: 20, quality: 80, scale: 1, preferredFormat: "jpeg" });
+      await waitFor(() => requests.some((request) => request.op === "frame" && request.args?.quality === 80));
+      // Cursor movement is still reported while the screen pixels stay identical.
+      cursorX = 0.75;
+      await waitFor(() =>
+        statuses.some((message) => message.type === "session.cursor" && message.x === 0.75),
+      );
+      expect(frames).toHaveLength(1);
 
       session.handleInput({ kind: "mouse", action: "move", x: 0.5, y: 0.5 });
       await waitFor(() =>
