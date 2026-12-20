@@ -1254,7 +1254,7 @@ export class HostAgent {
       selfSid = "";
     }
     if (requestedSid && requestedSid !== selfSid) {
-      if (!this.bridge || !this.bridgeReady) {
+      if (!this.bridge) {
         this.failSession(sessionId, "remote_session_worker_unavailable");
         return;
       }
@@ -1462,7 +1462,15 @@ export class HostAgent {
       this.remoteSessions.delete(sessionId);
       remote.stop();
       const raw = error instanceof Error ? error.message : "remote_session_failed";
-      const code = raw === "worker_not_available" ? "windows_session_not_active" : raw.slice(0, 120);
+      const code =
+        raw === "worker_not_available"
+          ? "windows_session_not_active"
+          : raw === "bridge_unavailable" ||
+              raw === "bridge_not_configured" ||
+              raw === "bridge_timeout" ||
+              raw === "bridge_closed"
+            ? "remote_session_worker_unavailable"
+            : raw.slice(0, 120);
       this.failSession(sessionId, code);
     }
   }

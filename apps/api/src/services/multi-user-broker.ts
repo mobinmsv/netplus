@@ -340,7 +340,15 @@ export async function createBrokerSession(
     `INSERT INTO session_workers (org_id, host_id, session_id, worker_key, state, heartbeat_at)
      VALUES ($1,$2,$3,$4,'active',now())
      ON CONFLICT (session_id) DO UPDATE SET state='active', ended_at=NULL, heartbeat_at=now()`,
-    [args.orgId, host.id, result.session.id, `${host.id}:${decision.sharedConsole ? "shared-console" : "session"}`],
+    [
+      args.orgId,
+      host.id,
+      result.session.id,
+      // One worker row per session: the host+session key stays unique across
+      // repeated sessions on the same host (the old host:type key collided
+      // with the ended row of the previous session and returned 409).
+      `${host.id}:${decision.sharedConsole ? "shared-console" : "session"}:${result.session.id}`,
+    ],
   );
   await db.query(
     `INSERT INTO session_connections (session_id, user_id, kind, state, last_seen_at)

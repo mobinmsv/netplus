@@ -1,0 +1,62 @@
+NetPlus multi-session launch debugging & fix — 2026-12-20
+
+Reported symptom:
+- NetPlus user `test` (linked to Windows SID ...-1010) clicked "باز کردن دسکتاپ" and nothing appeared.
+
+Root cause (evidence):
+- DB sessions for owner `test`:
+  - c2abf6c2 (09:09:55) / 2d9241a9 (09:10:14) failed: windows_session_not_active
+  - dc9edbfa (09:35:52) failed: remote_session_worker_unavailable
+- qwinsta: `test` session ID 3 = Disc (WTS state 4, disconnected).
+- LocalSessionManager events:
+  - 09:35:00 console session 1 disconnected
+  - 09:35:17 test logon succeeded (session 3)
+  - 09:35:37 session 3 disconnected by session 3 (reason 11)
+  - 09:35:44 console session 1 reconnected
+- Supervisor only spawns workers for active sessions; current console session 1 had worker, session 3 inactive had none.
+- SessionPage ignored message.reason on ended so the UI showed no actionable failure reason.
+
+Second bug found during live verification:
+- First active RDP test created session e00b7b89 and launched worker in Windows session 4,
+  but POST /portal/windows/sessions returned 409 CONFLICT (23505).
+- Cause: INSERT into session_workers used worker_key `${hostId}:session`; unique index
+  (host_id, worker_key) collided with the earlier ended session 350e6da4 (same key).
+  session_workers/session_connections row for e00b7b89 was never inserted.
+- Fix: worker_key = `${hostId}:${type}:${sessionId}`.
+- Regression integration test added in tests/integration/multi-user-broker.test.ts.
+
+Other hardening:
+- apps/api/src/ws/gateway.ts: owner WS inactive session now receives
+  {type:"error", code:"SESSION_NOT_ACTIVE", message: session.end_reason} before close 4008.
+- apps/web/src/pages/SessionPage.tsx: maps failure reasons to Persian RDP guidance;
+  ended overlay now offers "اجرای دوباره از پرتال"; WS close 4008 stops reconnect loop.
+- PortalPage/AdminMultiUserPage: note that the Windows RDP session must stay active/open.
+- apps/host-agent/src/session-supervisor.ts: default handshakeTimeoutMs 30s,
+  heartbeatTimeoutMs 15s (previous 15s/7s caused connect_failed/heartbeat_timeout on a busy host).
+- apps/host-agent/src/remote-session.ts: waitTimeoutMs default 20s.
+- apps/host-agent/src/supervisor-bridge.ts: wait request capped at 30s.
+- apps/host-agent/src/agent.ts: removed stale bridgeReady precheck; bridge errors map to
+  remote_session_worker_unavailable.
+
+Verification:
+- pnpm vitest run tests/unit/{agent-remote-session,remote-session,supervisor-bridge,session-supervisor,multi-user-broker}.test.ts
+  => 5 files, 47 passed.
+- pnpm vitest run tests/integration/multi-user-broker.test.ts tests/unit/multi-user-broker.test.ts
+  => 2 files, 19 passed (8 integration incl. new sequential-worker test).
+- pnpm typecheck => api/host-agent/web Done.
+- pnpm --filter @netplus/web build => PASS; host-agent build => PASS; rebuilt and restarted supervisor/agent.
+- Playwright desktop-shell + portal-multi-session + multi-user-dashboard => 20 passed.
+- Live active-session E2E (temporary RDP user npms_lab3, session 4):
+  - POST /api/v1/portal/windows/sessions -> 201
+  - statuses: launching -> running
+  - first frame: 400x300 JPEG, 9009 bytes
+  - input sent, logoff -> 200 (session 59fb78ae ended user_logoff)
+  - worker_key row present: 183b881c...:session:59fb78ae...
+  - cleanup: temp NetPlus user/windows identity removed (soft-deleted user row as normal),
+    local Windows user/profile removed, mstsc closed/logoff, cmdkey deleted, temp scripts removed.
+
+Live state after fix:
+- API :8080 running updated code, host HOST-01 online with multi-session-worker.
+- Supervisor scheduled task running new build (30s/15s defaults); Agent restarted with updated code.
+- `test` Windows session 3 remains disconnected (no password reset attempted). User must
+  reconnect RDP as `test` and keep the RDP window open while launching from NetPlus.

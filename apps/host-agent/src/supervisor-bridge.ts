@@ -210,7 +210,7 @@ async function answerBridgeRequest(
     if (op === "wait") {
       const userSid = String(message.userSid ?? "");
       if (!SID.test(userSid)) return reply({ ok: false, error: { code: "invalid_sid" } });
-      const timeoutMs = validTimeout(message.timeoutMs, 5_000, 15_000);
+      const timeoutMs = validTimeout(message.timeoutMs, 5_000, 30_000);
       const worker = await supervisor.waitForWorkerBySid(userSid, timeoutMs);
       return reply({ ok: true, result: { worker: publicWorker(worker) } });
     }

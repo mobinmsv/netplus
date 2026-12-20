@@ -481,10 +481,10 @@ export function AdminMultiUserPage() {
           <Info className="size-4 text-brand" /> راهنمای سریع تست چند‌نشستی
         </h2>
         <ol className="mt-2 grid list-inside list-decimal gap-1.5 text-xs leading-6 text-muted-foreground sm:grid-cols-2">
-          <li>با حساب ویندوزی دوم از طریق RDP وارد شوید (اگر حساب ندارید از «حساب‌های ویندوز» بسازید) تا نشست دوم فعال شود.</li>
+          <li>با حساب ویندوزی دوم از طریق RDP وارد شوید (اگر حساب ندارید از «حساب‌های ویندوز» بسازید) و پنجرهٔ RDP را باز نگه دارید تا نشست دوم فعال بماند.</li>
           <li>میزبان را انتخاب و «اسکن کاربران» را بزنید.</li>
           <li>حساب ویندوزی دوم را به کاربر NetPlus متصل یا برای آن کاربر بسازید و دسکتاپ را تخصیص دهید.</li>
-          <li>در پنجرهٔ ناشناس با کاربر جدید وارد پرتال شوید و «باز کردن دسکتاپ» را بزنید.</li>
+          <li>در حالی که نشست RDP باز است، در پنجرهٔ ناشناس با کاربر جدید وارد پرتال شوید و «باز کردن دسکتاپ» را بزنید.</li>
         </ol>
       </section>
 
@@ -827,8 +827,8 @@ export function AdminMultiUserPage() {
         ) : null}
         {selectedNetplusUser ? (
           <p className="border-t border-border p-3 text-[11px] leading-6 text-muted-foreground">
-            برای تست نشست اختصاصی، در پنجرهٔ ناشناس مرورگر با{" "}
-            <span dir="ltr">{selectedNetplusUser.email}</span> وارد پرتال شوید و «باز کردن دسکتاپ» را بزنید.
+            برای تست نشست اختصاصی، ابتدا با حساب ویندوزی از طریق RDP وارد شوید و پنجرهٔ RDP را باز نگه دارید؛ سپس در
+            پنجرهٔ ناشناس با <span dir="ltr">{selectedNetplusUser.email}</span> وارد پرتال شوید و «باز کردن دسکتاپ» را بزنید.
           </p>
         ) : null}
       </section>
@@ -992,6 +992,7 @@ export function AdminMultiUserPage() {
             </div>
             <p className="text-[11px] leading-6 text-muted-foreground">
               برای تست، پنجرهٔ ناشناس (Incognito) باز کنید، با این حساب وارد پرتال شوید و «باز کردن دسکتاپ» را بزنید.
+              پنجرهٔ RDP حساب ویندوزی متصل باید باز و متصل بماند.
             </p>
           </dl>
         ) : null}

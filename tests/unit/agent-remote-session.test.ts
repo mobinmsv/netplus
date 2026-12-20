@@ -127,6 +127,15 @@ describe("host agent remote session routing", () => {
     });
   });
 
+  it("routes a desktop launch even when the cached bridge health flag is stale", async () => {
+    const { internals, sent, launch } = setup();
+    internals.bridge = fakeBridge([]);
+    internals.bridgeReady = false;
+    await launch("sess-stale-flag", "app-1", "desktop", TARGET_SID);
+    await waitFor(() => sent.some((message) => message.type === "session.status" && message.status === "running"));
+    expect(sent.some((message) => message.type === "session.status" && message.status === "failed")).toBe(false);
+  });
+
   it("routes frames and input for a desktop launch in another Windows session", async () => {
     const { internals, sent, frames, launch, handleInput, stopSession } = setup();
     const requests: Array<{ op: string; args: Record<string, unknown> | undefined }> = [];

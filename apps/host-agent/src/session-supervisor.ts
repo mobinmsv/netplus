@@ -120,8 +120,10 @@ export interface SupervisorOptions {
 }
 
 export const DEFAULT_SUPERVISOR_OPTIONS: SupervisorOptions = {
-  handshakeTimeoutMs: 15_000,
-  heartbeatTimeoutMs: 7_000,
+  // Worker spawn under a user token on a slow/busy client can take >15s before
+  // the guarded pipe accepts; 30s avoids killing a worker that is still starting.
+  handshakeTimeoutMs: 30_000,
+  heartbeatTimeoutMs: 15_000,
   reconcileIntervalMs: 2_000,
   statsIntervalMs: 10_000,
   shutdownGraceMs: 5_000,

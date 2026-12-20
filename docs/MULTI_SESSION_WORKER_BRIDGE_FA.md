@@ -108,3 +108,15 @@ powershell -ExecutionPolicy Bypass -File scripts\windows\install-session-service
 - `lib/api.ts`: گزینهٔ `silentUnauthorized` برای probe اختیاری هویت تا ۴۰۱ آن نشست را نبندد.
 - تست‌ها: `pnpm --filter @netplus/web typecheck` و build پاس؛ ۲۲ تست Playwright (multi-user-dashboard، portal-multi-session، desktop-shell، mobile-qr) پاس.
 - شواهد: `research/competitive/evidence/E-036-multi-session-ui-2026-12-20.log`.
+
+### رفع خطای اجرای دسکتاپ و Worker تکراری (2026-12-20)
+
+- **علت اصلی «چیزی نمی‌آید»:** نشست ویندوزی `test` (Session 3) هنگام کلیک روی «باز کردن دسکتاپ» در حالت `Disconnected` بود (`qwinsta` / WTS state=4)؛ Supervisor طبق طراحی فقط برای Sessionهای `Active` Worker نگه می‌دارد. نشست‌های 09:09/09:10 با `windows_session_not_active` و نشست 09:35:52 با `remote_session_worker_unavailable` شکست خوردند. حالا:
+  - Gateway قبل از بستن WebSocket دلیل پایان (`end_reason`) را به‌صورت `SESSION_NOT_ACTIVE` می‌فرستد.
+  - `SessionPage` دلیل‌های `windows_session_not_active`، `remote_session_worker_unavailable`، خطاهای bridge و `remote_session_desktop_only` را به فارسی با راهنمای «پنجرهٔ RDP را باز نگه دارید» نشان می‌دهد؛ روی نشست Ended دکمهٔ «اجرای دوباره از پرتال» می‌آید.
+  - متن راهنمای پرتال و «مدیریت چند کاربره» صریحاً می‌گوید نشست RDP حساب ویندوزی باید فعال و باز بماند.
+- **باگ دوم (کشف‌شده در تست واقعی):** ساخت دومین نشست `session` روی همان میزبان پس از پایان نشست قبلی، بعد از اجرای موفق Worker با `409 CONFLICT` شکست می‌خورد چون `session_workers.worker_key` ثابت (`host:session`) با ردیف Ended قبلی در ایندکس یکتای `(host_id, worker_key)` تداخل داشت. اکنون `worker_key = host:type:sessionId` است و تست integration برای دو نشست متوالی اضافه شد.
+- **مقاوم‌سازی Worker:** `handshakeTimeoutMs` پیش‌فرض 30s، `heartbeatTimeoutMs` 15s، انتظار Worker تا 20s، حذف بررسی stale `bridgeReady` در مسیر launch (خطای گذرای health دیگر launch را رد نمی‌کند) و نگاشت خطاهای bridge به `remote_session_worker_unavailable`.
+- **تست زندهٔ دوباره با Session فعال (RDP موقت):** Worker واقعی Session 4 آماده شد؛ `POST /portal/windows/sessions` پاسخ `201` داد؛ WebSocket وضعیت `launching → running` و اولین فریم JPEG 400×300 (9009 بایت) را گرفت؛ `input` ارسال و `logoff` با `200` انجام شد؛ کاربر موقت ویندوز/NetPlus و cmdkey پاک شدند.
+- تست‌ها: 47 تست unit پاس؛ integration `multi-user-broker` (8 تست) پاس؛ 20 تست Playwright پاس؛ `pnpm typecheck` پاس.
+- شواهد: `research/competitive/evidence/E-037-multi-session-launch-fix-2026-12-20.log`.

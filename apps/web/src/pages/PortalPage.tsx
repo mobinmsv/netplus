@@ -567,7 +567,7 @@ function DesktopTile({
       </div>
       <p className="relative mt-3 text-[11px] leading-6 text-muted-foreground" data-testid="portal-desktop-note">
         {account
-          ? `این دسکتاپ روی حساب ویندوزی متصل‌شدهٔ شما (${account}) اجرا می‌شود.`
+          ? `این دسکتاپ روی حساب ویندوزی متصل‌شدهٔ شما (${account}) اجرا می‌شود. برای اجرا، نشست ویندوزی این حساب باید از طریق RDP یا کنسول فعال و باز باشد.`
           : t("portal.desktopSharedNote")}
       </p>
     </Card>

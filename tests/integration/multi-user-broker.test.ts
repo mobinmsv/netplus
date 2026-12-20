@@ -332,6 +332,33 @@ describe("multi-user session broker", () => {
     expect(attach.status, JSON.stringify(attach.data)).toBe(200);
   }, 90_000);
 
+  it("creates a new per-session worker after an earlier worker for the same host ended", async () => {
+    await server.db.query(
+      "UPDATE sessions SET status='ended', ended_at=now(), end_reason='test_reset' WHERE status IN ('requested','launching','running','disconnected')",
+    );
+    await linkIdentity(userIdA, SID_A, "win-a", false);
+    await setHostCapability(
+      clientCapability({
+        independentSessionSupport: "yes",
+        concurrentSessionCapacity: 2,
+        warnings: [],
+      }),
+      ["multi-session-worker"],
+    );
+
+    const first = await userA.post<{ sessionId: string }>("/api/v1/portal/windows/sessions", { applicationId: appId });
+    expect(first.status, JSON.stringify(first.data)).toBe(201);
+    const ended = await userA.post(`/api/v1/portal/windows/sessions/${first.data.sessionId}/logoff`, {});
+    expect(ended.status).toBe(200);
+
+    const second = await userA.post<{ sessionId: string; reused: boolean }>("/api/v1/portal/windows/sessions", {
+      applicationId: appId,
+    });
+    expect(second.status, JSON.stringify(second.data)).toBe(201);
+    expect(second.data.reused).toBe(false);
+    expect(second.data.sessionId).not.toBe(first.data.sessionId);
+  }, 60_000);
+
   it("never accepts a Windows login without a valid credential", async () => {
     const attempted = await server.baseUrl;
     const response = await fetch(`${attempted}/api/v1/auth/windows`, {

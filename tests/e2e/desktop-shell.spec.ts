@@ -60,6 +60,7 @@ async function mockSession(
     /** Send a second frame with this extra height after the echo, simulating a native titlebar/border settle. */
     settleHeightDelta?: number;
     endedAfterMs?: number;
+    endedReason?: string;
     captureSource?: "wgc" | "composited-screen";
     cursor?: { visible: boolean; x: number; y: number; shape: "arrow" | "ibeam" | "hand" };
   },
@@ -196,7 +197,17 @@ async function mockSession(
       );
     }
     if (options.endedAfterMs) {
-      setTimeout(() => socket.send(JSON.stringify({ type: "status", status: "ended" })), options.endedAfterMs);
+      setTimeout(
+        () =>
+          socket.send(
+            JSON.stringify({
+              type: "status",
+              status: "ended",
+              ...(options.endedReason ? { reason: options.endedReason } : {}),
+            }),
+          ),
+        options.endedAfterMs,
+      );
     }
   });
 
@@ -712,4 +723,17 @@ test("desktop pointer drag forwards a real mouse down/move/up sequence", async (
   expect(mouse.some((input) => input.action === "down" && input.button === 0)).toBe(true);
   expect(mouse.some((input) => input.action === "up" && input.button === 0)).toBe(true);
   expect(mouse.filter((input) => input.action === "move").length).toBeGreaterThan(2);
+});
+
+test("failed dedicated desktop explains that the linked Windows RDP session must stay active", async ({ page }) => {
+  await mockSession(page, {
+    initial: { width: 800, height: 600 },
+    echoResize: false,
+    endedAfterMs: 400,
+    endedReason: "windows_session_not_active",
+  });
+  await page.goto("/session/demo?title=Windows&kind=desktop&app=app1");
+  const main = page.getByRole("main", { name: "نشست ریموت" });
+  await expect(main.getByText("نشست ویندوزی این حساب فعال نیست", { exact: false })).toBeVisible({ timeout: 10_000 });
+  await expect(main.getByRole("button", { name: /اجرای دوباره از پرتال/ })).toBeVisible();
 });

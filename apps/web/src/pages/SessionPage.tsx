@@ -93,6 +93,29 @@ const AUDIO_DEVICE_ERROR_LABELS: Record<string, string> = {
   DEVICE_FAILED: "دستگاه صوتی خطا داد",
 };
 
+const SESSION_FAILURE_MESSAGES: Record<string, string> = {
+  windows_session_not_active:
+    "نشست ویندوزی این حساب فعال نیست. ابتدا با همین حساب ویندوزی از طریق RDP وارد شوید و پنجرهٔ RDP را باز نگه دارید؛ سپس دسکتاپ را دوباره از پرتال اجرا کنید.",
+  remote_session_worker_unavailable:
+    "عامل نشست ویندوزی برای این حساب در دسترس نیست. مطمئن شوید با حساب ویندوزی متصل‌شده از طریق RDP وارد شده و پنجرهٔ RDP باز است؛ سپس دوباره تلاش کنید.",
+  bridge_unavailable:
+    "ارتباط عامل نشست ویندوزی برقرار نیست. مطمئن شوید حساب ویندوزی متصل‌شده یک نشست RDP فعال دارد و دوباره تلاش کنید.",
+  bridge_timeout:
+    "ارتباط عامل نشست ویندوزی برقرار نیست. مطمئن شوید حساب ویندوزی متصل‌شده یک نشست RDP فعال دارد و دوباره تلاش کنید.",
+  bridge_closed:
+    "ارتباط عامل نشست ویندوزی برقرار نیست. مطمئن شوید حساب ویندوزی متصل‌شده یک نشست RDP فعال دارد و دوباره تلاش کنید.",
+  remote_session_desktop_only: "در نشست اختصاصی هر کاربر فقط دسکتاپ کامل ویندوز پشتیبانی می‌شود.",
+  session_not_active:
+    "این نشست فعال نیست. ابتدا نشست ویندوزی این حساب را از طریق RDP فعال و باز نگه دارید؛ سپس از پرتال «باز کردن دسکتاپ» را دوباره بزنید.",
+  worker_not_available:
+    "نشست ویندوزی این حساب فعال نیست. ابتدا با همین حساب از طریق RDP وارد شوید و پنجرهٔ RDP را باز نگه دارید.",
+};
+
+function sessionFailureText(reason?: string | null): string | null {
+  if (!reason) return null;
+  return SESSION_FAILURE_MESSAGES[reason] ?? null;
+}
+
 function audioDeviceErrorMessage(error: unknown): string {
   return AUDIO_DEVICE_ERROR_LABELS[audioDeviceErrorCode(error)] ?? AUDIO_DEVICE_ERROR_LABELS.DEVICE_FAILED!;
 }
@@ -668,6 +691,8 @@ export function SessionPage() {
               micCaptureRef.current = null;
               setAudioState("idle");
               setMicState("idle");
+              const failure = sessionFailureText(message.reason);
+              if (failure) setError(failure);
               setStatus("ended");
               setCursorVisible(false);
             } else if (message.status === "disconnected") setStatus("disconnected");
@@ -779,7 +804,7 @@ export function SessionPage() {
             if (pingSentRef.current) setLatency(Math.max(0, Date.now() - pingSentRef.current));
           } else if (message.type === "error") {
             setClipboardFilesLoading(false);
-            setError(message.message);
+            setError(sessionFailureText(message.message) ?? message.message);
             const waiter = pasteWaiterRef.current;
             if (waiter) {
               pasteWaiterRef.current = null;
@@ -819,7 +844,11 @@ export function SessionPage() {
         sessionStorage.setItem(`np.ws.${id}`, token);
       } catch (err) {
         setStatus("error");
-        setError(err instanceof Error ? err.message : "اتصال به نشست ممکن نشد");
+        if (err instanceof ApiError && err.code === "SESSION_NOT_ACTIVE") {
+          setError(sessionFailureText("session_not_active"));
+        } else {
+          setError(err instanceof Error ? err.message : "اتصال به نشست ممکن نشد");
+        }
         return;
       }
     }
@@ -840,13 +869,19 @@ export function SessionPage() {
     socket.onerror = () => {
       setError("خطای ارتباط با دروازه‌ی نشست");
     };
-    socket.onclose = () => {
+    socket.onclose = (event) => {
       window.clearInterval(pingTimer);
       webrtcClientRef.current?.stop();
       webrtcClientRef.current = null;
       setWebrtcActive(false);
       setWebrtcState("closed");
       if (stoppedRef.current || endedRef.current) return;
+      if (event.code === 4008) {
+        endedRef.current = true;
+        setStatus("ended");
+        setError((current) => current ?? sessionFailureText("session_not_active"));
+        return;
+      }
       const attempts = reconnectAttempts.current + 1;
       reconnectAttempts.current = attempts;
       if (attempts > 6) {
@@ -2140,11 +2175,19 @@ export function SessionPage() {
                     {status === "ended" ? "نشست پایان یافت" : status === "disconnected" ? "اتصال نشست قطع شد" : "اتصال برقرار نشد"}
                   </h2>
                   <p className="mt-1 text-sm leading-7 text-muted-foreground">{error ?? "ممکن است میزبان آفلاین شده باشد یا دسترسی شما تغییر کرده باشد."}</p>
-                  <div className="mt-4 flex justify-center gap-2">
-                    <Button variant="outline" onClick={reconnectNow}>
-                      <RefreshCw /> تلاش دوباره
-                    </Button>
-                    <Button onClick={() => navigate("/")}>بازگشت به پرتال</Button>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    {status === "ended" ? (
+                      <Button onClick={() => navigate("/")}>
+                        <RefreshCw /> اجرای دوباره از پرتال
+                      </Button>
+                    ) : (
+                      <>
+                        <Button variant="outline" onClick={reconnectNow}>
+                          <RefreshCw /> تلاش دوباره
+                        </Button>
+                        <Button onClick={() => navigate("/")}>بازگشت به پرتال</Button>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -2273,11 +2316,19 @@ export function SessionPage() {
                   {status === "ended" ? "نشست پایان یافت" : status === "disconnected" ? "اتصال نشست قطع شد" : "اتصال برقرار نشد"}
                 </h2>
                 <p className="mt-1 text-sm leading-7 text-muted-foreground">{error ?? "ممکن است میزبان آفلاین شده باشد یا دسترسی شما تغییر کرده باشد."}</p>
-                <div className="mt-4 flex justify-center gap-2">
-                  <Button variant="outline" onClick={reconnectNow}>
-                    <RefreshCw /> تلاش دوباره
-                  </Button>
-                  <Button onClick={() => navigate("/")}>بازگشت به پرتال</Button>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  {status === "ended" ? (
+                    <Button onClick={() => navigate("/")}>
+                      <RefreshCw /> اجرای دوباره از پرتال
+                    </Button>
+                  ) : (
+                    <>
+                      <Button variant="outline" onClick={reconnectNow}>
+                        <RefreshCw /> تلاش دوباره
+                      </Button>
+                      <Button onClick={() => navigate("/")}>بازگشت به پرتال</Button>
+                    </>
+                  )}
                 </div>
               </div>
             </div>

@@ -148,7 +148,7 @@ export class RemoteWorkerSession {
     this.sink = options.sink;
     this.onLimit = options.onLimit;
     this.now = options.now ?? Date.now;
-    this.waitTimeoutMs = options.waitTimeoutMs ?? 10_000;
+    this.waitTimeoutMs = options.waitTimeoutMs ?? 20_000;
     this.maxFps = clamp(options.maxFps ?? 5, 1, 10);
     this.maxFpsSetting = this.maxFps;
     const started = this.now();

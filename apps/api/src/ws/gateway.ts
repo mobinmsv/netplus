@@ -990,6 +990,11 @@ export async function registerGateway(
         return;
       }
       if (!["launching", "running", "disconnected"].includes(session.status)) {
+        sendJson(socket, {
+          type: "error",
+          code: "SESSION_NOT_ACTIVE",
+          message: session.end_reason ?? "session_not_active",
+        } satisfies ServerToClient);
         socket.close(4008, "session_not_active");
         return;
       }
