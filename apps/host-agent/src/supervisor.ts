@@ -98,15 +98,14 @@ async function main(): Promise<void> {
     process.exitCode = 2;
     return;
   }
-  const sessionFilter = (values.get("session") ?? "")
-    .split(",")
-    .map((value) => value.trim())
-    .filter(Boolean)
-    .map((value) => {
-      const id = Number(value);
-      if (!Number.isInteger(id) || id <= 0) throw new Error(`invalid Windows session id: ${value}`);
-      return id;
-    });
+  const rawSessionFilter = (values.get("session") ?? "").trim();
+  const sessionFilter = rawSessionFilter
+    ? rawSessionFilter.split(",").map((value) => {
+        const id = Number(value.trim());
+        if (!Number.isInteger(id) || id <= 0) throw new Error(`invalid Windows session id: ${value}`);
+        return id;
+      })
+    : null;
   const config = loadSupervisorConfig(resolve(configPath));
   if (!config) {
     console.error(`[supervisor] config not found or invalid: ${configPath}`);
