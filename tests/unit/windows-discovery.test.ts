@@ -101,6 +101,22 @@ describe("host capability", () => {
     expect(capability.fullDesktopSupport).toBe(true);
   });
 
+  it("reports the client OS as multi-session only when a TermService wrapper is installed", () => {
+    const wrapped = computeHostCapability(
+      facts({ terminalServicesServiceDll: "C:\\Program Files\\RDP Wrapper\\rdpwrap.dll" }),
+    );
+    expect(wrapped.independentSessionSupport).toBe("yes");
+    expect(wrapped.concurrentSessionCapacity).toBe(2);
+    expect(wrapped.warnings).toContain("CLIENT_OS_TERMINAL_SERVICES_WRAPPER");
+    expect(wrapped.warnings).not.toContain("CLIENT_OS_SINGLE_INTERACTIVE_SESSION");
+    // A normal termsrv.dll path must not be mistaken for a wrapper.
+    const normal = computeHostCapability(
+      facts({ terminalServicesServiceDll: "C:\\Windows\\System32\\termsrv.dll" }),
+    );
+    expect(normal.independentSessionSupport).toBe("no");
+    expect(normal.concurrentSessionCapacity).toBe(1);
+  });
+
   it("does not guess RDS capacity from accounts when CALs are unreadable", () => {
     const capability = computeHostCapability(
       facts({ productType: "server", sessionHostRole: "installed", licensingMode: "per-user", licensingConfigured: true }),

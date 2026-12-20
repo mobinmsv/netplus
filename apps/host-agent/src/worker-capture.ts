@@ -16,10 +16,13 @@ export interface WorkerFrame {
   windowsSessionId: number;
   width: number;
   height: number;
+  /** Full physical monitor dimensions; normalized input maps onto these. */
+  sourceWidth: number;
+  sourceHeight: number;
   bytes: number;
   source: string;
   format: "jpeg";
-  /** Small test/diagnostic frame; the streaming pipeline will not use base64. */
+  /** Full JPEG bytes (base64 for the authenticated IPC JSON response). */
   jpegBase64: string;
 }
 
@@ -80,6 +83,8 @@ export async function captureWorkerFrame(scale = 0.25, quality = 50): Promise<Wo
     windowsSessionId: currentWindowsSessionId(),
     width: Number(metadata.width ?? 0),
     height: Number(metadata.height ?? 0),
+    sourceWidth: monitor.width(),
+    sourceHeight: monitor.height(),
     bytes: jpeg.length,
     source,
     format: "jpeg",

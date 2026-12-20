@@ -122,6 +122,7 @@ export const ServerToAgentSchema = z.union([
     ticket: z.string().min(10).max(32_768),
     app: launchApp,
     monitorId: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+    windowsSid: z.string().max(256).regex(/^S-1-\d+(-\d+)*$/i).optional(),
     limits: z.object({
       maxSessionSeconds: z.number().finite().min(0).max(31 * 24 * 3600),
       idleSeconds: z.number().finite().min(0).max(31 * 24 * 3600),

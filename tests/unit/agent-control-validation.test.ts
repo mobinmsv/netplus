@@ -55,6 +55,25 @@ describe("host-agent control message runtime validation", () => {
     }
   });
 
+  it("accepts a launch bound to a linked Windows SID and rejects malformed SIDs", () => {
+    const base = {
+      type: "launch",
+      sessionId: "session-1",
+      ticket: "0123456789",
+      app: { id: "app-1", name: "Desktop", kind: "desktop", captureMode: "desktop", policy: {} },
+      limits: { maxSessionSeconds: 60, idleSeconds: 60 },
+    };
+    const accepted = parseServerToAgent(
+      JSON.stringify({ ...base, windowsSid: "S-1-5-21-1-2-3-1001" }),
+    );
+    expect(accepted.ok).toBe(true);
+    if (accepted.ok && accepted.message.type === "launch") {
+      expect(accepted.message.windowsSid).toBe("S-1-5-21-1-2-3-1001");
+    }
+    expect(parseServerToAgent(JSON.stringify({ ...base, windowsSid: "not-a-sid" })).ok).toBe(false);
+    expect(parseServerToAgent(JSON.stringify({ ...base, windowsSid: "" })).ok).toBe(false);
+  });
+
   it("rejects the audit A-03 null/empty quality and event payloads without throwing", () => {
     const payloads = [
       JSON.stringify({ type: "session.quality", sessionId: "s", quality: null }),

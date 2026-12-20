@@ -260,6 +260,7 @@ export async function launchApplication(
     ticket,
     app: agentApp,
     ...(selectedMonitorId !== undefined ? { monitorId: selectedMonitorId } : {}),
+    ...(args.windowsSid ? { windowsSid: args.windowsSid } : {}),
     limits: {
       maxSessionSeconds: application.session_timeout_seconds,
       idleSeconds: application.idle_timeout_seconds,

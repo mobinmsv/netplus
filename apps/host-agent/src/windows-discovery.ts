@@ -422,6 +422,8 @@ export interface HostFacts {
   licensingMode: "per-user" | "per-device" | "unknown";
   licensingConfigured: boolean | null;
   terminalServicesEnabled: boolean | null;
+  /** Real TermService ServiceDll value when readable (e.g. rdpwrap.dll). */
+  terminalServicesServiceDll?: string | null;
   sessionCounts: {
     total: number;
     active: number;
@@ -451,9 +453,19 @@ export function computeHostCapability(facts: HostFacts): HostCapability {
   const warnings = [...facts.warnings];
 
   if (facts.productType === "client") {
-    independentSessionSupport = "no";
-    concurrentSessionCapacity = 1;
-    warnings.push("CLIENT_OS_SINGLE_INTERACTIVE_SESSION");
+    // A terminal-services wrapper (for example rdpwrap.dll) replaces the
+    // ServiceDll and removes the client single-session gate. Report only what
+    // the OS actually reports; the shared-console limit is not guessed.
+    const wrapped = /(^|[\\/])rdpwrap\.dll$/i.test((facts.terminalServicesServiceDll ?? "").trim());
+    if (wrapped) {
+      independentSessionSupport = "yes";
+      concurrentSessionCapacity = 2;
+      warnings.push("CLIENT_OS_TERMINAL_SERVICES_WRAPPER");
+    } else {
+      independentSessionSupport = "no";
+      concurrentSessionCapacity = 1;
+      warnings.push("CLIENT_OS_SINGLE_INTERACTIVE_SESSION");
+    }
   } else if (facts.productType === "server" || facts.productType === "domain_controller") {
     if (facts.sessionHostRole === "installed") {
       // RDS CALs decide the real capacity and are not readable here; never
@@ -530,6 +542,7 @@ export function computeHostCapability(facts: HostFacts): HostCapability {
 
 const CURRENT_VERSION_KEY = "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
 const TERMINAL_SERVER_KEY = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server";
+const TERMSERVICE_PARAMETERS_KEY = "HKLM\\SYSTEM\\CurrentControlSet\\Services\\TermService\\Parameters";
 const RCM_KEY = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\RCM";
 const RCM_LICENSING_KEY = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\RCM\\Licensing Core";
 const PRODUCT_OPTIONS_KEY = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\ProductOptions";
@@ -709,6 +722,7 @@ export function collectWindowsDiscovery(options: { includeUsers: boolean }): Hos
     licensingConfigured:
       licensingModeValue === null ? null : licensingModeValue === 2 || licensingModeValue === 4,
     terminalServicesEnabled: deny === null ? null : deny === 0,
+    terminalServicesServiceDll: regString(TERMSERVICE_PARAMETERS_KEY, "ServiceDll"),
     sessionCounts,
     sessionsCollected,
     localUsers: usersQueryOk && localCount > 0,

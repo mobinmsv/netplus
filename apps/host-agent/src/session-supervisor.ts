@@ -58,6 +58,17 @@ export interface WorkerJobStats {
   peakProcessMemoryBytes: bigint;
 }
 
+export interface WorkerSessionInfo {
+  windowsSessionId: number;
+  userSid: string;
+  username: string;
+  domain: string;
+  pid: number;
+  phase: string;
+  tokenSource: string;
+  readyAt: number | null;
+}
+
 export interface WorkerRegistryRecord {
   windowsSessionId: number;
   pid: number;
@@ -373,6 +384,43 @@ export class SessionSupervisor {
   /** Clears a failure cap so an operator (or test) can retry a session. */
   resetSession(windowsSessionId: number): void {
     this.attempts.delete(windowsSessionId);
+  }
+
+  /** Live per-session worker registry for the supervisor bridge. */
+  getWorkerSessions(): WorkerSessionInfo[] {
+    return [...this.workers.values()].map((record) => ({
+      windowsSessionId: record.session.windowsSessionId,
+      userSid: record.session.userSid ?? "",
+      username: record.session.username,
+      domain: record.session.domain,
+      pid: record.worker.pid,
+      phase: record.phase,
+      tokenSource: record.worker.tokenSource,
+      readyAt: record.readyAt,
+    }));
+  }
+
+  /**
+   * Wait for the ready worker whose real Windows token SID matches. A Windows
+   * session must already exist for that SID; this never fabricates one.
+   */
+  async waitForWorkerBySid(userSid: string, timeoutMs = 5_000): Promise<WorkerSessionInfo> {
+    if (!/^S-1-\d+(-\d+)*$/i.test(userSid)) throw new Error("invalid_sid");
+    const wanted = userSid.toUpperCase();
+    const deadline = Date.now() + Math.max(100, Math.min(15_000, Math.round(timeoutMs)));
+    let triggered = false;
+    while (Date.now() <= deadline) {
+      const found = this.getWorkerSessions().find(
+        (worker) => worker.phase === "running" && worker.userSid.toUpperCase() === wanted,
+      );
+      if (found) return found;
+      if (!triggered) {
+        triggered = true;
+        void this.reconcile();
+      }
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    throw new Error("worker_not_available");
   }
 
   /**

@@ -6,6 +6,7 @@ import { acquireSupervisorMutex, releaseSupervisorMutex, activeConsoleSessionId,
 import type { SupervisorConfig } from "./supervisor-platform.js";
 import { SessionSupervisor, DEFAULT_SUPERVISOR_OPTIONS } from "./session-supervisor.js";
 import { WindowsSupervisorPlatform, defaultStateDir, printSessions } from "./supervisor-platform.js";
+import { startSupervisorBridge, type SupervisorBridgeServer } from "./supervisor-bridge.js";
 
 
 /**
@@ -51,6 +52,8 @@ function usage(): string {
     "--max-restarts <n>     Consecutive failures before a session is marked failed (default 5)",
     "--allow-capture        Enable worker full-desktop frame capture over IPC (default off)",
     "--allow-input          Enable worker keyboard/mouse/window operations over IPC (default off)",
+    "--bridge-file <path>   Serve the loopback agent bridge (requires capture + input)",
+    "--bridge-owner-sid <s> Windows SID of the only interactive user allowed to read it",
     "--print-sessions       Print discovered WTS sessions and exit",
     "--help                 Show this help",
   ].join("\n");
@@ -185,11 +188,37 @@ async function main(): Promise<void> {
   });
   await supervisor.start();
 
+  let bridge: SupervisorBridgeServer | null = null;
+  const bridgeFile = values.get("bridge-file");
+  if (bridgeFile) {
+    if (!allowCapture || !allowInput) {
+      console.error("[supervisor] --bridge-file requires --allow-capture and --allow-input");
+      await supervisor.stop("bridge_config_error");
+      process.exitCode = 2;
+      return;
+    }
+    try {
+      bridge = await startSupervisorBridge({
+        supervisor,
+        hostId: config.hostId,
+        file: resolve(bridgeFile),
+        ownerSid: values.get("bridge-owner-sid") ?? null,
+        log: (event) => platform.log(event),
+      });
+    } catch (error) {
+      console.error(`[supervisor] bridge start failed: ${(error as Error).message}`);
+      await supervisor.stop("bridge_start_failed");
+      process.exitCode = 2;
+      return;
+    }
+  }
+
   let shuttingDown = false;
   const shutdown = async (signal: string): Promise<void> => {
     if (shuttingDown) return;
     shuttingDown = true;
     platform.log({ event: "supervisor_signal", signal });
+    await bridge?.close();
     await supervisor.stop(`signal:${signal}`);
     process.exit(0);
   };

@@ -77,6 +77,8 @@ export type ServerToAgent =
        * against the host's last reported monitor list before sending.
        */
       monitorId?: number;
+      /** Broker allocation: the linked Windows SID whose Windows session must host this launch. */
+      windowsSid?: string;
       limits: { maxSessionSeconds: number; idleSeconds: number };
     }
   | { type: "terminate"; sessionId: string; reason: string }

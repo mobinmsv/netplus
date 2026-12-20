@@ -96,6 +96,9 @@ import {
   normalizeClipboardFilePaths,
   resolveClipboardPasteFiles,
 } from "./clipboard-files.js";
+import { currentUserSid } from "./wts-session.js";
+import { SupervisorBridgeClient } from "./supervisor-bridge.js";
+import { RemoteWorkerSession } from "./remote-session.js";
 
 interface SessionProcess {
   pid: number;
@@ -227,11 +230,19 @@ export interface HostAgentOptions {
    * refused (fail closed); the real agent passes the isolation root by default.
    */
   fileTransferRoot?: string | null;
+  /** LocalSystem session-supervisor loopback bridge metadata file. */
+  supervisorBridgeFile?: string | null;
+  /** Capability collected before the first hello so the broker is not stale. */
+  initialHostCapability?: HostCapability | null;
 }
 
 export class HostAgent {
   private ws: WebSocket | null = null;
   private readonly sessions = new Map<string, RunningSession>();
+  private readonly remoteSessions = new Map<string, RemoteWorkerSession>();
+  private readonly bridge: SupervisorBridgeClient | null;
+  private bridgeReady = false;
+  private bridgeTimer: NodeJS.Timeout | null = null;
   /** The browser can send quality/resize while the app is still launching. */
   private readonly pendingQuality = new Map<string, QualitySettings>();
   private readonly pendingWindowSize = new Map<string, { width: number; height: number }>();
@@ -262,16 +273,25 @@ export class HostAgent {
     this.approvedExecutables = options.approvedExecutables ?? null;
     this.isolationRoot = options.isolationRoot ?? null;
     this.fileTransferRoot = options.fileTransferRoot ?? null;
+    this.lastHostCapability = options.initialHostCapability ?? null;
+    this.bridge = options.supervisorBridgeFile
+      ? new SupervisorBridgeClient(options.supervisorBridgeFile, config.hostId)
+      : null;
   }
 
   start(): void {
+    void this.refreshBridge();
+    this.bridgeTimer = setInterval(() => void this.refreshBridge(), 5_000);
+    this.bridgeTimer.unref();
     this.connect();
   }
 
   async stop(): Promise<void> {
     this.stopped = true;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
-    for (const id of [...this.sessions.keys()]) {
+    if (this.bridgeTimer) clearInterval(this.bridgeTimer);
+    this.bridgeTimer = null;
+    for (const id of [...new Set([...this.sessions.keys(), ...this.remoteSessions.keys()])]) {
       await this.stopSession(id, "agent_shutdown", true);
     }
     try {
@@ -279,6 +299,40 @@ export class HostAgent {
     } catch {
       /* ignore */
     }
+  }
+
+  private async refreshBridge(): Promise<void> {
+    if (!this.bridge || this.stopped) return;
+    const ready = await this.bridge.available();
+    if (ready === this.bridgeReady) return;
+    this.bridgeReady = ready;
+    console.log(`[agent] session worker bridge ${ready ? "available" : "unavailable"}`);
+    if (ready && this.ws?.readyState === WebSocket.OPEN) this.sendHello();
+  }
+
+  private sendHello(): void {
+    if (this.ws?.readyState !== WebSocket.OPEN) return;
+    const monitors = listMonitors();
+    this.send({
+      type: "hello",
+      hostId: this.config.hostId,
+      version: "0.1.0",
+      capabilities: [
+        "window-capture",
+        "desktop-capture",
+        "input",
+        "clipboard-text",
+        "clipboard-files",
+        "inventory",
+        "file-transfer",
+        ...(monitors.length > 0 ? ["multi-monitor"] : []),
+        ...(this.bridgeReady ? ["multi-session-worker"] : []),
+        ...(this.isolationHealth ? isolationHelloCapabilities(this.isolationHealth) : []),
+      ],
+      monitors,
+      ...(this.isolationHealth ? { isolation: this.isolationHealth } : {}),
+      ...(this.lastHostCapability ? { hostCapability: this.lastHostCapability } : {}),
+    });
   }
 
   private get wsBase(): string {
@@ -297,26 +351,7 @@ export class HostAgent {
     ws.on("open", () => {
       this.reconnectDelay = 1500;
       console.log("[agent] connected to control plane");
-      const monitors = listMonitors();
-      this.send({
-        type: "hello",
-        hostId: this.config.hostId,
-        version: "0.1.0",
-        capabilities: [
-          "window-capture",
-          "desktop-capture",
-          "input",
-          "clipboard-text",
-          "clipboard-files",
-          "inventory",
-          "file-transfer",
-          ...(monitors.length > 0 ? ["multi-monitor"] : []),
-          ...(this.isolationHealth ? isolationHelloCapabilities(this.isolationHealth) : []),
-        ],
-        monitors,
-        ...(this.isolationHealth ? { isolation: this.isolationHealth } : {}),
-        ...(this.lastHostCapability ? { hostCapability: this.lastHostCapability } : {}),
-      });
+      this.sendHello();
       // Processes may have survived a control-plane outage. Tell the server
       // about every session that is still running instead of pretending it
       // disappeared.
@@ -330,6 +365,9 @@ export class HostAgent {
             this.sendWindowState(session, getWindowState(session.target.hwnd));
           }
         }
+      }
+      for (const remote of this.remoteSessions.values()) {
+        this.send({ type: "session.status", sessionId: remote.sessionId, status: "running", pid: remote.workerPid ?? undefined });
       }
       this.flushOutbox();
     });
@@ -724,6 +762,11 @@ export class HostAgent {
         break;
       case "session.quality": {
         const quality = clampQuality(message.quality);
+        const remote = this.remoteSessions.get(message.sessionId);
+        if (remote) {
+          remote.setQuality(quality);
+          break;
+        }
         const session = this.sessions.get(message.sessionId);
         if (session) {
           const previousScale = session.quality.scale;
@@ -1144,7 +1187,7 @@ export class HostAgent {
 
   private async launchSession(message: Extract<ServerToAgent, { type: "launch" }>): Promise<void> {
     const { sessionId, app, ticket, limits } = message;
-    if (this.sessions.has(sessionId)) {
+    if (this.sessions.has(sessionId) || this.remoteSessions.has(sessionId)) {
       this.failSession(sessionId, "duplicate_session");
       return;
     }
@@ -1200,6 +1243,27 @@ export class HostAgent {
     } catch (error) {
       console.error("[agent] launch-ticket replay store unavailable:", (error as Error).message);
       this.failSession(sessionId, "ticket_store_unavailable");
+      return;
+    }
+
+    const requestedSid = message.windowsSid?.toUpperCase();
+    let selfSid = "";
+    try {
+      selfSid = currentUserSid()?.toUpperCase() ?? "";
+    } catch {
+      selfSid = "";
+    }
+    if (requestedSid && requestedSid !== selfSid) {
+      if (!this.bridge || !this.bridgeReady) {
+        this.failSession(sessionId, "remote_session_worker_unavailable");
+        return;
+      }
+      if (app.kind !== "desktop") {
+        this.failSession(sessionId, "remote_session_desktop_only");
+        return;
+      }
+      this.send({ type: "session.status", sessionId, status: "launching" });
+      await this.launchRemoteSession(message, requestedSid);
       return;
     }
 
@@ -1364,6 +1428,42 @@ export class HostAgent {
       const reason = error instanceof IsolationError ? error.code : (error as Error).message.slice(0, 300);
       this.failSession(sessionId, reason);
       console.warn(`[agent] launch failed for ${sessionId}:`, (error as Error).message);
+    }
+  }
+
+  private async launchRemoteSession(
+    message: Extract<ServerToAgent, { type: "launch" }>,
+    windowsSid: string,
+  ): Promise<void> {
+    const { sessionId, limits } = message;
+    const remote = new RemoteWorkerSession({
+      sessionId,
+      windowsSid,
+      limits,
+      bridge: this.bridge!,
+      sink: {
+        send: (payload) => this.send(payload as unknown as AgentToServer),
+        sendFrame: (frame) => {
+          if (this.ws?.readyState !== WebSocket.OPEN || this.ws.bufferedAmount > MAX_BUFFERED) return;
+          try {
+            this.ws.send(Buffer.from(frame), { binary: true });
+          } catch {
+            /* next poll resends */
+          }
+        },
+      },
+      onLimit: (reason) => void this.stopSession(sessionId, reason, false),
+    });
+    this.remoteSessions.set(sessionId, remote);
+    try {
+      await remote.start();
+      console.log(`[agent] remote session ${sessionId} running in Windows session ${remote.windowsSessionId ?? "?"}`);
+    } catch (error) {
+      this.remoteSessions.delete(sessionId);
+      remote.stop();
+      const raw = error instanceof Error ? error.message : "remote_session_failed";
+      const code = raw === "worker_not_available" ? "windows_session_not_active" : raw.slice(0, 120);
+      this.failSession(sessionId, code);
     }
   }
 
@@ -1807,6 +1907,11 @@ export class HostAgent {
 
   private handleInput(sessionId: string, event: InputEvent): void {
     if (!event || typeof event !== "object") return;
+    const remote = this.remoteSessions.get(sessionId);
+    if (remote) {
+      remote.handleInput(event);
+      return;
+    }
     const session = this.sessions.get(sessionId);
     if (!session || session.stopped) return;
     if (this.isolationRequirement.mode !== "off") {
@@ -2033,6 +2138,18 @@ export class HostAgent {
   }
 
   private async stopSession(sessionId: string, reason: string, killProcess: boolean): Promise<void> {
+    const remote = this.remoteSessions.get(sessionId);
+    if (remote) {
+      remote.stop();
+      this.remoteSessions.delete(sessionId);
+      try {
+        this.send({ type: "session.status", sessionId, status: "ended", reason });
+      } catch {
+        /* best effort */
+      }
+      console.log(`[agent] remote session ${sessionId} detached: ${reason}`);
+      return;
+    }
     const session = this.sessions.get(sessionId);
     if (!session || session.stopped) return;
     session.stopped = true;

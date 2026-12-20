@@ -1,6 +1,7 @@
 import { dirname, join, resolve } from "node:path";
 import { parseCli, HELP, loadConfig, enroll, pairEnroll, validateServerTransport } from "./config.js";
 import { HostAgent } from "./agent.js";
+import { collectWindowsDiscovery } from "./windows-discovery.js";
 import { getCurrentWindowsUserSid, runIsolationHealthCheck } from "./isolation.js";
 import {
   generatePolicyDocuments,
@@ -81,9 +82,24 @@ async function main(): Promise<void> {
   if (!loadedPolicy.policy) {
     console.warn(`[agent] approved executables unavailable: ${loadedPolicy.result.errors.join("; ")}`);
   }
+  const supervisorBridgeFile =
+    process.env.NETPLUS_SUPERVISOR_BRIDGE_FILE?.trim() ||
+    (process.platform === "win32"
+      ? join(process.env.ProgramData ?? "C:\\ProgramData", "NetPlusHostAgent", "supervisor-bridge.json")
+      : null);
+  let initialHostCapability = null;
+  if (process.platform === "win32") {
+    try {
+      initialHostCapability = collectWindowsDiscovery({ includeUsers: false }).capability;
+    } catch (error) {
+      console.warn(`[agent] initial host capability unavailable: ${(error as Error).message}`);
+    }
+  }
   const agent = new HostAgent(config, {
     jtiStorePath: `${options.configPath}.jti.json`,
     isolationHealth,
+    supervisorBridgeFile,
+    initialHostCapability,
     isolationRequirement: {
       mode: options.isolation,
       requireFileBoundary: !options.allowAclOnlyIsolation,

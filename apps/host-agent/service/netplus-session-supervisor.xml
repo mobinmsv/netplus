@@ -3,7 +3,7 @@
   <name>NetPlus Session Supervisor</name>
   <description>Supervises one NetPlus worker per active Windows session. LocalSystem requires WTSQueryUserToken privileges.</description>
   <executable>__NODE_EXE__</executable>
-  <arguments>__SUPERVISOR_JS__ --config __AGENT_CONFIG__ --state-dir __STATE_DIR__ --log __LOG_DIR__\supervisor.log --max-restarts 5</arguments>
+  <arguments>__SUPERVISOR_JS__ --config __AGENT_CONFIG__ --state-dir __STATE_DIR__ --log __LOG_DIR__\supervisor.log --max-restarts 5 --allow-capture --allow-input --bridge-file __BRIDGE_FILE__ --bridge-owner-sid __BRIDGE_OWNER_SID__</arguments>
   <workingdirectory>__INSTALL_DIR__</workingdirectory>
   <startmode>Automatic</startmode>
   <delayedAutoStart>true</delayedAutoStart>
