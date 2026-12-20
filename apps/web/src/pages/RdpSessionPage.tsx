@@ -1,305 +1,430 @@
 import * as React from "react";
-import { Link, useParams } from "react-router-dom";
-import {
-  AlertTriangle,
-  ArrowRight,
-  Loader2,
-  Monitor,
-  RefreshCw,
-} from "lucide-react";
-import { Badge, Button } from "@netplus/ui";
+import { useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, KeyRound, Loader2, Monitor, RefreshCw, ShieldCheck } from "lucide-react";
+import { Badge, Button, Field, Input } from "@netplus/ui";
 import { post, wsUrl } from "../lib/api";
 import type { RdpLaunchResponse } from "../../../../packages/shared/src/rdp";
-import {
-  loadGuacamole,
-  type GuacamoleClient,
-  type GuacamoleKeyboard,
-  type GuacamoleMouse,
-} from "../vendor/guacamole/loader";
 
-/**
- * RDP product page (P-050 / TR-003 M3).
- *
- * The page renders **only** when the server has minted a one-time ticket for
- * an assigned target. It never draws a canned desktop, screenshot, placeholder
- * frame or "sample" pixel: the only canvas shown is
- * `Guacamole.Client.getDisplay().getElement()`, fed by the gateway.
- *
- * The capability snapshot is surfaced verbatim. While `productAvailable` is
- * false the page says the real guacd/RDS acceptance is missing instead of
- * implying a working RDP product.
- */
-export function RdpSessionPage() {
-  const { targetId } = useParams<{ targetId: string }>();
-  const containerRef = React.useRef<HTMLDivElement | null>(null);
-  const [attempt, setAttempt] = React.useState(0);
-  const [phase, setPhase] = React.useState<"loading" | "active" | "error">(
-    "loading",
-  );
-  const [launch, setLaunch] = React.useState<RdpLaunchResponse | null>(null);
-  const [message, setMessage] = React.useState("");
-  const [pixelsConnected, setPixelsConnected] = React.useState(false);
+type Phase = "loading" | "credentials" | "connecting" | "connected" | "ended" | "error";
 
-  React.useEffect(() => {
-    if (!targetId) {
-      setPhase("error");
-      setMessage("شناسه‌ی هدف RDP در نشانی وجود ندارد");
-      return;
+type IronUserInteraction = import("@devolutions/iron-remote-desktop").UserInteraction;
+type IronRemoteDesktopElement = HTMLElement & { module?: unknown };
+
+let ironInit: Promise<typeof import("@devolutions/iron-remote-desktop-rdp")> | null = null;
+
+async function loadIronRdp() {
+  const [, rdp] = await Promise.all([
+    import("@devolutions/iron-remote-desktop"),
+    import("@devolutions/iron-remote-desktop-rdp"),
+  ]);
+  if (!ironInit) {
+    ironInit = rdp
+      .init("ERROR")
+      .then(() => rdp)
+      .catch((error) => {
+        ironInit = null;
+        throw error;
+      });
+  }
+  const backend = await ironInit;
+  return { rdp: backend };
+}
+
+function describeError(error: unknown): string {
+  let raw = "";
+  if (error instanceof Error) raw = error.message;
+  else if (typeof error === "string") raw = error;
+  else if (error && typeof error === "object") {
+    const record = error as {
+      message?: unknown;
+      kind?: () => unknown;
+      backtrace?: () => unknown;
+      rdcleanpathDetails?: () => { errorCode?: number; httpStatusCode?: number } | undefined;
+      code?: unknown;
+    };
+    if (typeof record.kind === "function") {
+      const kind = Number(record.kind());
+      if (kind === 1 || kind === 2) {
+        return "ورود ویندوز ناموفق بود. نام کاربری، دامنه و رمز عبور حساب ویندوز را بررسی کنید.";
+      }
+      if (kind === 3) return "دسترسی به میزبان RDP رد شد.";
+      if (kind === 4) {
+        const details = record.rdcleanpathDetails?.();
+        const errorCode = details?.errorCode;
+        if (errorCode === 16384 || errorCode === 16386 || errorCode === 100 || errorCode === 102) {
+          return "بلیت اتصال منقضی یا نامعتبر است؛ دوباره تلاش کنید.";
+        }
+        if (errorCode === 16385) return "مقصد RDP مجاز نیست.";
+        if (errorCode === 103 || errorCode === 104) return "میزبان RDP در دسترس نیست.";
+        if (errorCode === 105) return "اعتبارسنجی TLS یا گواهی میزبان RDP ناموفق بود.";
+        return `دروازهٔ RDP خطا برگرداند${errorCode !== undefined ? ` (کد ${errorCode})` : ""}.`;
+      }
+      if (kind === 5) return "ارتباط با دروازهٔ RDP برقرار نشد. وضعیت شبکه را بررسی و دوباره تلاش کنید.";
+      if (kind === 6) return "مذاکرهٔ پروتکل RDP با میزبان ناموفق بود.";
     }
-    let disposed = false;
-    let client: GuacamoleClient | null = null;
-    let mouse: GuacamoleMouse | null = null;
-    let keyboard: GuacamoleKeyboard | null = null;
-    let observer: ResizeObserver | null = null;
-
-    setPhase("loading");
-    setMessage("");
-    setLaunch(null);
-    setPixelsConnected(false);
-
-    void (async () => {
+    if (typeof record.message === "string") raw = record.message;
+    else if (typeof record.code === "string") raw = record.code;
+    else if (typeof record.backtrace === "function") {
       try {
-        const response = await post<RdpLaunchResponse>(
-          `/rdp/targets/${encodeURIComponent(targetId)}/launch`,
-        );
-        if (disposed) return;
-        setLaunch(response);
-
-        const Guacamole = await loadGuacamole();
-        if (disposed) return;
-        const container = containerRef.current;
-        if (!container) throw new Error("محفظه‌ی نمایشگر RDP آماده نیست");
-
-        const guac = new Guacamole.Client(
-          new Guacamole.WebSocketTunnel(wsUrl(response.wsPath)),
-        );
-        client = guac;
-        const display = guac.getDisplay();
-        const displayElement = display.getElement();
-        displayElement.setAttribute("aria-label", "نمایشگر نشست RDP");
-        container.replaceChildren(displayElement);
-
-        const fit = (): void => {
-          const width = display.getWidth();
-          if (!width) return;
-          display.scale(Math.min(container.clientWidth / width, 1));
-        };
-        display.scale(1);
-        display.onresize = (width, height) => {
-          guac.sendSize(width, height);
-          fit();
-        };
-        observer = new ResizeObserver(fit);
-        observer.observe(container);
-
-        guac.onstatechange = (state) => {
-          if (!disposed)
-            setPixelsConnected(state === Guacamole.Client.State.CONNECTED);
-        };
-        guac.onerror = (status) => {
-          if (disposed) return;
-          setPixelsConnected(false);
-          setMessage(
-            status?.message
-              ? `دروازه‌ی RDP خطا برگرداند: ${status.message}`
-              : "دروازه‌ی RDP اتصال را قطع کرد",
-          );
-        };
-
-        const pointer = new Guacamole.Mouse(displayElement);
-        pointer.onmousedown =
-          pointer.onmouseup =
-          pointer.onmousemove =
-            (state) => {
-              guac.sendMouseState(state);
-            };
-        mouse = pointer;
-
-        const keys = new Guacamole.Keyboard(document);
-        keys.onkeydown = (keysym) => {
-          guac.sendKeyEvent(1, keysym);
-          return false;
-        };
-        keys.onkeyup = (keysym) => {
-          guac.sendKeyEvent(0, keysym);
-          return false;
-        };
-        keyboard = keys;
-
-        // Guacamole.WebSocketTunnel appends "?" + this data to the tunnel URL.
-        // The ticket is query data, not a reusable password; it is already
-        // bound to this cookie session and consumed by the server.
-        guac.connect(
-          `ticket=${encodeURIComponent(response.ticket)}&target=${encodeURIComponent(response.targetId)}`,
-        );
-        setPhase("active");
-      } catch (error) {
-        if (disposed) return;
-        setMessage(
-          error instanceof Error
-            ? error.message
-            : "اتصال به دروازه‌ی RDP ناموفق بود",
-        );
-        setPhase("error");
+        raw = String(record.backtrace());
+      } catch {
+        raw = "";
       }
-    })();
+    }
+  }
+  if (/logon|credential|password|nla|STATUS_LOGON|401|unauthor/i.test(raw)) {
+    return "ورود ویندوز ناموفق بود. نام کاربری، دامنه و رمز عبور حساب ویندوز را بررسی کنید.";
+  }
+  if (/ticket|rdcleanpath|proxy_auth|expired|revoked/i.test(raw)) {
+    return "بلیت اتصال منقضی یا نامعتبر است؛ دوباره تلاش کنید.";
+  }
+  if (/tls|certificate|fingerprint/i.test(raw)) {
+    return "اعتبارسنجی گواهی میزبان RDP ناموفق بود.";
+  }
+  if (/websocket|network|connect|timeout|closed/i.test(raw)) {
+    return "ارتباط با دروازهٔ RDP برقرار نشد. وضعیت میزبان و دروازه را بررسی و دوباره تلاش کنید.";
+  }
+  return raw && raw !== "[object Object]" ? raw : "اتصال RDP ناموفق بود.";
+}
 
-    return () => {
-      disposed = true;
-      observer?.disconnect();
-      if (keyboard) {
-        keyboard.onkeydown = undefined;
-        keyboard.onkeyup = undefined;
-      }
-      mouse = null;
-      keyboard = null;
+function statusLabel(phase: Phase): string {
+  switch (phase) {
+    case "loading":
+      return "در حال دریافت بلیت";
+    case "credentials":
+      return "نیازمند اعتبارنامهٔ ویندوز";
+    case "connecting":
+      return "در حال اتصال RDP";
+    case "connected":
+      return "متصل";
+    case "ended":
+      return "پایان‌یافته";
+    case "error":
+      return "خطا";
+  }
+}
+
+function statusVariant(phase: Phase): "success" | "warning" | "destructive" | "secondary" | "outline" {
+  if (phase === "connected") return "success";
+  if (phase === "connecting" || phase === "loading" || phase === "credentials") return "warning";
+  if (phase === "error") return "destructive";
+  return "secondary";
+}
+
+export function RdpSessionPage() {
+  const { targetId = "" } = useParams<{ targetId: string }>();
+  const navigate = useNavigate();
+  const [phase, setPhase] = React.useState<Phase>("loading");
+  const [launch, setLaunch] = React.useState<RdpLaunchResponse | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const [username, setUsername] = React.useState("");
+  const [domain, setDomain] = React.useState("");
+  const [password, setPassword] = React.useState("");
+
+  const containerRef = React.useRef<HTMLDivElement | null>(null);
+  const elementRef = React.useRef<IronRemoteDesktopElement | null>(null);
+  const interactionRef = React.useRef<IronUserInteraction | null>(null);
+  const credentialsRef = React.useRef({ username: "", domain: "", password: "" });
+  const attemptRef = React.useRef(0);
+
+  const disposeSession = React.useCallback(() => {
+    const interaction = interactionRef.current;
+    interactionRef.current = null;
+    if (interaction) {
       try {
-        client?.disconnect();
+        interaction.shutdown();
       } catch {
         /* already disconnected */
       }
-      containerRef.current?.replaceChildren();
-    };
-  }, [attempt, targetId]);
+    }
+    const element = elementRef.current;
+    elementRef.current = null;
+    element?.remove();
+    containerRef.current?.replaceChildren();
+  }, []);
 
-  const labNotice = launch && !launch.capabilities.productAvailable;
+  const loadLaunch = React.useCallback(async () => {
+    if (!targetId) {
+      setPhase("error");
+      setError("شناسهٔ هدف RDP در نشانی وجود ندارد.");
+      return;
+    }
+    attemptRef.current += 1;
+    disposeSession();
+    setLaunch(null);
+    setError(null);
+    setPhase("loading");
+    try {
+      const response = await post<RdpLaunchResponse>(`/rdp/targets/${encodeURIComponent(targetId)}/launch`);
+      setLaunch(response);
+      setUsername((current) => current || response.credentialHint?.username || "");
+      setDomain((current) => current || response.credentialHint?.domain || "");
+      setPassword("");
+      setPhase("credentials");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "دریافت بلیت RDP ناموفق بود.");
+      setPhase("error");
+    }
+  }, [disposeSession, targetId]);
+
+  React.useEffect(() => {
+    void loadLaunch();
+    return () => {
+      attemptRef.current += 1;
+      disposeSession();
+    };
+  }, [disposeSession, loadLaunch]);
+
+  const connect = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!launch?.destination || phase === "connecting" || phase === "connected") return;
+    if (!username.trim() || !password) {
+      setError("نام کاربری و رمز عبور ویندوز لازم است.");
+      setPhase("credentials");
+      return;
+    }
+    const attempt = attemptRef.current + 1;
+    attemptRef.current = attempt;
+    setError(null);
+    setPhase("connecting");
+    credentialsRef.current = { username: username.trim(), domain: domain.trim(), password };
+    try {
+      const { rdp } = await loadIronRdp();
+      if (attemptRef.current !== attempt) return;
+      const element = document.createElement("iron-remote-desktop") as IronRemoteDesktopElement;
+      element.setAttribute("scale", "fit");
+      element.setAttribute("flexcenter", "true");
+      element.setAttribute("verbose", "false");
+      element.setAttribute("debugwasm", "ERROR");
+      element.style.display = "block";
+      element.style.width = "100%";
+      element.style.height = "100%";
+      element.module = rdp.Backend;
+      elementRef.current = element;
+      const container = containerRef.current;
+      if (!container) throw new Error("محفظهٔ نمایشگر RDP آماده نیست");
+      container.replaceChildren(element);
+      const interaction = await new Promise<IronUserInteraction>((resolve, reject) => {
+        const timer = window.setTimeout(() => reject(new Error("آماده‌سازی نمایشگر RDP طول کشید")), 20_000);
+        element.addEventListener(
+          "ready",
+          (readyEvent) => {
+            window.clearTimeout(timer);
+            const detail = (readyEvent as CustomEvent<{ irgUserInteraction?: IronUserInteraction }>).detail;
+            if (!detail?.irgUserInteraction) {
+              reject(new Error("نمایشگر RDP آماده نشد"));
+              return;
+            }
+            resolve(detail.irgUserInteraction);
+          },
+          { once: true },
+        );
+      });
+      if (attemptRef.current !== attempt) {
+        element.remove();
+        return;
+      }
+      interactionRef.current = interaction;
+      interaction.setEnableClipboard(true);
+      const proxyAddress = `${wsUrl(launch.wsPath)}?ticket=${encodeURIComponent(launch.ticket)}&target=${encodeURIComponent(launch.targetId)}`;
+      const config = interaction
+        .configBuilder()
+        .withDestination(launch.destination)
+        .withProxyAddress(proxyAddress)
+        .withAuthToken(launch.ticket)
+        .withExtension(
+          rdp.credentialsCallback(() => {
+            const saved = credentialsRef.current;
+            return {
+              username: saved.username,
+              password: saved.password,
+              ...(saved.domain ? { domain: saved.domain } : {}),
+            };
+          }),
+        )
+        .withExtension(rdp.gfxH264(true))
+        .withExtension(rdp.clientName("NetPlus"))
+        .build();
+      const session = await interaction.connect(config);
+      if (attemptRef.current !== attempt) {
+        interaction.shutdown();
+        return;
+      }
+      credentialsRef.current.password = "";
+      setPassword("");
+      interaction.setVisibility(true);
+      setPhase("connected");
+      void session
+        .run()
+        .then((termination) => {
+          if (attemptRef.current !== attempt) return;
+          interactionRef.current = null;
+          setError(`نشست RDP پایان یافت (${termination.reason()}).`);
+          setPhase("ended");
+        })
+        .catch((cause: unknown) => {
+          if (attemptRef.current !== attempt) return;
+          interactionRef.current = null;
+          setError(describeError(cause));
+          setPhase("error");
+        });
+    } catch (cause) {
+      if (attemptRef.current !== attempt) return;
+      credentialsRef.current.password = "";
+      disposeSession();
+      setError(describeError(cause));
+      setPhase("error");
+    }
+  };
+
+  const disconnect = () => {
+    attemptRef.current += 1;
+    disposeSession();
+    setError("اتصال نشست قطع شد.");
+    setPhase("ended");
+  };
+
+  const busy = phase === "loading" || phase === "connecting";
 
   return (
-    <div className="mx-auto grid w-full max-w-6xl gap-4 p-4" dir="rtl">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className="terminal-label mb-1">RDP / GUACAMOLE · P-050</p>
-          <h1 className="flex items-center gap-2 text-xl font-semibold">
-            <Monitor className="size-5 text-brand" aria-hidden="true" />
-            {launch?.target.name ?? "نشست RDP"}
-          </h1>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {launch
-              ? `${launch.target.width}×${launch.target.height} · ${launch.target.executionMode === "desktop" ? "دسکتاپ کامل" : "RemoteApp"}`
-              : "در حال دریافت بلیت یک‌بارمصرف از سرور"}
+    <div className="flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[oklch(0.1_0.02_268)] text-foreground" dir="rtl">
+      <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card/80 px-3 py-2 backdrop-blur">
+        <Button variant="ghost" size="sm" onClick={() => navigate("/admin/rdp")} data-testid="rdp-back">
+          <ArrowLeft className="size-4 rtl:rotate-180" /> بازگشت
+        </Button>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <h1 className="truncate text-sm font-semibold">{launch?.target.name ?? "نشست RDP"}</h1>
+            <Badge variant="outline">{launch?.target.executionMode === "remoteapp" ? "RemoteApp" : "دسکتاپ RDP"}</Badge>
+          </div>
+          <p className="terminal-label truncate">
+            {launch?.destination ? `RDP · ${launch.destination}` : "RDP · IronRDP"}
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          {labNotice ? <Badge variant="warning">آزمایشگاه</Badge> : null}
-          <Button
-            variant="outline"
-            size="sm"
-            asChild={false}
-            onClick={() => setAttempt((value) => value + 1)}
-          >
-            <RefreshCw aria-hidden="true" /> تلاش دوباره
+        <Badge
+          variant={statusVariant(phase)}
+          className="gap-1"
+          role="status"
+          aria-live="polite"
+          data-testid="rdp-status"
+        >
+          {busy ? <Loader2 className="size-3 animate-spin" /> : <ShieldCheck className="size-3" />}
+          {statusLabel(phase)}
+        </Badge>
+        {phase === "connected" && (
+          <Button variant="outline" size="sm" onClick={disconnect} data-testid="rdp-disconnect">
+            قطع اتصال
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            asChild={false}
-            onClick={() => window.history.back()}
-          >
-            <ArrowRight aria-hidden="true" /> بازگشت
-          </Button>
-        </div>
+        )}
       </header>
 
-      {labNotice ? (
+      <main className="relative min-h-0 flex-1 overflow-hidden bg-black">
         <div
-          className="flex items-start gap-2 rounded-surface border border-warning/40 bg-warning/10 p-3 text-sm"
-          role="status"
-        >
-          <AlertTriangle
-            className="mt-0.5 size-4 shrink-0 text-warning"
-            aria-hidden="true"
-          />
-          <div>
-            <p className="font-medium">
-              این صفحه یک برش سروری آزمایشگاهی است، نه RDP پذیرفته‌شده.
-            </p>
-            <p className="mt-1 text-xs leading-6 text-muted-foreground">
-              guacd واقعی، میزبان Windows RDS و CAL پذیرفته نشده‌اند. هیچ پیکسلی
-              توسط نت‌پلاس جعل نمی‌شود؛ تصویر فقط از دروازه‌ی گوآکاموله می‌آید و
-              تا زمان دریافت دستور
-              <span dir="ltr" className="mx-1 font-mono text-[11px]">
-                sync
-              </span>
-              صفحه خالی می‌ماند. ردیف TR-003 همچنان BLOCKED است.
-            </p>
-          </div>
-        </div>
-      ) : null}
+          ref={containerRef}
+          className="absolute inset-0"
+          data-testid="rdp-stage"
+          aria-label="مرحلهٔ نمایشگر RDP"
+        />
 
-      {phase === "error" ? (
-        <div
-          className="grid gap-3 rounded-surface border-line border-destructive/40 bg-card p-6"
-          role="alert"
-        >
-          <div className="flex items-center gap-2 font-medium">
-            <AlertTriangle
-              className="size-5 text-destructive"
-              aria-hidden="true"
-            />
-            نشست RDP باز نشد
-          </div>
-          <p className="text-sm leading-7 text-muted-foreground">{message}</p>
-          <div className="flex gap-2">
-            <Button onClick={() => setAttempt((value) => value + 1)}>
-              <RefreshCw aria-hidden="true" /> دریافت بلیت تازه
-            </Button>
-            <Button
-              variant="outline"
-              asChild={false}
-              onClick={() => window.location.assign("/")}
-            >
-              بازگشت به پرتال
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <section
-          className="relative grid min-h-[320px] place-items-center overflow-auto rounded-surface border-line bg-black"
-          aria-busy={phase === "loading"}
-          aria-label="نمایشگر نشست RDP"
-        >
-          {phase === "loading" ? (
-            <p
-              className="flex items-center gap-2 text-sm text-white/80"
-              role="status"
-            >
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              در حال دریافت بلیت و اتصال به دروازه…
-            </p>
-          ) : null}
-          {phase === "active" && !pixelsConnected ? (
-            <p
-              className="pointer-events-none absolute inset-x-0 top-2 text-center text-xs text-white/60"
-              role="status"
-            >
-              اتصال برقرار است؛ در انتظار نخستین به‌روزرسانی تصویر از دروازه.
-            </p>
-          ) : null}
-          {phase === "active" && message ? (
-            <p
-              className="absolute inset-x-0 bottom-2 text-center text-xs text-destructive"
-              role="alert"
-            >
-              {message}
-            </p>
-          ) : null}
-          <div
-            ref={containerRef}
-            className="max-w-full"
-            data-testid="rdp-display"
-          />
-        </section>
-      )}
+        {phase !== "connected" && (
+          <div className="absolute inset-0 z-10 grid place-items-center overflow-y-auto bg-background/85 p-4 backdrop-blur-sm">
+            <div className="w-full max-w-md rounded-surface border border-border bg-card p-5 text-card-foreground shadow-overlay">
+              {phase === "loading" && (
+                <div className="flex items-center gap-3 text-sm text-muted-foreground" role="status">
+                  <Loader2 className="size-4 animate-spin" /> در حال دریافت بلیت امن RDP…
+                </div>
+              )}
 
-      <footer className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-        <p>
-          بلیت یک‌بارمصرف است و به نشست، کاربر، برنامه و هدف سمت سرور گره خورده
-          است؛ میزبان، پورت یا گذرواژه‌ای به مرورگر داده نمی‌شود.
-        </p>
-        <Link className="text-primary underline" to="/">
-          پرتال
-        </Link>
-      </footer>
+              {phase === "credentials" && launch && (
+                <form onSubmit={(event) => void connect(event)} className="space-y-4" data-testid="rdp-credential-form">
+                  <div>
+                    <h2 className="flex items-center gap-2 text-base font-semibold">
+                      <KeyRound className="size-4 text-brand" /> ورود به ویندوز
+                    </h2>
+                    <p className="mt-1 text-xs leading-6 text-muted-foreground">
+                      رمز فقط در حافظهٔ همین مرورگر به IronRDP داده می‌شود و در NetPlus ذخیره یا ثبت نمی‌شود.
+                    </p>
+                  </div>
+                  <Field label="نام کاربری ویندوز" htmlFor="rdp-username">
+                    <Input
+                      id="rdp-username"
+                      dir="ltr"
+                      value={username}
+                      onChange={(event) => setUsername(event.target.value)}
+                      autoComplete="username"
+                      required
+                      data-testid="rdp-username"
+                    />
+                  </Field>
+                  <Field label="دامنه (اختیاری)" htmlFor="rdp-domain">
+                    <Input
+                      id="rdp-domain"
+                      dir="ltr"
+                      value={domain}
+                      onChange={(event) => setDomain(event.target.value)}
+                      placeholder="WORKGROUP یا دامنه"
+                      data-testid="rdp-domain"
+                    />
+                  </Field>
+                  <Field label="رمز عبور ویندوز" htmlFor="rdp-password">
+                    <Input
+                      id="rdp-password"
+                      type="password"
+                      dir="ltr"
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      autoComplete="current-password"
+                      required
+                      data-testid="rdp-password"
+                    />
+                  </Field>
+                  {error && (
+                    <p role="alert" className="text-xs leading-6 text-destructive" data-testid="rdp-error">
+                      {error}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <Button type="button" variant="outline" onClick={() => void loadLaunch()} data-testid="rdp-retry">
+                      <RefreshCw className="size-4" /> دریافت بلیت جدید
+                    </Button>
+                    <Button type="submit" disabled={!password || !username.trim()} data-testid="rdp-connect">
+                      <Monitor className="size-4" /> اتصال به {launch.mode === "remoteapp" ? "برنامه" : "دسکتاپ"}
+                    </Button>
+                  </div>
+                </form>
+              )}
+
+              {phase === "connecting" && (
+                <div className="space-y-2 text-center" role="status">
+                  <Loader2 className="mx-auto size-8 animate-spin text-brand" />
+                  <p className="text-sm font-medium">در حال برقراری اتصال RDP (TLS / NLA)…</p>
+                  <p className="text-xs text-muted-foreground">طی چند ثانیه پنجرهٔ دسکتاپ یا برنامه نمایش داده می‌شود.</p>
+                </div>
+              )}
+
+              {(phase === "ended" || phase === "error") && (
+                <div className="space-y-3 text-center" data-testid="rdp-error-panel">
+                  <Monitor className="mx-auto size-8 text-muted-foreground" />
+                  <h2 className="text-base font-semibold">
+                    {phase === "ended" ? "نشست RDP پایان یافت" : "اتصال RDP برقرار نشد"}
+                  </h2>
+                  {error && (
+                    <p role="alert" className="text-xs leading-6 text-destructive" data-testid="rdp-error">
+                      {error}
+                    </p>
+                  )}
+                  <div className="flex justify-center gap-2">
+                    <Button variant="outline" onClick={() => void loadLaunch()} data-testid="rdp-retry">
+                      <RefreshCw className="size-4" /> تلاش دوباره
+                    </Button>
+                    <Button onClick={() => navigate("/admin/rdp")}>بازگشت به اهداف RDP</Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </main>
     </div>
   );
 }

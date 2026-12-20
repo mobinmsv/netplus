@@ -188,6 +188,12 @@ importers:
       '@cubone/react-file-manager':
         specifier: 1.37.0
         version: 1.37.0(react-dom@19.2.0)(react@19.2.0)(typescript@5.9.3)
+      '@devolutions/iron-remote-desktop':
+        specifier: 0.12.1
+        version: 0.12.1
+      '@devolutions/iron-remote-desktop-rdp':
+        specifier: 0.9.0
+        version: 0.9.0
       '@netplus/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -476,6 +482,14 @@ packages:
       ajv: 6.15.0
       ajv-keywords: 3.5.2(ajv@6.15.0)
     dev: true
+
+  /@devolutions/iron-remote-desktop-rdp@0.9.0:
+    resolution: {integrity: sha512-m2yf+acRpUgat8JIkHpH9BRfKhdoxJPhti4JsT1S87JOUJBl0dLTbPpOgDgCy5zY5eBDLE+gZwAUAOvfbZwLbQ==}
+    dev: false
+
+  /@devolutions/iron-remote-desktop@0.12.1:
+    resolution: {integrity: sha512-GH/OZDLjUiqC0PSCiv1j2iPQsa/vvkGwVMcyr1NI3KDydLS9j53Ssyvq85zc/FBxt69t3487UojOXR4fEurgPw==}
+    dev: false
 
   /@electron-internal/extract-zip@1.0.11:
     resolution: {integrity: sha512-CJnEAEpghOV29cBCQCLUptZOwW4ttzFuSvGsRHwSbbSb03C/mo5crmt8Q3dpS1AC2L/KtYS3I1R+DSAHaUzZjA==}
