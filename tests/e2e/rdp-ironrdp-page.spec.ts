@@ -33,6 +33,7 @@ const LAUNCH = {
     realGuacdAcceptance: false,
     browserClient: true,
     rdpRendering: true,
+    remoteApp: true,
     printing: false,
     audioOutput: false,
     microphone: false,
@@ -89,6 +90,27 @@ test("IronRDP page collects Windows credentials before connecting", async ({ pag
   await page.getByTestId("rdp-password").fill("lab-secret");
   await expect(page.getByTestId("rdp-connect")).toBeEnabled();
   await expect(page.getByTestId("rdp-disconnect")).toHaveCount(0);
+});
+
+test("RemoteApp launch shows isolated-app mode and the configured program", async ({ page }) => {
+  await mockAuth(page);
+  await page.context().route("**/api/v1/rdp/targets/target-1/launch", (route) =>
+    route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ...LAUNCH,
+        mode: "remoteapp",
+        remoteApp: { program: "||notepad", arguments: "", workingDirectory: "" },
+        target: { ...LAUNCH.target, executionMode: "remoteapp" },
+      }),
+    }),
+  );
+  await page.goto("/rdp/target-1");
+  await expect(page.getByTestId("rdp-credential-form")).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId("rdp-connect")).toContainText("برنامه");
+  await expect(page.getByText("RemoteApp · ||notepad · 127.0.0.2:3389")).toBeVisible();
+  await expect(page.getByTestId("rdp-rail-toolbar")).toHaveCount(0);
 });
 
 test("launch failure shows an honest error with retry", async ({ page }) => {

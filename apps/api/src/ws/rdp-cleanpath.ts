@@ -181,9 +181,7 @@ export function registerRdpCleanPathWebSocket(
       }
 
       const row = authorized.row;
-      if (row.execution_mode === "remoteapp") {
-        // RemoteApp targets need the RAIL-capable client build; the relay has
-        // no extra wire requirement, but a target without fields must not run.
+      if (row.execution_mode === "remoteapp" && !row.remote_app_program.trim()) {
         await auditDenial(deps, req, auth, targetId, "remoteapp_not_configured");
         close(socket, 4003, "remoteapp_not_configured");
         return;

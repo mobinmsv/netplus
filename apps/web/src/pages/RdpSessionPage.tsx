@@ -1,21 +1,27 @@
 import * as React from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, KeyRound, Loader2, Monitor, RefreshCw, ShieldCheck } from "lucide-react";
+import { ArrowLeft, KeyRound, Loader2, Minus, Monitor, Plus, RefreshCw, RotateCcw, ShieldCheck, X } from "lucide-react";
 import { Badge, Button, Field, Input } from "@netplus/ui";
 import { post, wsUrl } from "../lib/api";
 import type { RdpLaunchResponse } from "../../../../packages/shared/src/rdp";
+import type {
+  RemoteAppExecuteResult,
+  RemoteAppWindow,
+  RemoteAppWindowCommand,
+} from "../vendor/ironrdp-master/index";
 
 type Phase = "loading" | "credentials" | "connecting" | "connected" | "ended" | "error";
 
 type IronUserInteraction = import("@devolutions/iron-remote-desktop").UserInteraction;
 type IronRemoteDesktopElement = HTMLElement & { module?: unknown };
+type IronRdpModule = typeof import("../vendor/ironrdp-master/index");
 
-let ironInit: Promise<typeof import("@devolutions/iron-remote-desktop-rdp")> | null = null;
+let ironInit: Promise<IronRdpModule> | null = null;
 
 async function loadIronRdp() {
   const [, rdp] = await Promise.all([
     import("@devolutions/iron-remote-desktop"),
-    import("@devolutions/iron-remote-desktop-rdp"),
+    import("../vendor/ironrdp-master/index"),
   ]);
   if (!ironInit) {
     ironInit = rdp
@@ -28,6 +34,23 @@ async function loadIronRdp() {
   }
   const backend = await ironInit;
   return { rdp: backend };
+}
+
+function describeRailResult(result: RemoteAppExecuteResult): string | null {
+  switch (result.result) {
+    case "ok":
+      return null;
+    case "fileNotFound":
+      return `برنامهٔ RemoteApp روی میزبان پیدا نشد (${result.program}).`;
+    case "notInAllowList":
+      return "این برنامه در فهرست مجاز RemoteApp میزبان نیست.";
+    case "hookNotLoaded":
+      return "سرویس RemoteApp میزبان آماده نیست (hook بارگذاری نشد).";
+    case "sessionLocked":
+      return "نشست ویندوز قفل است.";
+    default:
+      return `اجرای RemoteApp ناموفق بود (کد ${result.code}).`;
+  }
 }
 
 function describeError(error: unknown): string {
@@ -60,7 +83,18 @@ function describeError(error: unknown): string {
         return `دروازهٔ RDP خطا برگرداند${errorCode !== undefined ? ` (کد ${errorCode})` : ""}.`;
       }
       if (kind === 5) return "ارتباط با دروازهٔ RDP برقرار نشد. وضعیت شبکه را بررسی و دوباره تلاش کنید.";
-      if (kind === 6) return "مذاکرهٔ پروتکل RDP با میزبان ناموفق بود.";
+      if (kind === 6) {
+        let detail = "";
+        try {
+          if (typeof record.backtrace === "function") detail = String(record.backtrace());
+        } catch {
+          detail = "";
+        }
+        if (/rail|remote.?app|rdperp|alternate/i.test(detail)) {
+          return "میزبان از RemoteApp/RAIL پشتیبانی نمی‌کند یا برنامهٔ انتخاب‌شده را نمی‌پذیرد.";
+        }
+        return "مذاکرهٔ پروتکل RDP با میزبان ناموفق بود.";
+      }
     }
     if (typeof record.message === "string") raw = record.message;
     else if (typeof record.code === "string") raw = record.code;
@@ -83,6 +117,9 @@ function describeError(error: unknown): string {
   }
   if (/tls|certificate|fingerprint/i.test(raw)) {
     return "اعتبارسنجی گواهی میزبان RDP ناموفق بود.";
+  }
+  if (/rail|remote.?app|rdperp/i.test(raw)) {
+    return "میزبان از RemoteApp/RAIL پشتیبانی نمی‌کند یا برنامهٔ انتخاب‌شده را نمی‌پذیرد.";
   }
   if (/websocket|network|connect|timeout|closed|fetch/i.test(raw)) {
     return "ارتباط با دروازهٔ RDP برقرار نشد. وضعیت میزبان و دروازه را بررسی و دوباره تلاش کنید.";
@@ -123,10 +160,13 @@ export function RdpSessionPage() {
   const [username, setUsername] = React.useState("");
   const [domain, setDomain] = React.useState("");
   const [password, setPassword] = React.useState("");
+  const [railWindows, setRailWindows] = React.useState<RemoteAppWindow[]>([]);
+  const [railMessage, setRailMessage] = React.useState<string | null>(null);
 
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const elementRef = React.useRef<IronRemoteDesktopElement | null>(null);
   const interactionRef = React.useRef<IronUserInteraction | null>(null);
+  const rdpModuleRef = React.useRef<IronRdpModule | null>(null);
   const credentialsRef = React.useRef({ username: "", domain: "", password: "" });
   const attemptRef = React.useRef(0);
 
@@ -156,6 +196,8 @@ export function RdpSessionPage() {
     disposeSession();
     setLaunch(null);
     setError(null);
+    setRailWindows([]);
+    setRailMessage(null);
     setPhase("loading");
     try {
       const response = await post<RdpLaunchResponse>(`/rdp/targets/${encodeURIComponent(targetId)}/launch`);
@@ -181,6 +223,11 @@ export function RdpSessionPage() {
   const connect = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!launch?.destination || phase === "connecting" || phase === "connected") return;
+    if (launch.mode === "remoteapp" && !launch.remoteApp?.program) {
+      setError("پیکربندی RemoteApp برای این هدف کامل نیست.");
+      setPhase("credentials");
+      return;
+    }
     if (!username.trim() || !password) {
       setError("نام کاربری و رمز عبور ویندوز لازم است.");
       setPhase("credentials");
@@ -189,11 +236,14 @@ export function RdpSessionPage() {
     const attempt = attemptRef.current + 1;
     attemptRef.current = attempt;
     setError(null);
+    setRailWindows([]);
+    setRailMessage(null);
     setPhase("connecting");
     credentialsRef.current = { username: username.trim(), domain: domain.trim(), password };
     try {
       const { rdp } = await loadIronRdp();
       if (attemptRef.current !== attempt) return;
+      rdpModuleRef.current = rdp;
       const element = document.createElement("iron-remote-desktop") as IronRemoteDesktopElement;
       element.setAttribute("scale", "fit");
       element.setAttribute("flexcenter", "true");
@@ -230,7 +280,7 @@ export function RdpSessionPage() {
       interactionRef.current = interaction;
       interaction.setEnableClipboard(true);
       const proxyAddress = `${wsUrl(launch.wsPath)}?ticket=${encodeURIComponent(launch.ticket)}&target=${encodeURIComponent(launch.targetId)}`;
-      const config = interaction
+      let builder = interaction
         .configBuilder()
         .withDestination(launch.destination)
         .withProxyAddress(proxyAddress)
@@ -246,8 +296,45 @@ export function RdpSessionPage() {
           }),
         )
         .withExtension(rdp.gfxH264(true))
-        .withExtension(rdp.clientName("NetPlus"))
-        .build();
+        .withExtension(rdp.clientName("NetPlus"));
+      if (launch.mode === "remoteapp" && launch.remoteApp) {
+        const remoteApp = launch.remoteApp;
+        builder = builder
+          .withExtension(
+            rdp.remoteApp({
+              program: remoteApp.program,
+              ...(remoteApp.arguments ? { arguments: remoteApp.arguments } : {}),
+              ...(remoteApp.workingDirectory
+                ? { workingDirectory: remoteApp.workingDirectory }
+                : {}),
+            }),
+          )
+          .withExtension(
+            rdp.railWindowsCallback((windows) => {
+              if (attemptRef.current !== attempt) return;
+              setRailWindows(
+                Array.isArray(windows)
+                  ? windows.map((window) => ({
+                      id: Number(window.id),
+                      title: String(window.title ?? ""),
+                      state:
+                        window.state === "minimized" || window.state === "maximized"
+                          ? window.state
+                          : "normal",
+                      active: Boolean(window.active),
+                    }))
+                  : [],
+              );
+            }),
+          )
+          .withExtension(
+            rdp.railExecuteResultCallback((result) => {
+              if (attemptRef.current !== attempt) return;
+              setRailMessage(describeRailResult(result));
+            }),
+          );
+      }
+      const config = builder.build();
       const session = await interaction.connect(config);
       if (attemptRef.current !== attempt) {
         interaction.shutdown();
@@ -283,8 +370,49 @@ export function RdpSessionPage() {
   const disconnect = () => {
     attemptRef.current += 1;
     disposeSession();
+    setRailWindows([]);
+    setRailMessage(null);
     setError("اتصال نشست قطع شد.");
     setPhase("ended");
+  };
+
+  const focusRemoteCanvas = () => {
+    const canvas = elementRef.current?.shadowRoot?.querySelector("canvas");
+    canvas?.focus?.();
+  };
+
+  const sendRailCommand = (windowId: number, command: RemoteAppWindowCommand) => {
+    const interaction = interactionRef.current;
+    const rdp = rdpModuleRef.current;
+    if (!interaction || !rdp) return;
+    try {
+      interaction.invokeExtension(rdp.railWindowCommand(windowId, command));
+      focusRemoteCanvas();
+    } catch (cause) {
+      setRailMessage(cause instanceof Error ? cause.message : "فرمان پنجرهٔ RemoteApp ناموفق بود.");
+    }
+  };
+
+  const relaunchRemoteApp = () => {
+    const interaction = interactionRef.current;
+    const rdp = rdpModuleRef.current;
+    const remoteApp = launch?.remoteApp;
+    if (!interaction || !rdp || !remoteApp) return;
+    setRailMessage(null);
+    try {
+      interaction.invokeExtension(
+        rdp.railExecute({
+          program: remoteApp.program,
+          ...(remoteApp.arguments ? { arguments: remoteApp.arguments } : {}),
+          ...(remoteApp.workingDirectory
+            ? { workingDirectory: remoteApp.workingDirectory }
+            : {}),
+        }),
+      );
+      focusRemoteCanvas();
+    } catch (cause) {
+      setRailMessage(cause instanceof Error ? cause.message : "اجرای دوبارهٔ RemoteApp ناموفق بود.");
+    }
   };
 
   const busy = phase === "loading" || phase === "connecting";
@@ -301,7 +429,11 @@ export function RdpSessionPage() {
             <Badge variant="outline">{launch?.target.executionMode === "remoteapp" ? "RemoteApp" : "دسکتاپ RDP"}</Badge>
           </div>
           <p className="terminal-label truncate">
-            {launch?.destination ? `RDP · ${launch.destination}` : "RDP · IronRDP"}
+            {launch?.destination
+              ? launch.mode === "remoteapp" && launch.remoteApp
+                ? `RemoteApp · ${launch.remoteApp.program} · ${launch.destination}`
+                : `RDP · ${launch.destination}`
+              : "RDP · IronRDP"}
           </p>
         </div>
         <Badge
@@ -320,6 +452,86 @@ export function RdpSessionPage() {
           </Button>
         )}
       </header>
+
+      {launch?.mode === "remoteapp" && phase === "connected" && (
+        <nav
+          aria-label="پنجره‌های RemoteApp"
+          data-testid="rdp-rail-toolbar"
+          className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border bg-card/70 px-3 py-1.5 text-xs"
+        >
+          <span className="terminal-label">پنجره‌های برنامه</span>
+          {railWindows.length === 0 ? (
+            <span className="text-muted-foreground" data-testid="rdp-rail-empty">
+              در انتظار پنجرهٔ برنامه…
+            </span>
+          ) : (
+            railWindows.map((window) => (
+              <div
+                key={window.id}
+                data-testid={`rdp-rail-window-${window.id}`}
+                className={`flex items-center gap-0.5 rounded-control border px-1 py-0.5 ${
+                  window.active ? "border-brand/70 bg-brand/10" : "border-line bg-background/40"
+                }`}
+              >
+                <button
+                  type="button"
+                  className="max-w-56 truncate px-1.5 py-0.5 text-start font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  title={window.title || "پنجرهٔ برنامه"}
+                  onClick={() =>
+                    sendRailCommand(window.id, window.state === "minimized" ? "restore" : "activate")
+                  }
+                >
+                  {window.title || "پنجرهٔ برنامه"}
+                  {window.state === "minimized" ? " (کمینه)" : ""}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`کمینه کردن ${window.title || "پنجره"}`}
+                  className="rounded p-1 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() =>
+                    sendRailCommand(window.id, window.state === "minimized" ? "restore" : "minimize")
+                  }
+                >
+                  <Minus className="size-3" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`بزرگ‌نمایی ${window.title || "پنجره"}`}
+                  className="rounded p-1 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => sendRailCommand(window.id, "maximize")}
+                >
+                  <Plus className="size-3" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`بستن ${window.title || "پنجره"}`}
+                  className="rounded p-1 hover:bg-destructive/15 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => sendRailCommand(window.id, "close")}
+                >
+                  <X className="size-3" />
+                </button>
+              </div>
+            ))
+          )}
+          {launch.remoteApp && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              onClick={relaunchRemoteApp}
+              data-testid="rdp-rail-relaunch"
+            >
+              <RotateCcw className="size-3" /> اجرای دوباره
+            </Button>
+          )}
+          {railMessage && (
+            <span role="alert" className="text-destructive" data-testid="rdp-rail-message">
+              {railMessage}
+            </span>
+          )}
+        </nav>
+      )}
 
       <main className="relative min-h-0 flex-1 overflow-hidden bg-black">
         <div
@@ -401,7 +613,11 @@ export function RdpSessionPage() {
                 <div className="space-y-2 text-center" role="status">
                   <Loader2 className="mx-auto size-8 animate-spin text-brand" />
                   <p className="text-sm font-medium">در حال برقراری اتصال RDP (TLS / NLA)…</p>
-                  <p className="text-xs text-muted-foreground">طی چند ثانیه پنجرهٔ دسکتاپ یا برنامه نمایش داده می‌شود.</p>
+                  <p className="text-xs text-muted-foreground">
+                    {launch?.mode === "remoteapp"
+                      ? "طی چند ثانیه پنجرهٔ برنامه (RemoteApp) نمایش داده می‌شود."
+                      : "طی چند ثانیه پنجرهٔ دسکتاپ نمایش داده می‌شود."}
+                  </p>
                 </div>
               )}
 

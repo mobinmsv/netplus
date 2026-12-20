@@ -58,6 +58,10 @@ export const RdpTargetInputSchema = z
       .max(16)
       .default([]),
     executionMode: z.enum(RDP_EXECUTION_MODES).default("desktop"),
+    /** RemoteApp (RAIL) program; required when executionMode is remoteapp. */
+    remoteAppProgram: z.string().trim().max(512).default(""),
+    remoteAppArguments: z.string().max(2048).default(""),
+    remoteAppWorkingDirectory: z.string().trim().max(512).default(""),
     width: z.number().int().min(640).max(7680).default(1920),
     height: z.number().int().min(480).max(4320).default(1080),
     dpi: z.number().int().min(72).max(240).default(96),
@@ -87,6 +91,8 @@ export interface RdpCapabilitySnapshot {
   readonly realGuacdAcceptance: boolean;
   readonly browserClient: boolean;
   readonly rdpRendering: boolean;
+  /** IronRDP RemoteApp/RAIL client path verified on the lab Windows host (host allow-list required). */
+  readonly remoteApp: boolean;
   readonly printing: boolean;
   readonly audioOutput: boolean;
   readonly microphone: boolean;
@@ -114,6 +120,12 @@ export interface RdpLaunchResponse {
   readonly destination?: string;
   readonly mode?: RdpExecutionMode;
   readonly credentialHint?: { readonly username: string; readonly domain: string };
+  /** Server-configured RemoteApp program; present only for remoteapp targets. */
+  readonly remoteApp?: {
+    readonly program: string;
+    readonly arguments: string;
+    readonly workingDirectory: string;
+  };
   readonly target: RdpTargetSummary;
   readonly capabilities: RdpCapabilitySnapshot;
 }

@@ -94,6 +94,9 @@ interface AdminRdpTarget {
   readonly certificateMode: string;
   readonly certificateFingerprints: readonly string[];
   readonly executionMode: string;
+  readonly remoteAppProgram: string;
+  readonly remoteAppArguments: string;
+  readonly remoteAppWorkingDirectory: string;
   readonly width: number;
   readonly height: number;
   readonly dpi: number;
@@ -116,6 +119,9 @@ function adminTarget(row: RdpTargetRow): AdminRdpTarget {
     certificateMode: row.certificate_mode,
     certificateFingerprints: row.certificate_fingerprints,
     executionMode: row.execution_mode,
+    remoteAppProgram: row.remote_app_program,
+    remoteAppArguments: row.remote_app_arguments,
+    remoteAppWorkingDirectory: row.remote_app_working_directory,
     width: row.width,
     height: row.height,
     dpi: row.dpi,
@@ -152,14 +158,30 @@ async function normalizeTargetInput(
       "RDP_HOST_NOT_FOUND",
     );
   }
-  if (input.executionMode === "remoteapp") {
-    // The target model has no RemoteApp collection fields yet. Do not store an
-    // unusable target that would fail later inside the guacd handshake.
+  if (
+    [input.remoteAppProgram, input.remoteAppArguments, input.remoteAppWorkingDirectory].some(
+      (value) => /[\u0000-\u001f\u007f]/.test(value),
+    )
+  ) {
     throw badRequest(
-      "حالت RemoteApp در این نسخه از مدل هدف پشتیبانی نمی‌شود",
-      "RDP_REMOTEAPP_UNAVAILABLE",
+      "مشخصات RemoteApp نباید نویسهٔ کنترلی داشته باشد",
+      "RDP_REMOTEAPP_INVALID",
     );
   }
+  const remoteAppProgram =
+    input.executionMode === "remoteapp" ? input.remoteAppProgram.trim() : "";
+  if (input.executionMode === "remoteapp" && !remoteAppProgram) {
+    throw badRequest(
+      "برنامهٔ RemoteApp برای حالت RemoteApp الزامی است",
+      "RDP_REMOTEAPP_PROGRAM_REQUIRED",
+    );
+  }
+  const remoteAppArguments =
+    input.executionMode === "remoteapp" ? input.remoteAppArguments : "";
+  const remoteAppWorkingDirectory =
+    input.executionMode === "remoteapp"
+      ? input.remoteAppWorkingDirectory.trim()
+      : "";
   const applicationId = input.applicationId ?? null;
   if (applicationId) {
     const application = await db.query(
@@ -193,7 +215,14 @@ async function normalizeTargetInput(
       "RDP_FINGERPRINT_REQUIRED",
     );
   }
-  return { ...input, applicationId, certificateFingerprints };
+  return {
+    ...input,
+    applicationId,
+    certificateFingerprints,
+    remoteAppProgram,
+    remoteAppArguments,
+    remoteAppWorkingDirectory,
+  };
 }
 
 export async function registerRdpRoutes(
@@ -262,8 +291,9 @@ export async function registerRdpRoutes(
       `INSERT INTO rdp_targets
          (org_id, host_id, application_id, name, rdp_host, rdp_port, domain,
           username, security, certificate_mode, certificate_fingerprints,
-          execution_mode, width, height, dpi, enabled, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+          execution_mode, remote_app_program, remote_app_arguments,
+          remote_app_working_directory, width, height, dpi, enabled, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
        RETURNING ${RDP_TARGET_COLUMNS}`,
       [
         auth.user.orgId,
@@ -278,6 +308,9 @@ export async function registerRdpRoutes(
         input.certificateMode,
         input.certificateFingerprints,
         input.executionMode,
+        input.remoteAppProgram,
+        input.remoteAppArguments,
+        input.remoteAppWorkingDirectory,
         input.width,
         input.height,
         input.dpi,
@@ -337,6 +370,9 @@ export async function registerRdpRoutes(
       certificateMode: existing.certificate_mode,
       certificateFingerprints: existing.certificate_fingerprints,
       executionMode: existing.execution_mode,
+      remoteAppProgram: existing.remote_app_program,
+      remoteAppArguments: existing.remote_app_arguments,
+      remoteAppWorkingDirectory: existing.remote_app_working_directory,
       width: existing.width,
       height: existing.height,
       dpi: existing.dpi,
@@ -348,8 +384,10 @@ export async function registerRdpRoutes(
       `UPDATE rdp_targets SET
          host_id=$3, application_id=$4, name=$5, rdp_host=$6, rdp_port=$7,
          domain=$8, username=$9, security=$10, certificate_mode=$11,
-         certificate_fingerprints=$12, execution_mode=$13, width=$14,
-         height=$15, dpi=$16, enabled=$17, updated_at=now()
+         certificate_fingerprints=$12, execution_mode=$13,
+         remote_app_program=$14, remote_app_arguments=$15,
+         remote_app_working_directory=$16, width=$17, height=$18, dpi=$19,
+         enabled=$20, updated_at=now()
        WHERE id=$1 AND org_id=$2
        RETURNING ${RDP_TARGET_COLUMNS}`,
       [
@@ -366,6 +404,9 @@ export async function registerRdpRoutes(
         input.certificateMode,
         input.certificateFingerprints,
         input.executionMode,
+        input.remoteAppProgram,
+        input.remoteAppArguments,
+        input.remoteAppWorkingDirectory,
         input.width,
         input.height,
         input.dpi,
@@ -535,6 +576,15 @@ export async function registerRdpRoutes(
         wsPath: RDP_CLEANPATH_WS_PATH,
         destination,
         mode: authorized.row.execution_mode,
+        ...(authorized.row.execution_mode === "remoteapp"
+          ? {
+              remoteApp: {
+                program: authorized.row.remote_app_program,
+                arguments: authorized.row.remote_app_arguments,
+                workingDirectory: authorized.row.remote_app_working_directory,
+              },
+            }
+          : {}),
         credentialHint: {
           username: authorized.row.username,
           domain: authorized.row.domain,

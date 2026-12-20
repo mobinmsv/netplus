@@ -22,6 +22,7 @@ interface RdpCapabilities {
   realGuacdAcceptance: boolean;
   browserClient: boolean;
   rdpRendering: boolean;
+  remoteApp?: boolean;
   productAvailable: boolean;
 }
 
@@ -38,6 +39,9 @@ interface RdpTarget {
   certificateMode: "pinned" | "tofu";
   certificateFingerprints: string[];
   executionMode: "desktop" | "remoteapp";
+  remoteAppProgram: string;
+  remoteAppArguments: string;
+  remoteAppWorkingDirectory: string;
   width: number;
   height: number;
   dpi: number;
@@ -67,6 +71,9 @@ const EMPTY: Omit<RdpTarget, "id"> = {
   certificateMode: "tofu",
   certificateFingerprints: [],
   executionMode: "desktop",
+  remoteAppProgram: "",
+  remoteAppArguments: "",
+  remoteAppWorkingDirectory: "",
   width: 1280,
   height: 800,
   dpi: 96,
@@ -160,11 +167,12 @@ export function RdpTargetsPage() {
         <div className="flex items-start gap-3">
           <AlertTriangle className="mt-0.5 size-5 shrink-0 text-warning" />
           <div className="space-y-2 text-sm">
-            <p className="font-semibold">این صفحه پیکربندی است، نه اثبات کارکرد RDP.</p>
+            <p className="font-semibold">پیکربندی اهداف RDP</p>
             <p className="text-muted-foreground">
-              تا زمانی که اتصال واقعی به یک ویندوز هدف، احراز هویت، رندر و ورودی تأیید نشود،
-              قابلیت RDP در محصول «فعال» اعلام نمی‌شود. تأمین‌کنندهٔ اعتبارنامهٔ سمت سرور هنوز
-              پیاده‌سازی نشده؛ بدون آن، اجرای هدف با «اعتبارنامه در دسترس نیست» رد می‌شود.
+              اتصال دسکتاپ با IronRDP روی میزبان ویندوز آزمایشگاهی تأیید شده است. حالت RemoteApp/RAIL
+              فقط روی میزبانی کار می‌کند که RemoteApp را ارائه می‌دهد (RDS Session Host یا ویندوز با
+              سیاست RemoteApp فعال)؛ در غیر این صورت میزبان اتصال را رد می‌کند. رمز عبور در مدل هدف
+              ذخیره نمی‌شود و هنگام اتصال در مرورگر وارد می‌شود.
             </p>
             {capabilities && (
               <div className="flex flex-wrap gap-1.5 pt-1">
@@ -174,6 +182,7 @@ export function RdpTargetsPage() {
                 <Badge variant="secondary">browserClient: {String(capabilities.browserClient)}</Badge>
                 <Badge variant="secondary">guacd: {String(capabilities.realGuacdAcceptance)}</Badge>
                 <Badge variant="secondary">rendering: {String(capabilities.rdpRendering)}</Badge>
+                <Badge variant="secondary">remoteApp: {String(capabilities.remoteApp ?? false)}</Badge>
               </div>
             )}
           </div>
@@ -227,7 +236,14 @@ export function RdpTargetsPage() {
                 const app = applications.data?.applications.find((item) => item.id === target.applicationId);
                 return (
                   <tr key={target.id} className="border-b border-line/60 last:border-0">
-                    <td className="p-3 font-medium">{target.name}</td>
+                    <td className="p-3 font-medium">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span>{target.name}</span>
+                        <Badge variant={target.executionMode === "remoteapp" ? "default" : "secondary"}>
+                          {target.executionMode === "remoteapp" ? "RemoteApp" : "دسکتاپ"}
+                        </Badge>
+                      </div>
+                    </td>
                     <td className="p-3 text-muted-foreground">
                       {host?.name ?? target.hostId.slice(0, 8)} / {app?.name ?? "—"}
                     </td>
@@ -276,7 +292,17 @@ export function RdpTargetsPage() {
         footer={
           <div className="flex justify-end gap-2">
             <Button variant="ghost" type="button" onClick={() => setOpen(false)} disabled={busy}>انصراف</Button>
-            <Button type="submit" form="rdp-target-form" disabled={busy || !form.hostId || !form.username || !form.rdpHost}>
+            <Button
+              type="submit"
+              form="rdp-target-form"
+              disabled={
+                busy ||
+                !form.hostId ||
+                !form.username ||
+                !form.rdpHost ||
+                (form.executionMode === "remoteapp" && !form.remoteAppProgram.trim())
+              }
+            >
               {busy ? "در حال ذخیره…" : "ذخیره"}
             </Button>
           </div>
@@ -325,6 +351,16 @@ export function RdpTargetsPage() {
                 ]}
               />
             </Field>
+            <Field label="حالت اجرا">
+              <Select
+                value={form.executionMode}
+                onChange={(event) => setForm({ ...form, executionMode: event.target.value as RdpTarget["executionMode"] })}
+                options={[
+                  { value: "desktop", label: "دسکتاپ کامل (IronRDP)" },
+                  { value: "remoteapp", label: "RemoteApp / RAIL (برنامهٔ ایزوله)" },
+                ]}
+              />
+            </Field>
             <Field label="حالت گواهی">
               <Select
                 value={form.certificateMode}
@@ -345,6 +381,39 @@ export function RdpTargetsPage() {
               <Input type="number" min={72} max={240} value={form.dpi} onChange={(event) => setForm({ ...form, dpi: Number(event.target.value) })} />
             </Field>
           </div>
+          {form.executionMode === "remoteapp" && (
+            <div className="space-y-3 rounded-control border border-line p-3">
+              <p className="text-xs leading-6 text-muted-foreground">
+                برنامه باید روی میزبانی اجرا شود که RemoteApp/RAIL (RDS Session Host یا سرویس پشتیبان
+                سازگار) را ارائه می‌دهد. پوستهٔ برنامه و نشانگر توسط خود سرور RDP رسم می‌شود.
+              </p>
+              <Field label="برنامهٔ RemoteApp (مسیر کامل یا ||نام‌مستعار)">
+                <Input
+                  dir="ltr"
+                  value={form.remoteAppProgram}
+                  onChange={(event) => setForm({ ...form, remoteAppProgram: event.target.value })}
+                  placeholder="C:\\Windows\\System32\\notepad.exe یا ||notepad"
+                  required
+                />
+              </Field>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="آرگومان‌ها (اختیاری)">
+                  <Input
+                    dir="ltr"
+                    value={form.remoteAppArguments}
+                    onChange={(event) => setForm({ ...form, remoteAppArguments: event.target.value })}
+                  />
+                </Field>
+                <Field label="پوشهٔ کاری (اختیاری)">
+                  <Input
+                    dir="ltr"
+                    value={form.remoteAppWorkingDirectory}
+                    onChange={(event) => setForm({ ...form, remoteAppWorkingDirectory: event.target.value })}
+                  />
+                </Field>
+              </div>
+            </div>
+          )}
           {form.certificateMode === "pinned" && (
             <Field label="اثر انگشت گواهی (SHA-256، با کاما جدا کنید)">
               <Input

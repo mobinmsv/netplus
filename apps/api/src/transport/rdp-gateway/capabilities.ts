@@ -1,13 +1,14 @@
 /**
  * Explicit capability truth for the RDP product slice.
  *
- * The browser now uses the IronRDP WASM client over the RDCleanPath relay. A
- * real Windows desktop session (NLA sign-in, native cursor/input, resize and
- * reconnect) was verified on one lab Windows host; see docs/RDP_IRONRDP.md.
- * `realGuacdAcceptance` stays false for the legacy Guacamole WS path, and
- * `productAvailable` stays false because RemoteApp/RAIL, RDS Session Host +
- * CALs, multi-user isolation, protected-surface handling and an independent
- * security review are still missing (TR-003 not fully closed).
+ * The browser uses the IronRDP WASM client over the RDCleanPath relay. Real
+ * Windows desktop and RemoteApp/RAIL (isolated app windows on a black canvas)
+ * sessions were verified on one lab Windows host; see docs/RDP_IRONRDP.md.
+ * RemoteApp requires the host to allow the configured program (TSAppAllowList
+ * or an RDS RemoteApp collection). `realGuacdAcceptance` stays false for the
+ * legacy Guacamole WS path, and `productAvailable` stays false because RDS
+ * Session Host + CALs, multi-user isolation, protected-surface handling and an
+ * independent security review are still missing (TR-003 not fully closed).
  */
 export const RDP_GATEWAY_CAPABILITY_TRUTH = {
   /** Server-side ticket/authz, codec, guacd handshake and WS bridge. */
@@ -18,6 +19,8 @@ export const RDP_GATEWAY_CAPABILITY_TRUTH = {
   browserClient: true,
   /** Real IronRDP desktop rendering verified on one Windows lab host (desktop mode). */
   rdpRendering: true,
+  /** RemoteApp/RAIL windows, toolbar commands and relaunch verified on the lab host. */
+  remoteApp: true,
   /** Mapping is tested; no RDP host/printer has produced a PDF. */
   printing: false,
   audioOutput: false,

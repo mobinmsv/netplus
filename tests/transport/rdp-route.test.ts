@@ -74,6 +74,9 @@ const baseRow: RdpTargetRow = {
   certificate_mode: "pinned",
   certificate_fingerprints: [FINGERPRINT],
   execution_mode: "desktop",
+  remote_app_program: "",
+  remote_app_arguments: "",
+  remote_app_working_directory: "",
   width: 1024,
   height: 768,
   dpi: 96,
@@ -89,7 +92,7 @@ interface FakeStore {
   allowAssignment: () => void;
 }
 
-function createFakeStore(): FakeStore {
+function createFakeStore(row: RdpTargetRow = baseRow): FakeStore {
   let allowed = true;
   const audits: AuditInput[] = [];
   const decision = (): RdpAssignmentDecision =>
@@ -106,10 +109,10 @@ function createFakeStore(): FakeStore {
     },
     store: {
       async findTarget(orgId, targetId) {
-        return orgId === "org-1" && targetId === TARGET_ID ? baseRow : null;
+        return orgId === "org-1" && targetId === TARGET_ID ? row : null;
       },
       async listTargets(orgId) {
-        return orgId === "org-1" ? [baseRow] : [];
+        return orgId === "org-1" ? [row] : [];
       },
       async evaluateAssignment() {
         return decision();
@@ -152,9 +155,13 @@ const cleanup: Array<() => Promise<void>> = [];
 
 async function startTestApp(
   guacdPort: number,
-  options: { maxConnectionsPerUser?: number; maintenanceMode?: boolean } = {},
+  options: {
+    maxConnectionsPerUser?: number;
+    maintenanceMode?: boolean;
+    targetRow?: RdpTargetRow;
+  } = {},
 ): Promise<TestApp> {
-  const fake = createFakeStore();
+  const fake = createFakeStore(options.targetRow);
   const db = {
     async query(sql: string, params: unknown[] = []) {
       if (sql.includes("SELECT maintenance_mode FROM organizations")) {
@@ -171,7 +178,7 @@ async function startTestApp(
       }
       if (sql.includes("INSERT INTO rdp_targets")) {
         // Build the returned row from the bound values: a placeholder shift in
-        // the 17-column insert then fails the assertions below.
+        // the insert then fails the assertions below.
         const [
           orgId,
           hostId,
@@ -185,6 +192,9 @@ async function startTestApp(
           certificateMode,
           certificateFingerprints,
           executionMode,
+          remoteAppProgram,
+          remoteAppArguments,
+          remoteAppWorkingDirectory,
           width,
           height,
           dpi,
@@ -206,6 +216,9 @@ async function startTestApp(
               certificate_mode: certificateMode,
               certificate_fingerprints: certificateFingerprints,
               execution_mode: executionMode,
+              remote_app_program: remoteAppProgram,
+              remote_app_arguments: remoteAppArguments,
+              remote_app_working_directory: remoteAppWorkingDirectory,
               width,
               height,
               dpi,
@@ -218,7 +231,7 @@ async function startTestApp(
         };
       }
       if (sql.includes("FROM rdp_targets") && sql.includes("WHERE org_id")) {
-        return { rows: [baseRow], rowCount: 1 };
+        return { rows: [options.targetRow ?? baseRow], rowCount: 1 };
       }
       throw new Error(`unexpected test database query: ${sql}`);
     },
@@ -566,6 +579,96 @@ describe("RDP admin target model", () => {
       });
       expect(list.statusCode).toBe(200);
       expect((list.json() as { targets: unknown[] }).targets).toHaveLength(1);
+    } finally {
+      await fake.close();
+    }
+  });
+
+  it("stores RemoteApp target settings and returns them only on launch", async () => {
+    const fake = await startFakeGuacd();
+    try {
+      const server = await startTestApp(fake.port);
+      const headers = {
+        cookie: `np_session=test-session; np_csrf=${CSRF}`,
+        "x-csrf-token": CSRF,
+      };
+      const base = {
+        name: "RemoteApp Notepad",
+        hostId: HOST_ID,
+        applicationId: APP_ID,
+        rdpHost: "10.50.0.30",
+        rdpPort: 3389,
+        domain: "",
+        username: "np-user1",
+        security: "nla",
+        certificateMode: "pinned",
+        certificateFingerprints: [FINGERPRINT],
+        executionMode: "remoteapp",
+        width: 1024,
+        height: 768,
+        dpi: 96,
+        enabled: true,
+      };
+      const missing = await server.app.inject({
+        method: "POST",
+        url: "/api/v1/admin/rdp/targets",
+        headers,
+        payload: base,
+      });
+      expect(missing.statusCode).toBe(400);
+      expect((missing.json() as { error: { code: string } }).error.code).toBe("BAD_REQUEST");
+
+      const created = await server.app.inject({
+        method: "POST",
+        url: "/api/v1/admin/rdp/targets",
+        headers,
+        payload: {
+          ...base,
+          remoteAppProgram: "||notepad",
+          remoteAppArguments: "readme.txt",
+          remoteAppWorkingDirectory: "C:\\\\Temp",
+        },
+      });
+      expect(created.statusCode).toBe(201);
+      const createdBody = created.json() as {
+        target: {
+          executionMode: string;
+          remoteAppProgram: string;
+          remoteAppArguments: string;
+          remoteAppWorkingDirectory: string;
+        };
+      };
+      expect(createdBody.target.executionMode).toBe("remoteapp");
+      expect(createdBody.target.remoteAppProgram).toBe("||notepad");
+      expect(createdBody.target.remoteAppArguments).toBe("readme.txt");
+      expect(createdBody.target.remoteAppWorkingDirectory).toBe("C:\\\\Temp");
+
+      const remoteRow: RdpTargetRow = {
+        ...baseRow,
+        execution_mode: "remoteapp",
+        remote_app_program: "||notepad",
+        remote_app_arguments: "readme.txt",
+        remote_app_working_directory: "C:\\\\Temp",
+      };
+      const launchServer = await startTestApp(fake.port, { targetRow: remoteRow });
+      const launch = await launchServer.app.inject({
+        method: "POST",
+        url: `/api/v1/rdp/targets/${TARGET_ID}/launch`,
+        headers,
+      });
+      expect(launch.statusCode).toBe(201);
+      const launchBody = launch.json() as {
+        mode: string;
+        remoteApp: { program: string; arguments: string; workingDirectory: string };
+        target: Record<string, unknown>;
+      };
+      expect(launchBody.mode).toBe("remoteapp");
+      expect(launchBody.remoteApp).toEqual({
+        program: "||notepad",
+        arguments: "readme.txt",
+        workingDirectory: "C:\\\\Temp",
+      });
+      expect(launchBody.target).not.toHaveProperty("remoteAppProgram");
     } finally {
       await fake.close();
     }

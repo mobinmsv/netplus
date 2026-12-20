@@ -23,7 +23,8 @@ import type { RdpCredential, RdpTargetConfig } from "./guacd-params.js";
 
 export const RDP_TARGET_COLUMNS = `id, org_id, host_id, application_id, name, rdp_host, rdp_port,
   domain, username, security, certificate_mode, certificate_fingerprints,
-  execution_mode, width, height, dpi, enabled, created_at, updated_at`;
+  execution_mode, remote_app_program, remote_app_arguments,
+  remote_app_working_directory, width, height, dpi, enabled, created_at, updated_at`;
 
 export interface RdpTargetRow {
   id: string;
@@ -39,6 +40,9 @@ export interface RdpTargetRow {
   certificate_mode: RdpCertificateMode;
   certificate_fingerprints: string[];
   execution_mode: RdpExecutionMode;
+  remote_app_program: string;
+  remote_app_arguments: string;
+  remote_app_working_directory: string;
   width: number;
   height: number;
   dpi: number;
@@ -120,6 +124,17 @@ export function toRdpTargetConfig(row: RdpTargetRow): RdpTargetConfig {
     certificateMode: row.certificate_mode,
     certificateFingerprints: row.certificate_fingerprints,
     mode: row.execution_mode,
+    ...(row.execution_mode === "remoteapp" && row.remote_app_program
+      ? {
+          remoteApp: {
+            program: row.remote_app_program,
+            ...(row.remote_app_arguments ? { args: row.remote_app_arguments } : {}),
+            ...(row.remote_app_working_directory
+              ? { directory: row.remote_app_working_directory }
+              : {}),
+          },
+        }
+      : {}),
     width: row.width,
     height: row.height,
     dpi: row.dpi,
