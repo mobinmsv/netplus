@@ -25,7 +25,7 @@ candidate**, not a stable release. No GA tag is created.
 | 3 | No unresolved release-blocking defects | **FAIL** | F-001 Critical open; F-020 mitigated 2026-12-09 (fresh step-up, `tests/integration/step-up.test.ts`); F-019 mitigated (session epoch); see `docs/SECURITY_FINDINGS.md` |
 | 4 | Verified security-critical functionality | PARTIAL | Auth/RBAC/CSRF/WS/shadowing consent/step-up tested; F-001 remains |
 | 5 | Reliable Windows installation/lifecycle | **FAIL** | No clean-VM install/upgrade/rollback; delivery MSI stale/unsigned |
-| 6 | Tested session management | PARTIAL | Real host session, broker, reconnect; no licensed multi-user/RDS |
+| 6 | Tested session management | PARTIAL | Real host session, broker, reconnect; no multi-user/RDS |
 | 7 | Verified remote desktop transport | PARTIAL | JPEG/H.264 WS verified; RDP and WAN WebRTC/TURN blocked |
 | 8 | Documented/tested operational recovery | PARTIAL | Encrypted DB backup/restore drill PASS; off-host/scheduled/full-host DR absent |
 | 9 | Release artifacts with checksums | PARTIAL | RC bundle `netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09`, checksums 65/65 OK, SBOM 192 components; signing missing |

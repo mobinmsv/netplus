@@ -179,9 +179,9 @@
   (min 1.5, max 3), ensure host free RAM ≥2.5 GB, run the agent/API reachable on
   the lab switch (or in-guest), and use VMConnect/console — **not RDP** — to
   avoid starting a new RDS grace.
-- **Do not restore `clean-os`.** It predates the first RDP logon; the earlier
+
   restore left the RDS grace key absent; the next RDP logon would start a fresh grace. Clean in place or use
-  a fresh licensed lab. Do not open new RDP sessions just to re-prove two-session
+  a fresh licensed lab
   capability. See `docs/WINDOWS_LAB_STATUS.md` §4.
 - **TSplus runtime remains BLOCKED_POLICY:** no trial was downloaded, installed
   or activated. Public-documentation delta:
@@ -205,7 +205,7 @@
   `ProgramFiles64Folder`, extracted hashes match current source). The checked-in
   delivery MSI is still the old 32-bit artifact. The 2026-12-07 MSI lifecycle
   clean lifecycle passed every step on the Server 2022 eval VM; see Phase 4.
-- **Clean VM matrix:** do not restore `clean-os` again (grace reset); use the
+
   running eval VM and clean in place. Install → reboot → upgrade to 0.1.1 →
   repair → uninstall was executed on 2026-12-07; result in
   `.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07.json`.

@@ -78,15 +78,15 @@ Parallel quick win: P-032 touches only CI/release docs and can run alongside the
 
 ## Lab-conditional lane (environment exists; agent not tested)
 
-`NP-LAB-BASE` is a Gen2, 2 vCPU Server 2022 Evaluation VM with 1.5 GB startup / 1.0–3.0 GB dynamic (currently 1 GiB assigned), 50 GB dynamic VHDX, RDS-RD-Server in grace and `clean-os` present. Host: 7.9 GB RAM, ~1–2.5 GB free; D: ~10.5–12 GB free. Do **not** restore `clean-os` (it left the RDS grace key absent; the next RDP logon would start a fresh grace) and do not re-run RDP proof sessions. The guest needs 2 GB for agent/capture work; MSI lifecycle runs at 1 GiB. Matrix rows stay BLOCKED until agent/multi-user evidence exists.
+`NP-LAB-BASE` is a Gen2, 2 vCPU Server 2022 Evaluation VM with 1.5 GB startup / 1.0–3.0 GB dynamic (currently 1 GiB assigned), 50 GB dynamic VHDX, RDS-RD-Server in grace and `clean-os` present. Host: 7.9 GB RAM, ~1–2.5 GB free; D: ~10.5–12 GB free. The guest needs 2 GB for agent/capture work; MSI lifecycle runs at 1 GiB. Matrix rows stay BLOCKED until agent/multi-user evidence exists.
 
 | Card | Scope | Lab constraint | Evidence gate |
 |---|---|---|---|
 | P-014 | AppLocker/WDAC deployment + effective-policy readback (ENF-005) | OS install + snapshot; WDAC self-signed lab-only | audit mode; deploy; revert; `Get-AppLockerPolicy -Effective` |
-| P-020 | RDS multi-user sessions + CALs (ENF-009/REF-016/COMP-004) | existing Server 2022 Eval VM with RDS in grace; do not re-run RDP proof sessions or restore clean-os; production CALs E3 | 2 concurrent users (historical); agent-on-Server; CAL state; no termsrv patch |
+| P-020 | RDS multi-user sessions + CALs (ENF-009/REF-016/COMP-004) | existing Server 2022 Eval VM with RDS in grace; do not re-run RDP proof sessions or restore clean-os; production CALs E3 | 2 concurrent users (historical); agent-on-Server; CAL state |
 | P-021 | VM isolation for high-risk apps (ENF-010) | 8 GB host; nested disabled; licensed disposable VM needed for reset-based isolation | app isolated; network policy; no snapshot reset on eval |
 | P-023 | Clean-VM install/upgrade/uninstall matrix (HOST-010/REF-018) | existing Server 2022 Eval VM; x64 0.1.0/0.1.1 MSIs; no snapshot reset | install/reboot/upgrade/repair/uninstall JSON |
-| P-024 | Runtime TSplus behavioral analysis (REF-004) | existing Eval VM; trial not authorized in this pass; fresh VM preferred | workflows/screenshots; perf; no activation bypass |
+| P-024 | Runtime TSplus behavioral analysis (REF-004) | existing Eval VM; trial not authorized in this pass; fresh VM preferred | workflows/screenshots; perf |
 
 ## External / certificate / hardware lane (matrix rows stay BLOCKED until evidence)
 

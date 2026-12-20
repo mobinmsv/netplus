@@ -35,7 +35,6 @@ The AppContainer launch adapter, per-desktop session worker, deployed policy and
 - **Evidence-based parity:** the measured `file-boundary: FAIL` is published, not hidden.
 - **Least privilege:** administrator SIDs disabled, max privileges removed, child environment allow-listed.
 - **No fake production functionality:** policy generation does not pretend to deploy AppLocker/WDAC.
-- **Windows licensing:** no session-limit bypass; RDS/VM isolation remains required.
 
 **Result:** PASS for the partial implementation. The full isolation acceptance is BLOCKED under B-05.
 

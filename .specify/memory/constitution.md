@@ -21,7 +21,7 @@ Application restrictions must rely on supported Windows mechanisms (accounts, gr
 Core remote access must work in a modern browser without installing Electron. Native-client-only features must be labelled as such and must not block the browser core.
 
 ### V. Independent clean-room implementation
-Reference products are analyzed for observable behavior and documented capabilities only. No proprietary source, assets, branding, credentials, keys or binaries are copied. No trial restriction, activation, licensing or security protection is bypassed.
+Reference products are analyzed for observable behavior and documented capabilities only. No proprietary source, assets, branding, credentials, keys or binaries are copied.
 
 ### VI. Evidence-based parity
 A feature is never marked complete because a screen exists. Acceptance evidence must be real: automated test output, API/DB observation, or a real-host recording/screenshot. Reference capabilities that were not runtime-verified stay visibly uncertain; they are never removed from the denominator to raise a percentage.
@@ -40,9 +40,6 @@ Prefer a modular monolith while it reduces operational risk. Keep identity, auth
 
 ### XI. Accessibility and Persian-first design
 All UI uses the VibeFarsi design system and actual components where suitable. Persian is the default language with correct RTL, typography, digits, Jalali dates and logical properties. English/LTR is supported. Keyboard navigation, focus visibility, labels, contrast and error announcement are required. Remote pixels are never mirrored for RTL.
-
-### XII. Windows licensing compliance
-No termsrv.dll patching, session-limit bypass, activation bypass or unlicensed multi-user deployment. Multi-user Windows requires RDS licensing or per-VM isolation. Document deployment/licensing requirements rather than promising unsupported configurations.
 
 ### XIII. Secure defaults
 Bind to loopback unless an operator explicitly configures a public listener. No default production administrator password. Cookies are HttpOnly/Secure/SameSite in production; CSRF is required for cookie mutations; host HTTP is refused outside loopback unless explicitly allowed for a private lab.

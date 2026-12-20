@@ -55,4 +55,4 @@ Critical: OS-level application/filesystem/shell isolation. Also RDP compatibilit
 
 ## Safety
 
-Do not expose this pre-release publicly. Provide TLS/WSS via a reverse proxy, restrict admin/metrics, and do not publish shells/desktop apps to restricted users until OS-level isolation is implemented and tested. No Windows licensing/session-limit bypass exists or is supported.
+Do not expose this pre-release publicly. Provide TLS/WSS via a reverse proxy, restrict admin/metrics, and do not publish shells/desktop apps to restricted users until OS-level isolation is implemented and tested.

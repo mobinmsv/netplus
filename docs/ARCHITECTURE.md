@@ -95,4 +95,4 @@ Policy documents and schedules are JSONB; assignments are unique per app/princip
 
 ## 8. Deliberate non-goals in current slice
 
-No arbitrary command execution, no remotely accessible generic shell, no hidden monitoring, no trial/licensing bypass, no fake transport claim. Features are disabled and disclosed in `/api/v1/admin/capabilities` and `docs/KNOWN_LIMITATIONS.md`.
+No arbitrary command execution, no remotely accessible generic shell, no hidden monitoring, no fake transport claim. Features are disabled and disclosed in `/api/v1/admin/capabilities` and `docs/KNOWN_LIMITATIONS.md`.

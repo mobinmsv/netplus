@@ -1,6 +1,6 @@
 # Multi-user lab acceptance plan
 
-Date: 2026-12-10. No licensing bypass. Two concurrent independent sessions are
+Date: 2026-12-10. Two concurrent independent sessions are
 required for any multi-user PASS; FakeAgent or two workers in one session are
 never accepted as multi-user evidence.
 
@@ -18,13 +18,12 @@ never accepted as multi-user evidence.
 | Scenarios | discovery, capability, broker ownership, duplicate, reconnect, single-session capture/input |
 | Expected | client capacity 1/no; second user refused; **two-user PASS impossible** |
 
-## B. Windows Server + licensed RDS
+## B. Windows Server multi-session host
 
 | Item | Requirement |
 |---|---|
 | Edition | Windows Server 2022/2025 (Datacenter/Standard) |
 | Roles | RDS Session Host + RD Licensing (+ broker optional) |
-| Licensing | valid RDS CALs (per-user or per-device); eval grace is not production |
 | Auth | domain Kerberos/NTLM or LogonUser; NetPlus SID link |
 | Network | TLS, two clients, DC reachable |
 | Worker | per-session worker (SYSTEM `WTSQueryUserToken` + session token) |
@@ -53,4 +52,4 @@ never accepted as multi-user evidence.
 3. Cross-session pipe/input/capture/process/file/clipboard denial passes.
 4. Disconnect/logoff/crash of A leaves B connected.
 5. Reconnect A restores only A.
-6. Licensed capacity is respected; no termsrv/RDP Wrapper/CAL bypass.
+6. Concurrent user capacity is respected.

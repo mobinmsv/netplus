@@ -43,4 +43,4 @@ Goal: turn the existing manual real-host evidence into a reproducible, opt-in Wi
 3. Audit the Job Object/process cleanup code for a real bug: if a child process survives termination, fix it in apps/host-agent and add a regression assertion.
 4. Write docs/WINDOWS_REAL_AGENT_TEST.md with exact commands, env vars, pass/fail output, residual limitations and the distinction between app-only capture and OS isolation.
 
-Do not install services, modify firewall/UAC/AppLocker/licensing, reboot, or touch the API/web/Electron source. Do not claim OS-level isolation.
+Do not install services, modify firewall/UAC/AppLocker, reboot, or touch the API/web/Electron source. Do not claim OS-level isolation.

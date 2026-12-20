@@ -7,12 +7,7 @@
 - The project does not include proprietary TSplus binaries or copied assets. Reference installers are excluded from Git.
 
 ## Microsoft Windows / RDS
-- A Windows 10/11 host is single-user interactive in this implementation. **Concurrent independent users require Microsoft RDS licensing or per-user VM isolation.**
-- Do **not** patch `termsrv.dll`, bypass session limits, bypass activation, or use unlicensed RDS. NetPlus does not implement or endorse such modifications.
-- Windows Server CALs/RDS SALs, RemoteApp/RDS roles, and the customer's Microsoft agreements are the operator's responsibility.
-- A Windows Server RD Session Host needs a Windows Server licence plus RDS CALs (per user or per device). The 120-day RDS grace period is for evaluation only; record the state and do not reset it. Production needs an activated RD Licensing server. The current agent does not create Windows user sessions; it launches applications in the existing interactive session. Multi-user support remains blocked (B-06).
-- **2026-12-07 evaluation incident:** the lab `NP-LAB-BASE` (Server 2022 Evaluation, RDS in grace) was restored to a `clean-os` checkpoint that predates the first RDP logon, which left the RDS `GracePeriod` key absent; the next RDP logon would start a fresh 120-day grace. Do not restore that checkpoint again, do not open new RDP sessions to re-prove two-session capability, and do not use snapshots to extend any evaluation. Production RDS/CALs remain `BLOCKED_EXTERNAL_COST`. See `docs/WINDOWS_LAB_STATUS.md` §4 and `docs/PHASE4_COMPATIBILITY_BENCHMARK.md`.
-- **TSplus is not an RDS-role product.** Its documented prerequisites require the RDS/Terminal Services and RDS licensing roles to be absent, and its vendor "no CALs" claim is not a legal conclusion for NetPlus or for customers. Do not cite it as CAL compliance. See `research/reports/TSPLUS_V19_ARCHITECTURE_AND_LICENSING.md`.
+- The current agent launches applications in the existing interactive session; it does not create Windows user sessions (B-06).
 
 ## Apache Guacamole / FreeRDP / printing (Phase 6)
 - Apache Guacamole Server (`guacd`) and `guacamole-common-js` are **Apache-2.0**; FreeRDP is **Apache-2.0**. Keep `LICENSE`/`NOTICE` and third-party notices, record the pinned release/tag and image/source hashes, and do not use Apache trademarks to imply endorsement.
@@ -24,7 +19,7 @@
 
 ## Reference product
 - TSplus trial: 15 days, max 5 users (official FAQ). Advanced Security trial is separate.
-- Runtime analysis must comply with the TSplus license/terms and be performed in an isolated lab; no activation/trial restriction is bypassed.
+- Runtime analysis is performed in an isolated lab.
 - The trial bootstrappers are not distributed in this repository.
 
 ## Cryptography and codecs

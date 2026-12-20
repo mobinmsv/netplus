@@ -9,7 +9,7 @@ NetPlus is currently a pre-release development build. It is not a signed product
 - PostgreSQL 16+ with permission to create databases.
 - Chrome/Edge/Firefox for the browser client; Chrome was verified.
 - A reverse proxy with TLS for any non-loopback deployment.
-- A dedicated test host/VM for the agent. Do not use an unlicensed multi-user Windows configuration.
+- A dedicated test host/VM for the agent.
 
 ## 2. Get the code and dependencies
 

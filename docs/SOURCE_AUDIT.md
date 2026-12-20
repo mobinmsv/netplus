@@ -17,7 +17,6 @@ Repository source under `apps/`, `packages/`, `tests/`, `scripts/`, specs/docs. 
 - Secrets are excluded from config export; MFA encrypted; password hashes not returned.
 - UI is built from VibeFarsi components fetched through the official MCP; provenance recorded.
 - TSplus proprietary installers are excluded from Git (`.gitignore`); only metadata/evidence text is committed.
-- No trial/licensing/activation bypass code exists.
 
 ## Gaps / risks
 

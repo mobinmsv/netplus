@@ -189,7 +189,7 @@ implement them.
 | **B-04** | No signed virtual printer driver or validated PDF pipeline | Printing remains absent; `print_jobs` is unused |
 | **B-12** | No drive redirection, virtual drive, file-dialog integration or malware scanning | Existing file transfer must not be advertised as drive redirection |
 | **B-13** | No audio output, microphone, multi-monitor or WebRTC media | Audio/mic/multi-monitor remain absent |
-| **B-06** | No multi-user Windows sessions or RDS CALs | Concurrent users require RDS or VM isolation; no licensing bypass |
+| **B-06** | No multi-user Windows sessions or RDS CALs | Concurrent users require RDS or VM isolation |
 | **B-01** | Lab VM has not booted; free RAM below floor | No real-host RDP/printing/audio performance evidence |
 | **New: gateway packaging** | guacd is Unix-native; the Windows installer has no supported way to run it | A Windows-only deployment needs WSL2/container runtime or an external Linux sidecar |
 | **New: RDP execution identity** | NetPlus identity is separate from the Windows account used by RDP | Need a credential model (prompt, vault or domain SSO) before launch |
@@ -252,7 +252,7 @@ implement them.
   print to local printers without a dialog; Guacamole's documented model is PDF delivery.
 - True multi-monitor RDP through Guacamole 1.6.x. The upstream feature is not released.
 - Per-user Windows account provisioning or password synchronization with the portal.
-- Windows licensing bypass, `termsrv.dll` patching, RDS grace-period resets or unlicensed
+
   concurrent sessions.
 - A claim of TSplus parity or performance superiority. This document defines a path to
   measure, not a result.
@@ -852,7 +852,7 @@ Trust boundaries:
 - Patching and EDR; no internet browsing profile; separate VLAN.
 - Printer redirection, drive redirection, clipboard and audio controlled by policy.
 - Audit log forwarding to a central collector; time sync.
-- No `termsrv.dll` patch, no activation bypass, no license grace reset.
+
 
 ### 6.7 Audit events (minimum)
 
@@ -910,7 +910,7 @@ guacd instruction arguments that may contain them.
   responsibility.
 - Windows 10/11 client OS is single-session; it is not a multi-user RDS host. Use Windows
   Server for concurrent users, or VM-per-user isolation with correct licensing.
-- Do not patch `termsrv.dll`, bypass session limits, bypass activation, or use unlicensed
+
   RDS. NetPlus does not implement or endorse such modifications.
 - The Windows Server 2022 Evaluation ISO already downloaded for `NP-LAB-BASE` is for
   isolated evaluation; do not present it as a production license.
@@ -1321,7 +1321,7 @@ Fail-closed rules:
 | Multi-monitor | Two displays; 100/125/150% DPI; negative coordinate layout |
 | Malware | EICAR only; no live malware; isolated restore |
 | Evidence | Logs, screenshots, pcaps, hashes, license/grace records, test report |
-| Safety | Snapshots; no destructive tests on shared hosts; no licensing bypass |
+| Safety | Snapshots; no destructive tests on shared hosts |
 
 ### 8.16 Global acceptance criteria / definition of done
 

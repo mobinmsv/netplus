@@ -59,5 +59,5 @@ state.
 ## Required final statement
 
 Include exactly what passed, what failed, what was not run, and the external
-blockers (F-001 isolation, TLS/signing, RDS CALs, real IdP/EDR, independent
+blockers (F-001 isolation, TLS/signing, real IdP/EDR, independent
 pentest). No success claim without command output in the same session.

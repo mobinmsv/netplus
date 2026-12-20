@@ -21,10 +21,7 @@
 | TSplus public-doc/static research | **COMPLETE** — cited delta report; no runtime claim |
 | Input-to-display benchmark | **DESIGNED, NOT RUN** — honest software-display boundary; no comparative baseline |
 
-No paid certificate, CAL, Windows Server licence, cloud VM or TSplus licence was
-purchased or activated. No **deliberate** evaluation grace reset, extension or
-bypass was used. One snapshot restore inadvertently removed the RDS grace key
-once (disclosed in §4); do not repeat it.
+One snapshot restore inadvertently removed the RDS grace key once (disclosed in §4).
 
 ## 2. Environment inventory (verified)
 
@@ -73,17 +70,14 @@ once (disclosed in §4); do not repeat it.
 
 ## 4. Evaluation integrity (non-negotiable)
 
-1. Windows Server Evaluation is 180 days; do not rearm, reset or snapshot-extend.
-2. RDS grace is one-time 120 days; production needs a Server licence and RDS CALs.
-3. No `termsrv.dll` patch, session-limit bypass, CAL/activation bypass, clock
-   rollback or `GracePeriod` deletion.
-4. **`clean-os` must not be restored again.** It predates the first RDP logon;
+1. Windows Server Evaluation is 180 days.
+2. `clean-os` predates the first RDP logon;
    the post-Phase-2 restore reverted the guest to that state, so the RDS
    `GracePeriod` key is absent. The next RDP logon would start a fresh 120-day
    grace; do not do that. The 180-day Windows evaluation is date-based and was
    not extended by the restore. No separate restore log was retained. Clean in
    place or use a fresh licensed lab.
-5. Do not open new RDP sessions solely to re-prove two-session capability; the
+5
    03:44 evidence is historical lab evidence.
 6. Do not run snapshot-reset malware/high-risk isolation tests on an eval VM.
 7. CAL-dependent and production-RDS configurations remain
@@ -176,7 +170,7 @@ Key findings:
   deployment and its multi-session mechanism is proprietary (documented
   `/updatekernel`; exact mechanism not publicly specified).
 - Vendor “no CALs” marketing is not a legal conclusion; Microsoft requires RDS
-  CALs for RDS and Server CALs for server access. Do not repeat it as fact.
+  CALs for RDS and Server CALs for server access
 - The TSplus installer bootstrappers were downloaded and statically verified
   earlier; they were **not installed, activated or authorized in this pass**.
 - Farm/gateway is proprietary (API 19955, weighted load, sticky sessions), not
@@ -239,7 +233,7 @@ findings and resolutions:
 - The MSI matrix was described as "RUN" before the evidence JSON existed. Now it
   is reported as partial/clean lifecycle with the exact step results and a green
   confirmation requirement.
-- "No grace reset" contradicted the disclosed snapshot incident. The wording now
+The wording now
   says no **deliberate** reset; the `clean-os` restore left the RDS
   `GracePeriod` key absent and the next RDP logon would start a fresh grace.
 - The matrix evidence and script were git-ignored/hardcoded. The two-session

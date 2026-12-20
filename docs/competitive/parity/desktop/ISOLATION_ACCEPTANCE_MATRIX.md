@@ -56,7 +56,7 @@ is a separate restricted-launch slice, not full isolation.
 | Multi-worker in one session | not multi-user isolation; would share the session | **REJECTED as isolation** |
 
 The worker is on the **shared console session**, not a per-user isolated
-desktop. Real per-user isolation requires Windows Server RDS + CALs or a VM per
+desktop. Real per-user isolation needs a multi-session Windows host or a VM per
 user. The existing AppContainer, private-desktop and job primitives do not
 change that.
 
@@ -92,6 +92,6 @@ change that.
 | Session ownership by user id + SID | cross-user attach/disconnect/logoff 404 | TESTED_LOCALLY |
 | Running-app list ownership | user B sees no A sessions; window action 404 | TESTED_LOCALLY |
 | Desktop window control via app API | rejected `WINDOW_NOT_APPLICATION` | TESTED_LOCALLY |
-| Two independent Windows sessions | requires RDS/VM | BLOCKED_EXTERNAL |
+| Two independent Windows sessions | needs a multi-session host/VM | BLOCKED_EXTERNAL |
 | Cross-session capture/input/clipboard | requires two real sessions | BLOCKED_EXTERNAL |
 | Per-session worker crash isolation | no per-session worker | BLOCKED_EXTERNAL |

@@ -122,7 +122,7 @@ The repository already contains the difficult server-side pieces: one-time gatew
 2. **Fastify route and WebSocket upgrade** — authenticated portal session + CSRF-protected ticket mint; `Origin`/subprotocol checks; per-user/IP limits; audit; kill switch. The browser receives a short-lived one-time ticket, not a password or target address.
 3. **Browser client** — vendor the exact `guacamole-common-js` release matching guacd 1.6.0, with `LICENSE`/`NOTICE`; render into a canvas; attach `Guacamole.Keyboard`, `Guacamole.Mouse`, clipboard, audio player and file streams. Do not write a new RDP renderer.
 4. **Policy mapping** — reuse the scaffold's mapping: clipboard direction, drive, printing, audio, microphone; deny multi-monitor because Guacamole 1.6.x cannot provide it (`GUACAMOLE-288` is open, updated 2026-07-20) [S6].
-5. **Lab acceptance** — Windows Server 2022/2025 RDS host + RD Licensing in grace, two non-admin users, guacd 1.6.0 pinned by digest on a private Linux host, real browser session. Record CAL/grace state; never reset grace or patch `termsrv.dll`.
+5. **Lab acceptance** — Windows Server 2022/2025 RDS host + RD Licensing in grace, two non-admin users, guacd 1.6.0 pinned by digest on a private Linux host, real browser session
 
 **Why not IronRDP first?** IronRDP is technically attractive and is used in production browser RDP by others [S10]. But it would add a Rust/WASM build and an RDCleanPath gateway to a TypeScript monorepo, and its advertised channel list does not include printing; Guacamole already has the channel breadth and the server scaffold. Keep IronRDP as a measured alternative if Guacamole's latency/CPU is unacceptable.
 
@@ -172,7 +172,7 @@ Security notes:
 - **Ghostscript** (only if Guacamole printing is enabled) is **AGPL-3.0 or Artifex commercial**. The AGPL has network-use/source-disclosure obligations; a separate process does not automatically avoid them. Do not bundle the AGPL build in a proprietary installer/SaaS without legal review. This is engineering guidance, not legal advice. See §7 and `docs/LICENSING_REQUIREMENTS.md`.
 - **GPLv3** components (e.g. Janus, if it were used as an SFU) are not AGPL but still impose distribution/source obligations. Avoid mixing them into a proprietary bundle without review.
 - **H.264** is not covered by Apache/BSD licences; patent-pool licensing is separate. See §4.
-- **Windows/RDS** licensing is separate from all open-source licences: Windows Server CALs + RDS CALs; no termsrv patch or session-limit bypass.
+
 
 ### 3.7 Decision box — TR-003
 
@@ -586,10 +586,10 @@ The camera is the most sensitive device in this document. Minimum controls:
 - **Windows 10/11 client editions are single-session.** Concurrent independent users require Windows Server RDS or VM isolation; no registry/GPO trick changes the licence [S41].
 - **RDS CALs**: each user/device connecting to an RD Session Host needs an RDS CAL. Per-user CALs are tracked in AD and can be over-allocated (licence breach); per-device CALs are enforced/tracked by the licence server. A 2025 RDS CAL works with 2025 and earlier session hosts; a 2022 CAL cannot access a 2025 host [S39].
 - **Windows Server CALs** are separate from RDS CALs; the customer's Microsoft agreements are the operator's responsibility.
-- **120-day grace** is evaluation only; record the state, do not reset it, and do not claim production readiness on grace.
+
 - **Windows 11 Enterprise multi-session outside AVD** is prohibited by the licensing agreement and will not activate against on-prem KMS [S41].
 - **VDA/Enterprise virtual-desktop rights** are required for Windows client VMs accessed remotely; RDS CALs may also apply depending on the access method. This is a Microsoft licensing question; do not guess.
-- **No bypass**: do not patch `termsrv.dll`, use RDP Wrapper, reset grace, or run unlicensed concurrent sessions. NetPlus does not implement or endorse this.
+NetPlus does not implement or endorse this.
 
 ### 9.3 Why they are blocked in this environment
 
@@ -615,8 +615,8 @@ The camera is the most sensitive device in this document. Minimum controls:
 | **Buildable in this repo without new infrastructure** | Documentation, policy/capability truth, session model fields, licensing-state reporting, lab scripts. No real multi-user/RDS/VM acceptance; no per-session worker. |
 | **Needs lab / certificate / hardware** | Windows Server 2022/2025, RD Session Host/Broker/Licensing, CALs, domain/AD, two users, sufficient RAM/CPU, Hyper-V host/images, VDA entitlement, GPU if required. |
 | **Effort (1 senior engineer, ±50%)** | RDS integration + gateway/worker: 4–8 engineer-weeks after licensing/lab; VM isolation: 8–12 engineer-weeks; per-session worker/device isolation: 6–10 engineer-weeks. Procurement/legal separate. |
-| **Acceptance evidence** | Two non-admin users have concurrent independent sessions; RDS CAL issued/recorded; no termsrv patch/grace reset; clipboard/print/audio policy per session; VM isolation: no cross-VM file/network/device access, snapshot/revert, licence record, app runs; teardown clean. |
-| **Main risks** | Microsoft licensing audit/cost; CAL version mismatch; AD/domain complexity; hardware/RAM; GPU; per-session worker security; user profile/patching; no bypass allowed. |
+| **Acceptance evidence** | Two non-admin users have concurrent independent sessions; RDS CAL issued/recorded; clipboard/print/audio policy per session; VM isolation: no cross-VM file/network/device access, snapshot/revert, licence record, app runs; teardown clean. |
+| **Main risks** | Microsoft licensing audit/cost; CAL version mismatch; AD/domain complexity; hardware/RAM; GPU; per-session worker security; user profile/patching. |
 
 ---
 
@@ -761,7 +761,7 @@ Effort assumes one senior engineer, existing repo, no procurement/legal time, ±
 2. **Lab A (RDS + guacd):** complete RDP M3; audio output RDP-mode; Guacamole printing only after Ghostscript legal review; microphone RDP-mode. Record CAL/grace state.
 3. **Lab B (Windows 11 media):** WASAPI process-loopback audio; PSA v4 PDF printer/queue; Windows 11 virtual camera. Sign helpers/MSIX.
 4. **Lab C (WebRTC):** SFU/TURN, network impairment, browser matrix, hardware encode; keep WS fallback. Only then consider product flag.
-5. **Lab D (multi-user/VM):** only after licensing/procurement; do not start with a `termsrv.dll` workaround.
+5
 6. **Release engineering:** Authenticode + timestamp all artifacts; clean-VM install/upgrade/rollback; SmartScreen expectations documented.
 
 ---

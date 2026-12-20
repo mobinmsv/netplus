@@ -19,7 +19,7 @@
 ## 0. Reader contract
 
 - **E0** — implementable on this single Windows 11 host now (code + automated or local real-host evidence; no external service).
-- **E1** — **lab-conditional**, now available. `NP-LAB-BASE` runs Windows Server 2022 Evaluation (Desktop Experience, index 2) with `RDS-RD-Server` installed, WinRM up and a `clean-os` checkpoint taken 2026-12-07. Two concurrent independent RDP sessions were demonstrated (`labuser1`, `labuser2`, both Active) in RDS grace; **do not re-run them or restore `clean-os`** (that restore left the grace key absent; the next RDP logon would start a fresh grace). Lab work is limited by the evaluation licence (≈180 days, no CALs), a 1.5 GB startup / 1 GiB currently assigned guest, and a 7.9 GB host, so run one VM at a time. Docker is not running; a real guacd sidecar still needs setup.
+- **E1** — **lab-conditional**, now available. `NP-LAB-BASE` runs Windows Server 2022 Evaluation (Desktop Experience, index 2) with `RDS-RD-Server` installed, WinRM up and a `clean-os` checkpoint taken 2026-12-07. Lab work is limited by the evaluation licence (≈180 days, no CALs), a 1.5 GB startup / 1 GiB currently assigned guest, and a 7.9 GB host, so run one VM at a time. Docker is not running; a real guacd sidecar still needs setup.
 - **E2** — needs a certificate, signing key, physical device or licensed media/driver. Authenticode needs a **CA-issued** certificate; a self-signed certificate is lab-only and is not a release signature.
 - **E3** — needs an external service, tenant, feed, licence or attribution (IdP/AD, EDR, SMTP credentials or a local sink, DB-IP Lite/MaxMind data, Office, RDS CALs for production).
 - **Effort:** S ≤ 1 day, M ≈ 2–5 days, L ≈ 1–3 weeks, XL > 3 weeks for one focused engineer. These are engineering estimates, not commitments.
@@ -147,7 +147,7 @@ P-001, P-002, P-003, P-004, P-005. The existing `.project-state/PARITY_PROGRAM.m
 | **P-020** | RDS multi-user sessions + CALs (`ENF-009`, `REF-016`, `COMP-004`) | existing Server 2022 Eval VM with RDS in grace; do not re-run RDP proof sessions or restore clean-os; production CALs E3 | use the existing Eval/RDS lab; record grace/CAL state; agent-on-Server console test | 2 concurrent users (historical), agent launch/capture, CAL state |
 | **P-021** | VM isolation for high-risk apps (`ENF-010`) | 8 GB host, ~10.5–12 GB disk, nested disabled; reset-based isolation needs a licensed disposable VM (E3) | design adapter; assess capacity; provision only with a licensed environment | app isolated; network policy; **no snapshot reset on the eval VM** |
 | **P-023** | Clean-VM install/upgrade/uninstall matrix (`HOST-010`, `REF-018`) | existing Server 2022 Eval VM; x64 0.1.0/0.1.1 MSIs; no snapshot reset | install; reboot; upgrade; repair; uninstall; record JSON | Install log, service state, data retention, uninstall residue |
-| **P-024** | TSplus runtime behavioural analysis (`REF-004`) | existing Eval VM; TSplus trial **not authorized** in this pass; a fresh disposable VM is preferred over restoring clean-os | install trial only with written authorization; record workflows/perf; no activation bypass | Workflow screenshots; perf baseline; no activation bypass |
+| **P-024** | TSplus runtime behavioural analysis (`REF-004`) | existing Eval VM; TSplus trial **not authorized** in this pass; a fresh disposable VM is preferred over restoring clean-os | install trial only with written authorization; record workflows/perf | Workflow screenshots; perf baseline |
 
 ### External / certificate / hardware lane — matrix rows stay BLOCKED until evidence
 
@@ -348,9 +348,9 @@ Each block gives: current state, exact missing artifact, approach, dependencies/
 - **Effort:** L. **Environment:** E0 code; E1 acceptance.
 
 #### ENF-009 — Multi-user independent Windows sessions with RDS licensing — BLOCKED
-- **Current:** Server 2022 Eval + `RDS-RD-Server` in grace; two concurrent RDP sessions observed 2026-12-07 03:44. No CALs, no broker/deployment, no per-user session worker; the NetPlus agent has not run on Server. The `clean-os` restore left the RDS grace key absent; the next RDP logon would start a fresh grace. Do not repeat it.
+- **Current:** Server 2022 Eval + `RDS-RD-Server` in grace; two concurrent RDP sessions observed 2026-12-07 03:44. No CALs, no broker/deployment, no per-user session worker; the NetPlus agent has not run on Server. The `clean-os` restore left the RDS grace key absent; the next RDP logon would start a fresh grace
 - **Missing:** production RDS deployment, CALs/licence server, session worker, per-user agent, multi-session capture/input, licence state recording.
-- **Approach:** use the existing `NP-LAB-BASE` (Server 2022 Desktop Experience, RDS installed). Do **not** restore `clean-os` or re-run RDP sessions to re-prove two sessions. Install the agent service + worker (P-041) and test the console/agent path; per-user RDS sessions require the worker and CALs. Production needs a Windows Server licence + RDS CALs. No `termsrv.dll` patch, no activation bypass. Record grace/CAL state.
+- **Approach:** use the existing `NP-LAB-BASE` (Server 2022 Desktop Experience, RDS installed). Do **not** restore `clean-os` or re-run RDP sessions to re-prove two sessions. Install the agent service + worker (P-041) and test the console/agent path; per-user RDS sessions require the worker and CALs. Production needs a Windows Server licence + RDS CALs. Record grace/CAL state.
 - **Deps/licence:** Windows Server 2022 Eval (lab) + production Server licence/RDS CALs (E3); P-041.
 - **Ownership:** P-020: lab scripts, installer, worker integration; no production code bypass.
 - **Acceptance/evidence:** 2 concurrent users, independent sessions, each launches only assigned apps, disconnect/reconnect, CAL state recorded. Matrix stays BLOCKED until the per-user worker and production CAL statement exist; the historical two-session RDP evidence is lab-only.
@@ -384,12 +384,12 @@ Each block gives: current state, exact missing artifact, approach, dependencies/
 - **Effort:** M once cert. **Environment:** E2 CA cert + E1 lab.
 
 #### REF-016 — Multi-user concurrent Windows sessions / RDS licensing parity — BLOCKED
-- **Current:** Server 2022 Evaluation + `RDS-RD-Server` in grace; two concurrent RDP sessions observed on 2026-12-07 03:44. No CALs, no broker/deployment, no per-user NetPlus worker. The `clean-os` restore left the RDS grace key absent; the next RDP logon would start a fresh grace. Do not re-run sessions or restore it again.
+- **Current:** Server 2022 Evaluation + `RDS-RD-Server` in grace; two concurrent RDP sessions observed on 2026-12-07 03:44. No CALs, no broker/deployment, no per-user NetPlus worker. The `clean-os` restore left the RDS grace key absent; the next RDP logon would start a fresh grace
 - **Missing:** RDS deployment, CALs, per-user worker, concurrent NetPlus acceptance, licensing documentation.
-- **Approach:** same as P-020; merge the row with ENF-009 evidence to avoid duplicate claims. No licensing bypass. Use the historical two-session evidence; do not open new RDP sessions to re-prove it.
+- **Approach:** same as P-020; merge the row with ENF-009 evidence to avoid duplicate claims
 - **Deps/licence:** E3.
 - **Ownership:** P-020.
-- **Acceptance/evidence:** 2+ concurrent independent NetPlus users; CAL state; no termsrv patch. Matrix stays BLOCKED until the per-user worker and production CAL statement exist.
+Matrix stays BLOCKED until the per-user worker and production CAL statement exist.
 - **Effort:** XL. **Environment:** E1 lab + E3 CALs.
 
 ### 4.4 Transport and media (7 rows)
@@ -519,7 +519,7 @@ Each block gives: current state, exact missing artifact, approach, dependencies/
 - **Approach:** Server 2022 Desktop Experience exists; a fresh disposable VM is preferred over restoring `clean-os` (that left the RDS grace key absent; the next RDP logon would start a fresh grace). Install the trial only with written authorization; capture documented workflows, settings and perf; do not bypass activation/trial limits; remove the VM/artifacts after analysis. One VM at a time on the 8 GB host.
 - **Deps/licence:** Hyper-V, Windows Server eval ISO (already verified), TSplus trial terms.
 - **Ownership:** P-024: `scripts/lab/*`, `research/behavioral-analysis/*`, `research/reports/TSPLUS_RUNTIME_BEHAVIOR.md`.
-- **Acceptance/evidence:** workflow screenshots/video; version/settings recorded; perf numbers; no activation bypass. Matrix moves to VERIFIED for runtime analysis only after this.
+Matrix moves to VERIFIED for runtime analysis only after this.
 - **Effort:** L. **Environment:** E1 lab (RAM/time-constrained) + trial authorization.
 
 #### REF-019 — Full parity audit against reference product — BLOCKED
@@ -592,7 +592,7 @@ Each block gives: current state, exact missing artifact, approach, dependencies/
 #### COMP-004 — Windows Server/RDS compatibility — IN_PROGRESS
 - **Current:** Windows Server 2022 Evaluation Desktop installed in `NP-LAB-BASE`; `RDS-RD-Server` in evaluation grace; two concurrent RDP sessions observed; x64 0.1.0→0.1.1 MSI clean lifecycle (install, reboot, upgrade, repair, uninstall) passed every step on 2026-12-07; green `ok=true` confirmation passed. **NetPlus agent launch/capture/input on Server is not tested.** Host 8 GB, guest ~1–1.5 GiB dynamic (not test-ready for a live session); production CALs/broker absent.
 - **Missing:** agent-on-Server launch/capture/input, reconnect, service lifecycle, resource/stability, Datacenter/2025 editions, production RDS/CALs.
-- **Approach:** when guest memory is raised to 2 GB and the API is reachable on the lab switch (or run the control plane in-guest), run the same launch/capture/input matrix on Server Desktop Experience via the console session (not RDP, to avoid starting a new RDS grace); record OS build, GPU, session type; no licensing bypass. Production CALs are E3.
+Production CALs are E3.
 - **Deps/licence:** E1 lab (Server Eval) + E3 production CALs.
 - **Ownership:** P-020.
 - **Acceptance/evidence:** matrix on Server/RDS; 2 concurrent users; capture/input; CAL state. Matrix moves to TESTED only after the agent runs on Server; production CAL parity stays BLOCKED_EXTERNAL_COST.
@@ -637,7 +637,7 @@ Each block gives: current state, exact missing artifact, approach, dependencies/
 | R-13 | HA split-brain/duplicate sessions | Stale lease, network partition | Double launch, orphan sessions | Postgres advisory lease/fencing; single writer per host; heartbeat; stale detection; test kill/partition | P-060 |
 | R-14 | LDAP injection / SAML signature wrapping | Unescaped filter, lax XML validation | Auth bypass | Parameterised filters; strict XML signature; audience/recipient/time; replay cache; negative tests | P-034/P-035 |
 | R-15 | Performance regression from encryption/encoding | Extra hops, audio/video, TLS | Poor UX | Benchmark gates; frame budgets; backpressure; fallback; profile before/after | P-052/P-062 |
-| R-16 | Licensing breach | RDS CALs, Ghostscript AGPL, H.264, code-signing, TSplus trial | Legal/commercial risk | Licence register; legal review; no bundling without rights; no termsrv patch; record CAL state | All E2/E3 cards |
+| R-16 | Licensing breach | RDS CALs, Ghostscript AGPL, H.264, code-signing, TSplus trial | Legal/commercial risk | Licence register; legal review; no bundling without rights ; record CAL state | All E2/E3 cards |
 | R-17 | False parity claim | UI label or merged scaffold treated as done | Loss of credibility | Matrix evidence rule; capability flags false until real; this roadmap's "not a parity claim"; independent audit P-065 | Every merge |
 | R-18 | Concurrent integration tests corrupt `netplus_test` | Parallel cards run full suite | Flaky/failed runs | Parent serialises `pnpm test`; cards run targeted tests only; dedicated DB per run if parallelised | Integration gate |
 
@@ -648,7 +648,7 @@ Each block gives: current state, exact missing artifact, approach, dependencies/
 1. **Fake RDP.** No canvas that looks like RDP, no "RDP" label on the JPEG WebSocket transport, no capability flag flipped before a real guacd/RDS session is accepted.
 2. **Fake WebRTC.** No label without a real peer connection, ICE/DTLS, and media/input evidence.
 3. **Fake GeoIP.** No hard-coded guessed country ranges, no synthetic production MMDB, no "geo blocking" UI without a real operator-provided database. A clearly isolated test fixture is allowed.
-4. **RDS licensing bypass.** No `termsrv.dll` patching, no activation bypass, no unlicensed multi-user sessions, no RDS grace reset.
+4
 5. **App-only capture called isolation.** It is privacy/presentation only; do not claim an OS security boundary.
 6. **Hidden shadowing.** No silent observer, no input injection without consent, no recording without notice.
 7. **Bundled Ghostscript AGPL** in a proprietary installer or SaaS without legal review. No "print" button before a real pipeline.

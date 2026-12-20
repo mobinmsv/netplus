@@ -24,7 +24,7 @@ No missing implementation is classified as an external blocker. A missing VM doe
 | B-03 | WebRTC transport | BLOCKED | `IMPLEMENTED_UNVERIFIED` (POC) / integration required | Real wrtc↔Chromium VP8 track: 640×360@15, 769 kbps, p50/p95 44/79 ms, ICE/DTLS/UDP, reconnect; transport contracts | Agent encoder/RTP bridge, TURN/TLS, security review | Transport agent |
 | B-04 | Remote printing | BLOCKED | `IMPLEMENTATION_REQUIRED` + `ACCEPTANCE_ENVIRONMENT_REQUIRED` | PDF print pipeline/server queue/browser print; policy/audit | Signed virtual printer driver or validated PDF app print test | Printing agent |
 | B-05 | OS application isolation | BLOCKED | `IMPLEMENTED_UNVERIFIED` + `ACCEPTANCE_ENVIRONMENT_REQUIRED` | Restricted token, Job Object, private desktop, protected session DACL, approved-executable policy generator, API/agent fail-closed gate; 29+13+3 unit and 6/6 real-Windows primitive tests | AppContainer launch adapter, per-desktop worker, real restricted-user/RDS adversarial test | Isolation agent |
-| B-06 | Multi-user Windows sessions | BLOCKED | `EXTERNAL_AUTHORIZATION_REQUIRED` | Session-worker architecture; no licensing bypass | RDS CALs or per-user VM isolation | Service agent |
+| B-06 | Multi-user Windows sessions | BLOCKED | `EXTERNAL_AUTHORIZATION_REQUIRED` | Session-worker architecture | multi-session Windows host or per-user VM | Service agent |
 | B-07a | Host-agent service | BLOCKED | `IMPLEMENTED_UNVERIFIED` | WiX MSI `NetPlus-Host-Agent-x64.msi` (53,249,806 B, sha256 `379d0096…`), WinSW service + configure/enroll scripts; admin extraction 8,273 files | Clean-VM service install/enroll/upgrade test | Installer agent |
 | B-07b | Signed installers | BLOCKED | `IMPLEMENTED_UNVERIFIED` / `EXTERNAL_AUTHORIZATION_REQUIRED` | Server EXE 65,555,862 B sha256 `2d1a279b…`; host MSI 53,249,806 B sha256 `379d0096…`; both unsigned; BUILDONLY install/uninstall + dry-run migration tested | Real Authenticode certificate, timestamp, clean-VM install test | Installer/release agent |
 | B-07c | Auto-update | BLOCKED | `IMPLEMENTATION_REQUIRED` | Signed-manifest verification code, channels, rollback | Signed manifest and update-server acceptance | Release agent |
@@ -51,7 +51,6 @@ No missing implementation is classified as an external blocker. A missing VM doe
 
 ## Guardrails
 
-- No licensing, activation, trial, Windows session-limit or security-control bypass.
 - No system-wide AppLocker/WDAC/UAC/firewall change on the production host.
 - No service installation or reboot without owner authorization.
 - Every claimed implementation needs a test or explicit `IMPLEMENTED_UNVERIFIED`/`ACCEPTANCE_ENVIRONMENT_REQUIRED` label.

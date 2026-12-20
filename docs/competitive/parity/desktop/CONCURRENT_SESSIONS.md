@@ -52,9 +52,8 @@ a complete state machine in production.
 | new | client OS: `CLIENT_SINGLE_SESSION`; Server without RDSH: `RDS_SESSION_HOST_REQUIRED`; RDSH without worker: `WORKER_UNAVAILABLE`; RDSH + worker: `NEW_SESSION_ALLOWED` |
 | vm | `VM_PROVISIONING_UNAVAILABLE` (no VM integration) |
 
-New Windows sessions are created by Windows (RDP/logon on a licensed RDS host)
-or by a VM lifecycle; they are not fabricated with `termsrv` patches, RDP
-Wrapper or licensing bypass. On Windows 11 Pro only the existing console session
+New Windows sessions are created by Windows (RDP/logon) or by a VM lifecycle.
+On Windows 11 Pro only the existing console session
 is provisionable.
 
 ## Resource management
@@ -79,6 +78,6 @@ is provisionable.
 - Broker tests cover reconnect, disconnect, logoff, worker recovery and
   concurrent duplicate allocation (E-022).
 - No second interactive Windows session can be created; **two-user concurrent
-  desktop acceptance is BLOCKED_EXTERNAL** (RDS/CALs or VM-per-user required).
+  desktop acceptance is BLOCKED_EXTERNAL**.
 - Crash isolation between **two independent Windows sessions** is not testable
   here; process/job crash isolation of one worker is tested in E-019.

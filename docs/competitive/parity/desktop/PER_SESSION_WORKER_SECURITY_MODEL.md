@@ -13,7 +13,6 @@ Date: 2026-12-10. Design only; no independent-session validation on this host.
 | HWND/token leakage | opaque `windowRef`; no raw HWND/token in responses or logs |
 | Token theft from logs/DB | tokens never stored; worker secret in memory; no credentials in DB |
 | Service compromise | LocalSystem least functionality; explicit DACLs; no arbitrary executable path from the browser |
-| RDP licensing bypass | none; no termsrv patch/RDP Wrapper/CAL bypass |
 
 ## Required service privileges
 

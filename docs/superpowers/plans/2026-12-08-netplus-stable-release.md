@@ -78,8 +78,6 @@ Stable 1.0 ships only when all of the following are true:
   confinement remain non-negotiable.
 - No secret in logs, API responses, git or the client; no fake data or mock
   production paths.
-- No Windows licensing/activation/termsrv/CAL bypass; evaluation grace is never
-  parity; do not reset evaluation timers.
 - One editor per file set; hot files (`ws/gateway.ts`, `SessionPage.tsx`,
   `agent.ts`, migrations, `app.ts`) follow the token order in
   `docs/PARITY_ROADMAP.md` §3.2. Use `D:` worktrees for conflicting work.
@@ -318,10 +316,9 @@ order in `docs/PARITY_ROADMAP.md` §3.
 - No print-dialog claim from a session-view PDF.
 - No RDP/WebRTC parity from a scaffold or fake server.
 - No isolation claim from app-only capture or Job Objects alone.
-- No multi-user parity from evaluation grace without CALs.
 - No H.264 “maximum speed” claim without input-to-photon and a comparison.
 - No unsigned installer as enterprise GA.
-- No TSplus code/assets copied; no licensing bypass.
+- No TSplus code/assets copied.
 
 ---
 

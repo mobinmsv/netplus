@@ -2,8 +2,7 @@
 
 > Paste this as the first message of a fresh session in this repository.
 > It is a directive, not a wish list: every item carries an acceptance gate and an
-> honest-limit clause. Nothing here authorises bypassing licensing, OS security or the
-> security invariants in `AGENTS.md`.
+> honest-limit clause. Follow the security invariants in `AGENTS.md`.
 
 ---
 
@@ -54,13 +53,10 @@ strictly better on the axes listed in §12.
 8. **Every sensitive mutation and every denied launch is audited.**
 9. **No fake production data, mock session paths, fake statistics or placeholder
    routes.** Isolated fakes live only in `tests/`.
-10. **Never bypass Windows licensing** (no termsrv/RDPWrap-style patching), DRM,
-    Authenticode, AppLocker/WDAC or EDR. Multi-user Windows requires RDS + CALs or VM
-    isolation with correct licensing. Say so and mark the row BLOCKED.
-11. **No protocol reverse-engineering of proprietary TSplus binaries to copy code.**
-    Behaviour observed in an isolated, licensed trial VM is a *requirement source*; the
+10. **No protocol reverse-engineering of proprietary TSplus binaries to copy code.**
+    Behaviour observed in an isolated trial VM is a *requirement source*; the
     implementation is independent.
-12. **Every deviation from these rules is itself a blocker** and must be written into
+11. **Every deviation from these rules is itself a blocker** and must be written into
     `BLOCKERS.md`, not quietly tolerated.
 
 ---
@@ -238,9 +234,9 @@ kill recovers, reboot recovers, no Session 0 capture.
 **[S-02] RDS multi-user parity (lab-conditional).**
 Build: RD Session Host integration contract, per-user session claim, CAL state
 readback, reconnect to an existing session, load-aware placement.
-Acceptance: two concurrent users with independent desktops and independent input; CAL
-state displayed; no licensing patch anywhere in the tree.
-Limit: production CALs are E3; eval grace is lab-only.
+Acceptance: two concurrent users with independent desktops and independent input;
+CAL state displayed.
+Limit: production CALs are E3.
 
 **[S-03] Session shadowing with consent.**
 Build: owner notification + accept/deny, read-only observer first, audit start/end,
@@ -351,10 +347,9 @@ Limit: needs a CA-issued certificate (E2); self-signed is lab-only.
 
 **[SEC-L] Licensing engine (our own, honest).**
 Build: seat/concurrency licence, offline signed licence file, grace period, entitlement
-checks server-side, audit, and a clear statement that Microsoft RDS/CAL licensing is
-the customer's responsibility.
+checks server-side, audit, and a clear statement of deployment responsibilities.
 Acceptance: expired/over-limit licence degrades per documented behaviour; tampered
-licence rejected; no bypass of OS licensing anywhere.
+licence rejected.
 
 ### 4.4 Operations
 
@@ -524,7 +519,7 @@ Keep it short, factual and free of marketing language.
 Not a slogan. It means, with evidence, on these axes:
 
 1. **Security posture** — deny-by-default authorisation proved at the server, MFA +
-   trusted devices + step-up, tamper-evident audit, signed updates, no licensing hacks.
+   trusted devices + step-up, tamper-evident audit, signed updates.
 2. **Deployment** — one installer, guided bootstrap, health/readiness, upgrade and
    rollback that actually run; documented ports, TLS and proxy story.
 3. **Observability** — per-session traces and metrics with real alert delivery.

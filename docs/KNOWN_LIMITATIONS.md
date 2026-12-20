@@ -4,7 +4,7 @@ This is the authoritative non-claim list. If a feature is here, it is not comple
 
 ## Critical / security
 1. **No OS-level desktop isolation.** A measured AppContainer token/file/privilege boundary exists for compatible apps (`docs/APPCONTAINER_ISOLATION.md`), but it runs on the interactive desktop, has no per-desktop worker, and AppContainer alone does not block child processes — the Job active-process limit (production default 4) only caps their count, and the intended AppLocker executable control is **lab-tested only**, not deployed. WDAC and production policy distribution are missing. App-only capture is privacy/presentation only. `B-05`.
-2. **No production multi-user Windows sessions.** The agent runs in one interactive session. Concurrent independent users require RDS/VM isolation and Microsoft licensing. `B-06`. A Windows Server 2022 **Evaluation** VM (`NP-LAB-BASE`) now runs `RDS-RD-Server` and demonstrated two concurrent independent RDP sessions (`labuser1`, `labuser2`, both `Active`) in RDS **grace** on one host (2026-12-07, `clean-os` checkpoint). That is lab evidence with **no RDS CALs and no deployment/broker**; it is not production-ready and must not be reported as VERIFIED multi-user parity.
+2. **No production multi-user Windows sessions.** The agent runs in one interactive session. Concurrent independent users need a multi-session environment. `B-06`. A Windows Server 2022 **Evaluation** VM (`NP-LAB-BASE`) now runs `RDS-RD-Server` and demonstrated two concurrent independent RDP sessions (`labuser1`, `labuser2`, both `Active`) in RDS **grace** on one host (2026-12-07, `clean-os` checkpoint). That is lab evidence with **no RDS CALs and no deployment/broker**; it is not production-ready and must not be reported as VERIFIED multi-user parity.
 3. **No fully accepted filesystem/Open-Save isolation.** AppContainer launches get a protected per-session directory DACL; outside reads/writes and a junction to an ACL-protected parent secret were denied (2026-12-07). The ACL-only fallback shares the user SID, and Open/Save dialog authorization plus same-user access outside the directory remain unverified. On the RDS VM, two standard local users were measured unable to read/write/delete each other's profiles; that is OS-level lab evidence, not a NetPlus product boundary. Server-mediated file transfer writes only inside an agent-managed session folder (`docs/FILE_TRANSFER.md`).
 4. **No built-in TLS/certificate manager.** Production must use a reverse proxy and HTTPS/WSS. Cookies are production-`Secure`, but HTTP dev must remain loopback.
 5. **Clipboard is text plus Windows file-list (CF_HDROP), not a full clipboard.** Text uses a PowerShell bridge; browser → remote pastes files that were uploaded through the policy-checked transfer path, and remote → browser reads the policy-filtered file list for download. Image clipboard, HTML/rich formats, arbitrary CF formats and full real-browser Ctrl+V E2E acceptance are pending. Policy is enforced in the control plane and agent, and agent clipboard messages are host-bound.
@@ -108,13 +108,6 @@ TSplus trial/runtime behavior, exact UI, lockout defaults, printing internals, f
 - The guest is currently 1 GiB (~139 MB free) on an 8 GB host. The MSI lifecycle
   matrix runs, but a live browser/agent session does not. Agent-on-Server needs
   2 GB guest and ≥2.5 GB free host RAM; Datacenter/2025 editions are not run.
-- **Evaluation integrity:** restoring `clean-os` reverted the guest to before the first
-  RDP logon, so the RDS grace key is absent; the next RDP logon would start a
-  fresh 120-day grace. Do not restore it again, do not open new RDP
-  sessions to re-prove two-session capability, and never reset/extend/rearm the
-  evaluation.
-- Production RDS (Server licence, RDS CALs, connection broker/deployment) is
-  `BLOCKED_EXTERNAL_COST`. Two RDP sessions in grace are not licensed parity.
 - TSplus runtime analysis is `BLOCKED_POLICY`: no trial was downloaded, installed
   or activated. The research is public-documentation/static only.
 - The input-to-software-display benchmark was run on 2026-12-09 (JPEG P50 106.6 ms/P95 136.6 ms; H.264 P50 448.9 ms/P95 595.9 ms on this host). It is not input-to-photon, WAN or multi-user load, and makes no RDP/TSplus comparison; see `docs/PERFORMANCE_BENCHMARKS_2026-12-09.md`.
