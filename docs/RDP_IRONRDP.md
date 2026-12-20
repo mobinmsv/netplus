@@ -136,10 +136,19 @@ did not always close Windows 11 Notepad because of its save/session prompt).
 
 ## Known limitations / not accepted
 
-- **RemoteApp / RAIL is not implemented.** The stable `iron-remote-desktop-rdp@0.9.0` package has
-  no RemoteApp extensions; it requires a pinned source build of IronRDP master with the RAIL work
-  (see the plan's Task 5). The target model still rejects `executionMode: "remoteapp"`. Native
-  application chrome/window isolation like TSplus RemoteApp is not delivered yet.
+- **RemoteApp / RAIL is BLOCKED_EXTERNAL (not implemented).** The stable
+  `@devolutions/iron-remote-desktop-rdp@0.9.0` (latest on npm as of 2026-12-20) has no
+  `remoteApp`/RAIL extension. IronRDP master `afe191d7de457ec9766de6ac4097ee431f61ee73`
+  (2026-12-20) contains `crates/ironrdp-web/src/rail/` (MS-RDPERP, `remote_app`,
+  `rail_windows_callback`, `rail_window_command`) plus the `stats` extension, so RemoteApp needs a
+  pinned source build of that crate. That build could not be attempted on this host: no
+  `cargo`/`rustc`/`wasm-pack`/`rustup` is installed (PATH or `~/.cargo/bin`), and free physical
+  RAM was only ~450–490 MB (8 GB total, `CommitLimit` ~17 GB) with the host already running the
+  IDE/browser and lab services. Next step on a build machine: install Rust + `wasm32-unknown-unknown`
+  + `wasm-pack`, build the pinned commit (`CARGO_BUILD_JOBS=1`), vendor the output, then add
+  `remote_app_program`/arguments/working-directory fields to targets and the RAIL window UI.
+  The target model still rejects `executionMode: "remoteapp"`; native application chrome/window
+  isolation like TSplus RemoteApp is not delivered yet.
 - Not RDS Session Host / RDS CAL, not multi-user, not per-user OS isolation. This is one
   interactive Windows session on one lab host. Protected/DRM surfaces were not tested.
 - Not verified: audio output/microphone, clipboard round-trip, drive/file redirection, printing,
