@@ -22,6 +22,8 @@ export type RdpExecutionMode = (typeof RDP_EXECUTION_MODES)[number];
 
 /** Browser-facing WebSocket path. The ticket is passed as query data. */
 export const RDP_WS_PATH = "/ws/rdp";
+/** IronRDP RDCleanPath WebSocket path (real RDP protocol in WASM). */
+export const RDP_CLEANPATH_WS_PATH = "/ws/rdp/cleanpath";
 /** Optional non-browser ticket subprotocol prefix. */
 export const RDP_TICKET_PROTOCOL_PREFIX = "np-rdp.v1.";
 /** Subprotocol requested by the official Guacamole.WebSocketTunnel. */
@@ -105,8 +107,12 @@ export interface RdpLaunchResponse {
   /** ISO-8601; the ticket is one-time and short-lived. */
   readonly expiresAt: string;
   readonly ticketTtlSeconds: number;
-  readonly protocol: "guacamole";
+  readonly protocol: "guacamole" | "ironrdp";
   readonly wsPath: string;
+  /** Authenticated launch destination for IronRDP RDCleanPath (server-pinned). */
+  readonly destination?: string;
+  readonly mode?: RdpExecutionMode;
+  readonly credentialHint?: { readonly username: string; readonly domain: string };
   readonly target: RdpTargetSummary;
   readonly capabilities: RdpCapabilitySnapshot;
 }

@@ -82,7 +82,7 @@ function close(socket: WebSocket, code: number, reason: string): void {
   }
 }
 
-function originAllowed(req: FastifyRequest, config: RdpRouteConfig): boolean {
+export function originAllowed(req: FastifyRequest, config: RdpRouteConfig): boolean {
   const origin = req.headers.origin;
   if (!origin) return false;
   const allowed = new Set<string>([config.PUBLIC_ORIGIN]);

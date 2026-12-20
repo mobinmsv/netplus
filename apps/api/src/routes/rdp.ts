@@ -32,7 +32,7 @@ import {
 } from "../lib/errors.js";
 import { recordAudit, type AuditInput } from "../lib/audit.js";
 import {
-  RDP_WS_PATH,
+  RDP_CLEANPATH_WS_PATH,
   RdpTargetInputSchema,
   type RdpLaunchResponse,
   type RdpTargetInput,
@@ -61,6 +61,7 @@ import {
   type RdpAudit,
   type RdpGuacdConnect,
 } from "../ws/rdp.js";
+import { registerRdpCleanPathWebSocket } from "../ws/rdp-cleanpath.js";
 
 export interface RdpRouteDeps {
   readonly db: Db;
@@ -519,6 +520,8 @@ export async function registerRdpRoutes(
         },
       });
 
+      const host = authorized.row.rdp_host;
+      const destination = `${host.includes(":") && !host.startsWith("[") ? `[${host}]` : host}:${authorized.row.rdp_port}`;
       const response: RdpLaunchResponse = {
         targetId: authorized.row.id,
         ticket,
@@ -526,8 +529,14 @@ export async function registerRdpRoutes(
           nowMs + runtime.signer.ttlSeconds * 1000,
         ).toISOString(),
         ticketTtlSeconds: runtime.signer.ttlSeconds,
-        protocol: "guacamole",
-        wsPath: RDP_WS_PATH,
+        protocol: "ironrdp",
+        wsPath: RDP_CLEANPATH_WS_PATH,
+        destination,
+        mode: authorized.row.execution_mode,
+        credentialHint: {
+          username: authorized.row.username,
+          domain: authorized.row.domain,
+        },
         target: toRdpTargetSummary(authorized.row),
         capabilities: RDP_GATEWAY_CAPABILITY_TRUTH,
       };
@@ -544,5 +553,13 @@ export async function registerRdpRoutes(
     audit,
     authSessionCheck,
     ...(deps.connect ? { connect: deps.connect } : {}),
+  });
+  registerRdpCleanPathWebSocket(app, {
+    db,
+    config,
+    targetStore: store,
+    runtime,
+    audit,
+    authSessionCheck,
   });
 }

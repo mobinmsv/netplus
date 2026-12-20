@@ -432,8 +432,8 @@ describe("RDP launch ticket route", () => {
         capabilities: { rdpRendering: boolean };
       };
       expect(body.ticket.startsWith("np6.")).toBe(true);
-      expect(body.protocol).toBe("guacamole");
-      expect(body.wsPath).toBe(RDP_WS_PATH);
+      expect(body.protocol).toBe("ironrdp");
+      expect(body.wsPath).toBe("/ws/rdp/cleanpath");
       expect(body.target.id).toBe(TARGET_ID);
       expect(body.target).not.toHaveProperty("rdpHost");
       expect(body.target).not.toHaveProperty("username");
