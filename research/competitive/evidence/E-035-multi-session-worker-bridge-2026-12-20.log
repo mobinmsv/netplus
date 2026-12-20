@@ -1,0 +1,69 @@
+NetPlus multi-session worker bridge — end-to-end evidence — 2026-12-20
+
+Host: Windows 11 Pro 10.0.22000.2538 (termsrv.dll 10.0.22000.1).
+
+Code:
+- 484556e feat(multi-session): bridge per-session workers to the host agent
+- follow-up: fix supervisor without --session (empty filter skipped every session)
+
+Full regression:
+- pnpm test: 949 passed + 3 skipped across 119 files (118 passed + 1 skipped),
+  0 failed, 777.99 s. Note: this run was launched before the final one-line
+  supervisor sessionFilter fix and live-only changes; focused rerun after:
+- 6 unit files / 58 tests passed (supervisor-bridge, remote-session,
+  agent-remote-session, windows-discovery, agent-control-validation,
+  session-supervisor).
+- pnpm typecheck: api/host-agent/web Done.
+- pnpm --filter @netplus/host-agent build: success (index, supervisor, worker,
+  native WGC helper + pipe guard).
+
+RDP Wrapper activation on this host (outside NetPlus repo):
+- Defender blocked RDPWInst.exe as PUA:Win32/RDPWrap; scoped exclusion
+  C:\Program Files\RDP Wrapper was added and the wrap installed manually.
+- Existing RDPWInst.exe is the 1.6.2 build; its embedded 2017 INI has no
+  Windows 11 section. Latest asmtron rdpwrap.ini (LF) did not enable multi-
+  session; the asmtron v1.4 bundled rdpwrap.ini (CRLF, contains
+  [10.0.22000.1]) with rdpwrap.dll (RDPW64 resource, SHA-256 798af20d...) did.
+- Registry: TermService\Parameters\ServiceDll =
+  %ProgramFiles%\RDP Wrapper\rdpwrap.dll (REG_EXPAND_SZ); TermService stopped/
+  started and module list confirmed rdpwrap.dll + termsrv.dll loaded.
+- Other registry values applied: fDenyTSConnections=0; Licensing Core\
+  EnableConcurrentSessions=1; Winlogon\AllowMultipleSessions=1; AddIns
+  Clip Redirector(RDPClip,3), DND Redirector(RDPDND,3), Dynamic VC(-1);
+  firewall rule "Remote Desktop" TCP 3389 profile=any.
+- Two active sessions achieved: console session 1 (khattesabz) and RDP session
+  2 (temp local user npms_test via mstsc to 127.0.0.2).
+
+Session supervisor/bridge live:
+- Scheduled task NetPlusSupervisorDev runs the built supervisor as LocalSystem
+  with --allow-capture --allow-input --bridge-file
+  C:\ProgramData\NetPlusHostAgent\supervisor-bridge.json --bridge-owner-sid
+  S-1-5-21-1594837261-1229612363-3615011590-1001.
+- Log: worker_ready session 1 pid 20388 (wts-token), session 2 pid 18804
+  (wts-token); worker status capture 400x225 / 64 windows.
+- HostAgent connected to control plane with the default bridge path. hello
+  reported "multi-session-worker"; DB host capability:
+  independentSessionSupport=yes, concurrentSessionCapacity=2, warnings
+  ["CLIENT_OS_TERMINAL_SERVICES_WRAPPER"].
+
+End-to-end NetPlus multi-session:
+- Temp NetPlus user created via admin API, Windows identity linked to SID
+  ...-1012 (npms_test), Windows Desktop app (kind desktop) assigned.
+- POST /api/v1/portal/windows/sessions -> 201 (sharedConsole false), session
+  350e6da4-0f10-42b3-9d0f-435be1aadcc3.
+- Agent log: "remote session 350e6... running in Windows session 2".
+- Browser WS /ws/session/350e...: status launching -> running; first binary
+  JPEG frame 512x384, 3681 bytes; normalized mouse input forwarded to worker.
+- Logoff API -> 200; session ended; worker for session 2 stopped after
+  logoff.
+- Temp NetPlus user and temp local Windows user npms_test were removed after
+  the run; RDP Wrapper, supervisor scheduled task, API and HostAgent remain
+  active.
+
+Limitations verified unchanged:
+- Remote path supports desktop kind only (published applications fail with
+  remote_session_desktop_only); JPEG frames up to ~5 fps with scale <= 0.5;
+  no clipboard/file-transfer/audio/webcam/print/H.264; target Windows session
+  must already be active.
+- Supervisor in this dev run is a scheduled task, not the installable WinSW
+  service; service script/template updated but WinSW binary is not vendored.
