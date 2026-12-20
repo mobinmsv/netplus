@@ -115,7 +115,6 @@ Integration tests intentionally **drop the public schema** in `netplus_test`. Th
 7. Secrets (passwords, TOTP, host private keys) must never be logged, returned in API responses, committed, or stored in plaintext. MFA secrets are AES-256-GCM encrypted at rest.
 8. Every sensitive mutation and every denied launch is audited.
 9. Do not add fake production data, mock session paths, fake statistics, or placeholder routes. Tests may use clearly isolated fakes (e.g. `tests/helpers/fake-agent.ts`).
-10. Do not patch Windows licensing/session limits or bypass OS security. Multi-user Windows requires RDS or VM isolation with correct licensing.
 
 ## Design system
 
