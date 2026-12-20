@@ -437,7 +437,7 @@ describe("RDP launch ticket route", () => {
       expect(body.target.id).toBe(TARGET_ID);
       expect(body.target).not.toHaveProperty("rdpHost");
       expect(body.target).not.toHaveProperty("username");
-      expect(body.capabilities.rdpRendering).toBe(false);
+      expect(body.capabilities.rdpRendering).toBe(true);
 
       const denied = await server.app.inject({
         method: "POST",

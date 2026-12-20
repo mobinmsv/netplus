@@ -5,12 +5,14 @@
  *   - admin target CRUD, authenticated + permission + CSRF protected
  *   - the portal launch mint: a one-time, short-lived, signed ticket bound to
  *     the portal auth session, user, application, server-side target and
- *     gateway. The browser receives no host, port, certificate or credential.
+ *     gateway. The browser receives the ticket, the authenticated destination
+ *     for RDCleanPath and the linked Windows username/domain hint, never a
+ *     password or a certificate key.
  *
- * The WebSocket upgrade lives in `ws/rdp.ts` and shares the same runtime.
- * This increment is a fake-guacd/lab slice: it does not prove a real RDP
- * session, RDS, CALs or Apache Guacamole product acceptance. TR-003 stays
- * BLOCKED and `productAvailable` remains false.
+ * The IronRDP WebSocket upgrade lives in `ws/rdp-cleanpath.ts`; the legacy
+ * guacd WebSocket lives in `ws/rdp.ts` and shares the same runtime/auth/audit.
+ * Real desktop mode is verified on one Windows lab host; TR-003 stays open
+ * (RemoteApp/RAIL, RDS/CALs and multi-user isolation are not accepted).
  */
 import type { FastifyInstance } from "fastify";
 

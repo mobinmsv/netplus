@@ -78,10 +78,13 @@ function describeError(error: unknown): string {
   if (/ticket|rdcleanpath|proxy_auth|expired|revoked/i.test(raw)) {
     return "بلیت اتصال منقضی یا نامعتبر است؛ دوباره تلاش کنید.";
   }
+  if (/read frame|not enough bytes|unexpected eof|\beof\b|connection reset|broken pipe|aborted|disconnected|shutdown/i.test(raw)) {
+    return "ارتباط نشست RDP قطع شد؛ دوباره تلاش کنید.";
+  }
   if (/tls|certificate|fingerprint/i.test(raw)) {
     return "اعتبارسنجی گواهی میزبان RDP ناموفق بود.";
   }
-  if (/websocket|network|connect|timeout|closed/i.test(raw)) {
+  if (/websocket|network|connect|timeout|closed|fetch/i.test(raw)) {
     return "ارتباط با دروازهٔ RDP برقرار نشد. وضعیت میزبان و دروازه را بررسی و دوباره تلاش کنید.";
   }
   return raw && raw !== "[object Object]" ? raw : "اتصال RDP ناموفق بود.";

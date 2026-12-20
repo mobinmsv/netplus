@@ -1,10 +1,11 @@
 /**
- * Shared contract for the RDP/Guacamole product slice (P-050, TR-003 M3).
+ * Shared contract for the RDP product slice (P-050, TR-003 M3).
  *
  * This file deliberately contains no Node or DOM APIs. It describes the
  * admin-managed target model and the launch response the browser receives.
- * It does not imply that a real guacd/RDS acceptance exists: the capability
- * snapshot keeps `productAvailable: false` until that evidence is recorded.
+ * Desktop mode runs the official IronRDP WASM client over the RDCleanPath
+ * relay; the legacy Guacamole WS route remains. It does not imply full RDS,
+ * CAL or RemoteApp/RAIL acceptance (docs/RDP_IRONRDP.md).
  *
  * Registration: `packages/shared/src/index.ts` must add
  *   export * from "./rdp.js";

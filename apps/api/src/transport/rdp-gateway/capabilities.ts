@@ -1,21 +1,23 @@
 /**
- * Explicit capability truth for the RDP/Guacamole work.
+ * Explicit capability truth for the RDP product slice.
  *
- * `browserClient` and `productRoute` are true because the vendored Apache
- * Guacamole client and the CSRF/ticket/WS product route are implemented and
- * tested in this repository. They do **not** mean a real RDP session exists.
- * `productAvailable` stays false until a real guacd 1.6.x sidecar, a licensed
- * Windows RDS host and the M3 E1 acceptance evidence exist (TR-003 BLOCKED).
+ * The browser now uses the IronRDP WASM client over the RDCleanPath relay. A
+ * real Windows desktop session (NLA sign-in, native cursor/input, resize and
+ * reconnect) was verified on one lab Windows host; see docs/RDP_IRONRDP.md.
+ * `realGuacdAcceptance` stays false for the legacy Guacamole WS path, and
+ * `productAvailable` stays false because RemoteApp/RAIL, RDS Session Host +
+ * CALs, multi-user isolation, protected-surface handling and an independent
+ * security review are still missing (TR-003 not fully closed).
  */
 export const RDP_GATEWAY_CAPABILITY_TRUTH = {
   /** Server-side ticket/authz, codec, guacd handshake and WS bridge. */
   tunnelScaffold: true,
   /** Only the protocol-accurate fake guacd is used in tests. */
   realGuacdAcceptance: false,
-  /** Apache Guacamole 1.6.0 modules are vendored under apps/web. */
+  /** Vendored Apache Guacamole modules plus the official IronRDP WASM client. */
   browserClient: true,
-  /** No framebuffer has been rendered from a real RDP host. */
-  rdpRendering: false,
+  /** Real IronRDP desktop rendering verified on one Windows lab host (desktop mode). */
+  rdpRendering: true,
   /** Mapping is tested; no RDP host/printer has produced a PDF. */
   printing: false,
   audioOutput: false,

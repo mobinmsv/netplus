@@ -116,7 +116,10 @@ function gatewayConfig(port: number): RdpGatewayConfig {
 
 const cleanup: Array<() => Promise<void>> = [];
 
-async function startApp(port: number, options: { tofu?: boolean; allowAssignment?: boolean } = {}) {
+async function startApp(
+  port: number,
+  options: { tofu?: boolean; allowAssignment?: boolean; authDelayMs?: number } = {},
+) {
   const row: RdpTargetRow = {
     id: TARGET_ID,
     org_id: "org-1",
@@ -206,7 +209,12 @@ async function startApp(port: number, options: { tofu?: boolean; allowAssignment
     audit: async (event) => {
       audits.push(event);
     },
-    authSessionCheck: async () => true,
+    authSessionCheck: async () => {
+      if (options.authDelayMs) {
+        await new Promise((resolve) => setTimeout(resolve, options.authDelayMs));
+      }
+      return true;
+    },
   });
   await app.listen({ port: 0, host: "127.0.0.1" });
   const address = app.server.address();
@@ -355,6 +363,27 @@ describe("RDCleanPath WebSocket route", () => {
       headers: { cookie: `np_session=test-session; np_csrf=${CSRF}`, "x-csrf-token": CSRF },
     });
     expect(denied.statusCode).toBe(403);
+  });
+
+  it("buffers the first RDCleanPath PDU sent immediately after the WS opens", async () => {
+    const target = await startFakeTarget();
+    cleanup.push(() => target.close());
+    const server = await startApp(target.port, { authDelayMs: 150 });
+    const launch = await mint(server);
+    const socket = connect(server, launch.ticket);
+    socket.on("open", () => {
+      socket.send(
+        encodeRdcCleanPathRequest({
+          destination: `127.0.0.1:${target.port}`,
+          proxyAuth: launch.ticket,
+          x224: X224_REQUEST,
+        }),
+      );
+    });
+    await waitOpen(socket);
+    const response = decodeRdcCleanPathResponse(await nextBinary(socket));
+    expect(response.x224).toEqual(X224_RESPONSE);
+    socket.close();
   });
 
   it("rejects a mismatched RDCleanPath destination inside the relay with error 16385", async () => {

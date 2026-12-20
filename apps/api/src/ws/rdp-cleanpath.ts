@@ -47,6 +47,8 @@ const MAX_FRAME_BYTES = 8 * 1024 * 1024;
 
 function close(socket: WebSocket, code: number, reason: string): void {
   try {
+    // A paused socket (pre-auth) must resume so the close handshake completes.
+    socket.resume();
     socket.close(code, reason);
   } catch {
     /* already closing */
@@ -106,6 +108,10 @@ export function registerRdpCleanPathWebSocket(
   deps: RdpCleanPathWebSocketDeps,
 ): void {
   app.get(RDP_CLEANPATH_WS_PATH, { websocket: true }, (socket, req) => {
+    // The client sends its first RDCleanPath PDU immediately after the WS
+    // opens; hold incoming frames until auth and the relay listeners exist.
+    socket.pause();
+    socket.on("error", () => undefined);
     void (async () => {
       const { config } = deps;
       if (!originAllowed(req, config)) {
@@ -221,6 +227,11 @@ export function registerRdpCleanPathWebSocket(
       let released = false;
       let opened = false;
       let auditedClose = false;
+      if (socket.readyState !== socket.OPEN) {
+        releaseUser();
+        releaseGlobal();
+        return;
+      }
       let idleTimer: NodeJS.Timeout | null = null;
       let maxTimer: NodeJS.Timeout | null = null;
       let authTimer: NodeJS.Timeout | null = null;
@@ -355,6 +366,7 @@ export function registerRdpCleanPathWebSocket(
         relay.close("peer_error");
         release();
       });
+      socket.resume();
     })().catch(() => {
       close(socket, 1011, "rdp_gateway_error");
     });

@@ -14,6 +14,7 @@ import { migrate } from "./db/migrate.js";
 import { loadConfig, type RuntimeConfig } from "./config.js";
 import { loadOrCreateControlKeys } from "./lib/crypto.js";
 import { ApiError } from "./lib/errors.js";
+import { buildCspDirectives } from "./lib/csp.js";
 import { getAuthContext } from "./auth/context.js";
 import { AgentHub } from "./services/agent-hub.js";
 import { startSessionSweeper } from "./services/sessions.js";
@@ -149,22 +150,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
   });
   await app.register(helmet, {
     contentSecurityPolicy: {
-      directives: {
-        "default-src": ["'self'"],
-        "script-src": ["'self'"],
-        "style-src": ["'self'", "'unsafe-inline'"],
-        "img-src": ["'self'", "data:", "blob:"],
-        "font-src": ["'self'", "data:"],
-        // Only the portal origin may be contacted. A bare ws:/wss: source
-        // would let injected script exfiltrate data to any WebSocket host.
-        "connect-src": ["'self'", config.PUBLIC_ORIGIN, config.PUBLIC_ORIGIN.replace(/^http/, "ws")],
-        "object-src": ["'none'"],
-        "frame-ancestors": ["'none'"],
-        "base-uri": ["'self'"],
-        // `upgrade-insecure-requests` is correct behind HTTPS but breaks every
-        // asset on a plain-HTTP LAN install by rewriting it to https://.
-        "upgrade-insecure-requests": config.secureCookies ? [] : null,
-      },
+      directives: buildCspDirectives(config),
     },
     // HSTS on a plain-HTTP origin is both ignored and harmful; only send it
     // when the deployment actually terminates TLS.
