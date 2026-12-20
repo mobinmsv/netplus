@@ -100,3 +100,11 @@ powershell -ExecutionPolicy Bypass -File scripts\windows\install-session-service
 - Supervisor به‌صورت LocalSystem worker هر دو Session را با `wts-token` ساخت؛ HostAgent `multi-session-worker` را گزارش کرد و Host Capability برابر `yes/2` شد.
 - کاربر NetPlus با SID کاربر Session 2 یک نشست broker ساخت (`201`)؛ WebSocket `/ws/session/:id` وضعیت `launching → running` و اولین فریم JPEG (512×384، 3681 بایت) را از Worker همان Session دریافت کرد؛ `input` ماوس ارسال و `logoff` با `200` انجام شد.
 - شواهد: `research/competitive/evidence/E-035-multi-session-worker-bridge-2026-12-20.log`.
+
+### رابط کاربری تست چند‌نشستی (2026-12-20)
+
+- **مدیریت چند کاربره:** راهنمای گام‌به‌گام تست، نمایش نشست‌های ویندوز میزبان، ستون «کاربر NetPlus» با اتصال/قطع اتصال یا ساخت کاربر جدید (رمز یک‌باره با دکمهٔ کپی)، و تخصیص سریع «دسکتاپ ویندوز» به کاربر متصل‌شده.
+- **پرتال:** اگر کاربر هویت ویندوزی متصل داشته باشد، «باز کردن دسکتاپ» به‌طور خودکار `POST /api/v1/portal/windows/sessions` (broker) را صدا می‌زند، برچسب حساب ویندوزی و توضیح نشست را نشان می‌دهد؛ کاربر بدون هویت متصل همان مسیر قبلی launch را دارد.
+- `lib/api.ts`: گزینهٔ `silentUnauthorized` برای probe اختیاری هویت تا ۴۰۱ آن نشست را نبندد.
+- تست‌ها: `pnpm --filter @netplus/web typecheck` و build پاس؛ ۲۲ تست Playwright (multi-user-dashboard، portal-multi-session، desktop-shell، mobile-qr) پاس.
+- شواهد: `research/competitive/evidence/E-036-multi-session-ui-2026-12-20.log`.

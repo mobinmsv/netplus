@@ -1,9 +1,25 @@
 import * as React from "react";
 import { useNavigate } from "react-router-dom";
-import { Loader2, Monitor, Play, Plug, Power, RefreshCw, Search, Unplug, Users } from "lucide-react";
-import { Badge, Button, Input, useToast } from "@netplus/ui";
-import { get, post } from "../../lib/api";
-import { PageHeader } from "../../components/common";
+import {
+  Info,
+  Link2,
+  Loader2,
+  Monitor,
+  Play,
+  Plug,
+  Plus,
+  Power,
+  RefreshCw,
+  Search,
+  Unlink,
+  Unplug,
+  UserPlus,
+  Users,
+} from "lucide-react";
+import { Badge, Button, Checkbox, Dialog, Field, Input, Select, useToast } from "@netplus/ui";
+import { get, post, del } from "../../lib/api";
+import { useAuth } from "../../lib/auth";
+import { CopyButton, PageHeader } from "../../components/common";
 
 interface HostRow {
   id: string;
@@ -84,6 +100,27 @@ interface EffectiveApp {
   reason: string;
 }
 
+interface NetPlusUser {
+  id: string;
+  email: string;
+  username: string;
+  displayName: string;
+  windowsSid: string | null;
+}
+
+interface RoleOption {
+  id: string;
+  key: string;
+  name: string;
+}
+
+interface CatalogApp {
+  id: string;
+  name: string;
+  kind: "application" | "desktop";
+  enabled: boolean;
+}
+
 const statusTone = (status: string) =>
   status === "active" || status === "running" || status === "ready" || status === "connected"
     ? "success"
@@ -101,7 +138,10 @@ function errorText(error: unknown): string {
 
 export function AdminMultiUserPage() {
   const navigate = useNavigate();
+  const { can } = useAuth();
   const { toast } = useToast();
+  const canManageUsers = can("users.write");
+  const canAssign = can("assignments.write");
   const [hosts, setHosts] = React.useState<HostRow[]>([]);
   const [hostId, setHostId] = React.useState("");
   const [capability, setCapability] = React.useState<Capability | null>(null);
@@ -118,6 +158,20 @@ export function AdminMultiUserPage() {
   const [busy, setBusy] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [appsError, setAppsError] = React.useState<string | null>(null);
+  const [netplusUsers, setNetplusUsers] = React.useState<NetPlusUser[]>([]);
+  const [roles, setRoles] = React.useState<RoleOption[]>([]);
+  const [desktopApps, setDesktopApps] = React.useState<CatalogApp[]>([]);
+  const [linkTarget, setLinkTarget] = React.useState<WindowsUser | null>(null);
+  const [linkMode, setLinkMode] = React.useState<"new" | "existing">("new");
+  const [linkExistingId, setLinkExistingId] = React.useState("");
+  const [linkDisplayName, setLinkDisplayName] = React.useState("");
+  const [linkEmail, setLinkEmail] = React.useState("");
+  const [linkRoleId, setLinkRoleId] = React.useState("");
+  const [linkGrantApps, setLinkGrantApps] = React.useState<string[]>([]);
+  const [linkBusy, setLinkBusy] = React.useState(false);
+  const [linkError, setLinkError] = React.useState<string | null>(null);
+  const [credentials, setCredentials] = React.useState<{ email: string; password: string } | null>(null);
+  const [assigningId, setAssigningId] = React.useState<string | null>(null);
 
   const loadHosts = React.useCallback(async () => {
     setLoading(true);
@@ -130,6 +184,17 @@ export function AdminMultiUserPage() {
       setError(errorText(cause));
     } finally {
       setLoading(false);
+    }
+  }, []);
+
+  const loadNetplusUsers = React.useCallback(async () => {
+    try {
+      const result = await get<{ users: NetPlusUser[] }>("/admin/users?pageSize=100");
+      setNetplusUsers(result.users);
+      return result.users;
+    } catch {
+      setNetplusUsers([]);
+      return [];
     }
   }, []);
 
@@ -158,7 +223,27 @@ export function AdminMultiUserPage() {
     void loadHosts();
     void loadMySessions();
     void loadRunningApps();
-  }, [loadHosts, loadMySessions]);
+    void loadNetplusUsers();
+  }, [loadHosts, loadMySessions, loadRunningApps, loadNetplusUsers]);
+
+  React.useEffect(() => {
+    if (canManageUsers) {
+      void get<{ roles: RoleOption[] }>("/admin/roles")
+        .then((result) => {
+          setRoles(result.roles);
+          const defaultRole = result.roles.find((role) => role.key === "user") ?? result.roles[0];
+          setLinkRoleId((current) => current || defaultRole?.id || "");
+        })
+        .catch(() => undefined);
+    }
+    if (canAssign) {
+      void get<{ applications: CatalogApp[] }>("/admin/applications?pageSize=100")
+        .then((result) => {
+          setDesktopApps(result.applications.filter((app) => app.kind === "desktop" && app.enabled));
+        })
+        .catch(() => undefined);
+    }
+  }, [canAssign, canManageUsers]);
 
   const loadCapability = React.useCallback(async (id: string) => {
     if (!id) return;
@@ -200,7 +285,8 @@ export function AdminMultiUserPage() {
     }
   };
 
-  const loadApps = React.useCallback(async (sid: string) => {
+  const loadApps = React.useCallback(async (sid: string, usersList?: NetPlusUser[]) => {
+    const known = usersList ?? netplusUsers;
     const user = users?.find((entry) => entry.sid === sid);
     if (!user || !sid) {
       setApps(null);
@@ -209,8 +295,7 @@ export function AdminMultiUserPage() {
     setAppsError(null);
     try {
       // The effective-applications endpoint needs a NetPlus user id, not a SID.
-      const linked = await get<{ users: { id: string; windowsSid: string | null }[] }>("/admin/users?pageSize=100").catch(() => null);
-      const netplusUser = linked?.users.find((entry) => entry.windowsSid === sid);
+      const netplusUser = known.find((entry) => entry.windowsSid === sid);
       if (!netplusUser) {
         setApps([]);
         return;
@@ -221,11 +306,122 @@ export function AdminMultiUserPage() {
       setAppsError(errorText(cause));
       setApps([]);
     }
-  }, [users]);
+  }, [netplusUsers, users]);
 
   React.useEffect(() => {
     if (selectedUser) void loadApps(selectedUser);
   }, [selectedUser, loadApps]);
+
+  const linkedUserFor = (sid: string | null): NetPlusUser | null =>
+    sid ? netplusUsers.find((entry) => entry.windowsSid === sid) ?? null : null;
+
+  const openLink = (user: WindowsUser) => {
+    if (!user.sid) return;
+    const localPart = user.username.replace(/[^a-zA-Z0-9._-]/g, "").slice(0, 48) || "user";
+    setLinkTarget(user);
+    setLinkMode("new");
+    setLinkExistingId("");
+    setLinkDisplayName(user.displayName || user.username);
+    setLinkEmail(`${localPart}@netplus.local`);
+    setLinkRoleId((current) => current || roles.find((role) => role.key === "user")?.id || roles[0]?.id || "");
+    setLinkGrantApps(desktopApps.map((app) => app.id));
+    setLinkError(null);
+  };
+
+  const submitLink = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!linkTarget?.sid || linkBusy) return;
+    if (linkMode === "existing" && !linkExistingId) {
+      setLinkError("یک کاربر NetPlus انتخاب کنید.");
+      return;
+    }
+    setLinkBusy(true);
+    setLinkError(null);
+    try {
+      let userId = linkExistingId;
+      const emailForCredentials = linkEmail;
+      let generatedPassword: string | undefined;
+      if (linkMode === "new") {
+        const roleId = linkRoleId || roles.find((role) => role.key === "user")?.id || roles[0]?.id;
+        if (!roleId) throw new Error("نقش کاربر انتخاب نشده است.");
+        const created = await post<{ id: string; temporaryPassword?: string }>("/admin/users", {
+          email: linkEmail,
+          username: linkTarget.username,
+          displayName: linkDisplayName,
+          roleId,
+          groupIds: [],
+          status: "active",
+        });
+        userId = created.id;
+        generatedPassword = created.temporaryPassword;
+      }
+      if (!userId) throw new Error("یک کاربر NetPlus انتخاب کنید.");
+      await post(`/admin/users/${userId}/windows-identity`, {
+        sid: linkTarget.sid,
+        username: linkTarget.username,
+        domain: linkTarget.domain ?? undefined,
+        disabled: false,
+      });
+      for (const appId of linkGrantApps) {
+        if (!desktopApps.some((app) => app.id === appId)) continue;
+        await post(`/admin/applications/${appId}/assignments`, {
+          principalType: "user",
+          principalId: userId,
+          effect: "allow",
+          policyOverrides: {},
+        });
+      }
+      const sid = linkTarget.sid;
+      const updatedUsers = await loadNetplusUsers();
+      setSelectedUser(sid);
+      await loadApps(sid, updatedUsers);
+      setLinkTarget(null);
+      if (linkMode === "new" && generatedPassword) {
+        setCredentials({ email: emailForCredentials, password: generatedPassword });
+      } else {
+        toast({ title: "هویت ویندوزی متصل شد", variant: "success" });
+      }
+    } catch (cause) {
+      setLinkError(errorText(cause));
+    } finally {
+      setLinkBusy(false);
+    }
+  };
+
+  const unlinkUser = async (netplusUser: NetPlusUser) => {
+    if (!window.confirm(`اتصال هویت ویندوزی «${netplusUser.displayName}» برداشته شود؟`)) return;
+    setBusy(`unlink:${netplusUser.id}`);
+    try {
+      await del(`/admin/users/${netplusUser.id}/windows-identity`);
+      toast({ title: "اتصال هویت ویندوزی برداشته شد", variant: "success" });
+      const updatedUsers = await loadNetplusUsers();
+      if (selectedUser) await loadApps(selectedUser, updatedUsers);
+    } catch (cause) {
+      toast({ title: errorText(cause), variant: "error" });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const assignDesktop = async (app: CatalogApp) => {
+    const linked = linkedUserFor(selectedUser);
+    if (!linked) return;
+    setAssigningId(app.id);
+    try {
+      await post(`/admin/applications/${app.id}/assignments`, {
+        principalType: "user",
+        principalId: linked.id,
+        effect: "allow",
+        policyOverrides: {},
+      });
+      toast({ title: `دسترسی «${app.name}» داده شد`, variant: "success" });
+      await loadApps(selectedUser);
+    } catch (cause) {
+      toast({ title: errorText(cause), variant: "error" });
+    } finally {
+      setAssigningId(null);
+    }
+  };
 
   const attach = async (session: MySession) => {
     setBusy(session.id);
@@ -269,6 +465,9 @@ export function AdminMultiUserPage() {
       .toLowerCase()
       .includes(needle);
   });
+  const selectedNetplusUser = linkedUserFor(selectedUser);
+  const allowedAppIds = new Set((apps ?? []).map((app) => app.applicationId));
+  const missingDesktopApps = desktopApps.filter((app) => !allowedAppIds.has(app.id));
 
   return (
     <div className="space-y-5">
@@ -276,6 +475,18 @@ export function AdminMultiUserPage() {
         title="مدیریت چند کاربره"
         description="کاربران ویندوز، نشست‌ها و برنامه‌های مجاز روی میزبان‌های سازمان."
       />
+
+      <section className="rounded-surface border border-border bg-card p-4" data-testid="multi-user-guide">
+        <h2 className="flex items-center gap-2 text-sm font-semibold">
+          <Info className="size-4 text-brand" /> راهنمای سریع تست چند‌نشستی
+        </h2>
+        <ol className="mt-2 grid list-inside list-decimal gap-1.5 text-xs leading-6 text-muted-foreground sm:grid-cols-2">
+          <li>با حساب ویندوزی دوم از طریق RDP وارد شوید (اگر حساب ندارید از «حساب‌های ویندوز» بسازید) تا نشست دوم فعال شود.</li>
+          <li>میزبان را انتخاب و «اسکن کاربران» را بزنید.</li>
+          <li>حساب ویندوزی دوم را به کاربر NetPlus متصل یا برای آن کاربر بسازید و دسکتاپ را تخصیص دهید.</li>
+          <li>در پنجرهٔ ناشناس با کاربر جدید وارد پرتال شوید و «باز کردن دسکتاپ» را بزنید.</li>
+        </ol>
+      </section>
 
       {error ? (
         <div role="alert" className="rounded-surface border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
@@ -370,44 +581,84 @@ export function AdminMultiUserPage() {
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-sm">
+            <table className="w-full min-w-[920px] text-sm">
               <thead className="text-xs text-muted-foreground">
                 <tr className="border-b border-border">
                   <th className="p-3 text-start">کاربر</th>
                   <th className="p-3 text-start">دامنه</th>
                   <th className="p-3 text-start">SID</th>
+                  <th className="p-3 text-start">کاربر NetPlus</th>
                   <th className="p-3 text-start">وضعیت</th>
                   <th className="p-3 text-start">نشست</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredUsers.map((user) => (
-                  <tr
-                    key={user.sid ?? `${user.domain}-${user.username}`}
-                    className="cursor-pointer border-b border-border/60 hover:bg-muted/40"
-                    onClick={() => setSelectedUser(user.sid ?? "")}
-                    data-testid="multi-user-user-row"
-                  >
-                    <td className="p-3">
-                      <div className="font-medium">{user.username}</div>
-                      <div className="text-xs text-muted-foreground">{user.displayName || user.accountType}</div>
-                    </td>
-                    <td className="p-3">{user.domain ?? "—"}</td>
-                    <td className="p-3 font-mono text-xs" dir="ltr">{user.sid ?? "نامشخص"}</td>
-                    <td className="p-3">
-                      <Badge variant={user.enabled === false ? "destructive" : user.guest ? "warning" : "success"}>
-                        {user.enabled === false ? "غیرفعال" : user.guest ? "Guest" : "فعال"}
-                      </Badge>
-                    </td>
-                    <td className="p-3 text-xs">
-                      {user.sessionIds.length ? `${user.sessionIds.join(", ")} (${user.sessionStates.join(", ")})` : "—"}
-                    </td>
-                  </tr>
-                ))}
+                {filteredUsers.map((user) => {
+                  const linked = linkedUserFor(user.sid);
+                  return (
+                    <tr
+                      key={user.sid ?? `${user.domain}-${user.username}`}
+                      className="cursor-pointer border-b border-border/60 hover:bg-muted/40"
+                      onClick={() => setSelectedUser(user.sid ?? "")}
+                      data-testid="multi-user-user-row"
+                    >
+                      <td className="p-3">
+                        <div className="font-medium">{user.username}</div>
+                        <div className="text-xs text-muted-foreground">{user.displayName || user.accountType}</div>
+                      </td>
+                      <td className="p-3">{user.domain ?? "—"}</td>
+                      <td className="p-3 font-mono text-xs" dir="ltr">{user.sid ?? "نامشخص"}</td>
+                      <td className="p-3" onClick={(event) => event.stopPropagation()}>
+                        {linked ? (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Badge variant="success" title={linked.email}>{linked.displayName}</Badge>
+                            <span className="text-[11px] text-muted-foreground" dir="ltr">{linked.email}</span>
+                            {canManageUsers && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => void unlinkUser(linked)}
+                                disabled={busy === `unlink:${linked.id}`}
+                                data-testid="multi-user-unlink"
+                              >
+                                {busy === `unlink:${linked.id}` ? <Loader2 className="size-3.5 animate-spin" /> : <Unlink className="size-3.5" />}
+                                قطع اتصال
+                              </Button>
+                            )}
+                          </div>
+                        ) : canManageUsers && user.sid ? (
+                          <Button size="sm" variant="outline" onClick={() => openLink(user)} data-testid="multi-user-link">
+                            <Link2 className="size-3.5" /> اتصال / ساخت کاربر
+                          </Button>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">متصل نشده</span>
+                        )}
+                      </td>
+                      <td className="p-3">
+                        <Badge variant={user.enabled === false ? "destructive" : user.guest ? "warning" : "success"}>
+                          {user.enabled === false ? "غیرفعال" : user.guest ? "Guest" : "فعال"}
+                        </Badge>
+                      </td>
+                      <td className="p-3 text-xs">
+                        {user.sessionIds.length ? `${user.sessionIds.join(", ")} (${user.sessionStates.join(", ")})` : "—"}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
+        {sessions && sessions.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3 text-xs text-muted-foreground" data-testid="multi-user-windows-sessions">
+            <Monitor className="size-3.5" /> نشست‌های ویندوز میزبان:
+            {sessions.map((session) => (
+              <Badge key={session.id} variant={session.state === "active" ? "success" : "outline"}>
+                {session.id} · {session.username ?? "بدون کاربر"} · {session.state}
+              </Badge>
+            ))}
+          </div>
+        ) : null}
       </section>
 
       <section className="rounded-surface border border-border bg-card" data-testid="multi-user-sessions">
@@ -528,6 +779,7 @@ export function AdminMultiUserPage() {
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
             {selectedUser ? `SID: ${selectedUser}` : "برای مشاهده، یک کاربر را از جدول بالا انتخاب کنید."}
+            {selectedNetplusUser ? ` · کاربر NetPlus: ${selectedNetplusUser.displayName} (${selectedNetplusUser.email})` : ""}
           </p>
         </div>
         {appsError ? (
@@ -538,7 +790,9 @@ export function AdminMultiUserPage() {
           <p className="p-4 text-sm text-muted-foreground">در حال دریافت برنامه‌ها…</p>
         ) : apps.length === 0 ? (
           <p className="p-4 text-sm text-muted-foreground" data-testid="multi-user-apps-empty">
-            برنامه‌ی مجازی برای این کاربر ثبت نشده است (یا هویت NetPlus آن متصل نیست).
+            {selectedNetplusUser
+              ? "برنامه‌ی مجازی برای این کاربر ثبت نشده است."
+              : "این حساب ویندوزی به کاربر NetPlus متصل نیست؛ ابتدا از جدول بالا آن را متصل کنید."}
           </p>
         ) : (
           <ul className="divide-y divide-border">
@@ -551,7 +805,197 @@ export function AdminMultiUserPage() {
             ))}
           </ul>
         )}
+        {selectedNetplusUser && canAssign && missingDesktopApps.length > 0 ? (
+          <div className="border-t border-border p-4" data-testid="multi-user-quick-assign">
+            <p className="text-xs text-muted-foreground">تخصیص سریع دسکتاپ برای تست:</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {missingDesktopApps.map((app) => (
+                <Button
+                  key={app.id}
+                  size="sm"
+                  variant="outline"
+                  disabled={assigningId === app.id}
+                  onClick={() => void assignDesktop(app)}
+                  data-testid="multi-user-assign-desktop"
+                >
+                  {assigningId === app.id ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
+                  تخصیص «{app.name}»
+                </Button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        {selectedNetplusUser ? (
+          <p className="border-t border-border p-3 text-[11px] leading-6 text-muted-foreground">
+            برای تست نشست اختصاصی، در پنجرهٔ ناشناس مرورگر با{" "}
+            <span dir="ltr">{selectedNetplusUser.email}</span> وارد پرتال شوید و «باز کردن دسکتاپ» را بزنید.
+          </p>
+        ) : null}
       </section>
+
+      <Dialog
+        open={linkTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !linkBusy) setLinkTarget(null);
+        }}
+        title="اتصال حساب ویندوزی"
+        description={
+          linkTarget
+            ? `${linkTarget.domain ? `${linkTarget.domain}\\` : ""}${linkTarget.username} · ${linkTarget.sid ?? ""}`
+            : undefined
+        }
+        className="max-w-xl"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setLinkTarget(null)} disabled={linkBusy}>
+              انصراف
+            </Button>
+            <Button type="submit" form="multi-user-link-form" disabled={linkBusy} data-testid="multi-user-link-submit">
+              {linkBusy ? <Loader2 className="size-4 animate-spin" /> : <Link2 className="size-4" />}
+              {linkMode === "new" ? "ساخت کاربر و اتصال" : "اتصال"}
+            </Button>
+          </>
+        }
+      >
+        <form id="multi-user-link-form" className="space-y-4" onSubmit={(event) => void submitLink(event)}>
+          <div className="flex gap-2" role="group" aria-label="نوع کاربر NetPlus">
+            <Button
+              type="button"
+              size="sm"
+              variant={linkMode === "new" ? "default" : "outline"}
+              aria-pressed={linkMode === "new"}
+              onClick={() => setLinkMode("new")}
+              data-testid="multi-user-link-mode-new"
+            >
+              <UserPlus className="size-4" /> کاربر جدید
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={linkMode === "existing" ? "default" : "outline"}
+              aria-pressed={linkMode === "existing"}
+              disabled={!netplusUsers.length}
+              onClick={() => setLinkMode("existing")}
+              data-testid="multi-user-link-mode-existing"
+            >
+              <Users className="size-4" /> کاربر موجود
+            </Button>
+          </div>
+
+          {linkMode === "new" ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="نام نمایشی" htmlFor="multi-user-link-display-name">
+                <Input
+                  id="multi-user-link-display-name"
+                  value={linkDisplayName}
+                  onChange={(event) => setLinkDisplayName(event.target.value)}
+                  required
+                  data-testid="multi-user-link-display-name"
+                />
+              </Field>
+              <Field label="ایمیل ورود به NetPlus" htmlFor="multi-user-link-email">
+                <Input
+                  id="multi-user-link-email"
+                  type="email"
+                  dir="ltr"
+                  value={linkEmail}
+                  onChange={(event) => setLinkEmail(event.target.value)}
+                  required
+                  data-testid="multi-user-link-email"
+                />
+              </Field>
+              <Field label="نقش" htmlFor="multi-user-link-role">
+                <Select
+                  id="multi-user-link-role"
+                  value={linkRoleId}
+                  onChange={(event) => setLinkRoleId(event.target.value)}
+                  options={roles.map((role) => ({ value: role.id, label: role.name }))}
+                  required
+                />
+              </Field>
+              <p className="text-[11px] leading-6 text-muted-foreground sm:col-span-2">
+                رمز عبور به‌صورت خودکار ساخته و پس از اتصال فقط همین یک‌بار نمایش داده می‌شود.
+              </p>
+            </div>
+          ) : (
+            <Field label="کاربر NetPlus" htmlFor="multi-user-link-existing">
+              <Select
+                id="multi-user-link-existing"
+                value={linkExistingId}
+                onChange={(event) => setLinkExistingId(event.target.value)}
+                placeholder="یک کاربر انتخاب کنید"
+                required
+                options={netplusUsers
+                  .filter((user) => !user.windowsSid || user.windowsSid === linkTarget?.sid)
+                  .map((user) => ({
+                    value: user.id,
+                    label: `${user.displayName} (${user.email})`,
+                  }))}
+              />
+            </Field>
+          )}
+
+          {canAssign && desktopApps.length > 0 ? (
+            <fieldset className="rounded-control border border-border p-3">
+              <legend className="px-1 text-xs font-medium text-muted-foreground">دسترسی به دسکتاپ</legend>
+              <div className="space-y-2">
+                {desktopApps.map((app) => (
+                  <Checkbox
+                    key={app.id}
+                    checked={linkGrantApps.includes(app.id)}
+                    onCheckedChange={(checked) =>
+                      setLinkGrantApps((current) =>
+                        checked ? [...new Set([...current, app.id])] : current.filter((id) => id !== app.id),
+                      )
+                    }
+                    label={`تخصیص «${app.name}» به این کاربر`}
+                  />
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
+
+          {linkError ? (
+            <p className="text-sm text-destructive" role="alert">
+              {linkError}
+            </p>
+          ) : null}
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={credentials !== null}
+        onOpenChange={(open) => {
+          if (!open) setCredentials(null);
+        }}
+        title="کاربر NetPlus ساخته و متصل شد"
+        description="با این اطلاعات در پنجرهٔ ناشناس وارد پرتال شوید. رمز فقط همین یک‌بار نمایش داده می‌شود."
+        footer={<Button onClick={() => setCredentials(null)}>متوجه شدم</Button>}
+      >
+        {credentials ? (
+          <dl className="space-y-3 text-sm">
+            <div>
+              <dt className="text-xs text-muted-foreground">ایمیل</dt>
+              <dd className="mt-1 flex items-center justify-between gap-2 rounded-control border border-border bg-muted/30 px-3 py-2" dir="ltr">
+                <span className="font-mono text-xs">{credentials.email}</span>
+                <CopyButton value={credentials.email} label="کپی" />
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">رمز عبور موقت</dt>
+              <dd className="mt-1 flex items-center justify-between gap-2 rounded-control border border-border bg-muted/30 px-3 py-2" dir="ltr">
+                <span className="font-mono text-xs" data-testid="multi-user-created-password">
+                  {credentials.password}
+                </span>
+                <CopyButton value={credentials.password} label="کپی" />
+              </dd>
+            </div>
+            <p className="text-[11px] leading-6 text-muted-foreground">
+              برای تست، پنجرهٔ ناشناس (Incognito) باز کنید، با این حساب وارد پرتال شوید و «باز کردن دسکتاپ» را بزنید.
+            </p>
+          </dl>
+        ) : null}
+      </Dialog>
     </div>
   );
 }

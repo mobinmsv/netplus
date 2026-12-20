@@ -23,11 +23,20 @@ const USERS = [
   { sid: "S-1-5-21-1-2-3-1002", username: "bob", displayName: "Bob", domain: "LAB", accountType: "local", enabled: false, guest: false, service: false, sessionIds: [], sessionStates: [], logonTypes: [], remoteSessionEligible: "no", remoteSessionReason: "ACCOUNT_DISABLED", sources: ["local"] },
 ];
 
-async function mock(page: Page, options: { discoverStatus?: number } = {}) {
+async function mock(page: Page, options: { discoverStatus?: number; write?: boolean } = {}) {
   await page.context().addInitScript(() => {
     localStorage.setItem("np.locale", "fa");
     localStorage.setItem("np.theme", "lapis");
   });
+  const permissions = [
+    "hosts.read",
+    "hosts.discover",
+    "users.read",
+    "assignments.read",
+    "applications.read",
+    "sessions.read",
+    ...(options.write ? ["users.write", "assignments.write"] : []),
+  ];
   await page.context().route("**/api/v1/auth/me", (route) =>
     route.fulfill({
       status: 200,
@@ -43,7 +52,7 @@ async function mock(page: Page, options: { discoverStatus?: number } = {}) {
           mustChangePassword: false,
           totpEnabled: false,
           roleKeys: ["super_admin"],
-          permissions: ["hosts.read", "hosts.discover", "users.read", "assignments.read", "sessions.read"],
+          permissions,
         },
       }),
     }),
@@ -99,7 +108,14 @@ async function mock(page: Page, options: { discoverStatus?: number } = {}) {
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) }),
   );
   await page.context().route("**/api/v1/admin/users?**", (route) =>
-    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ users: [{ id: "u1", windowsSid: USERS[0]!.sid }], meta: { page: 1, pageSize: 100, total: 1 } }) }),
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        users: [{ id: "u1", email: "alice@example.test", username: "alice", displayName: "Alice", windowsSid: USERS[0]!.sid }],
+        meta: { page: 1, pageSize: 100, total: 1 },
+      }),
+    }),
   );
   await page.context().route("**/api/v1/admin/users/u1/effective-applications", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ applications: [{ applicationId: "app1", name: "Notepad", kind: "application", allowed: true, reason: "ALLOWED" }] }) }),
@@ -145,4 +161,75 @@ test("running applications are listed with opaque refs and lifecycle controls", 
   await expect(page.getByTestId("multi-user-running-apps")).toContainText("w_sess1");
   await page.getByTestId("multi-user-app-focus").click();
   await expect(page.getByTestId("multi-user-running-row")).toHaveCount(1);
+});
+
+test("links a Windows account by creating a NetPlus user and assigning the desktop", async ({ page }) => {
+  await mock(page, { write: true });
+  const calls: { path: string; body: Record<string, unknown> }[] = [];
+  await page.context().route("**/api/v1/admin/roles", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ roles: [{ id: "role-user", key: "user", name: "کاربر" }] }),
+    }),
+  );
+  await page.context().route("**/api/v1/admin/applications?pageSize=100", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        applications: [{ id: "app-desk", name: "دسکتاپ ویندوز", kind: "desktop", enabled: true }],
+        meta: { page: 1, pageSize: 100, total: 1 },
+      }),
+    }),
+  );
+  await page.context().route("**/api/v1/admin/users", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    calls.push({ path: "create-user", body: route.request().postDataJSON() as Record<string, unknown> });
+    return route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({ id: "u-new", temporaryPassword: "TmpPass!23" }),
+    });
+  });
+  await page.context().route("**/api/v1/admin/users/u-new/windows-identity", (route) => {
+    calls.push({ path: "link-identity", body: route.request().postDataJSON() as Record<string, unknown> });
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+  });
+  await page.context().route("**/api/v1/admin/applications/app-desk/assignments", (route) => {
+    calls.push({ path: "assign-desktop", body: route.request().postDataJSON() as Record<string, unknown> });
+    return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ id: "assign-1" }) });
+  });
+
+  await page.goto("/admin/multi-user");
+  await page.getByTestId("multi-user-scan").click();
+  await expect(page.getByTestId("multi-user-user-row")).toHaveCount(2);
+  const bobRow = page.getByTestId("multi-user-user-row").filter({ hasText: "bob" });
+  await bobRow.getByTestId("multi-user-link").click();
+  await expect(page.getByTestId("multi-user-link-email")).toHaveValue("bob@netplus.local");
+  await expect(page.getByTestId("multi-user-link-email")).toBeVisible();
+  await page.getByTestId("multi-user-link-submit").click();
+
+  await expect(page.getByTestId("multi-user-created-password")).toHaveText("TmpPass!23");
+  expect(calls).toEqual([
+    {
+      path: "create-user",
+      body: {
+        email: "bob@netplus.local",
+        username: "bob",
+        displayName: "Bob",
+        roleId: "role-user",
+        groupIds: [],
+        status: "active",
+      },
+    },
+    {
+      path: "link-identity",
+      body: { sid: USERS[1]!.sid, username: "bob", domain: "LAB", disabled: false },
+    },
+    {
+      path: "assign-desktop",
+      body: { principalType: "user", principalId: "u-new", effect: "allow", policyOverrides: {} },
+    },
+  ]);
 });

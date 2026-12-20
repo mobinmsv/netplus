@@ -1,0 +1,35 @@
+NetPlus multi-session UI — implementation & test evidence — 2026-12-20
+
+Code:
+- apps/web/src/pages/AdminMultiUserPage.tsx (now apps/web/src/pages/admin/AdminMultiUserPage.tsx)
+  - quick-start guide, host Windows sessions strip
+  - "کاربر NetPlus" column: link/create user dialog (auto temp password, copy),
+    unlink with confirm, existing-user mode
+  - quick assign "دسکتاپ ویندوز" for the selected linked user
+- apps/web/src/pages/PortalPage.tsx
+  - optional GET /portal/windows/identity
+  - linked identity + desktop -> POST /portal/windows/sessions (broker)
+  - unlinked or non-desktop -> existing /portal/applications/:id/launch
+  - identity badge + desktop note naming linked Windows account
+- apps/web/src/lib/api.ts
+  - silentUnauthorized option so the optional identity probe cannot end a session on 401
+
+Verification:
+- pnpm --filter @netplus/web typecheck: PASS
+- pnpm --filter @netplus/web build: PASS
+- Playwright mocked suites (final build):
+  tests/e2e/multi-user-dashboard.spec.ts (5 passed, incl. create user + link + assign)
+  tests/e2e/portal-multi-session.spec.ts (2 passed, linked broker vs unlinked legacy)
+  broader run: desktop-shell 12 + mobile-qr 3 + above 7 = 22 passed
+- Full `pnpm e2e` attempt: 23 passed, 9 skipped, 6 failed. Failures were the
+  real-login accessibility/security suites because the local `.env`
+  SEED_ADMIN_PASSWORD did not match the dev DB admin password and repeated
+  attempts locked the admin account; unlocked afterwards and admin/admin login
+  returns 200. Not related to the UI changes.
+
+Live state prepared:
+- API at http://127.0.0.1:8080 serves the rebuilt web dist.
+- Host HOST-01 online, capability independentSessionSupport=yes /
+  concurrentSessionCapacity=2, reported includes multi-session-worker.
+- Supervisor scheduled task NetPlusSupervisorDev running as SYSTEM with the
+  loopback bridge; RDP Wrapper active (termsrv ServiceDll=rdpwrap.dll).

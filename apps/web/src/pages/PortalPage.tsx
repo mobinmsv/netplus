@@ -17,7 +17,7 @@ import {
   Wifi,
 } from "lucide-react";
 import { Badge, Button, Card, Dialog, Input, Select, Skeleton, useToast } from "@netplus/ui";
-import { ApiError, del, formatBytes, get, post, put } from "../lib/api";
+import { ApiError, api, del, formatBytes, get, post, put } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { formatJalali } from "@netplus/ui";
 import { useI18n } from "../lib/i18n";
@@ -31,6 +31,13 @@ import { DesktopFileExplorer } from "../components/DesktopFileExplorer";
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
+interface LinkedWindowsIdentity {
+  sid: string;
+  username: string;
+  domain: string | null;
+  disabled: boolean;
 }
 
 /** The session page needs the published icon/category after a refresh or a reconnect. */
@@ -52,6 +59,7 @@ export function PortalPage() {
   const navigate = useNavigate();
   const [apps, setApps] = React.useState<PortalApplication[]>([]);
   const [sessions, setSessions] = React.useState<ActiveSession[]>([]);
+  const [windowsIdentity, setWindowsIdentity] = React.useState<LinkedWindowsIdentity | null>(null);
   const [categories, setCategories] = React.useState<string[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -67,13 +75,17 @@ export function PortalPage() {
     setLoading(true);
     setError(null);
     try {
-      const [applicationResult, sessionResult] = await Promise.all([
+      const [applicationResult, sessionResult, identityResult] = await Promise.all([
         get<{ applications: PortalApplication[]; categories: string[] }>("/portal/applications"),
         get<{ sessions: ActiveSession[] }>("/portal/sessions"),
+        // A linked Windows identity switches desktop launches to the multi-user
+        // broker; an unlinked user keeps the shared-console launch path.
+        api<{ identity: LinkedWindowsIdentity }>("/portal/windows/identity", { silentUnauthorized: true }).catch(() => null),
       ]);
       setApps(applicationResult.applications);
       setCategories(applicationResult.categories);
       setSessions(sessionResult.sessions);
+      setWindowsIdentity(identityResult?.identity ?? null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "بارگذاری پرتال ناموفق بود");
     } finally {
@@ -108,17 +120,31 @@ export function PortalPage() {
   const launch = async (application: PortalApplication, monitorId?: number) => {
     setLaunching(application.id);
     try {
-      const result = await post<{ sessionId: string; wsToken: string }>(
-        `/portal/applications/${application.id}/launch`,
-        monitorId === undefined ? {} : { monitorId },
-      );
+      const result =
+        application.kind === "desktop" && windowsIdentity
+          ? await post<{ sessionId: string; wsToken: string }>(
+              "/portal/windows/sessions",
+              monitorId === undefined
+                ? { applicationId: application.id }
+                : { applicationId: application.id, monitorId },
+            )
+          : await post<{ sessionId: string; wsToken: string }>(
+              `/portal/applications/${application.id}/launch`,
+              monitorId === undefined ? {} : { monitorId },
+            );
       sessionStorage.setItem(`np.ws.${result.sessionId}`, result.wsToken);
       rememberApplication(application);
       navigate(`/session/${result.sessionId}?title=${encodeURIComponent(application.name)}&kind=${application.kind}&app=${encodeURIComponent(application.id)}`);
     } catch (err) {
       const message = err instanceof Error ? err.message : "اجرای برنامه ناموفق بود";
       toast({ title: message, variant: "error" });
-      if (err instanceof ApiError && (err.code === "INSTANCE_LIMIT" || err.code === "NO_HOST_AVAILABLE")) {
+      if (
+        err instanceof ApiError &&
+        (err.code === "INSTANCE_LIMIT" ||
+          err.code === "NO_HOST_AVAILABLE" ||
+          err.code === "HOST_SINGLE_SESSION_IN_USE" ||
+          err.code === "MULTI_USER_WORKER_UNAVAILABLE")
+      ) {
         void load();
       }
     } finally {
@@ -220,6 +246,13 @@ export function PortalPage() {
             <Badge variant="success" className="gap-1">
               <Wifi className="size-3" /> {sessions.length ? `${digits(sessions.length)} نشست فعال` : "بدون نشست فعال"}
             </Badge>
+            {windowsIdentity && (
+              <Badge variant="outline" className="gap-1" title={`SID: ${windowsIdentity.sid}`} data-testid="portal-windows-identity">
+                <Laptop className="size-3" />
+                حساب ویندوزی: {windowsIdentity.domain ? `${windowsIdentity.domain}\\` : ""}
+                {windowsIdentity.username}
+              </Badge>
+            )}
             {installPrompt && (
               <Button
                 variant="outline"
@@ -300,6 +333,7 @@ export function PortalPage() {
                     key={application.id}
                     application={application}
                     launching={launching === application.id}
+                    windowsIdentity={windowsIdentity}
                     onLaunch={() => void requestLaunch(application)}
                     onFavorite={() => void toggleFavorite(application)}
                   />
@@ -490,15 +524,20 @@ function ApplicationTile({
 function DesktopTile({
   application,
   launching,
+  windowsIdentity,
   onLaunch,
   onFavorite,
 }: {
   application: PortalApplication;
   launching: boolean;
+  windowsIdentity: LinkedWindowsIdentity | null;
   onLaunch: () => void;
   onFavorite: () => void;
 }) {
   const { t } = useI18n();
+  const account = windowsIdentity
+    ? `${windowsIdentity.domain ? `${windowsIdentity.domain}\\` : ""}${windowsIdentity.username}`
+    : null;
   return (
     <Card className="relative overflow-hidden border-brand/30 bg-gradient-to-br from-brand/10 via-card to-card p-5">
       <div className="pointer-events-none absolute inset-0 opacity-40 [background-image:var(--backdrop)]" aria-hidden="true" />
@@ -526,7 +565,11 @@ function DesktopTile({
           </Button>
         </div>
       </div>
-      <p className="relative mt-3 text-[11px] leading-6 text-muted-foreground">{t("portal.desktopSharedNote")}</p>
+      <p className="relative mt-3 text-[11px] leading-6 text-muted-foreground" data-testid="portal-desktop-note">
+        {account
+          ? `این دسکتاپ روی حساب ویندوزی متصل‌شدهٔ شما (${account}) اجرا می‌شود.`
+          : t("portal.desktopSharedNote")}
+      </p>
     </Card>
   );
 }

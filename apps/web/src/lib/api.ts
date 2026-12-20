@@ -20,6 +20,8 @@ function readCsrfCookie(): string {
 interface RequestOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
   raw?: boolean;
+  /** Optional probe: a 401 is returned as an error without ending the session. */
+  silentUnauthorized?: boolean;
 }
 
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -37,7 +39,7 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     credentials: "include",
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
   });
-  if (response.status === 401) {
+  if (response.status === 401 && !options.silentUnauthorized) {
     window.dispatchEvent(new CustomEvent("np:unauthorized"));
   }
   const text = await response.text();
