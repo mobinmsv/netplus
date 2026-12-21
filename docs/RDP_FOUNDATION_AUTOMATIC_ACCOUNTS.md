@@ -104,14 +104,13 @@ program and linked account).
   `tests/unit/host-rdp.test.ts` (4), `tests/unit/rdp-foundation-contracts.test.ts` (3),
   `tests/integration/windows-provisioning.test.ts` (6), `tests/integration/rdp-launch.test.ts` (4),
   `tests/transport/rdp-cleanpath-auth.test.ts` (5), `tests/transport/rdp-route.test.ts` (4);
-  mocked Playwright `rdp-ironrdp-page.spec.ts` + `portal-multi-session.spec.ts` (8 passed).
-- Mocked Playwright `rdp-ironrdp-page.spec.ts` + `portal-multi-session.spec.ts` (8 passed; full
+  mocked Playwright `rdp-ironrdp-page.spec.ts` + `portal-multi-session.spec.ts` (8 passed; full
   default mocked run 9 passed + 36 skipped with retired/gated specs explicitly skipped).
 - Full suite: two runs on a disposable PostgreSQL hit host loopback timeouts; see
   `docs/evidence/rdp-ironrdp-remoteapp/2026-12-21-acceptance.md` for exact counts (run 1: 984
   passed + 3 skipped, 2 fixed harness failures; run 2: 981 passed + 3 skipped, 5 unrelated
   loopback-timeout failures that passed in run 1). No all-green single full-suite run is claimed.
-  Real Windows 11 host (elevated agent): automatic RDP report (`127.0.0.1:3389`, pinned leaf
+- Real Windows 11 host (elevated agent): automatic RDP report (`127.0.0.1:3389`, pinned leaf
   SHA-256 `26bb81b45a45ae0efb89b293888a18e05091a09b697fa7d6d4d453e6274b1d4`, `managementElevated:
   true`), automatic `NetPlus_<appId>` RemoteApp registry entries for Character Map and Notepad,
   automatic `labuser` local account in `Remote Desktop Users`, real `LogonUser` verification for
