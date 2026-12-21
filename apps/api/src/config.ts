@@ -121,10 +121,11 @@ const EnvSchema = z.object({
     .string()
     .optional()
     .transform((v) => (v === undefined ? undefined : v === "true")),
-  // RDP/Guacamole gateway. Disabled by default; every virtual channel is off
-  // until both the deployment flag and the application policy allow it. The
-  // gateway module is not wired to a product route yet.
-  RDP_GATEWAY_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  // RDP product gateway. Enabled by default; disable only as an emergency
+  // installation kill-switch. Virtual channels stay off until the application
+  // policy allows them. RDP_ALLOWED_TARGETS is no longer required: launches are
+  // bound to server-created application launch records.
+  RDP_GATEWAY_ENABLED: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
   RDP_GATEWAY_ID: z.string().trim().min(1).max(64).default("netplus"),
   GUACD_HOST: z.string().trim().min(1).max(253).default("127.0.0.1"),
   GUACD_PORT: z.coerce.number().int().min(1).max(65535).default(4822),

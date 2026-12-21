@@ -82,7 +82,7 @@ describe("secure QR/mobile session handoff", () => {
       return hosts.data.hosts.some((host) => host.id === agent.hostId && host.online);
     });
 
-    const launch = await owner.post<{ sessionId: string }>(`/api/v1/portal/applications/${applicationId}/launch`, {});
+    const launch = await owner.post<{ sessionId: string }>(`/api/v1/__test/legacy/portal/applications/${applicationId}/launch`, {});
     expect(launch.status, JSON.stringify(launch.data)).toBe(201);
     sessionId = launch.data.sessionId;
     await agent.waitForLaunch(5000, 0);

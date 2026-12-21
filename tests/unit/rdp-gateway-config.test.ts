@@ -8,10 +8,10 @@ const BASE = {
 };
 
 describe("RDP gateway configuration", () => {
-  it("is disabled and every channel is off by default", () => {
+  it("is enabled by default as the RDP-first product path and keeps channels off", () => {
     const config = loadConfig({ ...BASE });
     expect(config.rdpGateway).toMatchObject({
-      enabled: false,
+      enabled: true,
       gatewayId: "netplus",
       guacdHost: "127.0.0.1",
       guacdPort: 4822,
@@ -26,9 +26,10 @@ describe("RDP gateway configuration", () => {
       allowTofuCertificates: false,
       timezone: "",
     });
+    expect(loadConfig({ ...BASE, RDP_GATEWAY_ENABLED: "false" }).rdpGateway.enabled).toBe(false);
   });
 
-  it("parses and de-duplicates a server-side target allow-list", () => {
+  it("parses and de-duplicates a legacy target allow-list without requiring it", () => {
     const config = loadConfig({
       ...BASE,
       RDP_GATEWAY_ENABLED: "true",

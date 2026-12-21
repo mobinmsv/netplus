@@ -105,7 +105,7 @@ describe("security working hours (SEC-004)", () => {
     createdWindowId = created.data.window.id;
 
     const denied = await user.post<{ error?: { code?: string; message?: string } }>(
-      `/api/v1/portal/applications/${applicationId}/launch`,
+      `/api/v1/__test/legacy/portal/applications/${applicationId}/launch`,
       {},
     );
     expect(denied.status).toBe(403);
@@ -141,7 +141,7 @@ describe("security working hours (SEC-004)", () => {
     const userRead = await user.get<{ error?: { code?: string } }>("/api/v1/admin/security/working-hours");
     expect(userRead.status).toBe(403);
 
-    const launch = await user.post<{ sessionId: string }>(`/api/v1/portal/applications/${applicationId}/launch`, {});
+    const launch = await user.post<{ sessionId: string }>(`/api/v1/__test/legacy/portal/applications/${applicationId}/launch`, {});
     expect(launch.status, JSON.stringify(launch.data)).toBe(201);
     const received = await agent.waitForLaunch(5000, 0);
     expect(received.sessionId).toBe(launch.data.sessionId);

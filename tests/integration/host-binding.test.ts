@@ -65,7 +65,7 @@ describe("host binding for agent-originated session messages", () => {
     expect((await user.login("binding.user@test.local", USER_PASSWORD)).status).toBe(200);
 
     // Two sessions are not needed: launch one on B, then have A try to inject into it.
-    const launchB = await user.post<{ sessionId: string; wsToken: string }>(`/api/v1/portal/applications/${appB}/launch`, {});
+    const launchB = await user.post<{ sessionId: string; wsToken: string }>(`/api/v1/__test/legacy/portal/applications/${appB}/launch`, {});
     expect(launchB.status, JSON.stringify(launchB.data)).toBe(201);
     await agentB.waitForLaunch(5000, 0);
 

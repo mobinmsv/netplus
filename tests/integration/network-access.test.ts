@@ -202,7 +202,7 @@ describe("network access policy (SEC-002/SEC-003)", () => {
   it("blocks launch and reconnect before any session work, and allows them again when the policy is cleared", async () => {
     await setPolicy(server.db, server.orgId, { mode: "denylist", cidrs: ["127.0.0.0/8"] });
 
-    const blockedLaunch = await user.post<{ error?: { code?: string } }>(`/api/v1/portal/applications/${applicationId}/launch`, {});
+    const blockedLaunch = await user.post<{ error?: { code?: string } }>(`/api/v1/__test/legacy/portal/applications/${applicationId}/launch`, {});
     expect(blockedLaunch.status).toBe(403);
     expect(blockedLaunch.data.error?.code).toBe("ACCESS_NETWORK_DENIED");
 
@@ -223,7 +223,7 @@ describe("network access policy (SEC-002/SEC-003)", () => {
     const reconnect = await user.post<{ error?: { code?: string } }>(`/api/v1/portal/sessions/${randomUUID()}/reconnect`, {});
     expect(reconnect.status).toBe(404);
 
-    const launch = await user.post<{ sessionId: string; wsToken: string }>(`/api/v1/portal/applications/${applicationId}/launch`, {});
+    const launch = await user.post<{ sessionId: string; wsToken: string }>(`/api/v1/__test/legacy/portal/applications/${applicationId}/launch`, {});
     expect(launch.status, JSON.stringify(launch.data)).toBe(201);
     const received = await agent.waitForLaunch(5000, 0);
     expect(received.sessionId).toBe(launch.data.sessionId);

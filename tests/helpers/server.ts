@@ -8,8 +8,11 @@ import { buildApp } from "../../apps/api/src/app.js";
 import type { RuntimeConfig } from "../../apps/api/src/config.js";
 import { createDb, type Db } from "../../apps/api/src/db/index.js";
 import { seedDatabase } from "../../apps/api/src/db/seed.js";
-import { hashPassword } from "../../apps/api/src/lib/crypto.js";
+import { generateTemporaryPassword, hashPassword } from "../../apps/api/src/lib/crypto.js";
 import type { AgentHub } from "../../apps/api/src/services/agent-hub.js";
+import { launchApplication } from "../../apps/api/src/services/sessions.js";
+import { assertCsrf, clientIp, requirePasswordCurrent, userAgent } from "../../apps/api/src/auth/context.js";
+import { serviceUnavailable } from "../../apps/api/src/lib/errors.js";
 import type { NotificationTransport } from "../../apps/api/src/services/notifications.js";
 import type { UpdateKeyRing } from "../../apps/api/src/services/updates.js";
 import type { DirectoryAdapterFactory } from "../../apps/api/src/auth/directory/types.js";
@@ -111,6 +114,45 @@ export async function createTestServer(extraEnv: NodeJS.ProcessEnv = {}, options
     directoryAdapterFactory: options.directoryAdapterFactory,
   });
   if (options.beforeListen) await options.beforeListen({ app, db, config, hub });
+  // Test-only route for the retired agent/WGC session modules: product flows
+  // now launch RDP through /api/v1/portal/applications/:id/launch, while these
+  // legacy integration tests continue to exercise the dormant backend.
+  app.post("/api/v1/__test/legacy/portal/applications/:id/launch", async (req, reply) => {
+    const auth = requirePasswordCurrent(req);
+    assertCsrf(req);
+    const org = (
+      await db.query<{ maintenance_mode: boolean }>(
+        "SELECT maintenance_mode FROM organizations WHERE id=$1",
+        [auth.user.orgId],
+      )
+    ).rows[0];
+    if (org?.maintenance_mode && !auth.user.roleKeys.includes("super_admin")) {
+      throw serviceUnavailable("سامانه در حال تعمیرات است؛ اجرای برنامه موقتاً غیرفعال است", "MAINTENANCE_MODE");
+    }
+    const params = req.params as { id: string };
+    const body = (req.body ?? {}) as { monitorId?: number };
+    const result = await launchApplication(db, config, hub, {
+      orgId: auth.user.orgId,
+      userId: auth.user.id,
+      userLabel: auth.user.email,
+      applicationId: params.id,
+      ip: clientIp(req),
+      userAgent: userAgent(req),
+      authSessionId: auth.sessionId,
+      ...(typeof body.monitorId === "number" ? { monitorId: body.monitorId } : {}),
+    });
+    return reply.code(201).send({
+      sessionId: result.session.id,
+      status: "launching",
+      wsToken: result.sessionToken,
+      wsTokenExpiresAt: result.sessionTokenExpiresAt.toISOString(),
+      application: {
+        id: result.application.id,
+        name: result.application.name,
+        kind: result.application.kind,
+      },
+    });
+  });
   await app.listen({ port: options.listenPort ?? 0, host: "127.0.0.1" });
   const address = app.server.address();
   if (!address || typeof address === "string") throw new Error("Test server did not expose a TCP address");
@@ -157,7 +199,7 @@ export async function createUserViaAdmin(
     mustChangePassword?: boolean;
   },
 ): Promise<string> {
-  const result = await admin.post<{ id: string }>("/api/v1/admin/users", {
+  const result = await admin.post<{ id: string; error?: { code?: string } }>("/api/v1/admin/users", {
     email: input.email,
     username: input.email.split("@")[0],
     displayName: input.displayName,
@@ -167,8 +209,54 @@ export async function createUserViaAdmin(
     status: "active",
     mustChangePassword: input.mustChangePassword ?? false,
   });
+  // Most integration tests exercise unrelated features and do not enroll a
+  // Windows host. The product now requires an eligible host for user creation,
+  // so this fixture seeds the same portal rows directly in that isolated case
+  // (no Windows account exists until a host-eligible login).
+  if (result.status === 409 && result.data?.error?.code === "WINDOWS_HOST_UNAVAILABLE") {
+    return seedPortalUserWithoutHost(input);
+  }
   admin.expectOk(result);
   return result.data.id;
+}
+
+async function seedPortalUserWithoutHost(input: {
+  email: string;
+  displayName: string;
+  roleId: string;
+  password?: string;
+  groupIds?: string[];
+}): Promise<string> {
+  const client = new pg.Client({ connectionString: TEST_DB });
+  await client.connect();
+  try {
+    const org = await client.query<{ id: string }>("SELECT id FROM organizations ORDER BY created_at ASC LIMIT 1");
+    const orgId = org.rows[0]?.id;
+    if (!orgId) throw new Error("no organization seeded for portal user fixture");
+    const inserted = await client.query<{ id: string }>(
+      `INSERT INTO users (org_id, email, username, display_name, password_hash, status, must_change_password)
+       VALUES ($1,$2,$3,$4,$5,'active',false) RETURNING id`,
+      [
+        orgId,
+        input.email.toLowerCase(),
+        input.email.split("@")[0],
+        input.displayName,
+        await hashPassword(input.password ?? generateTemporaryPassword()),
+      ],
+    );
+    const id = inserted.rows[0]!.id;
+    await client.query("INSERT INTO user_roles (user_id, role_id) VALUES ($1,$2)", [id, input.roleId]);
+    for (const groupId of input.groupIds ?? []) {
+      await client.query("INSERT INTO group_members (group_id, user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [
+        groupId,
+        id,
+      ]);
+    }
+    await client.query("INSERT INTO user_preferences (user_id) VALUES ($1) ON CONFLICT DO NOTHING", [id]);
+    return id;
+  } finally {
+    await client.end().catch(() => undefined);
+  }
 }
 
 export async function createApplication(

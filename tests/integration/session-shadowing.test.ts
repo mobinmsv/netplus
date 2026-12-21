@@ -55,7 +55,7 @@ describe("session shadowing requires explicit owner consent and is read-only/org
     }
 
     const launch = await user.post<{ sessionId: string; wsToken: string }>(
-      `/api/v1/portal/applications/${applicationId}/launch`,
+      `/api/v1/__test/legacy/portal/applications/${applicationId}/launch`,
       {},
     );
     expect(launch.status, JSON.stringify(launch.data)).toBe(201);

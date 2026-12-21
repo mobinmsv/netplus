@@ -31,7 +31,7 @@ export async function registerAdminSessionRoutes(
     }
     const search = query.q ? `%${query.q}%` : null;
     const rows = await db.query(
-      `SELECT s.id, s.status, s.created_at, s.connected_at, s.ended_at, s.last_heartbeat_at, s.end_reason, s.pid,
+      `SELECT s.id, s.status, s.transport, s.created_at, s.connected_at, s.ended_at, s.last_heartbeat_at, s.end_reason, s.pid,
               s.client_ip, s.metadata,
               u.display_name AS user_name, u.email AS user_email,
               a.name AS application_name, a.kind AS application_kind,

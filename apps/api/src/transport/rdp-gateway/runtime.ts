@@ -35,6 +35,7 @@ export interface RdpGatewayRuntime {
   readonly tickets: OneTimeTicketStore;
   readonly registry: RdpGatewaySessionRegistry;
   readonly now: () => number;
+  readonly maxConnectionsPerUser: number;
   /** Throws `rdp_session_limit` when the per-user cap is reached. */
   acquireUser(userId: string): () => void;
 }
@@ -72,6 +73,7 @@ export function createRdpGatewayRuntime(
     tickets,
     registry,
     now,
+    maxConnectionsPerUser: maxPerUser,
     acquireUser(userId: string): () => void {
       const active = perUser.get(userId) ?? 0;
       if (active >= maxPerUser) {

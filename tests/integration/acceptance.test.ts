@@ -87,7 +87,7 @@ describe("USER_A / USER_B / USER_C application access scenario (real API + real 
   });
 
   it("USER_A launches App_A; the fake agent receives a signed ticket and frames reach the browser", async () => {
-    const launch = await userA.post<{ sessionId: string; wsToken: string }>(`/api/v1/portal/applications/${appA}/launch`, {});
+    const launch = await userA.post<{ sessionId: string; wsToken: string }>(`/api/v1/__test/legacy/portal/applications/${appA}/launch`, {});
     expect(launch.status, JSON.stringify(launch.data)).toBe(201);
     sessionA = launch.data.sessionId;
     wsTokenA = launch.data.wsToken;
@@ -162,14 +162,14 @@ describe("USER_A / USER_B / USER_C application access scenario (real API + real 
   });
 
   it("USER_A cannot launch App_B, an arbitrary executable, or a full desktop through direct API requests", async () => {
-    const appBLaunch = await userA.post(`/api/v1/portal/applications/${appB}/launch`, {});
+    const appBLaunch = await userA.post(`/api/v1/__test/legacy/portal/applications/${appB}/launch`, {});
     expect(appBLaunch.status).toBe(403);
     expect((appBLaunch.data as { error?: { code?: string } }).error?.code).toBe("APPLICATION_ACCESS_DENIED");
 
-    const arbitrary = await userA.post(`/api/v1/portal/applications/${randomUUID()}/launch`, {});
+    const arbitrary = await userA.post(`/api/v1/__test/legacy/portal/applications/${randomUUID()}/launch`, {});
     expect(arbitrary.status).toBe(404);
 
-    const desktop = await userA.post(`/api/v1/portal/applications/${desktopApp}/launch`, {});
+    const desktop = await userA.post(`/api/v1/__test/legacy/portal/applications/${desktopApp}/launch`, {});
     expect(desktop.status).toBe(403);
 
     const adminAttempt = await userA.get("/api/v1/admin/users");
@@ -180,7 +180,7 @@ describe("USER_A / USER_B / USER_C application access scenario (real API + real 
     const apps = await userB.get<{ applications: { name: string }[] }>("/api/v1/portal/applications");
     expect(apps.data.applications.map((app) => app.name).sort()).toEqual(["App_B", "App_C"]);
 
-    const launch = await userB.post<{ sessionId: string }>(`/api/v1/portal/applications/${appC}/launch`, {});
+    const launch = await userB.post<{ sessionId: string }>(`/api/v1/__test/legacy/portal/applications/${appC}/launch`, {});
     expect(launch.status).toBe(201);
     await agent.waitForLaunch(5000, 1);
 
@@ -195,7 +195,7 @@ describe("USER_A / USER_B / USER_C application access scenario (real API + real 
   it("USER_C sees no applications and cannot establish an application session", async () => {
     const apps = await userC.get<{ applications: unknown[] }>("/api/v1/portal/applications");
     expect(apps.data.applications).toEqual([]);
-    const launch = await userC.post(`/api/v1/portal/applications/${appA}/launch`, {});
+    const launch = await userC.post(`/api/v1/__test/legacy/portal/applications/${appA}/launch`, {});
     expect(launch.status).toBe(403);
   });
 
@@ -209,7 +209,7 @@ describe("USER_A / USER_B / USER_C application access scenario (real API + real 
     });
     const after = await userA.get<{ applications: unknown[] }>("/api/v1/portal/applications");
     expect(after.data.applications).toEqual([]);
-    const launch = await userA.post(`/api/v1/portal/applications/${appA}/launch`, {});
+    const launch = await userA.post(`/api/v1/__test/legacy/portal/applications/${appA}/launch`, {});
     expect(launch.status).toBe(403);
 
     const audit = await admin.get<{ events: { action: string }[]; meta: { total: number } }>("/api/v1/admin/audit?q=session.launch_denied&pageSize=100");

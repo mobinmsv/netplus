@@ -13,6 +13,12 @@ import { revokeAllTrustedDevices } from "../auth/trusted-devices.js";
 import { revokeUserSecurityCredentials } from "../auth/security-credentials.js";
 import { terminateSessionsForUser } from "../services/sessions.js";
 import { closeSessionSocketsForUser } from "../ws/session-sockets.js";
+import {
+  applyWindowsAccountDisabledState,
+  provisionNewPortalUser,
+  syncWindowsPasswordAfterChange,
+  type WindowsSyncSummary,
+} from "../services/windows-provisioning.js";
 
 interface UserListRow {
   id: string;
@@ -30,6 +36,8 @@ interface UserListRow {
   group_names: string[];
   active_sessions: number;
   windows_sid: string | null;
+  windows_password_version: number;
+  windows_accounts: unknown;
 }
 
 const GroupMembersSchema = z.object({ userIds: z.array(z.string().uuid()).max(1000) }).strict();
@@ -119,7 +127,24 @@ export async function registerAdminIdentityRoutes(
               coalesce((SELECT array_agg(g.id::text) FROM group_members gm JOIN groups g ON g.id=gm.group_id WHERE gm.user_id=u.id), '{}') AS group_ids,
               coalesce((SELECT array_agg(g.name ORDER BY g.name) FROM group_members gm JOIN groups g ON g.id=gm.group_id WHERE gm.user_id=u.id), '{}') AS group_names,
               (SELECT count(*)::int FROM sessions s WHERE s.user_id=u.id AND s.status IN ('requested','launching','running','disconnected')) AS active_sessions,
-              (SELECT wi.sid FROM windows_identities wi WHERE wi.user_id=u.id LIMIT 1) AS windows_sid
+              u.windows_password_version,
+              (SELECT wi.sid FROM windows_identities wi WHERE wi.user_id=u.id LIMIT 1) AS windows_sid,
+              coalesce((
+                SELECT jsonb_agg(jsonb_build_object(
+                  'hostId', a.host_id,
+                  'hostName', h.name,
+                  'username', a.windows_username,
+                  'sid', a.sid,
+                  'domain', a.domain,
+                  'disabledDesired', a.disabled_desired,
+                  'syncedPasswordVersion', a.synced_password_version,
+                  'synced', a.synced_password_version = u.windows_password_version,
+                  'lastSyncedAt', a.last_synced_at,
+                  'lastError', a.last_error
+                ) ORDER BY h.name)
+                  FROM user_windows_accounts a JOIN hosts h ON h.id=a.host_id
+                 WHERE a.user_id=u.id
+              ), '[]'::jsonb) AS windows_accounts
          FROM users u
         WHERE u.org_id=$1 AND ($2::text IS NULL OR u.email ILIKE $2 OR u.username ILIKE $2 OR u.display_name ILIKE $2)
         ORDER BY u.created_at DESC
@@ -147,6 +172,8 @@ export async function registerAdminIdentityRoutes(
         groupNames: r.group_names,
         activeSessions: r.active_sessions,
         windowsSid: r.windows_sid,
+        windowsPasswordVersion: r.windows_password_version,
+        windowsAccounts: r.windows_accounts ?? [],
       })),
       meta: { page: query.page, pageSize: query.pageSize, total: Number(total.rows[0]?.count ?? 0) },
     });
@@ -162,13 +189,36 @@ export async function registerAdminIdentityRoutes(
               coalesce((SELECT array_agg(r.key ORDER BY r.key) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id), '{}') AS role_keys,
               coalesce((SELECT array_agg(g.id::text) FROM group_members gm JOIN groups g ON g.id=gm.group_id WHERE gm.user_id=u.id), '{}') AS group_ids,
               coalesce((SELECT array_agg(g.name ORDER BY g.name) FROM group_members gm JOIN groups g ON g.id=gm.group_id WHERE gm.user_id=u.id), '{}') AS group_names,
-              (SELECT count(*)::int FROM sessions s WHERE s.user_id=u.id AND s.status IN ('requested','launching','running','disconnected')) AS active_sessions
+              u.windows_password_version,
+              (SELECT ci.sid FROM windows_identities ci WHERE ci.user_id=u.id LIMIT 1) AS windows_sid,
+              coalesce((
+                SELECT jsonb_agg(jsonb_build_object(
+                  'hostId', a.host_id,
+                  'hostName', h.name,
+                  'username', a.windows_username,
+                  'sid', a.sid,
+                  'domain', a.domain,
+                  'disabledDesired', a.disabled_desired,
+                  'syncedPasswordVersion', a.synced_password_version,
+                  'synced', a.synced_password_version = u.windows_password_version,
+                  'lastSyncedAt', a.last_synced_at,
+                  'lastError', a.last_error
+                ) ORDER BY h.name)
+                  FROM user_windows_accounts a JOIN hosts h ON h.id=a.host_id
+                 WHERE a.user_id=u.id
+              ), '[]'::jsonb) AS windows_accounts
          FROM users u WHERE u.id=$1 AND u.org_id=$2`,
       [params.id, auth.user.orgId],
     );
     const u = row.rows[0];
     if (!u) throw notFound("کاربر یافت نشد");
-    return reply.send({ user: u });
+    return reply.send({
+      user: {
+        ...u,
+        windowsPasswordVersion: u.windows_password_version,
+        windowsAccounts: u.windows_accounts ?? [],
+      },
+    });
   });
 
   app.post("/api/v1/admin/users", async (req, reply) => {
@@ -205,6 +255,23 @@ export async function registerAdminIdentityRoutes(
     } finally {
       client.release();
     }
+    let windowsAccounts: Awaited<ReturnType<typeof provisionNewPortalUser>> = [];
+    try {
+      windowsAccounts = await provisionNewPortalUser(db, hub, {
+        orgId: auth.user.orgId,
+        userId,
+        username: body.username,
+        displayName: body.displayName,
+        password,
+        passwordVersion: 1,
+        status: body.status,
+      });
+    } catch (error) {
+      // Compensating rollback: never leave a portal user whose Windows account
+      // creation failed (accounts already created on hosts are removed by the service).
+      await db.query("DELETE FROM users WHERE id=$1", [userId]).catch(() => undefined);
+      throw error;
+    }
     await recordAudit(db, {
       orgId: auth.user.orgId,
       category: "admin",
@@ -216,9 +283,15 @@ export async function registerAdminIdentityRoutes(
       objectId: userId,
       ip: clientIp(req),
       userAgent: userAgent(req),
-      detail: { email: body.email, roleId: body.roleId, generatedPassword: generated },
+      detail: {
+        email: body.email,
+        roleId: body.roleId,
+        generatedPassword: generated,
+        windowsAccountsProvisioned: windowsAccounts.length,
+        windowsHostIds: windowsAccounts.map((account) => account.hostId),
+      },
     });
-    return reply.code(201).send({ id: userId, temporaryPassword: generated ? password : undefined });
+    return reply.code(201).send({ id: userId, temporaryPassword: generated ? password : undefined, windowsAccounts });
   });
 
   app.get("/api/v1/admin/users/:id/windows-identity", async (req, reply) => {
@@ -362,6 +435,10 @@ export async function registerAdminIdentityRoutes(
       closeSessionSocketsForUser(params.id);
       await terminateSessionsForUser(db, hub, auth.user.orgId, params.id, null, "user_suspended");
     }
+    let windowsSync: WindowsSyncSummary | null = null;
+    if (body.status !== undefined && body.status !== target.rows[0].status) {
+      windowsSync = await applyWindowsAccountDisabledState(db, hub, params.id, body.status !== "active");
+    }
     if (body.groupIds || body.roleId) {
       await terminateSessionsForUser(db, hub, auth.user.orgId, params.id, null, "membership_changed");
     }
@@ -379,9 +456,11 @@ export async function registerAdminIdentityRoutes(
         fields: Object.keys(body),
         previousRoleKeys: previousPrivileges?.roleKeys ?? [],
         assignedRoleKey: assignedRoleKey ?? null,
+        windowsAccountsSynced: windowsSync?.synced ?? null,
+        windowsAccountsFailed: windowsSync?.failed.length ?? null,
       },
     });
-    return reply.send({ ok: true });
+    return reply.send({ ok: true, windowsSync: windowsSync ?? undefined });
   });
 
   app.post("/api/v1/admin/users/:id/reset-password", async (req, reply) => {
@@ -393,14 +472,16 @@ export async function registerAdminIdentityRoutes(
     if (params.id === auth.user.id) throw badRequest("برای تغییر رمز خودتان از صفحه‌ی پروفایل استفاده کنید");
     await assertCanManageTarget(db, auth, auth.user.orgId, params.id);
     const temporaryPassword = generateTemporaryPassword();
-    await db.query(
+    const updated = await db.query<{ windows_password_version: number }>(
       `UPDATE users
           SET password_hash=$2, must_change_password=false, failed_login_count=0, locked_until=NULL,
               totp_enabled=false, totp_secret=NULL, totp_last_step=NULL, updated_at=now(),
-              session_epoch = session_epoch + 1
-        WHERE id=$1`,
+              session_epoch = session_epoch + 1, windows_password_version = windows_password_version + 1
+        WHERE id=$1
+        RETURNING windows_password_version`,
       [params.id, await hashPassword(temporaryPassword)],
     );
+    const windowsPasswordVersion = Number(updated.rows[0]?.windows_password_version ?? 1);
     const devices = await revokeAllTrustedDevices(db, {
       orgId: auth.user.orgId,
       userId: params.id,
@@ -411,6 +492,12 @@ export async function registerAdminIdentityRoutes(
     await revokeUserSecurityCredentials(db, params.id);
     closeSessionSocketsForUser(params.id);
     await terminateSessionsForUser(db, hub, auth.user.orgId, params.id, null, "password_reset");
+    const windowsSync = await syncWindowsPasswordAfterChange(db, hub, {
+      orgId: auth.user.orgId,
+      userId: params.id,
+      password: temporaryPassword,
+      passwordVersion: windowsPasswordVersion,
+    });
     await recordAudit(db, {
       orgId: auth.user.orgId,
       category: "security",
@@ -422,9 +509,14 @@ export async function registerAdminIdentityRoutes(
       objectType: "user",
       objectId: params.id,
       ip: clientIp(req),
-      detail: { sessionsRevoked: revoked, trustedDevicesRevoked: devices.devices },
+      detail: {
+        sessionsRevoked: revoked,
+        trustedDevicesRevoked: devices.devices,
+        windowsAccountsSynced: windowsSync.synced,
+        windowsAccountsFailed: windowsSync.failed.length,
+      },
     });
-    return reply.send({ temporaryPassword });
+    return reply.send({ temporaryPassword, windowsSync });
   });
 
   app.post("/api/v1/admin/users/:id/unlock", async (req, reply) => {
@@ -467,6 +559,7 @@ export async function registerAdminIdentityRoutes(
     await revokeUserSecurityCredentials(db, params.id);
     closeSessionSocketsForUser(params.id);
     await terminateSessionsForUser(db, hub, auth.user.orgId, params.id, null, "user_suspended");
+    const windowsSync = await applyWindowsAccountDisabledState(db, hub, params.id, true);
     await recordAudit(db, {
       orgId: auth.user.orgId,
       category: "admin",
@@ -478,9 +571,13 @@ export async function registerAdminIdentityRoutes(
       objectType: "user",
       objectId: params.id,
       ip: clientIp(req),
-      detail: { trustedDevicesRevoked: devices.devices },
+      detail: {
+        trustedDevicesRevoked: devices.devices,
+        windowsAccountsSynced: windowsSync.synced,
+        windowsAccountsFailed: windowsSync.failed.length,
+      },
     });
-    return reply.send({ ok: true });
+    return reply.send({ ok: true, windowsSync });
   });
 
   // ---------------- Groups ----------------

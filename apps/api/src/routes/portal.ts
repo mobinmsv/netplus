@@ -5,8 +5,8 @@ import type { RuntimeConfig } from "../config.js";
 import type { AgentHub } from "../services/agent-hub.js";
 import { assertCsrf, clientIp, requireAuth, requirePasswordCurrent, userAgent } from "../auth/context.js";
 import { listEffectiveApplications } from "../services/authorization.js";
-import { launchApplication, reconnectSession, terminateSession, getSessionForUser, chooseHostForApplication } from "../services/sessions.js";
-import { badRequest, notFound, parseBody, forbidden, serviceUnavailable } from "../lib/errors.js";
+import { reconnectSession, terminateSession, getSessionForUser, chooseHostForApplication } from "../services/sessions.js";
+import { badRequest, notFound, parseBody, forbidden } from "../lib/errors.js";
 import { recordAudit } from "../lib/audit.js";
 import { defaultMonitor, monitorsFromCapabilities } from "../services/display.js";
 import { resolveApplicationIcon } from "../services/app-icon.js";
@@ -17,13 +17,6 @@ const PreferencesSchema = z
     locale: z.enum(["fa", "en"]).optional(),
     theme: z.enum(["lapis", "light"]).optional(),
     favorites: z.array(z.string().uuid()).max(100).optional(),
-  })
-  .strict();
-
-const LaunchSchema = z
-  .object({
-    /** Desktop sessions only; validated against the selected host's hello. */
-    monitorId: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
   })
   .strict();
 
@@ -127,40 +120,6 @@ export async function registerPortalRoutes(
     });
   });
 
-  app.post("/api/v1/portal/applications/:id/launch", {
-    config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
-  }, async (req, reply) => {
-    const auth = requirePasswordCurrent(req);
-    assertCsrf(req);
-    const org = (await db.query<{ maintenance_mode: boolean }>("SELECT maintenance_mode FROM organizations WHERE id=$1", [auth.user.orgId])).rows[0];
-    if (org?.maintenance_mode && !auth.user.roleKeys.includes("super_admin")) {
-      throw serviceUnavailable("سامانه در حال تعمیرات است؛ اجرای برنامه موقتاً غیرفعال است", "MAINTENANCE_MODE");
-    }
-    const params = req.params as { id: string };
-    const body = req.body === undefined || req.body === null ? {} : parseBody(LaunchSchema, req.body);
-    const result = await launchApplication(db, config, hub, {
-      orgId: auth.user.orgId,
-      userId: auth.user.id,
-      userLabel: auth.user.email,
-      applicationId: params.id,
-      ip: clientIp(req),
-      userAgent: userAgent(req),
-      authSessionId: auth.sessionId,
-      ...(body.monitorId !== undefined ? { monitorId: body.monitorId } : {}),
-    });
-    return reply.code(201).send({
-      sessionId: result.session.id,
-      status: "launching",
-      wsToken: result.sessionToken,
-      wsTokenExpiresAt: result.sessionTokenExpiresAt.toISOString(),
-      application: {
-        id: result.application.id,
-        name: result.application.name,
-        kind: result.application.kind,
-      },
-    });
-  });
-
   app.get("/api/v1/portal/sessions/:id/display", async (req, reply) => {
     const auth = requireAuth(req);
     const params = req.params as { id: string };
@@ -192,7 +151,7 @@ export async function registerPortalRoutes(
   app.get("/api/v1/portal/sessions", async (req, reply) => {
     const auth = requireAuth(req);
     const rows = await db.query(
-      `SELECT s.id, s.status, s.created_at, s.connected_at, s.ended_at, s.end_reason, s.metadata,
+      `SELECT s.id, s.status, s.transport, s.created_at, s.connected_at, s.ended_at, s.end_reason, s.metadata,
               a.id AS application_id, a.name AS application_name, a.kind AS application_kind,
               a.icon AS application_icon, a.category AS application_category, h.name AS host_name
          FROM sessions s

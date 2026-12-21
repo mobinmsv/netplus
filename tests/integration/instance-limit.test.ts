@@ -59,8 +59,8 @@ describe("per-user instance limit under concurrent launches", () => {
 
   it("allows exactly one of two simultaneous launches when instance_limit is 1", async () => {
     const [first, second] = await Promise.all([
-      user.post<{ sessionId: string }>(`/api/v1/portal/applications/${applicationId}/launch`, {}),
-      user.post<{ sessionId: string }>(`/api/v1/portal/applications/${applicationId}/launch`, {}),
+      user.post<{ sessionId: string }>(`/api/v1/__test/legacy/portal/applications/${applicationId}/launch`, {}),
+      user.post<{ sessionId: string }>(`/api/v1/__test/legacy/portal/applications/${applicationId}/launch`, {}),
     ]);
 
     const statuses = [first.status, second.status].sort((a, b) => a - b);
@@ -75,7 +75,7 @@ describe("per-user instance limit under concurrent launches", () => {
     await waitUntil(async () => agent.terminations.some((termination) => termination.sessionId === sessionId));
 
     // After termination the slot is reusable, proving the limit is not a stale counter.
-    const relaunch = await user.post<{ sessionId: string }>(`/api/v1/portal/applications/${applicationId}/launch`, {});
+    const relaunch = await user.post<{ sessionId: string }>(`/api/v1/__test/legacy/portal/applications/${applicationId}/launch`, {});
     expect(relaunch.status).toBe(201);
     expect((await user.delete(`/api/v1/portal/sessions/${relaunch.data.sessionId}`)).status).toBe(200);
   });

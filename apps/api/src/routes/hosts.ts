@@ -26,6 +26,7 @@ import {
   reconcileHostOnConnect,
   syncRemoteAppsForHost,
 } from "../services/host-rdp.js";
+import { reconcileWindowsAccountsForHost } from "../services/windows-provisioning.js";
 
 const TokenCreateSchema = z.object({ expiresMinutes: z.number().int().min(5).max(1440).default(15) }).strict();
 
@@ -476,7 +477,7 @@ export async function registerHostRoutes(
   });
 
   app.post("/api/v1/admin/hosts/:id/rdp-readiness/refresh", {
-    config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+    config: { rateLimit: { max: 60, timeWindow: "1 minute" } },
   }, async (req, reply) => {
     const auth = requirePermission(req, "hosts.discover");
     assertCsrf(req);
@@ -488,6 +489,7 @@ export async function registerHostRoutes(
     if (!host.rows[0]) throw notFound("میزبان یافت نشد");
     if (!hub.isOnline(params.id)) throw conflict("میزبان آفلاین است", "HOST_OFFLINE");
     await reconcileHostOnConnect(db, hub, params.id, auth.user.orgId);
+    await reconcileWindowsAccountsForHost(db, hub, params.id, auth.user.orgId).catch(() => undefined);
     await syncRemoteAppsForHost(db, hub, params.id, auth.user.orgId).catch(() => undefined);
     const readiness = await getHostRdpReadiness(db, hub, params.id);
     return reply.send({ readiness });

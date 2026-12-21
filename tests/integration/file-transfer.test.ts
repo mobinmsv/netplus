@@ -173,7 +173,7 @@ describe("server-mediated session file transfer", () => {
     expect((await user.login("file.user@test.local", USER_PASSWORD)).status).toBe(200);
 
     const launch = async (app: string) => {
-      const result = await user.post<{ sessionId: string; wsToken: string }>(`/api/v1/portal/applications/${app}/launch`, {});
+      const result = await user.post<{ sessionId: string; wsToken: string }>(`/api/v1/__test/legacy/portal/applications/${app}/launch`, {});
       expect(result.status, JSON.stringify(result.data)).toBe(201);
       const sessionId = result.data.sessionId;
       // Wait by session id, not by array index: the fake agent can receive the

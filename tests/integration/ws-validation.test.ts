@@ -50,7 +50,7 @@ describe("session WebSocket rejects malformed client messages without closing", 
       return hosts.data.hosts.some((host) => host.id === agent.hostId && host.online);
     });
 
-    const launch = await user.post<{ sessionId: string; wsToken: string }>(`/api/v1/portal/applications/${applicationId}/launch`, {});
+    const launch = await user.post<{ sessionId: string; wsToken: string }>(`/api/v1/__test/legacy/portal/applications/${applicationId}/launch`, {});
     expect(launch.status, JSON.stringify(launch.data)).toBe(201);
     await agent.waitForLaunch(5000, 0);
     socket = new WebSocket(`${server.baseUrl.replace(/^http/, "ws")}/ws/session/${launch.data.sessionId}`, [`npv1.${launch.data.wsToken}`]);

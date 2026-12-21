@@ -77,6 +77,9 @@ export class FakeAgent {
   readonly received: ServerToAgent[] = [];
   /** Account requests received by the fake agent (contains a password on create). */
   readonly accountsRequests: Extract<ServerToAgent, { type: "host.accounts.request" }>[] = [];
+  readonly rdpRequests: Extract<ServerToAgent, { type: "host.rdp.request" }>[] = [];
+  readonly remoteAppSyncRequests: Extract<ServerToAgent, { type: "host.remoteapp.sync" }>[] = [];
+  readonly wallpaperRequests: Extract<ServerToAgent, { type: "host.wallpaper.request" }>[] = [];
   /** Optional live discovery response used by the host-discovery API tests. */
   discoveryHandler:
     | ((message: Extract<ServerToAgent, { type: "host.discovery.request" }>) => Extract<AgentToServer, { type: "host.discovery.result" }>)
@@ -85,6 +88,17 @@ export class FakeAgent {
   accountsHandler:
     | ((message: Extract<ServerToAgent, { type: "host.accounts.request" }>) => Extract<AgentToServer, { type: "host.accounts.result" }>)
     | null = null;
+  rdpHandler:
+    | ((message: Extract<ServerToAgent, { type: "host.rdp.request" }>) => Extract<AgentToServer, { type: "host.rdp.result" }>)
+    | null = null;
+  remoteAppSyncHandler:
+    | ((message: Extract<ServerToAgent, { type: "host.remoteapp.sync" }>) => Extract<AgentToServer, { type: "host.remoteapp.sync.result" }>)
+    | null = null;
+  wallpaperHandler:
+    | ((message: Extract<ServerToAgent, { type: "host.wallpaper.request" }>) => Extract<AgentToServer, { type: "host.wallpaper.result" }>)
+    | null = null;
+  private readonly fakeAccounts = new Map<string, { sid: string; username: string; domain: string; enabled: boolean; rdp: boolean }>();
+  private fakeAccountSeq = 0;
   private readonly downloadFiles = new Map<string, Buffer>();
   private readonly launchWaiters: ((launch: FakeLaunch) => void)[] = [];
   private readonly fileWaiters: ((request: FakeFileRequest) => void)[] = [];
@@ -97,7 +111,17 @@ export class FakeAgent {
     this.socket = socket;
   }
 
-  static async enroll(admin: TestClient, baseUrl: string, name = "TEST-HOST"): Promise<FakeAgent> {
+  static async enroll(
+    admin: TestClient,
+    baseUrl: string,
+    name = "TEST-HOST",
+    options: {
+      rdpHandler?: FakeAgent["rdpHandler"];
+      accountsHandler?: FakeAgent["accountsHandler"];
+      remoteAppSyncHandler?: FakeAgent["remoteAppSyncHandler"];
+      wallpaperHandler?: FakeAgent["wallpaperHandler"];
+    } = {},
+  ): Promise<FakeAgent> {
     const { privateKey, publicKey } = generateKeyPairSync("ed25519");
     const privateKeyPem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
     const publicKeyPem = publicKey.export({ type: "spki", format: "pem" }).toString();
@@ -120,6 +144,10 @@ export class FakeAgent {
     const enrollment = (await enrollResponse.json()) as { hostId: string; controlPublicKey: string; error?: { message?: string } };
     if (!enrollResponse.ok) throw new Error(`enroll failed: ${JSON.stringify(enrollment)}`);
     const agent = new FakeAgent(enrollment.hostId, enrollment.controlPublicKey, privateKeyPem, publicKeyPem, null as unknown as WebSocket, baseUrl);
+    agent.rdpHandler = options.rdpHandler ?? null;
+    agent.accountsHandler = options.accountsHandler ?? null;
+    agent.remoteAppSyncHandler = options.remoteAppSyncHandler ?? null;
+    agent.wallpaperHandler = options.wallpaperHandler ?? null;
     await agent.connect(baseUrl);
     return agent;
   }
@@ -188,11 +216,46 @@ export class FakeAgent {
         ? this.discoveryHandler(message)
         : ({ type: "host.discovery.result", requestId: message.requestId, ok: false, error: "FAKE_DISCOVERY_UNCONFIGURED" } as const);
       this.socket.send(JSON.stringify(result));
+    } else if (message.type === "host.rdp.request") {
+      this.rdpRequests.push(message);
+      const result: Extract<AgentToServer, { type: "host.rdp.result" }> = this.rdpHandler
+        ? this.rdpHandler(message)
+        : {
+            type: "host.rdp.result",
+            requestId: message.requestId,
+            ok: true,
+            info: {
+              port: 3389,
+              certificateSha256: "ab".repeat(32),
+              managementElevated: true,
+            },
+          };
+      this.socket.send(JSON.stringify(result));
+    } else if (message.type === "host.remoteapp.sync") {
+      this.remoteAppSyncRequests.push(message);
+      const result: Extract<AgentToServer, { type: "host.remoteapp.sync.result" }> = this.remoteAppSyncHandler
+        ? this.remoteAppSyncHandler(message)
+        : {
+            type: "host.remoteapp.sync.result",
+            requestId: message.requestId,
+            result: { ok: true, syncedPaths: message.entries.map((entry) => entry.executablePath) },
+          };
+      this.socket.send(JSON.stringify(result));
+    } else if (message.type === "host.wallpaper.request") {
+      this.wallpaperRequests.push(message);
+      const result: Extract<AgentToServer, { type: "host.wallpaper.result" }> = this.wallpaperHandler
+        ? this.wallpaperHandler(message)
+        : {
+            type: "host.wallpaper.result",
+            requestId: message.requestId,
+            result: { ok: false, error: "WALLPAPER_UNAVAILABLE" },
+          };
+      this.socket.send(JSON.stringify(result));
     } else if (message.type === "host.accounts.request") {
       this.accountsRequests.push(message);
-      const result = this.accountsHandler
+      const result: Extract<AgentToServer, { type: "host.accounts.result" }> = this.accountsHandler
         ? this.accountsHandler(message)
-        : ({ type: "host.accounts.result", requestId: message.requestId, ok: false, error: { code: "ACCOUNT_OPERATION_FAILED", message: "FAKE_ACCOUNTS_UNCONFIGURED" } } as const);
+        : this.defaultAccountResponse(message);
       this.socket.send(JSON.stringify(result));
     } else if (message.type === "inventory.request") {
       this.socket.send(
@@ -250,6 +313,90 @@ export class FakeAgent {
         } satisfies AgentToServer),
       );
     }
+  }
+
+  private accountSummary(account: {
+    sid: string;
+    username: string;
+    domain: string;
+    enabled: boolean;
+    rdp: boolean;
+  }): NonNullable<NonNullable<Extract<AgentToServer, { type: "host.accounts.result" }> & { ok: true }>["data"]["account"]> {
+    return {
+      sid: account.sid,
+      username: account.username,
+      domain: account.domain,
+      accountType: "local",
+      enabled: account.enabled,
+      description: null,
+      local: true,
+      groups: account.rdp ? ["Users", "Remote Desktop Users"] : ["Users"],
+      administrators: false,
+      remoteDesktopUsers: account.rdp,
+      sessionIds: [],
+      sessionStates: [],
+      protectedReason: null,
+    };
+  }
+
+  private defaultAccountResponse(
+    message: Extract<ServerToAgent, { type: "host.accounts.request" }>,
+  ): Extract<AgentToServer, { type: "host.accounts.result" }> {
+    if (message.action === "create") {
+      if (this.fakeAccounts.has(message.payload.username)) {
+        return {
+          type: "host.accounts.result",
+          requestId: message.requestId,
+          ok: false,
+          error: { code: "ACCOUNT_EXISTS", message: "A local account with this name already exists" },
+        };
+      }
+      const account = {
+        sid: `S-1-5-21-424242-424242-424242-${1000 + ++this.fakeAccountSeq}`,
+        username: message.payload.username,
+        domain: "TEST",
+        enabled: true,
+        rdp: message.payload.rdp,
+      };
+      this.fakeAccounts.set(account.username, account);
+      return {
+        type: "host.accounts.result",
+        requestId: message.requestId,
+        ok: true,
+        data: { elevated: true, account: this.accountSummary(account) },
+      };
+    }
+    if (message.action === "list") {
+      return {
+        type: "host.accounts.result",
+        requestId: message.requestId,
+        ok: true,
+        data: {
+          elevated: true,
+          accounts: [...this.fakeAccounts.values()].map((account) => this.accountSummary(account)),
+        },
+      };
+    }
+    if (message.action === "set-enabled") {
+      for (const account of this.fakeAccounts.values()) {
+        if (account.sid !== message.payload.sid) continue;
+        account.enabled = message.payload.enabled;
+        return {
+          type: "host.accounts.result",
+          requestId: message.requestId,
+          ok: true,
+          data: { elevated: true, account: this.accountSummary(account) },
+        };
+      }
+      return { type: "host.accounts.result", requestId: message.requestId, ok: true, data: { elevated: true } };
+    }
+    if (message.action === "delete") {
+      for (const [username, account] of this.fakeAccounts) {
+        if (account.sid === message.payload.sid) this.fakeAccounts.delete(username);
+      }
+      return { type: "host.accounts.result", requestId: message.requestId, ok: true, data: { elevated: true } };
+    }
+    return { type: "host.accounts.result", requestId: message.requestId, ok: true, data: { elevated: true } };
   }
 
   /** Replies with the typed media result the Windows agent sends. */

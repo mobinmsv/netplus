@@ -13,6 +13,7 @@ import { isWithinWorkingWindows } from "@netplus/shared";
 import { withTransaction } from "../db/index.js";
 import { selectHost, type HostCandidate } from "./broker.js";
 import type { AgentHub } from "./agent-hub.js";
+import { closeRdpSessionSockets } from "./rdp-session-sockets.js";
 import { assertHostLaunchIsolation, type HostCapabilities } from "./isolation.js";
 import { monitorsFromCapabilities, resolveMonitorSelection } from "./display.js";
 
@@ -34,10 +35,11 @@ export interface SessionRow {
   end_reason: string | null;
   metadata: Record<string, unknown>;
   windows_sid: string | null;
+  transport: "agent" | "rdp";
 }
 
 const SESSION_COLUMNS = `id, org_id, user_id, application_id, host_id, status, jti, pid, client_ip, user_agent,
-  created_at, connected_at, last_heartbeat_at, ended_at, end_reason, metadata, windows_sid`;
+  created_at, connected_at, last_heartbeat_at, ended_at, end_reason, metadata, windows_sid, transport`;
 
 export function issueSessionToken(config: RuntimeConfig, sessionId: string, userId: string, authSessionId: string, ttlSeconds = 900): {
   token: string;
@@ -318,6 +320,9 @@ export async function reconnectSession(
 ): Promise<{ session: SessionRow; token: string; expiresAt: Date }> {
   const session = await getSessionForUser(db, userId, sessionId);
   if (!session) throw notFound("نشست یافت نشد");
+  if (session.transport === "rdp") {
+    throw conflict("این نشست RDP از مسیر برنامه دوباره متصل می‌شود", "RDP_RECONNECT_VIA_APP");
+  }
   if (!["running", "disconnected", "launching"].includes(session.status)) {
     throw conflict("این نشست دیگر قابل اتصال نیست", "SESSION_NOT_ACTIVE");
   }
@@ -376,12 +381,16 @@ export async function terminateSession(
     )
   ).rows[0];
   if (!updated) return { session: current, alreadyEnded: true };
-  hub.sendToAgent(updated.host_id, { type: "terminate", sessionId, reason });
-  hub.sendToSessionClients(sessionId, { type: "status", status: "ended", reason });
+  if (updated.transport === "rdp") {
+    closeRdpSessionSockets(sessionId, reason);
+  } else {
+    hub.sendToAgent(updated.host_id, { type: "terminate", sessionId, reason });
+    hub.sendToSessionClients(sessionId, { type: "status", status: "ended", reason });
+  }
   // End observer grants first so the audit names the session-end reason, then
   // close every attached socket.
   await endObserversForSession(db, sessionId, reason === "access_revoked" ? "permission_revoked" : "session_ended");
-  hub.closeSessionClients(sessionId, 4000, reason);
+  if (updated.transport !== "rdp") hub.closeSessionClients(sessionId, 4000, reason);
   await recordSessionEvent(db, sessionId, "ended", { reason });
   await recordAudit(db, {
     orgId: updated.org_id,
@@ -481,7 +490,7 @@ export function startSessionSweeper(db: Db, hub: AgentHub): NodeJS.Timeout {
         }
       }
       const orphaned = await db.query<{ id: string; host_id: string }>(
-        `SELECT id, host_id FROM sessions WHERE status='running'`,
+        `SELECT id, host_id FROM sessions WHERE status='running' AND transport='agent'`,
       );
       for (const row of orphaned.rows) {
         if (!hub.isOnline(row.host_id)) {

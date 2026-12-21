@@ -27,7 +27,7 @@ describe("session media policy and protocol", () => {
 
   const launch = async (app: string) =>
     user.post<{ sessionId?: string; wsToken?: string; error?: { code?: string } }>(
-      `/api/v1/portal/applications/${app}/launch`,
+      `/api/v1/__test/legacy/portal/applications/${app}/launch`,
       {},
     );
 

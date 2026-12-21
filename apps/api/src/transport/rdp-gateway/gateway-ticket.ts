@@ -124,12 +124,19 @@ export class GatewayTicketSigner {
     this.now = options.now ?? (() => Date.now());
   }
 
-  mint(binding: GatewayTicketBinding, nowMs = this.now()): string {
+  mint(binding: GatewayTicketBinding, nowMs = this.now(), tokenJti?: string): string {
     const iat = Math.floor(nowMs / 1000);
+    const jti = tokenJti ?? randomUUID();
+    if (typeof jti !== "string" || jti.length === 0 || jti.length > 128) {
+      throw new RdpGatewayError(
+        "rdp_gateway_misconfigured",
+        "gateway ticket jti is invalid",
+      );
+    }
     const payload: GatewayTicketPayload = {
       v: 1,
       typ: "rdp-gateway",
-      jti: randomUUID(),
+      jti,
       sessionId: requireBindingString(binding.sessionId, "session id"),
       userId: requireBindingString(binding.userId, "user id"),
       applicationId: requireBindingString(

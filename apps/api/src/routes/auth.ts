@@ -10,7 +10,13 @@ import {
 } from "@netplus/shared";
 import type { Db } from "../db/index.js";
 import type { RuntimeConfig } from "../config.js";
+import type { AgentHub } from "../services/agent-hub.js";
 import { assertCsrf, clientIp, requireAuth, requireRecentAuth, userAgent, SESSION_COOKIE, CSRF_COOKIE } from "../auth/context.js";
+import {
+  incrementWindowsPasswordVersion,
+  syncWindowsAccountsOnLogin,
+  syncWindowsPasswordAfterChange,
+} from "../services/windows-provisioning.js";
 import { login, revokeAllUserSessions, verifyUserPassword, setUserPassword, enrollRecoveryCodes, ensureStrongPassword, issueSessionForUser } from "../auth/service.js";
 import { decryptSecret, encryptSecret } from "../lib/crypto.js";
 import { badRequest, notFound, parseBody, unauthorized } from "../lib/errors.js";
@@ -57,8 +63,11 @@ export function clearSessionCookies(reply: FastifyReply): void {
   reply.clearCookie(CSRF_COOKIE, { path: "/" });
 }
 
-export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; config: RuntimeConfig }): Promise<void> {
-  const { db, config } = deps;
+export async function registerAuthRoutes(
+  app: FastifyInstance,
+  deps: { db: Db; config: RuntimeConfig; hub: AgentHub },
+): Promise<void> {
+  const { db, config, hub } = deps;
 
   app.get("/api/v1/public/branding", async (_req, reply) => {
     const org = (
@@ -118,6 +127,11 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; c
       { deviceCookie: readDeviceCookieToken(req.cookies[DEVICE_COOKIE]) },
     );
     if ("stepUp" in result) {
+      // The password was verified; reconcile Windows accounts now (best effort)
+      // because the follow-up device challenge carries no password.
+      await syncWindowsAccountsOnLogin(db, hub, { userId: result.userId, password: input.password }).catch(
+        () => undefined,
+      );
       return reply.send({
         stepUp: "device",
         challengeId: result.challengeId,
@@ -127,10 +141,15 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; c
       });
     }
     setSessionCookies(reply, config, result.sessionToken, result.csrfToken, result.expiresAt);
+    const windowsSync = await syncWindowsAccountsOnLogin(db, hub, {
+      userId: result.user.id,
+      password: input.password,
+    }).catch(() => null);
     return reply.send({
       user: result.user,
       csrfToken: result.csrfToken,
       expiresAt: result.expiresAt.toISOString(),
+      ...(windowsSync ? { windowsSync } : {}),
     });
   });
 
@@ -303,6 +322,7 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; c
     ensureStrongPassword(body.newPassword);
     if (body.newPassword === body.currentPassword) throw badRequest("رمز عبور جدید نباید با رمز فعلی یکسان باشد");
     await setUserPassword(db, auth.user.id, body.newPassword, false);
+    const windowsPasswordVersion = await incrementWindowsPasswordVersion(db, auth.user.id);
     const revoked = await revokeAllUserSessions(db, auth.user.id, auth.sessionId);
     closeSessionSocketsForUser(auth.user.id, auth.sessionId);
     // A password change invalidates every trusted browser: trust was granted
@@ -315,6 +335,12 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; c
       exceptSessionId: auth.sessionId,
     });
     reply.clearCookie(DEVICE_COOKIE, { path: DEVICE_COOKIE_PATH });
+    const windowsSync = await syncWindowsPasswordAfterChange(db, hub, {
+      orgId: auth.user.orgId,
+      userId: auth.user.id,
+      password: body.newPassword,
+      passwordVersion: windowsPasswordVersion,
+    });
     await recordAudit(db, {
       orgId: auth.user.orgId,
       category: "security",
@@ -323,9 +349,14 @@ export async function registerAuthRoutes(app: FastifyInstance, deps: { db: Db; c
       actorLabel: auth.user.email,
       action: "auth.password_changed",
       ip: clientIp(req),
-      detail: { otherSessionsRevoked: revoked, trustedDevicesRevoked: devices.devices },
+      detail: {
+        otherSessionsRevoked: revoked,
+        trustedDevicesRevoked: devices.devices,
+        windowsAccountsSynced: windowsSync.synced,
+        windowsAccountsFailed: windowsSync.failed.length,
+      },
     });
-    return reply.send({ ok: true, otherSessionsRevoked: revoked });
+    return reply.send({ ok: true, otherSessionsRevoked: revoked, windowsSync });
   });
 
   app.get("/api/v1/auth/mfa/status", async (req, reply) => {

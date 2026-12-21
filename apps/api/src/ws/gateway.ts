@@ -23,6 +23,7 @@ import type { Db } from "../db/index.js";
 import type { RuntimeConfig } from "../config.js";
 import type { AgentHub } from "../services/agent-hub.js";
 import { reconcileHostOnConnect } from "../services/host-rdp.js";
+import { reconcileWindowsAccountsForHost } from "../services/windows-provisioning.js";
 import { getSession, terminateSession } from "../services/sessions.js";
 import { approveTicketUse } from "../services/session-policy.js";
 import { loadSessionPolicy } from "../services/session-policy.js";
@@ -349,7 +350,9 @@ export async function registerGateway(
                       : {}),
                   }),
                 ]);
-                void reconcileHostOnConnect(db, hub, host.id, host.org_id).catch(() => undefined);
+                void reconcileHostOnConnect(db, hub, host.id, host.org_id)
+                  .then(() => reconcileWindowsAccountsForHost(db, hub, host.id, host.org_id))
+                  .catch(() => undefined);
                 break;
               }
               case "host.discovery.result": {

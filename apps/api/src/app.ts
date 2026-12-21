@@ -199,9 +199,13 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
   app.addHook("preHandler", networkAccess.guard);
 
   // Authenticated API payloads contain identity, policy and session data.
-  // Never let a browser or intermediary cache them.
+  // Never let a browser or intermediary cache them. The RAIL wallpaper route
+  // owns its private ETag cache headers when it succeeds.
+  const wallpaperPath = /^\/api\/v1\/rdp\/launches\/[0-9a-f-]{36}\/wallpaper(?:\?|$)/i;
   app.addHook("onSend", async (req, reply, payload) => {
-    if (req.url.startsWith("/api/")) reply.header("cache-control", "no-store");
+    const cacheableWallpaper =
+      wallpaperPath.test(req.url) && (reply.statusCode === 200 || reply.statusCode === 304);
+    if (req.url.startsWith("/api/") && !cacheableWallpaper) reply.header("cache-control", "no-store");
     return payload;
   });
 
@@ -266,7 +270,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
     env: options.updateEnv,
     allowHttpArtifactUrl: options.updateAllowHttpArtifactUrl,
   });
-  await registerRdpRoutes(app, { db, config });
+  await registerRdpRoutes(app, { db, config, hub });
   await registerAdminSecurityNetworkRoutes(app, { networkAccess });
   await registerAdminSecurityHoursRoutes(app, { db });
   await registerAdminSecurityDenialRoutes(app, { db });

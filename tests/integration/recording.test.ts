@@ -62,7 +62,7 @@ describe("authorized session recording", () => {
   });
 
   it("records frames only for a session whose effective policy enables recording", async () => {
-    const recordedLaunch = await user.post<{ sessionId: string }>(`/api/v1/portal/applications/${recordedApp}/launch`, {});
+    const recordedLaunch = await user.post<{ sessionId: string }>(`/api/v1/__test/legacy/portal/applications/${recordedApp}/launch`, {});
     expect(recordedLaunch.status, JSON.stringify(recordedLaunch.data)).toBe(201);
     const recordedSession = recordedLaunch.data.sessionId;
     await agent.waitForLaunch(5000, 0);
@@ -96,7 +96,7 @@ describe("authorized session recording", () => {
     expect(image.headers.get("content-type")).toContain("image/jpeg");
     expect((await image.arrayBuffer()).byteLength).toBeGreaterThan(0);
 
-    const plainLaunch = await user.post<{ sessionId: string }>(`/api/v1/portal/applications/${plainApp}/launch`, {});
+    const plainLaunch = await user.post<{ sessionId: string }>(`/api/v1/__test/legacy/portal/applications/${plainApp}/launch`, {});
     expect(plainLaunch.status).toBe(201);
     const plainSession = plainLaunch.data.sessionId;
     await agent.waitForLaunch(5000, 1);

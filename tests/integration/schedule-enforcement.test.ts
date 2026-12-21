@@ -54,7 +54,7 @@ describe("schedule is enforced beyond the initial launch", () => {
   });
 
   it("refuses reconnect and terminates the app once the schedule excludes now", async () => {
-    const launch = await user.post<{ sessionId: string }>(`/api/v1/portal/applications/${applicationId}/launch`, {});
+    const launch = await user.post<{ sessionId: string }>(`/api/v1/__test/legacy/portal/applications/${applicationId}/launch`, {});
     expect(launch.status, JSON.stringify(launch.data)).toBe(201);
     const sessionId = launch.data.sessionId;
     await agent.waitForLaunch(5000, 0);
