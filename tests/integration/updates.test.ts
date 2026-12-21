@@ -267,7 +267,7 @@ describe("P-016 signed update releases", () => {
       "SELECT id FROM roles WHERE org_id=$1 AND key='user'",
       [server.orgId],
     );
-    const email = `update-user-${Date.now()}@example.test`;
+    const email = `upd-${Date.now().toString(36)}@example.test`;
     await createUserViaAdmin(admin, {
       email,
       displayName: "Updates User",

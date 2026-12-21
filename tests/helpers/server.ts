@@ -12,7 +12,7 @@ import { generateTemporaryPassword, hashPassword } from "../../apps/api/src/lib/
 import type { AgentHub } from "../../apps/api/src/services/agent-hub.js";
 import { launchApplication } from "../../apps/api/src/services/sessions.js";
 import { assertCsrf, clientIp, requirePasswordCurrent, userAgent } from "../../apps/api/src/auth/context.js";
-import { serviceUnavailable } from "../../apps/api/src/lib/errors.js";
+import { badRequest, serviceUnavailable } from "../../apps/api/src/lib/errors.js";
 import type { NotificationTransport } from "../../apps/api/src/services/notifications.js";
 import type { UpdateKeyRing } from "../../apps/api/src/services/updates.js";
 import type { DirectoryAdapterFactory } from "../../apps/api/src/auth/directory/types.js";
@@ -130,7 +130,25 @@ export async function createTestServer(extraEnv: NodeJS.ProcessEnv = {}, options
       throw serviceUnavailable("سامانه در حال تعمیرات است؛ اجرای برنامه موقتاً غیرفعال است", "MAINTENANCE_MODE");
     }
     const params = req.params as { id: string };
-    const body = (req.body ?? {}) as { monitorId?: number };
+    const body =
+      req.body === undefined || req.body === null
+        ? {}
+        : (req.body as { monitorId?: unknown });
+    if (typeof body !== "object" || Array.isArray(body)) {
+      throw badRequest("داده‌ی ارسالی معتبر نیست");
+    }
+    for (const key of Object.keys(body)) {
+      if (key !== "monitorId") throw badRequest("داده‌ی ارسالی معتبر نیست");
+    }
+    if (
+      body.monitorId !== undefined &&
+      (typeof body.monitorId !== "number" ||
+        !Number.isInteger(body.monitorId) ||
+        body.monitorId < 0 ||
+        !Number.isSafeInteger(body.monitorId))
+    ) {
+      throw badRequest("داده‌ی ارسالی معتبر نیست");
+    }
     const result = await launchApplication(db, config, hub, {
       orgId: auth.user.orgId,
       userId: auth.user.id,
@@ -139,7 +157,7 @@ export async function createTestServer(extraEnv: NodeJS.ProcessEnv = {}, options
       ip: clientIp(req),
       userAgent: userAgent(req),
       authSessionId: auth.sessionId,
-      ...(typeof body.monitorId === "number" ? { monitorId: body.monitorId } : {}),
+      ...(body.monitorId !== undefined ? { monitorId: body.monitorId } : {}),
     });
     return reply.code(201).send({
       sessionId: result.session.id,

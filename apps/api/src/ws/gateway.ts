@@ -323,7 +323,12 @@ export async function registerGateway(
               return;
             }
             const raw = Buffer.isBuffer(data) ? data.toString("utf8") : String(data);
-            if (raw.length > 2 * 1024 * 1024) {
+            // Wallpaper responses are bounded by the host agent's 8 MiB image
+            // cap and travel as base64 JSON; other control messages stay <= 2 MiB.
+            const controlLimit = raw.startsWith('{"type":"host.wallpaper.result"')
+              ? 12 * 1024 * 1024
+              : 2 * 1024 * 1024;
+            if (raw.length > controlLimit) {
               socket.close(1009, "message too large");
               return;
             }

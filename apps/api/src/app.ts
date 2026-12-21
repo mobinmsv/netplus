@@ -168,7 +168,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
     errorResponseBuilder: () => ({ statusCode: 429, code: "RATE_LIMITED", message: "درخواست‌های بیش از حد؛ کمی بعد دوباره تلاش کنید" }),
   });
   // A 4K JPEG frame can exceed 2 MB; a rejected frame closed the whole socket.
-  await app.register(websocket, { options: { maxPayload: 8 * 1024 * 1024 } });
+  await app.register(websocket, { options: { maxPayload: 13 * 1024 * 1024 } });
   // Raw file bodies. Fastify default JSON parsers stay untouched; this parser
   // only accepts application/octet-stream and hands the route a stream so we
   // can hash and cap bytes while writing to the spool instead of buffering a
