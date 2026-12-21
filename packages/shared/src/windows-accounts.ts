@@ -10,7 +10,7 @@ import { WINDOWS_ACCOUNT_TYPES, WINDOWS_SESSION_STATES } from "./discovery.js";
  * touching NetAPI otherwise. Administrators membership is never offered.
  */
 
-export const WINDOWS_ACCOUNT_ACTIONS = ["list", "create", "delete", "set-enabled", "set-rdp"] as const;
+export const WINDOWS_ACCOUNT_ACTIONS = ["list", "create", "delete", "set-enabled", "set-rdp", "set-password"] as const;
 export type WindowsAccountAction = (typeof WINDOWS_ACCOUNT_ACTIONS)[number];
 
 export const WINDOWS_ACCOUNT_ERROR_CODES = [
@@ -85,6 +85,10 @@ export const WindowsAccountPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("set-rdp"),
     payload: z.strictObject({ sid: WindowsAccountSidSchema, rdp: z.boolean() }),
+  }),
+  z.strictObject({
+    action: z.literal("set-password"),
+    payload: z.strictObject({ sid: WindowsAccountSidSchema, password: WindowsAccountPasswordSchema }),
   }),
 ]);
 

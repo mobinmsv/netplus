@@ -10,6 +10,15 @@ export * from "./protocol.js";
 export * from "./isolation.js";
 export * from "./discovery.js";
 export * from "./windows-auth.js";
+export { HOST_RDP_CERT_PATTERN } from "./host-management.js";
+export {
+  HostWallpaperRequestSchema,
+  RemoteAppSyncEntrySchema,
+  type HostRdpInfo,
+  type HostWallpaperResult,
+  type RemoteAppSyncEntry,
+  type RemoteAppSyncResult,
+} from "./host-management.js";
 export * from "./windows-accounts.js";
 export * from "./rdp.js";
 

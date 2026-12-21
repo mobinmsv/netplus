@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidWindowsUsername } from "./windows-accounts.js";
 
 export const uuid = z.string().uuid();
 export const isoDate = z.string().datetime({ offset: true });
@@ -126,7 +127,13 @@ export const PasswordSchema = z
 export const UserCreateSchema = z
   .object({
     email: z.string().trim().email().max(254),
-    username: z.string().trim().regex(/^[a-zA-Z0-9._-]{3,64}$/),
+    username: z
+      .string()
+      .trim()
+      .min(3)
+      .max(20)
+      .regex(/^[a-zA-Z0-9._-]{3,20}$/)
+      .refine(isValidWindowsUsername, { message: "نام کاربری باید یک نام کاربری محلی معتبر ویندوز باشد" }),
     displayName: z.string().trim().min(1).max(120),
     password: PasswordSchema.optional(),
     roleId: uuid,

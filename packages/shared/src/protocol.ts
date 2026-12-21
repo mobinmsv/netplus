@@ -3,6 +3,12 @@
 import type { IsolationHealth } from "./isolation.js";
 import type { HostCapability, HostDiscoveryReport } from "./discovery.js";
 import type {
+  HostRdpInfo,
+  HostWallpaperResult,
+  RemoteAppSyncEntry,
+  RemoteAppSyncResult,
+} from "./host-management.js";
+import type {
   HostAccountsResultMessage,
   WindowsAccountActionPayload,
 } from "./windows-accounts.js";
@@ -88,6 +94,9 @@ export type ServerToAgent =
       type: "host.accounts.request";
       requestId: string;
     } & WindowsAccountActionPayload)
+  | { type: "host.rdp.request"; requestId: string }
+  | { type: "host.remoteapp.sync"; requestId: string; entries: RemoteAppSyncEntry[] }
+  | { type: "host.wallpaper.request"; requestId: string; sid: string; username: string }
   | { type: "session.input"; sessionId: string; event: InputEvent }
   | { type: "session.quality"; sessionId: string; quality: QualitySettings }
   | { type: "session.keyframe"; sessionId: string }
@@ -272,6 +281,10 @@ export type AgentToServer =
   | { type: "inventory.result"; requestId: string; apps: { name: string; executablePath: string; version: string; publisher: string }[]; scannedAt: string }
   | { type: "host.discovery.result"; requestId: string; ok: true; report: HostDiscoveryReport }
   | { type: "host.discovery.result"; requestId: string; ok: false; error: string }
+  | { type: "host.rdp.result"; requestId: string; ok: true; info: HostRdpInfo }
+  | { type: "host.rdp.result"; requestId: string; ok: false; error: string }
+  | { type: "host.remoteapp.sync.result"; requestId: string; result: RemoteAppSyncResult }
+  | { type: "host.wallpaper.result"; requestId: string; result: HostWallpaperResult }
   | HostAccountsResultMessage
   | { type: "session.status"; sessionId: string; status: "launching" | "running" | "disconnected" | "ended" | "failed"; reason?: string; pid?: number; windowTitle?: string }
   | { type: "session.metrics"; sessionId: string; fps: number; encodeMs: number; width: number; height: number; bytesPerSecond: number; captureSource?: CaptureSource; codec?: "jpeg" | "webp" | "h264"; quality?: QualitySettings; auto?: boolean }

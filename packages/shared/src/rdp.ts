@@ -108,14 +108,24 @@ export interface RdpTargetListResponse {
   readonly capabilities: RdpCapabilitySnapshot;
 }
 
+export interface RdpLaunchApplicationSummary {
+  readonly id: string;
+  readonly name: string;
+  readonly kind: "desktop" | "application";
+  readonly icon?: string;
+}
+
 export interface RdpLaunchResponse {
-  readonly targetId: string;
+  /** Legacy fields kept during the migration; the new launch flow uses launchId/application. */
+  readonly targetId?: string;
   readonly ticket: string;
   /** ISO-8601; the ticket is one-time and short-lived. */
   readonly expiresAt: string;
   readonly ticketTtlSeconds: number;
   readonly protocol: "guacamole" | "ironrdp";
   readonly wsPath: string;
+  /** Authenticated launch record id for the RDCleanPath WebSocket. */
+  readonly launchId?: string;
   /** Authenticated launch destination for IronRDP RDCleanPath (server-pinned). */
   readonly destination?: string;
   readonly mode?: RdpExecutionMode;
@@ -126,6 +136,9 @@ export interface RdpLaunchResponse {
     readonly arguments: string;
     readonly workingDirectory: string;
   };
-  readonly target: RdpTargetSummary;
+  /** Authorized wallpaper image URL for RAIL mode. */
+  readonly wallpaperUrl?: string;
+  readonly application?: RdpLaunchApplicationSummary;
+  readonly target?: RdpTargetSummary;
   readonly capabilities: RdpCapabilitySnapshot;
 }
