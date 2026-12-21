@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   WindowsAccountCreateInputSchema,
+  WindowsAccountPasswordSchema,
   WindowsAccountSidSchema,
   type QualitySettings,
   type ServerToAgent,
@@ -236,6 +237,35 @@ export const ServerToAgentSchema = z.union([
     requestId: z.string().min(1).max(64),
     action: z.literal("set-rdp"),
     payload: z.strictObject({ sid: WindowsAccountSidSchema, rdp: z.boolean() }),
+  }),
+  z.strictObject({
+    type: z.literal("host.accounts.request"),
+    requestId: z.string().min(1).max(64),
+    action: z.literal("set-password"),
+    payload: z.strictObject({ sid: WindowsAccountSidSchema, password: WindowsAccountPasswordSchema }),
+  }),
+  z.strictObject({
+    type: z.literal("host.rdp.request"),
+    requestId: z.string().min(1).max(64),
+  }),
+  z.strictObject({
+    type: z.literal("host.remoteapp.sync"),
+    requestId: z.string().min(1).max(64),
+    entries: z
+      .array(
+        z.strictObject({
+          applicationId: z.string().uuid(),
+          name: z.string().min(1).max(120),
+          executablePath: z.string().min(1).max(1024),
+        }),
+      )
+      .max(512),
+  }),
+  z.strictObject({
+    type: z.literal("host.wallpaper.request"),
+    requestId: z.string().min(1).max(64),
+    sid: z.string().min(3).max(184).regex(/^S-1-5-\d+(-\d+)*$/i),
+    username: z.string().min(1).max(256),
   }),
 ]);
 

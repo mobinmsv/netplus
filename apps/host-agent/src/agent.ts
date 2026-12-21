@@ -79,6 +79,9 @@ import {
 import { scanInstalledApplications } from "./inventory.js";
 import { collectWindowsDiscovery } from "./windows-discovery.js";
 import { handleWindowsAccountsRequest } from "./windows-accounts.js";
+import { collectRdpInfo } from "./rdp-info.js";
+import { syncRemoteAppAllowList } from "./remoteapp-sync.js";
+import { readWallpaper } from "./wallpaper.js";
 import { JtiStore } from "./jti-store.js";
 import { clampQuality, parseServerToAgent } from "./control-validation.js";
 import { H264Encoder, availableH264Encoders, findFfmpeg, normalizeH264Encoder, type H264EncoderName } from "./h264.js";
@@ -751,6 +754,55 @@ export class HostAgent {
         // Account requests are handled synchronously and never logged: a create
         // payload contains a password that must not reach any log or audit row.
         this.send(handleWindowsAccountsRequest(message));
+        break;
+      }
+      case "host.rdp.request": {
+        const requestId = message.requestId;
+        void collectRdpInfo()
+          .then((report) => {
+            this.send(
+              report.ok
+                ? { type: "host.rdp.result", requestId, ok: true, info: report.info }
+                : { type: "host.rdp.result", requestId, ok: false, error: report.error },
+            );
+          })
+          .catch(() => {
+            this.send({ type: "host.rdp.result", requestId, ok: false, error: "RDP_INFO_FAILED" });
+          });
+        break;
+      }
+      case "host.remoteapp.sync": {
+        const requestId = message.requestId;
+        void syncRemoteAppAllowList(message.entries)
+          .then((result) => {
+            this.send({ type: "host.remoteapp.sync.result", requestId, result });
+          })
+          .catch(() => {
+            this.send({
+              type: "host.remoteapp.sync.result",
+              requestId,
+              result: {
+                ok: false,
+                syncedPaths: [],
+                error: { code: "SYNC_FAILED", message: "RemoteApp allow-list sync failed" },
+              },
+            });
+          });
+        break;
+      }
+      case "host.wallpaper.request": {
+        const requestId = message.requestId;
+        void readWallpaper({ sid: message.sid, username: message.username })
+          .then((result) => {
+            this.send({ type: "host.wallpaper.result", requestId, result });
+          })
+          .catch(() => {
+            this.send({
+              type: "host.wallpaper.result",
+              requestId,
+              result: { ok: false, error: "WALLPAPER_FAILED" },
+            });
+          });
         break;
       }
       case "session.input":

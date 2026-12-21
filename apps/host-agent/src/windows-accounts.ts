@@ -79,6 +79,7 @@ function structDefinitions(koffi: typeof import("koffi")): void {
   });
   koffi.struct("NP_ACCT_LGRMI_3", { lgrmi3_domainandname: "void*" });
   koffi.struct("NP_ACCT_LGRPI_0", { lgrui0_name: "void*" });
+  koffi.struct("NP_ACCT_USER_INFO_1003", { usri1003_password: "void*" });
   structsReady = true;
 }
 
@@ -204,13 +205,17 @@ export function mapNetApiStatusForTests(status: number): WindowsAccountErrorCode
   return mapNetApiError(status);
 }
 
+function validatePassword(password: string): void {
+  if (password.length < WINDOWS_ACCOUNT_PASSWORD_MIN || password.length > WINDOWS_ACCOUNT_PASSWORD_MAX) {
+    throw new AccountOperationError("INVALID_PASSWORD", "Password must be between 8 and 256 characters");
+  }
+}
+
 function validateCreate(input: WindowsAccountCreateInput): void {
   if (!isValidWindowsUsername(input.username)) {
     throw new AccountOperationError("INVALID_USERNAME", "Username is not a valid local Windows account name");
   }
-  if (input.password.length < WINDOWS_ACCOUNT_PASSWORD_MIN || input.password.length > WINDOWS_ACCOUNT_PASSWORD_MAX) {
-    throw new AccountOperationError("INVALID_PASSWORD", "Password must be between 8 and 256 characters");
-  }
+  validatePassword(input.password);
   if (input.description !== undefined && input.description.length > WINDOWS_ACCOUNT_DESCRIPTION_MAX) {
     throw new AccountOperationError("INVALID_DESCRIPTION", "Description must be at most 256 characters");
   }
@@ -539,6 +544,27 @@ function setRdp(sid: string, enabled: boolean): WindowsAccountsData {
   return { elevated: true, account: summarize(updated, currentUserSid(), readLocalGroups(updated.name), [], []) };
 }
 
+function setPassword(sid: string, password: string): WindowsAccountsData {
+  requireElevated();
+  validatePassword(password);
+  const info = resolveMutableAccount(sid);
+  const api = nativeApi();
+  const passwordBuffer = wideBuffer(password);
+  const infoBuffer = Buffer.alloc(koffiModule().sizeof("NP_ACCT_USER_INFO_1003"));
+  const parmError = [0];
+  let status: number;
+  try {
+    koffiModule().encode(infoBuffer, "NP_ACCT_USER_INFO_1003", { usri1003_password: passwordBuffer });
+    status = Number(api.fn.NetUserSetInfo!(null, info.name, 1003, infoBuffer, parmError));
+  } finally {
+    passwordBuffer.fill(0);
+    infoBuffer.fill(0);
+  }
+  if (status !== 0) throw operationError(status, "NetUserSetInfo(password)");
+  const updated = readLocalAccount(info.name) ?? info;
+  return { elevated: true, account: summarize(updated, currentUserSid(), readLocalGroups(updated.name), [], []) };
+}
+
 function deleteAccount(sid: string): WindowsAccountsData {
   requireElevated();
   const info = resolveMutableAccount(sid);
@@ -562,7 +588,7 @@ function errorResult(error: unknown): WindowsAccountError {
 /** Single entry point used by agent.ts. Never logs or returns the request. */
 export function handleWindowsAccountsRequest(message: {
   requestId: string;
-  action: "list" | "create" | "delete" | "set-enabled" | "set-rdp";
+  action: "list" | "create" | "delete" | "set-enabled" | "set-rdp" | "set-password";
   payload: unknown;
 }): HostAccountsResultMessage {
   const fail = (error: unknown): HostAccountsResultMessage => ({
@@ -605,6 +631,16 @@ export function handleWindowsAccountsRequest(message: {
           requestId: message.requestId,
           ok: true,
           data: setRdp((message.payload as { sid: string }).sid, (message.payload as { rdp: boolean }).rdp),
+        };
+      case "set-password":
+        return {
+          type: "host.accounts.result",
+          requestId: message.requestId,
+          ok: true,
+          data: setPassword(
+            (message.payload as { sid: string }).sid,
+            (message.payload as { password: string }).password,
+          ),
         };
     }
   } catch (error) {
