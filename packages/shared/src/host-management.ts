@@ -7,6 +7,8 @@ export const HOST_RDP_CERT_PATTERN = /^[A-Fa-f0-9]{64}$/;
 export interface HostRdpInfo {
   readonly port: number;
   readonly certificateSha256: string;
+  /** Whether the agent token can manage Windows accounts and the RemoteApp allow-list. */
+  readonly managementElevated: boolean;
 }
 
 export interface RemoteAppSyncEntry {

@@ -1,13 +1,50 @@
 import { randomUUID } from "node:crypto";
 import WebSocket from "ws";
-import type { AgentToServer, ServerToAgent, WindowsAccountActionPayload } from "@netplus/shared";
+import type {
+  AgentToServer,
+  RemoteAppSyncEntry,
+  ServerToAgent,
+  WindowsAccountActionPayload,
+} from "@netplus/shared";
 import { isObserverSocket, observerMayReceiveServerMessage } from "./session-observer.js";
+
+/** Strip IPv4-mapped IPv6 prefixes; loopback/brackets are normalized for RDP dialing. */
+export function normalizePeerAddress(address: string | null | undefined): string | null {
+  if (!address) return null;
+  let value = address.trim();
+  if (value.startsWith("::ffff:")) value = value.slice(7);
+  if (value.startsWith("[") && value.endsWith("]")) value = value.slice(1, -1);
+  if (value === "::1") return "127.0.0.1";
+  return value.length > 0 && value.length <= 64 ? value : null;
+}
 
 interface AgentConnection {
   hostId: string;
   orgId: string;
   socket: WebSocket;
   connectedAt: number;
+  address: string | null;
+}
+
+interface HostRdpInfoWaiter {
+  resolve: (message: Extract<AgentToServer, { type: "host.rdp.result" }>) => void;
+  reject: (error: Error) => void;
+  timer: NodeJS.Timeout;
+  hostId: string;
+}
+
+interface HostRemoteAppSyncWaiter {
+  resolve: (message: Extract<AgentToServer, { type: "host.remoteapp.sync.result" }>) => void;
+  reject: (error: Error) => void;
+  timer: NodeJS.Timeout;
+  hostId: string;
+}
+
+interface HostWallpaperWaiter {
+  resolve: (message: Extract<AgentToServer, { type: "host.wallpaper.result" }>) => void;
+  reject: (error: Error) => void;
+  timer: NodeJS.Timeout;
+  hostId: string;
 }
 
 interface InventoryWaiter {
@@ -45,11 +82,14 @@ export class AgentHub {
   private readonly inventoryWaiters = new Map<string, InventoryWaiter>();
   private readonly discoveryWaiters = new Map<string, DiscoveryWaiter>();
   private readonly accountsWaiters = new Map<string, AccountsWaiter>();
+  private readonly rdpInfoWaiters = new Map<string, HostRdpInfoWaiter>();
+  private readonly remoteAppSyncWaiters = new Map<string, HostRemoteAppSyncWaiter>();
+  private readonly wallpaperWaiters = new Map<string, HostWallpaperWaiter>();
   /** Frame delivery counters per session, consumed by the adaptive ladder. */
   private readonly deliveryStats = new Map<string, { sent: number; dropped: number }>();
   private readonly nonceCache = new Map<string, number>();
 
-  register(hostId: string, orgId: string, socket: WebSocket): void {
+  register(hostId: string, orgId: string, socket: WebSocket, address?: string | null): void {
     const existing = this.agents.get(hostId);
     if (existing && existing.socket !== socket) {
       try {
@@ -58,7 +98,12 @@ export class AgentHub {
         /* ignore */
       }
     }
-    this.agents.set(hostId, { hostId, orgId, socket, connectedAt: Date.now() });
+    const normalized = normalizePeerAddress(address);
+    this.agents.set(hostId, { hostId, orgId, socket, connectedAt: Date.now(), address: normalized });
+  }
+
+  getPeerAddress(hostId: string): string | null {
+    return this.agents.get(hostId)?.address ?? null;
   }
 
   unregister(hostId: string, socket?: WebSocket): void {
@@ -77,6 +122,14 @@ export class AgentHub {
       clearTimeout(waiter.timer);
       this.accountsWaiters.delete(requestId);
       waiter.reject(new Error("Host is offline"));
+    }
+    for (const waiters of [this.rdpInfoWaiters, this.remoteAppSyncWaiters, this.wallpaperWaiters]) {
+      for (const [requestId, waiter] of waiters) {
+        if (waiter.hostId !== hostId) continue;
+        clearTimeout(waiter.timer);
+        waiters.delete(requestId);
+        waiter.reject(new Error("Host is offline"));
+      }
     }
     // Only notify sessions that actually run on the disconnected host. A
     // global notification falsely marks unrelated sessions as disconnected.
@@ -319,6 +372,98 @@ export class AgentHub {
     if (!waiter || waiter.hostId !== hostId) return;
     clearTimeout(waiter.timer);
     this.accountsWaiters.delete(message.requestId);
+    waiter.resolve(message);
+  }
+
+  requestHostRdpInfo(
+    hostId: string,
+    timeoutMs = 15_000,
+  ): Promise<Extract<AgentToServer, { type: "host.rdp.result" }>> {
+    if (!this.isOnline(hostId)) return Promise.reject(new Error("Host is offline"));
+    const requestId = randomUUID();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.rdpInfoWaiters.delete(requestId);
+        reject(new Error("Host RDP report timed out"));
+      }, timeoutMs);
+      this.rdpInfoWaiters.set(requestId, { resolve, reject, timer, hostId });
+      if (!this.sendToAgent(hostId, { type: "host.rdp.request", requestId })) {
+        clearTimeout(timer);
+        this.rdpInfoWaiters.delete(requestId);
+        reject(new Error("Host is offline"));
+      }
+    });
+  }
+
+  resolveHostRdpInfo(hostId: string, message: Extract<AgentToServer, { type: "host.rdp.result" }>): void {
+    const waiter = this.rdpInfoWaiters.get(message.requestId);
+    if (!waiter || waiter.hostId !== hostId) return;
+    clearTimeout(waiter.timer);
+    this.rdpInfoWaiters.delete(message.requestId);
+    waiter.resolve(message);
+  }
+
+  requestRemoteAppSync(
+    hostId: string,
+    entries: RemoteAppSyncEntry[],
+    timeoutMs = 25_000,
+  ): Promise<Extract<AgentToServer, { type: "host.remoteapp.sync.result" }>> {
+    if (!this.isOnline(hostId)) return Promise.reject(new Error("Host is offline"));
+    const requestId = randomUUID();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.remoteAppSyncWaiters.delete(requestId);
+        reject(new Error("Host RemoteApp sync timed out"));
+      }, timeoutMs);
+      this.remoteAppSyncWaiters.set(requestId, { resolve, reject, timer, hostId });
+      if (!this.sendToAgent(hostId, { type: "host.remoteapp.sync", requestId, entries })) {
+        clearTimeout(timer);
+        this.remoteAppSyncWaiters.delete(requestId);
+        reject(new Error("Host is offline"));
+      }
+    });
+  }
+
+  resolveRemoteAppSync(
+    hostId: string,
+    message: Extract<AgentToServer, { type: "host.remoteapp.sync.result" }>,
+  ): void {
+    const waiter = this.remoteAppSyncWaiters.get(message.requestId);
+    if (!waiter || waiter.hostId !== hostId) return;
+    clearTimeout(waiter.timer);
+    this.remoteAppSyncWaiters.delete(message.requestId);
+    waiter.resolve(message);
+  }
+
+  requestHostWallpaper(
+    hostId: string,
+    input: { sid: string; username: string },
+    timeoutMs = 20_000,
+  ): Promise<Extract<AgentToServer, { type: "host.wallpaper.result" }>> {
+    if (!this.isOnline(hostId)) return Promise.reject(new Error("Host is offline"));
+    const requestId = randomUUID();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.wallpaperWaiters.delete(requestId);
+        reject(new Error("Host wallpaper read timed out"));
+      }, timeoutMs);
+      this.wallpaperWaiters.set(requestId, { resolve, reject, timer, hostId });
+      if (!this.sendToAgent(hostId, { type: "host.wallpaper.request", requestId, ...input })) {
+        clearTimeout(timer);
+        this.wallpaperWaiters.delete(requestId);
+        reject(new Error("Host is offline"));
+      }
+    });
+  }
+
+  resolveHostWallpaper(
+    hostId: string,
+    message: Extract<AgentToServer, { type: "host.wallpaper.result" }>,
+  ): void {
+    const waiter = this.wallpaperWaiters.get(message.requestId);
+    if (!waiter || waiter.hostId !== hostId) return;
+    clearTimeout(waiter.timer);
+    this.wallpaperWaiters.delete(message.requestId);
     waiter.resolve(message);
   }
 

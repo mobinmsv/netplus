@@ -21,6 +21,11 @@ import { ApiError, badRequest, conflict, notFound, parseBody } from "../lib/erro
 import { recordAudit } from "../lib/audit.js";
 import { randomToken, sha256Hex } from "../lib/crypto.js";
 import { hostIsolationSummary, type HostCapabilities } from "../services/isolation.js";
+import {
+  getHostRdpReadiness,
+  reconcileHostOnConnect,
+  syncRemoteAppsForHost,
+} from "../services/host-rdp.js";
 
 const TokenCreateSchema = z.object({ expiresMinutes: z.number().int().min(5).max(1440).default(15) }).strict();
 
@@ -439,6 +444,53 @@ export async function registerHostRoutes(
       usersTruncated: report.usersTruncated,
       sessionsTruncated: report.sessionsTruncated,
     });
+  });
+
+  app.get("/api/v1/admin/hosts/:id/rdp-readiness", async (req, reply) => {
+    const auth = requirePermission(req, "hosts.read");
+    const params = req.params as { id: string };
+    const host = await db.query("SELECT id, org_id FROM hosts WHERE id=$1 AND org_id=$2", [
+      params.id,
+      auth.user.orgId,
+    ]);
+    if (!host.rows[0]) throw notFound("میزبان یافت نشد");
+    const query = z.object({ applicationPath: z.string().max(1024).optional() }).parse(req.query ?? {});
+    const readiness = await getHostRdpReadiness(db, hub, params.id, query.applicationPath);
+    return reply.send({
+      readiness: readiness ?? {
+        hostId: params.id,
+        online: hub.isOnline(params.id),
+        address: "",
+        port: 3389,
+        certificateSha256: "",
+        managementElevated: false,
+        remoteAppSyncOk: false,
+        remoteAppSyncedPaths: [],
+        remoteAppSyncError: null,
+        rdpError: "NOT_REPORTED",
+        reportedAt: null,
+        rdpReady: false,
+        remoteAppReady: false,
+      },
+    });
+  });
+
+  app.post("/api/v1/admin/hosts/:id/rdp-readiness/refresh", {
+    config: { rateLimit: { max: 10, timeWindow: "1 minute" } },
+  }, async (req, reply) => {
+    const auth = requirePermission(req, "hosts.discover");
+    assertCsrf(req);
+    const params = req.params as { id: string };
+    const host = await db.query("SELECT id, org_id FROM hosts WHERE id=$1 AND org_id=$2", [
+      params.id,
+      auth.user.orgId,
+    ]);
+    if (!host.rows[0]) throw notFound("میزبان یافت نشد");
+    if (!hub.isOnline(params.id)) throw conflict("میزبان آفلاین است", "HOST_OFFLINE");
+    await reconcileHostOnConnect(db, hub, params.id, auth.user.orgId);
+    await syncRemoteAppsForHost(db, hub, params.id, auth.user.orgId).catch(() => undefined);
+    const readiness = await getHostRdpReadiness(db, hub, params.id);
+    return reply.send({ readiness });
   });
 
   app.get("/api/v1/admin/hosts/:id/windows-accounts", {

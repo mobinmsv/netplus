@@ -22,6 +22,7 @@ import {
 import type { Db } from "../db/index.js";
 import type { RuntimeConfig } from "../config.js";
 import type { AgentHub } from "../services/agent-hub.js";
+import { reconcileHostOnConnect } from "../services/host-rdp.js";
 import { getSession, terminateSession } from "../services/sessions.js";
 import { approveTicketUse } from "../services/session-policy.js";
 import { loadSessionPolicy } from "../services/session-policy.js";
@@ -220,7 +221,7 @@ export async function registerGateway(
         socket.close(4008, "nonce_replay");
         return;
       }
-      hub.register(host.id, host.org_id, socket);
+      hub.register(host.id, host.org_id, socket, req.socket.remoteAddress ?? req.ip);
       await db.query("UPDATE hosts SET status=CASE WHEN maintenance THEN 'maintenance' ELSE 'online' END, last_seen_at=now(), connected_at=now() WHERE id=$1", [host.id]);
       sendJson(socket, {
         type: "hello",
@@ -348,10 +349,23 @@ export async function registerGateway(
                       : {}),
                   }),
                 ]);
+                void reconcileHostOnConnect(db, hub, host.id, host.org_id).catch(() => undefined);
                 break;
               }
               case "host.discovery.result": {
                 hub.resolveDiscovery(host.id, message);
+                break;
+              }
+              case "host.rdp.result": {
+                hub.resolveHostRdpInfo(host.id, message);
+                break;
+              }
+              case "host.remoteapp.sync.result": {
+                hub.resolveRemoteAppSync(host.id, message);
+                break;
+              }
+              case "host.wallpaper.result": {
+                hub.resolveHostWallpaper(host.id, message);
                 break;
               }
               case "host.accounts.result": {

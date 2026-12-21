@@ -13,6 +13,7 @@ import { badRequest, notFound, parseBody } from "../lib/errors.js";
 import { recordAudit } from "../lib/audit.js";
 import { evaluateAccessForUser, getApplication } from "../services/authorization.js";
 import { revokeFromAssignmentChange, terminateSession, terminateSessionsForUser } from "../services/sessions.js";
+import { syncRemoteAppsForOrg } from "../services/host-rdp.js";
 
 function safeIcon(value: string): string {
   if (!value) return "";
@@ -114,6 +115,7 @@ export async function registerApplicationRoutes(
       userAgent: userAgent(req),
       detail: { name: body.name, kind: body.kind, hostId: body.hostId ?? null },
     });
+    void syncRemoteAppsForOrg(db, hub, auth.user.orgId).catch(() => undefined);
     return reply.code(201).send({ id: row.rows[0]!.id });
   });
 
@@ -174,6 +176,7 @@ export async function registerApplicationRoutes(
       ip: clientIp(req),
       detail: { fields: Object.keys(body) },
     });
+    void syncRemoteAppsForOrg(db, hub, auth.user.orgId).catch(() => undefined);
     return reply.send({ ok: true });
   });
 
@@ -197,6 +200,7 @@ export async function registerApplicationRoutes(
       objectId: params.id,
       ip: clientIp(req),
     });
+    void syncRemoteAppsForOrg(db, hub, auth.user.orgId).catch(() => undefined);
     return reply.send({ ok: true });
   });
 

@@ -4,6 +4,7 @@ import net from "node:net";
 import tls from "node:tls";
 import type { HostRdpInfo } from "@netplus/shared";
 import { HOST_RDP_CERT_PATTERN } from "@netplus/shared";
+import { currentTokenElevation } from "./wts-session.js";
 
 const RDP_TCP_KEY =
   "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp";
@@ -126,7 +127,8 @@ export async function collectRdpInfo(): Promise<RdpInfoReport> {
     if (!HOST_RDP_CERT_PATTERN.test(certificateSha256)) {
       return { ok: false, error: "RDP_CERTIFICATE_INVALID" };
     }
-    return { ok: true, info: { port, certificateSha256 } };
+    const managementElevated = currentTokenElevation()?.elevated === true;
+    return { ok: true, info: { port, certificateSha256, managementElevated } };
   } catch (error) {
     return {
       ok: false,
