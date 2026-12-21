@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+test.skip(true, "Retired legacy agent/WGC session or multi-user/handoff product flow; RDP-first portal flows are covered by rdp-ironrdp-page.spec.ts and portal-multi-session.spec.ts.");
+
 /**
  * Multi-user dashboard UI tests (mocked API/WS boundary).
  * Proves rendering, search, permission denial and lifecycle confirmation; the

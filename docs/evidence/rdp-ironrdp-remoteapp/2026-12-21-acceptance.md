@@ -94,11 +94,24 @@ HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Terminal Server\
 ## Automated verification
 
 - Mocked Playwright (`E2E_BASE_URL=http://127.0.0.1:4173`):
-  `tests/e2e/rdp-ironrdp-page.spec.ts` + `tests/e2e/portal-multi-session.spec.ts` → **8 passed**.
-- Focused suites: `tests/unit/rdp-foundation-contracts.test.ts` (3),
-  `tests/unit/host-management.test.ts` (4), `tests/unit/host-rdp.test.ts` (4),
-  `tests/unit/windows-provisioning.test.ts` (1),
+  `tests/e2e/rdp-ironrdp-page.spec.ts` + `tests/e2e/portal-multi-session.spec.ts` → **8 passed**;
+  full default mocked run `pnpm exec playwright test` → **9 passed, 36 skipped** (retired legacy
+  specs skipped explicitly; gated specs skipped without env).
+- Focused suites (all pass after the two harness fixes below):
+  `tests/unit/rdp-foundation-contracts.test.ts` (3), `tests/unit/host-management.test.ts` (4),
+  `tests/unit/host-rdp.test.ts` (4), `tests/unit/windows-provisioning.test.ts` (1),
   `tests/integration/windows-provisioning.test.ts` (6), `tests/integration/rdp-launch.test.ts` (4),
-  `tests/transport/rdp-cleanpath-auth.test.ts` (5), `tests/transport/rdp-route.test.ts` (4).
+  `tests/transport/rdp-cleanpath-auth.test.ts` (5), `tests/transport/rdp-route.test.ts` (4),
+  `tests/integration/updates.test.ts` + `tests/integration/multi-monitor.test.ts` (22).
 - Full repository suite (`pnpm test`, disposable PostgreSQL):
-  see the final verification log appended below.
+  - Run 1: **984 passed + 3 skipped**, 2 failed: `updates.test.ts` used a generated email local
+    part longer than the new Windows-username limit (20 chars), and the legacy test-launch shim
+    accepted a string `monitorId` instead of returning the old 400 `BAD_REQUEST`. Both were test
+    harness issues, fixed; the focused rerun of those two files passed 22/22.
+  - Run 2: **981 passed + 3 skipped**, 5 failed in 3 unrelated network suites
+    (`smtp-sink.test.ts`, `smtp-transport.test.ts`, `supervisor-bridge.test.ts`) with loopback
+    timeouts (`connect ETIMEDOUT 127.0.0.1`, `SMTP response timeout`, `bridge_unavailable`). The same
+    tests passed in run 1; concurrent raw TCP loopback checks and psql/fetch calls also timed out
+    from `127.0.0.1`, confirming host loopback degradation rather than product regressions.
+  - Not claimed: a fully green single full-suite run; rerun on a host without the loopback fault.
+- Workspace typecheck (`pnpm -r typecheck`) passed for API, host agent and web.

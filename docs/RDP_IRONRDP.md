@@ -152,13 +152,19 @@ Earlier 2026-12-20 evidence (`01`–`08`) covers the notepad/RAIL baseline and t
   tests/integration/windows-provisioning.test.ts tests/integration/rdp-launch.test.ts
   tests/transport/rdp-cleanpath-auth.test.ts tests/transport/rdp-route.test.ts` → all focused suites
   pass (see the evidence file / final verification log for the exact run summary).
-- `E2E_BASE_URL=http://127.0.0.1:4173 pnpm exec playwright test
-  tests/e2e/rdp-ironrdp-page.spec.ts tests/e2e/portal-multi-session.spec.ts` → 8 passed (mocked API
-  boundary; no real RDP is hidden in the mock tests).
+- Mocked Playwright:
+  `E2E_BASE_URL=http://127.0.0.1:4173 pnpm exec playwright test tests/e2e/rdp-ironrdp-page.spec.ts
+  tests/e2e/portal-multi-session.spec.ts` → **8 passed**; full default mocked run
+  (`pnpm exec playwright test` against the built SPA) → **9 passed, 36 skipped** (retired legacy
+  agent/WGC/handoff/multi-user specs explicitly skipped; gated real-server/Electron/accessibility
+  specs skip without their env).
 - Web/API typecheck and `pnpm --filter @netplus/web build` passed.
-- The full repository test suite and the real-host checks above were run against a disposable
-  PostgreSQL instance because the machine's long-running system cluster suffered severe loopback
-  stalls during the session; see `.data/lab-rdp-20261221/full-tests.log` for the run output.
+- The full repository test suite was run twice against a disposable PostgreSQL instance because
+  the machine's long-running system cluster and loopback stack suffered severe stalls during the
+  session: run 1 had 984 passed + 3 skipped with 2 harness failures (fixed and re-verified in
+  focused runs); run 2 had 981 passed + 3 skipped with 5 loopback-timeout failures in unrelated
+  SMTP/supervisor-bridge suites that passed in run 1. No single all-green full-suite run is claimed;
+  see `docs/evidence/rdp-ironrdp-remoteapp/2026-12-21-acceptance.md`.
 
 ## Known limitations / not accepted
 

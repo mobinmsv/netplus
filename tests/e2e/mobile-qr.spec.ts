@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+test.skip(true, "Retired legacy agent/WGC session or multi-user/handoff product flow; RDP-first portal flows are covered by rdp-ironrdp-page.spec.ts and portal-multi-session.spec.ts.");
+
 /**
  * Mobile-viewport UI proof for the QR handoff. The control plane, auth and
  * redeem endpoint are mocked at the network boundary: this proves the dialog,

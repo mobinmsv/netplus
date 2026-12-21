@@ -240,6 +240,7 @@ test("modal dialogs trap focus and restore it to the opener", async ({ page, req
 });
 
 test("session keyboard capture is limited to the focused canvas and Escape releases it", async ({ page, request }) => {
+  test.skip(true, "Legacy /session agent/WGC page is retired; RDP-first canvas behavior is covered by tests/e2e/rdp-ironrdp-page.spec.ts and real RDP acceptance.");
   await requireApi(request);
   await loginAsAdmin(page);
 
