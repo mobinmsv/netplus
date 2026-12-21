@@ -30,6 +30,20 @@ export function HostsPage() {
   const [inventory, setInventory] = React.useState<InventoryApp[] | null>(null);
   const [inventoryBusy, setInventoryBusy] = React.useState(false);
   const [deleteHost, setDeleteHost] = React.useState<HostRow | null>(null);
+  const [refreshBusy, setRefreshBusy] = React.useState<string | null>(null);
+
+  const refreshRdpReadiness = async (host: HostRow) => {
+    setRefreshBusy(host.id);
+    try {
+      await post(`/admin/hosts/${host.id}/rdp-readiness/refresh`);
+      toast({ title: "وضعیت RDP میزبان به‌روزرسانی شد", variant: "success" });
+      reload();
+    } catch (err) {
+      toast({ title: err instanceof Error ? err.message : "به‌روزرسانی وضعیت RDP ناموفق بود", variant: "error" });
+    } finally {
+      setRefreshBusy(null);
+    }
+  };
 
   const createToken = async () => {
     setTokenBusy(true);
@@ -171,6 +185,7 @@ export function HostsPage() {
               <p className="mt-2 text-[10px] text-muted-foreground">
                 آخرین اتصال: {formatDate(host.connected_at, locale)} · آخرین سیگنال: {formatDate(host.last_seen_at, locale)}
               </p>
+              <RdpReadinessBadges readiness={host.rdpReadiness ?? null} digits={digits} />
               {host.isolation?.health && <IsolationBadges health={host.isolation.health} digits={digits} />}
               <div className="mt-3 flex flex-wrap gap-1.5">
                 <Button variant="outline" size="sm" onClick={() => void scan(host)} disabled={!host.online || scanBusy === host.id}>
@@ -178,6 +193,9 @@ export function HostsPage() {
                 </Button>
                 <Button variant="ghost" size="sm" onClick={() => void openInventory(host)}>
                   <HardDrive /> فهرست
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => void refreshRdpReadiness(host)} disabled={!host.online || refreshBusy === host.id || !can("hosts.discover")}>
+                  {refreshBusy === host.id ? <Loader2 className="animate-spin" /> : <ShieldCheck />} وضعیت RDP
                 </Button>
                 {can("hosts.enroll") && (
                   <>
@@ -294,6 +312,62 @@ if (-not (Test-Path -LiteralPath $agent)) { throw 'NetPlus Host Agent is not ins
       >
         <p className="text-sm text-muted-foreground">میزبان «{deleteHost?.name}» از فهرست حذف می‌شود. عامل نصب‌شده دیگر نمی‌تواند متصل شود.</p>
       </Dialog>
+    </div>
+  );
+}
+
+/** Read-only automatic RDP readiness reported by the authenticated host agent. */
+function RdpReadinessBadges({
+  readiness,
+  digits,
+}: {
+  readiness: HostRow["rdpReadiness"] | null;
+  digits: (value: string | number) => string;
+}) {
+  if (!readiness) {
+    return (
+      <div className="mt-2 flex flex-wrap items-center gap-1.5" data-testid="host-rdp-readiness">
+        <Badge variant="outline">RDP: هنوز گزارش نشده</Badge>
+        <span className="text-[10px] text-muted-foreground">
+          عامل میزبان باید آنلاین و با دسترسی Administrator اجرا شود تا RDP، حساب‌ها و RemoteApp همگام شوند.
+        </span>
+      </div>
+    );
+  }
+  const address = readiness.address ? `${readiness.address}:${readiness.port}` : "—";
+  const guidance = readiness.rdpError
+    ? `خطای RDP: ${readiness.rdpError}`
+    : !readiness.managementElevated
+      ? "عامل میزبان را با دسترسی Administrator اجرا کنید تا ساخت حساب ویندوزی و همگام‌سازی RemoteApp ممکن شود."
+      : readiness.remoteAppSyncError
+        ? `خطای RemoteApp: ${readiness.remoteAppSyncError}`
+        : !readiness.remoteAppSyncOk
+          ? "فهرست RemoteApp هنوز با میزبان همگام نشده است."
+          : null;
+  return (
+    <div className="mt-2 space-y-1" data-testid="host-rdp-readiness">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Badge variant={readiness.rdpReady ? "success" : "warning"}>
+          RDP: {readiness.rdpReady ? "آماده" : "ناآماده"}
+        </Badge>
+        {readiness.rdpReady && (
+          <span className="mono text-[10px] text-muted-foreground" dir="ltr">
+            {address}
+          </span>
+        )}
+        <Badge variant={readiness.managementElevated ? "success" : "warning"}>
+          عامل: {readiness.managementElevated ? "Elevated" : "غیر Elevated"}
+        </Badge>
+        <Badge variant={readiness.remoteAppSyncOk ? "success" : "outline"}>
+          RemoteApp: {readiness.remoteAppSyncOk ? `همگام (${digits(readiness.remoteAppSyncedPaths.length)})` : "همگام‌نشده"}
+        </Badge>
+        {readiness.certificateSha256 && (
+          <Badge variant="outline" title={readiness.certificateSha256}>
+            <span className="mono" dir="ltr">گواهی: {readiness.certificateSha256.slice(0, 12)}…</span>
+          </Badge>
+        )}
+      </div>
+      {guidance && <p className="text-[10px] leading-5 text-muted-foreground">{guidance}</p>}
     </div>
   );
 }

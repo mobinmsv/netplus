@@ -105,7 +105,6 @@ function UserMenu() {
 
 const PORTAL_NAV = [
   { to: "/", labelKey: "nav.portal", icon: AppWindow, end: true },
-  { to: "/sessions", labelKey: "nav.sessions", icon: Monitor },
   { to: "/profile", labelKey: "nav.profile", icon: CircleUserRound },
 ];
 
@@ -200,9 +199,7 @@ const ADMIN_GROUPS = [
       { to: "/admin/hosts", labelKey: "nav.hosts", icon: Server, permission: "hosts.read" },
       { to: "/admin/windows-accounts", labelKey: "nav.windowsAccounts", icon: Users, permission: "hosts.read" },
       { to: "/admin/host-pairings", labelKey: "nav.hostPairings", icon: Monitor, permission: "hosts.enroll" },
-      { to: "/admin/rdp", labelKey: "nav.rdp", icon: Monitor, permission: "applications.write" },
       { to: "/admin/sessions", labelKey: "nav.liveSessions", icon: Monitor, permission: "sessions.read" },
-      { to: "/admin/multi-user", labelKey: "nav.multiUser", icon: Users, permission: "hosts.discover" },
     ],
   },
   {

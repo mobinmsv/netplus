@@ -22,9 +22,11 @@ import { recordAudit } from "../lib/audit.js";
 import { randomToken, sha256Hex } from "../lib/crypto.js";
 import { hostIsolationSummary, type HostCapabilities } from "../services/isolation.js";
 import {
+  evaluateHostReadiness,
   getHostRdpReadiness,
   reconcileHostOnConnect,
   syncRemoteAppsForHost,
+  type HostRdpStateRow,
 } from "../services/host-rdp.js";
 import { reconcileWindowsAccountsForHost } from "../services/windows-provisioning.js";
 
@@ -223,15 +225,28 @@ export async function registerHostRoutes(
       [auth.user.orgId, query.pageSize, (query.page - 1) * query.pageSize],
     );
     const total = await db.query<{ count: string }>("SELECT count(*)::text AS count FROM hosts WHERE org_id=$1", [auth.user.orgId]);
+    const rdpStates = await db.query<HostRdpStateRow>(
+      `SELECT host_id, org_id, address, rdp_port, certificate_sha256, management_elevated,
+              remoteapp_sync_ok, remoteapp_synced_paths, remoteapp_sync_error, rdp_error,
+              reported_at, updated_at
+         FROM host_rdp_state WHERE org_id=$1`,
+      [auth.user.orgId],
+    );
+    const rdpStateByHost = new Map(rdpStates.rows.map((state) => [state.host_id, state]));
     return reply.send({
-      hosts: rows.rows.map((h) => ({
-        ...h,
-        online: hub.isOnline(String(h.id)),
-        inventoryCount: Array.isArray((h.inventory as { apps?: unknown[] })?.apps) ? (h.inventory as { apps: unknown[] }).apps.length : 0,
-        isolation: hostIsolationSummary(h.capabilities as HostCapabilities | null),
-        capabilities: undefined,
-        inventory: undefined,
-      })),
+      hosts: rows.rows.map((h) => {
+        const online = hub.isOnline(String(h.id));
+        const rdpState = rdpStateByHost.get(String(h.id));
+        return {
+          ...h,
+          online,
+          inventoryCount: Array.isArray((h.inventory as { apps?: unknown[] })?.apps) ? (h.inventory as { apps: unknown[] }).apps.length : 0,
+          isolation: hostIsolationSummary(h.capabilities as HostCapabilities | null),
+          rdpReadiness: rdpState ? evaluateHostReadiness(rdpState, online) : null,
+          capabilities: undefined,
+          inventory: undefined,
+        };
+      }),
       meta: { page: query.page, pageSize: query.pageSize, total: Number(total.rows[0]?.count ?? 0) },
     });
   });

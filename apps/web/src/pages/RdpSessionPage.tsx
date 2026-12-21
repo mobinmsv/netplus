@@ -4,6 +4,7 @@ import { ArrowLeft, KeyRound, Loader2, Minus, Monitor, Plus, RefreshCw, RotateCc
 import { Badge, Button, Field, Input } from "@netplus/ui";
 import { post, wsUrl } from "../lib/api";
 import type { RdpLaunchResponse } from "../../../../packages/shared/src/rdp";
+import { AppIcon } from "../components/AppIcon";
 import type {
   RemoteAppExecuteResult,
   RemoteAppWindow,
@@ -152,7 +153,7 @@ function statusVariant(phase: Phase): "success" | "warning" | "destructive" | "s
 }
 
 export function RdpSessionPage() {
-  const { targetId = "" } = useParams<{ targetId: string }>();
+  const { applicationId = "" } = useParams<{ applicationId: string }>();
   const navigate = useNavigate();
   const [phase, setPhase] = React.useState<Phase>("loading");
   const [launch, setLaunch] = React.useState<RdpLaunchResponse | null>(null);
@@ -187,9 +188,9 @@ export function RdpSessionPage() {
   }, []);
 
   const loadLaunch = React.useCallback(async () => {
-    if (!targetId) {
+    if (!applicationId) {
       setPhase("error");
-      setError("شناسهٔ هدف RDP در نشانی وجود ندارد.");
+      setError("شناسهٔ برنامه در نشانی وجود ندارد.");
       return;
     }
     attemptRef.current += 1;
@@ -200,17 +201,20 @@ export function RdpSessionPage() {
     setRailMessage(null);
     setPhase("loading");
     try {
-      const response = await post<RdpLaunchResponse>(`/rdp/targets/${encodeURIComponent(targetId)}/launch`);
+      const response = await post<RdpLaunchResponse>(
+        `/portal/applications/${encodeURIComponent(applicationId)}/launch`,
+        {},
+      );
       setLaunch(response);
-      setUsername((current) => current || response.credentialHint?.username || "");
-      setDomain((current) => current || response.credentialHint?.domain || "");
+      setUsername(response.credentialHint?.username ?? "");
+      setDomain(response.credentialHint?.domain ?? "");
       setPassword("");
       setPhase("credentials");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "دریافت بلیت RDP ناموفق بود.");
       setPhase("error");
     }
-  }, [disposeSession, targetId]);
+  }, [applicationId, disposeSession]);
 
   React.useEffect(() => {
     void loadLaunch();
@@ -224,7 +228,7 @@ export function RdpSessionPage() {
     event.preventDefault();
     if (!launch?.destination || phase === "connecting" || phase === "connected") return;
     if (launch.mode === "remoteapp" && !launch.remoteApp?.program) {
-      setError("پیکربندی RemoteApp برای این هدف کامل نیست.");
+      setError("پیکربندی RemoteApp برای این برنامه کامل نیست.");
       setPhase("credentials");
       return;
     }
@@ -279,7 +283,7 @@ export function RdpSessionPage() {
       }
       interactionRef.current = interaction;
       interaction.setEnableClipboard(true);
-      const proxyAddress = `${wsUrl(launch.wsPath)}?ticket=${encodeURIComponent(launch.ticket)}&target=${encodeURIComponent(launch.targetId)}`;
+      const proxyAddress = `${wsUrl(launch.wsPath)}?launch=${encodeURIComponent(launch.launchId)}&ticket=${encodeURIComponent(launch.ticket)}`;
       let builder = interaction
         .configBuilder()
         .withDestination(launch.destination)
@@ -420,13 +424,23 @@ export function RdpSessionPage() {
   return (
     <div className="flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[oklch(0.1_0.02_268)] text-foreground" dir="rtl">
       <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card/80 px-3 py-2 backdrop-blur">
-        <Button variant="ghost" size="sm" onClick={() => navigate("/admin/rdp")} data-testid="rdp-back">
-          <ArrowLeft className="size-4 rtl:rotate-180" /> بازگشت
+        <Button variant="ghost" size="sm" onClick={() => navigate("/")} data-testid="rdp-back">
+          <ArrowLeft className="size-4 rtl:rotate-180" /> بازگشت به پرتال
         </Button>
+        {launch && (
+          <AppIcon
+            icon={launch.application.icon}
+            name={launch.application.name}
+            kind={launch.application.kind}
+            size="sm"
+          />
+        )}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h1 className="truncate text-sm font-semibold">{launch?.target.name ?? "نشست RDP"}</h1>
-            <Badge variant="outline">{launch?.target.executionMode === "remoteapp" ? "RemoteApp" : "دسکتاپ RDP"}</Badge>
+            <h1 className="truncate text-sm font-semibold" data-testid="rdp-application-name">
+              {launch?.application.name ?? "نشست RDP"}
+            </h1>
+            <Badge variant="outline">{launch?.mode === "remoteapp" ? "RemoteApp" : "دسکتاپ RDP"}</Badge>
           </div>
           <p className="terminal-label truncate">
             {launch?.destination
@@ -534,6 +548,18 @@ export function RdpSessionPage() {
       )}
 
       <main className="relative min-h-0 flex-1 overflow-hidden bg-black">
+        {launch?.mode === "remoteapp" && launch.wallpaperUrl && (
+          <img
+            src={launch.wallpaperUrl}
+            alt=""
+            aria-hidden="true"
+            data-testid="rdp-wallpaper"
+            className="pointer-events-none absolute inset-0 size-full object-cover"
+            onError={(event) => {
+              event.currentTarget.style.display = "none";
+            }}
+          />
+        )}
         <div
           ref={containerRef}
           className="absolute inset-0"
@@ -557,7 +583,7 @@ export function RdpSessionPage() {
                       <KeyRound className="size-4 text-brand" /> ورود به ویندوز
                     </h2>
                     <p className="mt-1 text-xs leading-6 text-muted-foreground">
-                      رمز فقط در حافظهٔ همین مرورگر به IronRDP داده می‌شود و در NetPlus ذخیره یا ثبت نمی‌شود.
+                      حساب ویندوزی متناظر با کاربر شما به‌صورت خودکار روی میزبان ساخته شده است؛ رمز عبور همان رمز عبور پرتال است و فقط در حافظهٔ همین مرورگر به IronRDP داده می‌شود.
                     </p>
                   </div>
                   <Field label="نام کاربری ویندوز" htmlFor="rdp-username">
@@ -636,7 +662,7 @@ export function RdpSessionPage() {
                     <Button variant="outline" onClick={() => void loadLaunch()} data-testid="rdp-retry">
                       <RefreshCw className="size-4" /> تلاش دوباره
                     </Button>
-                    <Button onClick={() => navigate("/admin/rdp")}>بازگشت به اهداف RDP</Button>
+                    <Button onClick={() => navigate("/")}>بازگشت به پرتال</Button>
                   </div>
                 </div>
               )}

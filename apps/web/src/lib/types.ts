@@ -76,6 +76,7 @@ export interface AdminOidcSettings {
 export interface ActiveSession {
   id: string;
   status: string;
+  transport?: "agent" | "rdp";
   created_at: string;
   connected_at: string | null;
   ended_at: string | null;
@@ -201,6 +202,22 @@ export interface HostIsolationHealth {
   checks: { id: string; ok: boolean; code?: string; detail?: string }[];
 }
 
+export interface HostRdpReadiness {
+  hostId: string;
+  online: boolean;
+  address: string;
+  port: number;
+  certificateSha256: string;
+  managementElevated: boolean;
+  remoteAppSyncOk: boolean;
+  remoteAppSyncedPaths: string[];
+  remoteAppSyncError: string | null;
+  rdpError: string | null;
+  reportedAt: string | null;
+  rdpReady: boolean;
+  remoteAppReady: boolean;
+}
+
 export interface HostRow {
   id: string;
   name: string;
@@ -216,6 +233,7 @@ export interface HostRow {
   online: boolean;
   inventoryCount: number;
   isolation?: { reported: boolean; health: HostIsolationHealth | null };
+  rdpReadiness?: HostRdpReadiness | null;
 }
 
 export interface AuditEvent {
@@ -236,6 +254,7 @@ export interface AuditEvent {
 export interface SessionRow {
   id: string;
   status: string;
+  transport?: "agent" | "rdp";
   created_at: string;
   connected_at: string | null;
   ended_at: string | null;

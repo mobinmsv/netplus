@@ -7,10 +7,7 @@ import { useI18n } from "./lib/i18n";
 import { AdminLayout, PortalLayout } from "./components/layouts";
 import { LoginPage } from "./pages/LoginPage";
 import { PortalPage } from "./pages/PortalPage";
-import { MySessionsPage } from "./pages/MySessionsPage";
-import { SessionPage } from "./pages/SessionPage";
 import { SessionObserverPage } from "./pages/SessionObserverPage";
-import { SessionHandoffPage } from "./pages/SessionHandoffPage";
 import { RdpSessionPage } from "./pages/RdpSessionPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { OverviewPage } from "./pages/admin/OverviewPage";
@@ -20,10 +17,8 @@ import { RolesPage } from "./pages/admin/RolesPage";
 import { ApplicationsPage } from "./pages/admin/ApplicationsPage";
 import { ApplicationEditorPage } from "./pages/admin/ApplicationEditorPage";
 import { HostsPage } from "./pages/admin/HostsPage";
-import { RdpTargetsPage } from "./pages/admin/RdpTargetsPage";
 import { HostPairingsPage } from "./pages/admin/HostPairingsPage";
 import { AdminSessionsPage } from "./pages/admin/AdminSessionsPage";
-import { AdminMultiUserPage } from "./pages/admin/AdminMultiUserPage";
 import { AdminWindowsAccountsPage } from "./pages/admin/AdminWindowsAccountsPage";
 import { AuditPage } from "./pages/admin/AuditPage";
 import { SecurityPage } from "./pages/admin/SecurityPage";
@@ -54,9 +49,7 @@ function DocumentTitle() {
       ["/admin/roles", t("nav.roles")],
       ["/admin/users", t("nav.users")],
       ["/admin", t("nav.overview")],
-      ["/session/", "نشست ریموت"],
-      ["/handoff", t("handoff.title")],
-      ["/sessions", t("nav.sessions")],
+      ["/app/", "نشست RDP"],
       ["/profile", t("nav.profile")],
       ["/login", t("login.title")],
       ["/", t("nav.portal")],
@@ -97,7 +90,7 @@ export function App() {
       <DocumentTitle />
       <Routes>
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/handoff" element={<SessionHandoffPage />} />
+      <Route path="/handoff" element={<Navigate to="/" replace />} />
       <Route
         element={
           <RequireAuth>
@@ -106,19 +99,13 @@ export function App() {
         }
       >
         <Route index element={<PortalPage />} />
-        <Route path="sessions" element={<MySessionsPage />} />
+        <Route path="sessions" element={<Navigate to="/" replace />} />
         <Route path="profile" element={<ProfilePage />} />
       </Route>
+      <Route path="/session/:id" element={<Navigate to="/" replace />} />
+      <Route path="/rdp/:targetId" element={<Navigate to="/" replace />} />
       <Route
-        path="/session/:id"
-        element={
-          <RequireAuth>
-            <SessionPage />
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/rdp/:targetId"
+        path="/app/:applicationId"
         element={
           <RequireAuth>
             <RdpSessionPage />
@@ -205,14 +192,7 @@ export function App() {
             </RequirePermission>
           }
         />
-        <Route
-          path="rdp"
-          element={
-            <RequirePermission permission="applications.read">
-              <RdpTargetsPage />
-            </RequirePermission>
-          }
-        />
+        <Route path="rdp" element={<Navigate to="/admin/hosts" replace />} />
         <Route
           path="host-pairings"
           element={
@@ -237,14 +217,7 @@ export function App() {
             </RequirePermission>
           }
         />
-        <Route
-          path="multi-user"
-          element={
-            <RequirePermission permission="hosts.discover">
-              <AdminMultiUserPage />
-            </RequirePermission>
-          }
-        />
+        <Route path="multi-user" element={<Navigate to="/admin/hosts" replace />} />
         <Route
           path="windows-accounts"
           element={

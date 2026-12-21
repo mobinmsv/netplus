@@ -7,49 +7,26 @@ import {
   FolderOpen,
   Laptop,
   LayoutGrid,
-  Loader2,
   Pin,
   Power,
-  QrCode,
   RefreshCw,
   Search,
   Star,
   Wifi,
 } from "lucide-react";
-import { Badge, Button, Card, Dialog, Input, Select, Skeleton, useToast } from "@netplus/ui";
-import { ApiError, api, del, formatBytes, get, post, put } from "../lib/api";
+import { Badge, Button, Card, Input, Skeleton, useToast } from "@netplus/ui";
+import { del, get, put } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { formatJalali } from "@netplus/ui";
 import { useI18n } from "../lib/i18n";
-import type { MonitorInfo } from "@netplus/shared";
 import type { ActiveSession, PortalApplication } from "../lib/types";
 import { EmptyPanel, StatusBadge } from "../components/common";
 import { AppIcon } from "../components/AppIcon";
-import { SessionHandoffDialog } from "../components/SessionHandoffDialog";
 import { DesktopFileExplorer } from "../components/DesktopFileExplorer";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-}
-
-interface LinkedWindowsIdentity {
-  sid: string;
-  username: string;
-  domain: string | null;
-  disabled: boolean;
-}
-
-/** The session page needs the published icon/category after a refresh or a reconnect. */
-function rememberApplication(application: { id: string; name: string; icon?: string | null; category?: string | null; kind?: string | null }) {
-  try {
-    sessionStorage.setItem(
-      `np.appmeta.${application.id}`,
-      JSON.stringify({ icon: application.icon ?? "", category: application.category ?? "", name: application.name, kind: application.kind ?? "application" }),
-    );
-  } catch {
-    /* sessionStorage is an optimization, not a requirement */
-  }
 }
 
 export function PortalPage() {
@@ -59,33 +36,25 @@ export function PortalPage() {
   const navigate = useNavigate();
   const [apps, setApps] = React.useState<PortalApplication[]>([]);
   const [sessions, setSessions] = React.useState<ActiveSession[]>([]);
-  const [windowsIdentity, setWindowsIdentity] = React.useState<LinkedWindowsIdentity | null>(null);
   const [categories, setCategories] = React.useState<string[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [search, setSearch] = React.useState("");
   const [category, setCategory] = React.useState("all");
-  const [launching, setLaunching] = React.useState<string | null>(null);
   const [installPrompt, setInstallPrompt] = React.useState<BeforeInstallPromptEvent | null>(null);
-  const [displayPicker, setDisplayPicker] = React.useState<{ application: PortalApplication; monitors: MonitorInfo[]; monitorId: number } | null>(null);
-  const [handoff, setHandoff] = React.useState<ActiveSession | null>(null);
   const [sharedFilesOpen, setSharedFilesOpen] = React.useState(false);
 
   const load = React.useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [applicationResult, sessionResult, identityResult] = await Promise.all([
+      const [applicationResult, sessionResult] = await Promise.all([
         get<{ applications: PortalApplication[]; categories: string[] }>("/portal/applications"),
         get<{ sessions: ActiveSession[] }>("/portal/sessions"),
-        // A linked Windows identity switches desktop launches to the multi-user
-        // broker; an unlinked user keeps the shared-console launch path.
-        api<{ identity: LinkedWindowsIdentity }>("/portal/windows/identity", { silentUnauthorized: true }).catch(() => null),
       ]);
       setApps(applicationResult.applications);
       setCategories(applicationResult.categories);
       setSessions(sessionResult.sessions);
-      setWindowsIdentity(identityResult?.identity ?? null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "بارگذاری پرتال ناموفق بود");
     } finally {
@@ -117,86 +86,13 @@ export function PortalPage() {
     }
   };
 
-  const launch = async (application: PortalApplication, monitorId?: number) => {
-    setLaunching(application.id);
-    try {
-      const result =
-        application.kind === "desktop" && windowsIdentity
-          ? await post<{ sessionId: string; wsToken: string }>(
-              "/portal/windows/sessions",
-              monitorId === undefined
-                ? { applicationId: application.id }
-                : { applicationId: application.id, monitorId },
-            )
-          : await post<{ sessionId: string; wsToken: string }>(
-              `/portal/applications/${application.id}/launch`,
-              monitorId === undefined ? {} : { monitorId },
-            );
-      sessionStorage.setItem(`np.ws.${result.sessionId}`, result.wsToken);
-      rememberApplication(application);
-      navigate(`/session/${result.sessionId}?title=${encodeURIComponent(application.name)}&kind=${application.kind}&app=${encodeURIComponent(application.id)}`);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "اجرای برنامه ناموفق بود";
-      toast({ title: message, variant: "error" });
-      if (
-        err instanceof ApiError &&
-        (err.code === "INSTANCE_LIMIT" ||
-          err.code === "NO_HOST_AVAILABLE" ||
-          err.code === "HOST_SINGLE_SESSION_IN_USE" ||
-          err.code === "MULTI_USER_WORKER_UNAVAILABLE")
-      ) {
-        void load();
-      }
-    } finally {
-      setLaunching(null);
-    }
+  const openApplication = (application: PortalApplication) => {
+    navigate(`/app/${encodeURIComponent(application.id)}`);
   };
 
-  /**
-   * Desktop sessions can be placed on a specific display. The list comes from
-   * the host's signed hello; when only one display exists there is nothing to
-   * ask and the server records the primary explicitly.
-   */
-  const requestLaunch = async (application: PortalApplication) => {
-    if (application.kind !== "desktop") {
-      await launch(application);
-      return;
-    }
-    try {
-      const result = await get<{ monitors: MonitorInfo[]; defaultMonitorId: number | null }>(
-        `/portal/applications/${application.id}/displays`,
-      );
-      const selected = result.defaultMonitorId ?? result.monitors[0]?.id ?? null;
-      if (result.monitors.length > 1 && selected !== null) {
-        setDisplayPicker({ application, monitors: result.monitors, monitorId: selected });
-        return;
-      }
-      await launch(application, selected ?? undefined);
-    } catch {
-      // Legacy agent or transient display read failure: let the normal launch
-      // path apply its default rather than blocking the session entirely.
-      await launch(application);
-    }
-  };
-
-  const reconnect = async (session: ActiveSession) => {
-    try {
-      const result = await post<{ sessionId: string; wsToken: string }>(`/portal/sessions/${session.id}/reconnect`);
-      sessionStorage.setItem(`np.ws.${result.sessionId}`, result.wsToken);
-      if (session.application_id) {
-        rememberApplication({
-          id: session.application_id,
-          name: session.application_name,
-          icon: session.application_icon,
-          category: session.application_category,
-          kind: session.application_kind,
-        });
-      }
-      const appQuery = session.application_id ? `&app=${encodeURIComponent(session.application_id)}` : "";
-      navigate(`/session/${session.id}?title=${encodeURIComponent(session.application_name)}&kind=${session.application_kind}${appQuery}`);
-    } catch (err) {
-      toast({ title: err instanceof Error ? err.message : "اتصال دوباره ناموفق بود", variant: "error" });
-      void load();
+  const reconnect = (session: ActiveSession) => {
+    if (session.application_id) {
+      navigate(`/app/${encodeURIComponent(session.application_id)}`);
     }
   };
 
@@ -246,13 +142,6 @@ export function PortalPage() {
             <Badge variant="success" className="gap-1">
               <Wifi className="size-3" /> {sessions.length ? `${digits(sessions.length)} نشست فعال` : "بدون نشست فعال"}
             </Badge>
-            {windowsIdentity && (
-              <Badge variant="outline" className="gap-1" title={`SID: ${windowsIdentity.sid}`} data-testid="portal-windows-identity">
-                <Laptop className="size-3" />
-                حساب ویندوزی: {windowsIdentity.domain ? `${windowsIdentity.domain}\\` : ""}
-                {windowsIdentity.username}
-              </Badge>
-            )}
             {installPrompt && (
               <Button
                 variant="outline"
@@ -332,9 +221,7 @@ export function PortalPage() {
                   <DesktopTile
                     key={application.id}
                     application={application}
-                    launching={launching === application.id}
-                    windowsIdentity={windowsIdentity}
-                    onLaunch={() => void requestLaunch(application)}
+                    onLaunch={() => openApplication(application)}
                     onFavorite={() => void toggleFavorite(application)}
                   />
                 ))}
@@ -365,10 +252,8 @@ export function PortalPage() {
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <Button variant="ghost" size="sm" onClick={() => setHandoff(session)} aria-label={t("handoff.open")} title={t("handoff.open")}>
-                        <QrCode className="size-4" />
-                      </Button>
-                      <Button variant="outline" size="sm" onClick={() => void reconnect(session)}>
+                      {session.transport === "rdp" && <Badge variant="outline">RDP</Badge>}
+                      <Button variant="outline" size="sm" onClick={() => reconnect(session)}>
                         <RefreshCw className="size-4" /> {t("portal.reconnect")}
                       </Button>
                       <Button variant="ghost" size="sm" onClick={() => void endSession(session)} aria-label={t("portal.endSession")}>
@@ -388,7 +273,7 @@ export function PortalPage() {
               </h2>
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {favorites.map((application) => (
-                  <ApplicationTile key={application.id} application={application} launching={launching === application.id} onLaunch={() => void requestLaunch(application)} onFavorite={() => void toggleFavorite(application)} />
+                  <ApplicationTile key={application.id} application={application} onLaunch={() => openApplication(application)} onFavorite={() => void toggleFavorite(application)} />
                 ))}
               </div>
             </section>
@@ -407,70 +292,13 @@ export function PortalPage() {
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {applicationApps.map((application) => (
-                  <ApplicationTile key={application.id} application={application} launching={launching === application.id} onLaunch={() => void requestLaunch(application)} onFavorite={() => void toggleFavorite(application)} />
+                  <ApplicationTile key={application.id} application={application} onLaunch={() => openApplication(application)} onFavorite={() => void toggleFavorite(application)} />
                 ))}
               </div>
             )}
           </section>
         </>
       )}
-
-      <Dialog
-        open={displayPicker !== null}
-        onOpenChange={(open) => {
-          if (!open) setDisplayPicker(null);
-        }}
-        title="انتخاب نمایشگر دسکتاپ"
-        description="این نشست از نمایشگر انتخاب‌شده تصویر می‌گیرد. نمایشگر اصلی به‌صورت پیش‌فرض علامت خورده است."
-        footer={
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setDisplayPicker(null)}>
-              انصراف
-            </Button>
-            <Button
-              onClick={() => {
-                const picker = displayPicker;
-                if (!picker) return;
-                setDisplayPicker(null);
-                void launch(picker.application, picker.monitorId);
-              }}
-            >
-              <Laptop className="size-4" /> اتصال به دسکتاپ
-            </Button>
-          </div>
-        }
-      >
-        {displayPicker && (
-          <div className="space-y-3">
-            <p className="text-sm font-medium">{displayPicker.application.name}</p>
-            <label className="block space-y-1 text-xs text-muted-foreground">
-              <span>نمایشگر مقصد</span>
-              <Select
-                aria-label="نمایشگر مقصد نشست"
-                value={String(displayPicker.monitorId)}
-                onChange={(event) =>
-                  setDisplayPicker((current) => (current ? { ...current, monitorId: Number(event.target.value) } : current))
-                }
-                options={displayPicker.monitors.map((monitor, index) => ({
-                  value: String(monitor.id),
-                  label: `نمایشگر ${index + 1}${monitor.primary ? " (اصلی)" : ""} · ${monitor.width}×${monitor.height} @ ${monitor.x},${monitor.y}`,
-                }))}
-              />
-            </label>
-            <p className="text-[11px] leading-5 text-muted-foreground">
-              می‌توانید پس از اتصال نیز از نوار بالای نشست، نمایشگر را عوض کنید. تصویر همیشه از همان نمایشگری می‌آید که انتخاب شده است.
-            </p>
-          </div>
-        )}
-      </Dialog>
-
-      <SessionHandoffDialog
-        session={handoff}
-        open={handoff !== null}
-        onOpenChange={(open) => {
-          if (!open) setHandoff(null);
-        }}
-      />
 
       <DesktopFileExplorer fixed open={sharedFilesOpen} onClose={() => setSharedFilesOpen(false)} />
     </div>
@@ -479,12 +307,10 @@ export function PortalPage() {
 
 function ApplicationTile({
   application,
-  launching,
   onLaunch,
   onFavorite,
 }: {
   application: PortalApplication;
-  launching: boolean;
   onLaunch: () => void;
   onFavorite: () => void;
 }) {
@@ -511,8 +337,8 @@ function ApplicationTile({
         {application.policy.printing && <Badge variant="outline">چاپ</Badge>}
         {application.policy.captureMode === "window" && <Badge variant="outline">پنجره‌ی برنامه</Badge>}
       </div>
-      <Button className="mt-4 w-full" data-testid="launch-application" onClick={onLaunch} disabled={launching} aria-busy={launching}>
-        {launching ? <Loader2 className="animate-spin" aria-hidden="true" /> : application.kind === "desktop" ? <Laptop aria-hidden="true" /> : <ArrowUpLeft aria-hidden="true" />}
+      <Button className="mt-4 w-full" data-testid="launch-application" onClick={onLaunch}>
+        {application.kind === "desktop" ? <Laptop aria-hidden="true" /> : <ArrowUpLeft aria-hidden="true" />}
         {application.kind === "desktop" ? t("portal.connectDesktop") : t("portal.launch")}
       </Button>
     </Card>
@@ -523,21 +349,14 @@ function ApplicationTile({
  *  primary "Windows session" path, not another application icon. */
 function DesktopTile({
   application,
-  launching,
-  windowsIdentity,
   onLaunch,
   onFavorite,
 }: {
   application: PortalApplication;
-  launching: boolean;
-  windowsIdentity: LinkedWindowsIdentity | null;
   onLaunch: () => void;
   onFavorite: () => void;
 }) {
   const { t } = useI18n();
-  const account = windowsIdentity
-    ? `${windowsIdentity.domain ? `${windowsIdentity.domain}\\` : ""}${windowsIdentity.username}`
-    : null;
   return (
     <Card className="relative overflow-hidden border-brand/30 bg-gradient-to-br from-brand/10 via-card to-card p-5">
       <div className="pointer-events-none absolute inset-0 opacity-40 [background-image:var(--backdrop)]" aria-hidden="true" />
@@ -559,16 +378,14 @@ function DesktopTile({
           <Button variant="ghost" size="icon" onClick={onFavorite} aria-pressed={application.favorite} aria-label={application.favorite ? t("portal.unfavorite") : t("portal.favorite")} className="shrink-0">
             <Star className={application.favorite ? "fill-warning text-warning" : "text-muted-foreground"} aria-hidden="true" />
           </Button>
-          <Button className="flex-1 sm:flex-none" data-testid="launch-desktop" onClick={onLaunch} disabled={launching} aria-busy={launching}>
-            {launching ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Expand aria-hidden="true" />}
+          <Button className="flex-1 sm:flex-none" data-testid="launch-desktop" onClick={onLaunch}>
+            <Expand aria-hidden="true" />
             {t("portal.openDesktop")}
           </Button>
         </div>
       </div>
       <p className="relative mt-3 text-[11px] leading-6 text-muted-foreground" data-testid="portal-desktop-note">
-        {account
-          ? `این دسکتاپ روی حساب ویندوزی متصل‌شدهٔ شما (${account}) اجرا می‌شود. برای اجرا، نشست ویندوزی این حساب باید از طریق RDP یا کنسول فعال و باز باشد.`
-          : t("portal.desktopSharedNote")}
+        این دسکتاپ با اتصال مستقیم RDP روی میزبان آماده و حساب ویندوزی خودکار شما اجرا می‌شود.
       </p>
     </Card>
   );

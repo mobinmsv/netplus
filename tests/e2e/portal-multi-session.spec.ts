@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * Portal multi-session launch UX (mocked API/WebSocket boundary).
- * A linked Windows identity routes desktop launches through the per-user
- * broker; an unlinked user keeps the legacy shared-console launch path.
+ * Portal launch UX (mocked API). Application cards navigate directly to the
+ * RDP-first /app/:applicationId route; the portal no longer calls legacy
+ * agent/broker/handoff launch endpoints.
  */
 
 const DESKTOP_APP = {
@@ -28,9 +28,8 @@ const DESKTOP_APP = {
   },
 };
 
-async function mockPortal(page: Page, options: { linked?: boolean } = {}) {
-  const identityRequests: string[] = [];
-  const launches: { path: string; body: Record<string, unknown> }[] = [];
+async function mockPortal(page: Page, sessions: unknown[] = []) {
+  const launchRequests: string[] = [];
   await page.context().addInitScript(() => {
     localStorage.setItem("np.locale", "fa");
     localStorage.setItem("np.theme", "lapis");
@@ -63,95 +62,61 @@ async function mockPortal(page: Page, options: { linked?: boolean } = {}) {
     }),
   );
   await page.context().route("**/api/v1/portal/sessions", (route) =>
-    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ sessions: [] }) }),
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ sessions }) }),
   );
-  await page.context().route("**/api/v1/portal/windows/identity", (route) => {
-    identityRequests.push(route.request().url());
-    if (!options.linked) {
-      return route.fulfill({
-        status: 404,
-        contentType: "application/json",
-        body: JSON.stringify({ error: { code: "NOT_FOUND", message: "not linked" } }),
-      });
-    }
-    return route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        identity: {
-          sid: "S-1-5-21-1-2-3-1002",
-          username: "test",
-          domain: "MOBIN",
-          provider: "windows-logon",
-          disabled: false,
-        },
-      }),
-    });
-  });
-  await page.context().route("**/api/v1/portal/applications/app-desk/displays", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ monitors: [], defaultMonitorId: null, canSelect: false }),
-    }),
-  );
-  await page.context().route("**/api/v1/portal/windows/sessions", (route) => {
-    launches.push({ path: "broker", body: route.request().postDataJSON() as Record<string, unknown> });
-    return route.fulfill({
-      status: 201,
-      contentType: "application/json",
-      body: JSON.stringify({
-        sessionId: "sess-broker",
-        status: "launching",
-        wsToken: "tok-broker",
-        wsTokenExpiresAt: new Date().toISOString(),
-        reused: false,
-        windowsSid: "S-1-5-21-1-2-3-1002",
-        application: { id: DESKTOP_APP.id, name: DESKTOP_APP.name, kind: "desktop" },
-      }),
-    });
-  });
   await page.context().route("**/api/v1/portal/applications/app-desk/launch", (route) => {
-    launches.push({ path: "legacy", body: route.request().postDataJSON() as Record<string, unknown> });
+    launchRequests.push(route.request().url());
     return route.fulfill({
       status: 201,
       contentType: "application/json",
       body: JSON.stringify({
-        sessionId: "sess-legacy",
-        status: "launching",
-        wsToken: "tok-legacy",
-        wsTokenExpiresAt: new Date().toISOString(),
+        launchId: "11111111-1111-4111-8111-111111111111",
+        ticket: "np6.ticket.signature",
+        expiresAt: new Date(Date.now() + 30_000).toISOString(),
+        ticketTtlSeconds: 30,
+        protocol: "ironrdp",
+        wsPath: "/ws/rdp/cleanpath",
+        destination: "127.0.0.2:3389",
+        mode: "desktop",
+        credentialHint: { username: "npuser", domain: "LAB" },
         application: { id: DESKTOP_APP.id, name: DESKTOP_APP.name, kind: "desktop" },
+        capabilities: {},
       }),
     });
   });
-  await page.context().routeWebSocket(/\/ws\/session\//, () => {
-    // The session shell is covered elsewhere; the launch request is the subject here.
-  });
-  return { identityRequests, launches };
+  return { launchRequests };
 }
 
 test.use({ reducedMotion: "reduce", serviceWorkers: "block" });
 
-test("a linked Windows identity launches the desktop through the per-user broker", async ({ page }) => {
-  const { identityRequests, launches } = await mockPortal(page, { linked: true });
+test("desktop tile opens the RDP application route directly", async ({ page }) => {
+  const { launchRequests } = await mockPortal(page);
   await page.goto("/");
-  await expect(page.getByTestId("portal-windows-identity")).toContainText("MOBIN\\test");
-  await expect(page.getByTestId("portal-desktop-note")).toContainText("MOBIN\\test");
+  await expect(page.getByTestId("portal-desktop-note")).toContainText("RDP");
+  await expect(page.getByTestId("portal-windows-identity")).toHaveCount(0);
   await page.getByTestId("launch-desktop").click();
-  await expect(page).toHaveURL(/\/session\/sess-broker/, { timeout: 10_000 });
-  expect(identityRequests.length).toBeGreaterThan(0);
-  expect(launches).toEqual([{ path: "broker", body: { applicationId: DESKTOP_APP.id } }]);
-  expect(await page.evaluate(() => sessionStorage.getItem("np.ws.sess-broker"))).toBe("tok-broker");
+  await expect(page).toHaveURL(/\/app\/app-desk$/, { timeout: 10_000 });
+  await expect(page.getByTestId("rdp-credential-form")).toBeVisible({ timeout: 10_000 });
+  expect(launchRequests).toHaveLength(1);
 });
 
-test("an unlinked user keeps the shared-console launch path", async ({ page }) => {
-  const { launches } = await mockPortal(page);
+test("active RDP session reconnect reopens the application route", async ({ page }) => {
+  await mockPortal(page, [
+    {
+      id: "session-1",
+      application_id: "app-desk",
+      application_name: "دسکتاپ ویندوز",
+      application_kind: "desktop",
+      application_icon: "",
+      application_category: "دسکتاپ",
+      host_name: "WIN-LAB",
+      status: "running",
+      transport: "rdp",
+      created_at: new Date().toISOString(),
+    },
+  ]);
   await page.goto("/");
-  await expect(page.getByTestId("portal-windows-identity")).toHaveCount(0);
-  await expect(page.getByTestId("portal-desktop-note")).toContainText("نشست مشترک");
-  await page.getByTestId("launch-desktop").click();
-  await expect(page).toHaveURL(/\/session\/sess-legacy/, { timeout: 10_000 });
-  expect(launches).toEqual([{ path: "legacy", body: {} }]);
-  expect(await page.evaluate(() => sessionStorage.getItem("np.ws.sess-legacy"))).toBe("tok-legacy");
+  await expect(page.getByText("RDP", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /اتصال دوباره/ }).click();
+  await expect(page).toHaveURL(/\/app\/app-desk$/, { timeout: 10_000 });
 });

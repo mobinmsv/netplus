@@ -205,6 +205,9 @@ export function AdminSessionsPage() {
                       <div className="flex items-center gap-1.5">
                         <span>{session.application_name}</span>
                         <Badge variant="outline">{session.application_kind === "desktop" ? "دسکتاپ" : "برنامه"}</Badge>
+                        <Badge variant={session.transport === "rdp" ? "brand" : "secondary"}>
+                          {session.transport === "rdp" ? "RDP" : "Agent"}
+                        </Badge>
                       </div>
                     </td>
                     <td className="px-3 py-2.5 text-muted-foreground">{session.host_name}</td>
@@ -221,21 +224,27 @@ export function AdminSessionsPage() {
                             <Button variant="ghost" size="sm" onClick={() => setTerminateTarget(session)} aria-label="پایان نشست">
                               <Power className="size-4 text-destructive" />
                             </Button>
-                            <Button variant="ghost" size="sm" onClick={() => setMessageTarget(session)} aria-label="ارسال پیام">
-                              <MessageSquare className="size-4" />
-                            </Button>
-                            <Button variant="ghost" size="sm" onClick={() => void observe(session)} aria-label="مشاهده‌ی نشست">
-                              <Eye className="size-4" />
-                            </Button>
+                            {session.transport !== "rdp" && (
+                              <>
+                                <Button variant="ghost" size="sm" onClick={() => setMessageTarget(session)} aria-label="ارسال پیام">
+                                  <MessageSquare className="size-4" />
+                                </Button>
+                                <Button variant="ghost" size="sm" onClick={() => void observe(session)} aria-label="مشاهده‌ی نشست">
+                                  <Eye className="size-4" />
+                                </Button>
+                              </>
+                            )}
                           </>
                         )}
-                        <Button variant="ghost" size="sm" onClick={() => void openTransfers(session)} aria-label="انتقال‌های فایل">
-                          <Files className="size-4" />
-                        </Button>
+                        {session.transport !== "rdp" && (
+                          <Button variant="ghost" size="sm" onClick={() => void openTransfers(session)} aria-label="انتقال‌های فایل">
+                            <Files className="size-4" />
+                          </Button>
+                        )}
                         <Button variant="ghost" size="sm" onClick={() => void openEvents(session)} aria-label="رویدادها">
                           <Activity className="size-4" />
                         </Button>
-                        {Boolean((session.metadata as { policy?: { sessionRecording?: boolean } } | undefined)?.policy?.sessionRecording) && (
+                        {session.transport !== "rdp" && Boolean((session.metadata as { policy?: { sessionRecording?: boolean } } | undefined)?.policy?.sessionRecording) && (
                           <Button variant="ghost" size="sm" onClick={() => void openRecordings(session)} aria-label="ضبط نشست">
                             <Video className="size-4" />
                           </Button>

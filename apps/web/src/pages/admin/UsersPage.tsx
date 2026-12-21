@@ -9,6 +9,19 @@ import { formatDate } from "../../lib/format";
 import { useApi as useList } from "../../lib/useApi";
 import { CopyButton, EmptyPanel, ErrorPanel, LoadingPanel, PageHeader, StatusBadge } from "../../components/common";
 
+interface UserWindowsAccount {
+  hostId: string;
+  hostName: string;
+  username: string;
+  sid: string;
+  domain: string | null;
+  disabledDesired: boolean;
+  syncedPasswordVersion: number;
+  synced: boolean;
+  lastSyncedAt: string | null;
+  lastError: string | null;
+}
+
 interface AdminUser {
   id: string;
   email: string;
@@ -24,6 +37,13 @@ interface AdminUser {
   groupIds: string[];
   groupNames: string[];
   activeSessions: number;
+  windowsPasswordVersion?: number;
+  windowsAccounts?: UserWindowsAccount[];
+}
+
+interface WindowsSyncSummary {
+  synced: number;
+  failed: Array<{ hostId: string; code: string }>;
 }
 
 interface Role {
@@ -100,7 +120,7 @@ function UserDialog({
         });
         toast({ title: "کاربر به‌روزرسانی شد", variant: "success" });
       } else {
-        const result = await post<{ id: string; temporaryPassword?: string }>("/admin/users", {
+        const result = await post<{ id: string; temporaryPassword?: string; windowsAccounts?: { hostName: string }[] }>("/admin/users", {
           email,
           username,
           displayName,
@@ -110,7 +130,13 @@ function UserDialog({
           ...(password ? { password } : {}),
         });
         if (result.temporaryPassword) onTemporaryPassword(result.temporaryPassword);
-        toast({ title: "کاربر ایجاد شد", variant: "success" });
+        toast({
+          title:
+            result.windowsAccounts && result.windowsAccounts.length > 0
+              ? `کاربر ساخته شد و حساب ویندوزی روی ${result.windowsAccounts.length} میزبان ایجاد شد`
+              : "کاربر ایجاد شد",
+          variant: "success",
+        });
       }
       onSaved();
       onOpenChange(false);
@@ -126,7 +152,11 @@ function UserDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={user ? "ویرایش کاربر" : "کاربر جدید"}
-      description={user ? "نقش و عضویت گروه‌ها بلافاصله در مجوزدهی مؤثرند." : "رمز اولیه به‌صورت یک‌باره نمایش داده می‌شود و کاربر باید آن را تغییر دهد."}
+      description={
+        user
+          ? "نقش و عضویت گروه‌ها بلافاصله در مجوزدهی مؤثرند."
+          : "با ساخت کاربر، یک حساب ویندوزی محلی با همان نام کاربری و همان رمز عبور اولیه روی میزبان‌های آماده ساخته می‌شود. نام کاربری باید ۳ تا ۲۰ نویسهٔ لاتین باشد."
+      }
       className="max-w-xl"
       footer={
         <>
@@ -146,8 +176,21 @@ function UserDialog({
         <Field label="ایمیل" htmlFor="user-email">
           <Input id="user-email" type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </Field>
-        <Field label="نام کاربری" htmlFor="user-username" hint="شناسه‌ای لاتین و پایدار">
-          <Input id="user-username" dir="ltr" value={username} onChange={(e) => setUsername(e.target.value)} required disabled={Boolean(user)} />
+        <Field label="نام کاربری" htmlFor="user-username" hint="۳ تا ۲۰ نویسهٔ لاتین؛ همان نام حساب محلی ویندوز">
+          <Input
+            id="user-username"
+            dir="ltr"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            required
+            disabled={Boolean(user)}
+            minLength={3}
+            maxLength={20}
+            pattern="[A-Za-z0-9._-]{3,20}"
+            autoCapitalize="none"
+            spellCheck={false}
+            data-testid="user-username"
+          />
         </Field>
         <Field label="نقش" htmlFor="user-role">
           <Select id="user-role" value={roleId} onChange={(e) => setRoleId(e.target.value)} options={roles.map((role) => ({ value: role.id, label: role.name }))} required />
@@ -217,8 +260,18 @@ export function UsersPage() {
     if (!window.confirm(`رمز عبور ${user.displayName} بازنشانی شود؟ همه‌ی نشست‌های او بسته می‌شوند.`)) return;
     setBusyId(user.id);
     try {
-      const result = await post<{ temporaryPassword: string }>(`/admin/users/${user.id}/reset-password`);
+      const result = await post<{ temporaryPassword: string; windowsSync?: WindowsSyncSummary }>(
+        `/admin/users/${user.id}/reset-password`,
+      );
       setTemporary(result.temporaryPassword);
+      if (result.windowsSync && result.windowsSync.failed.length > 0) {
+        toast({
+          title: `رمز بازنشانی شد، اما همگام‌سازی حساب ویندوز روی ${result.windowsSync.failed.length} میزبان ناموفق بود`,
+          variant: "error",
+        });
+      } else if (result.windowsSync && result.windowsSync.synced > 0) {
+        toast({ title: "رمز بازنشانی و با حساب ویندوزی همگام شد", variant: "success" });
+      }
       reload();
     } catch (err) {
       toast({ title: err instanceof Error ? err.message : "بازنشانی ناموفق بود", variant: "error" });
@@ -232,8 +285,15 @@ export function UsersPage() {
     if (next === "suspended" && !window.confirm(`حساب ${user.displayName} تعلیق شود؟ نشست‌های فعال پایان می‌یابند.`)) return;
     setBusyId(user.id);
     try {
-      await patch(`/admin/users/${user.id}`, { status: next });
-      toast({ title: next === "active" ? "حساب فعال شد" : "حساب تعلیق شد", variant: "success" });
+      const result = await patch<{ windowsSync?: WindowsSyncSummary }>(`/admin/users/${user.id}`, { status: next });
+      if (result.windowsSync && result.windowsSync.failed.length > 0) {
+        toast({
+          title: `وضعیت کاربر تغییر کرد، اما حساب ویندوز روی ${result.windowsSync.failed.length} میزبان همگام نشد`,
+          variant: "error",
+        });
+      } else {
+        toast({ title: next === "active" ? "حساب فعال شد" : "حساب تعلیق شد", variant: "success" });
+      }
       reload();
     } catch (err) {
       toast({ title: err instanceof Error ? err.message : "تغییر وضعیت ناموفق بود", variant: "error" });
@@ -246,7 +306,7 @@ export function UsersPage() {
     <div className="np-enter">
       <PageHeader
         title={t("admin.users")}
-        description="هویت‌های پرتال، نقش‌ها و گروه‌ها. تغییر نقش یا گروه، نشست‌های فعال را برای اعمال مجدد سیاست پایان می‌دهد."
+        description="هویت‌های پرتال، نقش‌ها و گروه‌ها. ساخت کاربر، حساب ویندوزی متناظر را روی میزبان‌های آماده ایجاد می‌کند و رمز عبور پرتال با آن همگام می‌ماند."
         actions={
           <>
             <Button variant="outline" size="sm" onClick={reload}>
@@ -281,6 +341,7 @@ export function UsersPage() {
               <thead className="bg-card/70">
                 <tr className="border-b border-border text-muted-foreground">
                   <th className="px-3 py-2.5 text-start font-medium">کاربر</th>
+                  <th className="px-3 py-2.5 text-start font-medium">حساب ویندوز</th>
                   <th className="px-3 py-2.5 text-start font-medium">نقش</th>
                   <th className="px-3 py-2.5 text-start font-medium">گروه‌ها</th>
                   <th className="px-3 py-2.5 text-start font-medium">وضعیت</th>
@@ -295,6 +356,10 @@ export function UsersPage() {
                     <td className="px-3 py-2.5">
                       <p className="font-medium">{user.displayName}</p>
                       <p className="mono text-[10px] text-muted-foreground" dir="ltr">{user.email}</p>
+                      <p className="mono text-[10px] text-muted-foreground" dir="ltr" title="نام حساب ویندوزی">{user.username}</p>
+                    </td>
+                    <td className="px-3 py-2.5" data-testid={`user-windows-${user.username}`}>
+                      <WindowsAccountsCell user={user} digits={digits} />
                     </td>
                     <td className="px-3 py-2.5">
                       <div className="flex flex-wrap gap-1">
@@ -360,7 +425,7 @@ export function UsersPage() {
         open={Boolean(temporary)}
         onOpenChange={(open) => !open && setTemporary(null)}
         title="رمز موقت کاربر"
-        description="این رمز فقط یک بار نمایش داده می‌شود. آن را از مسیر امن به کاربر برسانید."
+        description="این رمز فقط یک بار نمایش داده می‌شود و روی حساب ویندوزی میزبان‌های همگام نیز تنظیم شده است. آن را از مسیر امن به کاربر برسانید."
         footer={<Button onClick={() => setTemporary(null)}>متوجه شدم</Button>}
       >
         <div className="flex items-center gap-2">
@@ -372,6 +437,53 @@ export function UsersPage() {
         <ShieldCheck className="size-3.5 text-brand" />
         ورودهای ناموفق پس از ۵ تلاش، حساب را ۱۵ دقیقه قفل می‌کند. همه‌ی اقدامات مدیریتی ممیزی می‌شوند.
       </div>
+    </div>
+  );
+}
+
+function WindowsAccountsCell({
+  user,
+  digits,
+}: {
+  user: AdminUser;
+  digits: (value: string | number) => string;
+}) {
+  const accounts = user.windowsAccounts ?? [];
+  if (accounts.length === 0) {
+    return <span className="text-[10px] text-muted-foreground">حساب ویندوزی ثبت نشده است</span>;
+  }
+  return (
+    <div className="flex flex-col gap-1 text-[10px]">
+      {accounts.map((account) => {
+        const variant = account.disabledDesired
+          ? "secondary"
+          : !account.synced || account.lastError
+            ? "warning"
+            : "success";
+        const label = account.disabledDesired
+          ? "غیرفعال"
+          : !account.synced
+            ? "در انتظار همگام‌سازی رمز"
+            : account.lastError
+              ? "خطای آخرین همگام‌سازی"
+              : "همگام";
+        return (
+          <div key={account.hostId} className="flex flex-wrap items-center gap-1">
+            <span className="font-medium text-foreground" dir="ltr">
+              {account.hostName}: {account.username}
+            </span>
+            <Badge variant={variant}>{label}</Badge>
+            {account.lastError && (
+              <span className="mono text-destructive" dir="ltr" title={account.lastError}>
+                {account.lastError}
+              </span>
+            )}
+          </div>
+        );
+      })}
+      <span className="text-muted-foreground">
+        نسخهٔ رمز ویندوز: {digits(user.windowsPasswordVersion ?? 1)}
+      </span>
     </div>
   );
 }
