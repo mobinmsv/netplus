@@ -1,5 +1,5 @@
 
-> **Current authoritative numbers (2026-12-09):** 818 passed + 3 skipped / 103 files; 129 matrix rows: 20 VERIFIED / 48 TESTED / 25 IMPLEMENTED / 24 IN_PROGRESS / 10 BLOCKED / 1 DISCOVERED / 1 N/A. The body below is the 2026-12-03 test snapshot and is not a current release claim.
+> **Current authoritative numbers (2026-12-11):** 933 passed + 3 skipped / 115 files (before the 2026-12-23 Electron retirement removed 5 unit tests); 129 matrix rows: 20 VERIFIED / 48 TESTED / 25 IMPLEMENTED / 23 IN_PROGRESS / 10 BLOCKED / 1 DISCOVERED / 2 N/A. The body below is the 2026-12-03 test snapshot and is not a current release claim.
 # Test report
 
 **Date:** 2026-12-03  

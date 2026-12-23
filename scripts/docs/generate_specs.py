@@ -166,22 +166,6 @@ SPECS = {
         ["Playwright E2E and mobile/touch/accessibility audits are pending.", "Remote audio/microphone and WebRTC are not present."],
         ["pnpm --filter @netplus/web build", "real browser session evidence"],
     ),
-    "011-electron-client": (
-        "Electron Client and Admin Shell",
-        "NOT IMPLEMENTED / BLOCKED",
-        "Cross-platform secure Electron client and Windows administrator application reusing the React design system.",
-        [
-            "contextIsolation on, sandbox where compatible, nodeIntegration off",
-            "Minimal preload API with strict IPC validation",
-            "Restricted navigation/window creation and CSP",
-            "Secure OS credential storage",
-            "Application catalog, multi-window, tray, shortcuts, deep links",
-            "Local printer integration and file transfer where policy permits",
-            "Signed updates with verification",
-        ],
-        ["No Electron app or packaging exists yet (B-07).", "Do not claim a native client until built and tested."],
-        ["none — blocked"],
-    ),
     "012-admin-center": (
         "Administration Center",
         "IMPLEMENTED (functional beta)",
@@ -196,7 +180,7 @@ SPECS = {
             "Branding settings",
             "Explicit capability/limitation display",
         ],
-        ["Role editor UI is limited; Electron admin not built; accessibility/mobile pending.", "Some pages are Persian-first with partial English copy."],
+        ["Role editor UI is limited; accessibility/mobile pending.", "Some pages are Persian-first with partial English copy."],
         ["manual browser verification", "API integration tests"],
     ),
     "013-file-redirection": (
@@ -306,7 +290,7 @@ SPECS = {
     "021-installers": (
         "Installers and Deployment",
         "NOT IMPLEMENTED/BLOCKED",
-        "Windows host agent installer, Electron installers, control-plane deployment package and uninstallers.",
+        "Windows host agent installer, server installers, control-plane deployment package and uninstallers.",
         [
             "Prerequisite/port/service checks",
             "Safe config and certificate setup",

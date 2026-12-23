@@ -27,7 +27,7 @@ export async function registerAdminSecurityDenialRoutes(app: FastifyInstance, de
     const auth = requirePermission(req, "security.write");
     assertCsrf(req);
     const body = parseBody(CreateSchema, req.body);
-    const denial = await createIpDenial(db, auth.user.orgId, body, { id: auth.user.id, label: auth.user.email });
+    const denial = await createIpDenial(db, auth.user.orgId, body, { id: auth.user.id, label: auth.user.username });
     return reply.status(201).send({ denial });
   });
 
@@ -35,7 +35,7 @@ export async function registerAdminSecurityDenialRoutes(app: FastifyInstance, de
     const auth = requirePermission(req, "security.write");
     assertCsrf(req);
     const { denialId } = parseBody(ParamsSchema, req.params);
-    await deleteIpDenial(db, auth.user.orgId, denialId, { id: auth.user.id, label: auth.user.email });
+    await deleteIpDenial(db, auth.user.orgId, denialId, { id: auth.user.id, label: auth.user.username });
     return reply.send({ deleted: true });
   });
 }

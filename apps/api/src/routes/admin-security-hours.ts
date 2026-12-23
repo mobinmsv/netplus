@@ -35,7 +35,7 @@ export async function registerAdminSecurityHoursRoutes(app: FastifyInstance, dep
     const auth = requirePermission(req, "security.write");
     assertCsrf(req);
     const body = parseBody(WindowSchema, req.body);
-    const window = await createWorkingWindow(db, auth.user.orgId, body, { id: auth.user.id, label: auth.user.email });
+    const window = await createWorkingWindow(db, auth.user.orgId, body, { id: auth.user.id, label: auth.user.username });
     return reply.status(201).send({ window });
   });
 
@@ -46,7 +46,7 @@ export async function registerAdminSecurityHoursRoutes(app: FastifyInstance, dep
     const body = parseBody(WindowSchema, req.body);
     const window = await updateWorkingWindow(db, auth.user.orgId, windowId, body, {
       id: auth.user.id,
-      label: auth.user.email,
+      label: auth.user.username,
     });
     return reply.send({ window });
   });
@@ -55,7 +55,7 @@ export async function registerAdminSecurityHoursRoutes(app: FastifyInstance, dep
     const auth = requirePermission(req, "security.write");
     assertCsrf(req);
     const { windowId } = parseBody(WindowIdSchema, req.params);
-    await deleteWorkingWindow(db, auth.user.orgId, windowId, { id: auth.user.id, label: auth.user.email });
+    await deleteWorkingWindow(db, auth.user.orgId, windowId, { id: auth.user.id, label: auth.user.username });
     return reply.send({ deleted: true });
   });
 }

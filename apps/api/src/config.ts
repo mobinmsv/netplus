@@ -51,7 +51,7 @@ const EnvSchema = z.object({
   // Optional local, licensed MaxMind MMDB. No download and no bundled data;
   // the resolver reports unavailable until the operator supplies a real file.
   GEOIP_MMDB_PATH: z.string().trim().max(4096).optional(),
-  SEED_ADMIN_EMAIL: z.string().email().default("admin@netplus.local"),
+  SEED_ADMIN_USERNAME: z.string().trim().regex(/^[A-Za-z0-9._-]{3,20}$/).default("admin"),
   SEED_ADMIN_PASSWORD: z.string().default(""),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
   METRICS_TOKEN: z.string().min(16).max(200).optional(),
@@ -99,9 +99,8 @@ const EnvSchema = z.object({
   // Optional: omitted means a public client that authenticates with PKCE only.
   OIDC_CLIENT_SECRET: z.string().min(1).max(4096).optional(),
   OIDC_REDIRECT_URI: z.string().trim().max(2048).optional(),
-  OIDC_SCOPES: z.string().trim().max(1000).default("openid email profile"),
+  OIDC_SCOPES: z.string().trim().max(1000).default("openid profile"),
   OIDC_AUTO_PROVISION: z.enum(["true", "false"]).default("false"),
-  OIDC_AUTO_LINK_BY_VERIFIED_EMAIL: z.enum(["true", "false"]).default("false"),
   OIDC_DEFAULT_ROLE: z
     .string()
     .trim()
@@ -191,7 +190,6 @@ export interface OidcClientConfig {
   redirectUri: string;
   scopes: string[];
   autoProvision: boolean;
-  autoLinkByEmail: boolean;
   defaultRole: string;
   providerName: string;
   transactionTtlMs: number;
@@ -320,7 +318,6 @@ function resolveOidc(value: z.infer<typeof EnvSchema>): OidcClientConfig | null 
     redirectUri: redirectUrl.toString(),
     scopes,
     autoProvision: value.OIDC_AUTO_PROVISION === "true",
-    autoLinkByEmail: value.OIDC_AUTO_LINK_BY_VERIFIED_EMAIL === "true",
     defaultRole: value.OIDC_DEFAULT_ROLE,
     providerName: value.OIDC_PROVIDER_NAME,
     transactionTtlMs: value.OIDC_TRANSACTION_TTL_SECONDS * 1000,

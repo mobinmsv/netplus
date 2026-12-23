@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>نصب NetPlus</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="frame">
+      <header class="titlebar">
+        <div class="titlebar-brand">
+          <span class="mark" aria-hidden="true">نت</span>
+          <span>نصب NetPlus</span>
+        </div>
+        <div class="titlebar-actions">
+          <button type="button" id="win-min" class="win-btn" aria-label="کمینه">—</button>
+          <button type="button" id="win-close" class="win-btn danger" aria-label="بستن">×</button>
+        </div>
+      </header>
+
+      <div class="shell">
+        <aside class="side">
+          <div class="side-head">
+            <span class="mark big" aria-hidden="true">نت</span>
+            <div>
+              <strong>NetPlus</strong>
+              <span>نصب‌کننده‌ی نسخه <b id="app-version">—</b></span>
+            </div>
+          </div>
+          <ol class="steps" id="step-list" aria-label="مراحل نصب"></ol>
+          <div class="side-foot">
+            <p id="admin-state" class="muted"></p>
+            <p class="muted">نصب بدون امضای دیجیتال، فقط برای رایانه‌ی مورد اعتماد.</p>
+          </div>
+        </aside>
+
+        <main class="main">
+          <div id="notice" class="notice" role="alert" hidden></div>
+          <section id="page" class="page" aria-live="polite"></section>
+          <footer class="actions">
+            <button type="button" id="btn-back" class="btn">بازگشت</button>
+            <span class="spacer"></span>
+            <button type="button" id="btn-next" class="btn primary">ادامه</button>
+            <button type="button" id="btn-install" class="btn primary" hidden>شروع نصب</button>
+            <button type="button" id="btn-finish" class="btn primary" hidden>پایان</button>
+          </footer>
+        </main>
+      </div>
+    </div>
+    <script src="app.js"></script>
+  </body>
+</html>

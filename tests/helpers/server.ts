@@ -26,7 +26,7 @@ export interface TestServer {
   hub: AgentHub;
   baseUrl: string;
   orgId: string;
-  adminEmail: string;
+  adminUsername: string;
   adminPassword: string;
   webauthnRpId: string;
   webauthnOrigin: string;
@@ -92,7 +92,7 @@ export async function createTestServer(extraEnv: NodeJS.ProcessEnv = {}, options
     WEBAUTHN_RP_ID: "localhost",
     WEBAUTHN_ORIGIN: "http://localhost:5173",
     TRUST_PROXY: "false",
-    SEED_ADMIN_EMAIL: "admin@netplus.test",
+    SEED_ADMIN_USERNAME: "admin",
     SEED_ADMIN_PASSWORD: "TestAdmin!2026",
     LOG_LEVEL: "silent",
     ...extraEnv,
@@ -152,7 +152,7 @@ export async function createTestServer(extraEnv: NodeJS.ProcessEnv = {}, options
     const result = await launchApplication(db, config, hub, {
       orgId: auth.user.orgId,
       userId: auth.user.id,
-      userLabel: auth.user.email,
+      userLabel: auth.user.username,
       applicationId: params.id,
       ip: clientIp(req),
       userAgent: userAgent(req),
@@ -176,13 +176,13 @@ export async function createTestServer(extraEnv: NodeJS.ProcessEnv = {}, options
   if (!address || typeof address === "string") throw new Error("Test server did not expose a TCP address");
   const baseUrl = `http://127.0.0.1:${address.port}`;
   const seeded = await seedDatabase(db, {
-    adminEmail: "admin@netplus.test",
+    adminUsername: "admin",
     adminPassword: "TestAdmin!2026",
     orgName: "Test Organization",
   });
   // Test-only convenience: the bootstrap password is known and strong, and we
   // do not want the forced-change gate to mask authorization tests.
-  await db.query("UPDATE users SET must_change_password=false WHERE email=$1", ["admin@netplus.test"]);
+  await db.query("UPDATE users SET must_change_password=false WHERE username=$1", ["admin"]);
   return {
     app,
     db,
@@ -190,7 +190,7 @@ export async function createTestServer(extraEnv: NodeJS.ProcessEnv = {}, options
     hub,
     baseUrl,
     orgId: seeded.orgId,
-    adminEmail: "admin@netplus.test",
+    adminUsername: "admin",
     adminPassword: "TestAdmin!2026",
     webauthnRpId: config.webauthnRpId,
     webauthnOrigin: config.webauthnOrigins[0]!,
@@ -218,7 +218,6 @@ export async function createUserViaAdmin(
   },
 ): Promise<string> {
   const result = await admin.post<{ id: string; error?: { code?: string } }>("/api/v1/admin/users", {
-    email: input.email,
     username: input.email.split("@")[0],
     displayName: input.displayName,
     password: input.password,
@@ -252,11 +251,10 @@ async function seedPortalUserWithoutHost(input: {
     const orgId = org.rows[0]?.id;
     if (!orgId) throw new Error("no organization seeded for portal user fixture");
     const inserted = await client.query<{ id: string }>(
-      `INSERT INTO users (org_id, email, username, display_name, password_hash, status, must_change_password)
-       VALUES ($1,$2,$3,$4,$5,'active',false) RETURNING id`,
+      `INSERT INTO users (org_id, username, display_name, password_hash, status, must_change_password)
+       VALUES ($1,$2,$3,$4,'active',false) RETURNING id`,
       [
         orgId,
-        input.email.toLowerCase(),
         input.email.split("@")[0],
         input.displayName,
         await hashPassword(input.password ?? generateTemporaryPassword()),

@@ -2,7 +2,7 @@
 
 **Scope:** NetPlus 0.1.0 pre-release on the authorized Windows 11 lab host.
 This is an **internal** review, not an independent penetration test. It does not
-cover a real AD/Entra tenant, multi-user RDS, WAN/TURN, signed drivers
+cover a real AD/Entra tenant, licensed multi-user RDS, WAN/TURN, signed drivers
 or production hosting.
 
 ## Verdict
@@ -21,7 +21,7 @@ release is blocked by:
 3. **Real AD/Entra, group/SCIM lifecycle and offboarding are not accepted on a
    real tenant.**
 4. **No independent penetration test.**
-5. **No multi-user RDS / session load-and-soak evidence.**
+5. **No licensed multi-user RDS / session load-and-soak evidence.**
 
 Do not ship Stable/GA on this review.
 

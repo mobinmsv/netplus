@@ -15,7 +15,9 @@ replaced manual RDP targets and the legacy agent/WGC normal-session path.
     per-user RDP connection cap, one-time ticket binding and audit are enforced server-side.
   - The response contains `launchId`, `ticket`, `expiresAt`, `wsPath`, `destination` (pinned by the
     server), `mode`, `credentialHint`, `remoteApp` (RAIL only), `wallpaperUrl` (RAIL only),
-    `application` and the capability truth snapshot. Passwords never enter this flow.
+    `application`, the capability truth snapshot, plus (2026-12-23) `sessionId`, side-channel
+    `wsToken`, effective `policy` (`audio`, `microphone`, `webcam`, `printing`, `fileTransfer`,
+    `clipboard`) and `recording`. Passwords never enter this flow.
 - The browser connects to `/ws/rdp/cleanpath?launch=<launchId>&ticket=<ticket>`. The relay verifies
   the cookie session, Origin, ticket binding, launch ownership and DB JTI, atomically consumes the
   launch (single use/expiry), dials only the stored `host:port` and requires the pinned leaf
@@ -66,6 +68,26 @@ program and linked account).
   local account with the same name is never silently taken over; the agent returns `ACCOUNT_EXISTS`
   and the admin sees the failure (only a matching legacy `windows_identities` SID/username row may
   be adopted by resetting its password).
+- **Explicit link/adopt of existing local accounts (2026-12-23):** admins with `users.write` can
+  attach a pre-existing unprotected local Windows account to a portal user even when the usernames
+  differ. In Admin → Users, the «حساب ویندوزی» column has a manage dialog backed by
+  `POST /api/v1/admin/users/:id/windows-accounts` `{ hostId, sid }` and
+  `DELETE /api/v1/admin/users/:id/windows-accounts/:hostId`. Link re-reads the live agent account
+  list, allows only local unprotected accounts within the admin's host scope (org hosts or the
+  user's own personal computer), rejects protected/unknown/domain/already-claimed accounts, enables
+  the account for active users, adds it to Remote Desktop Users when missing, and stores the link
+  with `synced_password_version = 0` so launches stay closed until the next password-bearing login
+  or admin password reset pushes the portal password with `set-password`. Unlink removes only the
+  NetPlus mapping and audits it; the local Windows account and any active RDP session are left
+  untouched (manage the local account on the Windows accounts page). `GET
+  /api/v1/admin/hosts/:id/windows-accounts` annotates each account with its linked portal user
+  (`linkedUser`), so the dialog shows accounts linked to other users as disabled with the owner's
+  name instead of presenting them as free. Creating a portal user whose
+  local username already exists still fails with `WINDOWS_ACCOUNT_EXISTS` unless the admin ticks
+  «اتصال به حساب ویندوزی موجود» (`linkExistingWindowsAccount: true`), which adopts that matching
+  local account during creation and sets its password to the new portal password. Multi-host
+  creation rollback deletes only accounts created in that request; an adopted account whose
+  password was already pushed is not deleted and cannot have its old password restored.
 - **Password change/admin reset:** `users.windows_password_version` increments and the new password
   is pushed to every online linked account (`set-password`); offline/failed hosts retain an older
   version and are retried on the next password-bearing login. Reset-password responses include a
@@ -97,6 +119,14 @@ program and linked account).
   178,175-byte `TranscodedWallpaper` after logon, with conditional `304` verified.
   If unavailable the image hides and the stage stays black; no fake desktop/icons/taskbar are drawn.
 - Desktop RDP mode does not request or display the wallpaper layer.
+
+- Per-host application availability (2026-12-21): the host agent now registers only RemoteApp
+  allow-list entries whose executable is actually installed on that host and reports only
+  those paths, so a published app installed only on one host never routes to another host
+  lacking it (fails closed with `REMOTEAPP_NOT_READY` if no ready host has it). The launch
+  response includes `hostName`; the RDP credential screen shows the server-resolved
+  `DOMAIN\username` and host as read-only and collects only the Windows password (username and
+  domain inputs removed).
 
 ## Verification summary (2026-12-21 lab run)
 
@@ -132,3 +162,57 @@ program and linked account).
   retired routes are skipped with explicit retired-flow reasons; active mocked E2E covers the RDP
   application route and portal (`8 passed`; default mocked run `9 passed, 36 skipped`).
 - `RDP_GATEWAY_CAPABILITY_TRUTH.productAvailable` remains `false`.
+
+## Personal hosts, auto discovery and UX simplification (2026-12-21)
+
+Superseding follow-up in `docs/PERSONAL_HOSTS_AND_UX_REDESIGN.md` (evidence
+`docs/evidence/ux-redesign-2026-12-21.md`, research `docs/UX_RESEARCH_2026-12-21.md`):
+
+- Any active portal account can now approve a one-click pairing as its own personal host
+  (`/pair/:id`); admins can still approve organization hosts (inline on `/admin/hosts` or on the
+  same page). `/admin/host-pairings` redirects to host management and `POST .../pair/start`
+  returns `/pair/<id>` instead of `/admin/host-pairings/<id>`.
+- Host inventory is scanned automatically when the authenticated agent connects (`host_connected`
+  audit); manual scan remains recovery-only. Auto-discovery still requires an online agent;
+  online + elevated + RDP-reported state is still required before accounts/RemoteApp are ready.
+- Personal-host ownership scopes provisioning and launch: only the owner's Windows account is
+  created on a personal host (login sync + personal-only reauth sync); launches prefer the owner's
+  ready personal host and never run other users on it. Personal hosts are not shared between users.
+- Web onboarding no longer emits tokens or PowerShell scripts; installer sources switch Start
+  Menu/uninstall to a compiled native launcher, but **the checked-in installer binaries are not
+  rebuilt** yet (`clean-VM`, signing, packaged elevated service still blocked).
+- Verified: web build, `pnpm -r typecheck`, 28 targeted unit/integration tests (incl. 3 personal
+  host integration tests), 5 new mocked Playwright tests, 8 existing mocked E2E tests, real-server
+  axe sweep over 17 admin/portal routes (0 serious/critical WCAG 2.2 A/AA violations). No full
+  all-green single test-suite run is claimed.
+
+## Recording, media/chat/call, shared files and autostart (2026-12-23)
+
+This follow-up extends the RAIL foundation; canonical detail and verification are in
+`docs/evidence/rdp-features-2026-12-23.md`. It partially supersedes the earlier "Known limits"
+line saying RAIL adds no file/audio/printing/drive channels: those slices now exist in code and are
+covered at unit/integration/mock level, but live in-session behavior was not exercised on the
+single-session lab host.
+
+- **Recording:** browser `MediaRecorder` captures the IronRDP canvas into numbered WebM chunks
+  uploaded under the launch/session with CSRF and `sessionRecording` policy; chunks stream back
+  with HTTP Range and play in the admin `<video>` dialog. Legacy JPEG-frame recordings are converted
+  to WebM in the browser for playback.
+- **Media/printing/mic/chat/call:** policy-gated RDP audio output (Web Audio PCM), printer
+  redirection with `printJobStreamCallbacks` producing a downloadable received-document blob,
+  microphone PCM over `/ws/session/:id` rendered as a host-speaker fallback, bidirectional
+  `chat.message` records in `session_events` with portal/admin APIs, and cookie-authenticated
+  `/ws/call` SDP/ICE relay for direct WebRTC support calls (no TURN configured, media peer-to-peer).
+- **Shared files:** dedicated portal `/files` and admin `/admin/shared-files` pages; host folder
+  picker (`host.folders.request/result`, `GET /api/v1/admin/hosts/:id/folders`, agent
+  `listHostDirectories`) feeds per-user host-folder grants without typing paths; the RDP launch
+  announces a read-only virtual drive "NetPlus Shared" exposing the signed-in user's shared folders
+  and host grants through existing portal APIs (no arbitrary host paths).
+- **RAIL transparency:** vendored IronRDP WASM rebuilt with a transparent RAIL background and
+  alpha-preserving canvas draw (`rail/desktop.rs`, `canvas.rs`, `session.rs`). Initialization is
+  smoke-tested; moved-window visual acceptance on a real RAIL session is still pending.
+- **Autostart:** the launcher registers `NetPlusHostAgent` as an `ONLOGON` Scheduled Task with
+  `Highest` run level for the interactive user and removes legacy HKCU Run/Startup shortcut. Live
+  on the lab host, the agent was restarted through the task and reconnected.
+- **Branding:** settings logo/footer logo and application icon use file-upload controls (PNG/JPEG/
+  WebP up to 1 MB, inert raster data URLs); not yet verified via a live settings save.

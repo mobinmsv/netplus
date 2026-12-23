@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Activity, ChevronLeft, ChevronRight, Download, Eye, Files, Loader2, MessageSquare, Power, RefreshCw, Search, Video } from "lucide-react";
+import { Activity, Download, Eye, Files, Loader2, MessageSquare, Phone, Power, RefreshCw, Video } from "lucide-react";
 import { Badge, Button, Dialog, Field, Input, Select, Textarea, useToast } from "@netplus/ui";
 import type { SessionShadowTicket } from "@netplus/shared";
 import { formatBytes, get, post } from "../../lib/api";
@@ -8,25 +8,170 @@ import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { formatDate, formatDuration } from "../../lib/format";
 import type { SessionRow } from "../../lib/types";
-import { EmptyPanel, ErrorPanel, LoadingPanel, PageHeader, StatusBadge } from "../../components/common";
+import {
+  EmptyPanel,
+  ErrorPanel,
+  ListFooter,
+  ListToolbar,
+  LoadingPanel,
+  PageHeader,
+  SearchField,
+  StatusBadge,
+} from "../../components/common";
+import { AppIcon } from "../../components/AppIcon";
+import { VideoCallDialog } from "../../components/VideoCallDialog";
 
 interface SessionsResponse {
   sessions: SessionRow[];
   meta: { page: number; pageSize: number; total: number };
 }
 
+const PAGE_SIZE = 15;
+
+/**
+ * Legacy agent recordings are stored as JPEG stills. Render them into a real
+ * WebM video in the browser so administrators always get a video player
+ * instead of a previous/next frame browser.
+ */
+function LegacyFramesVideo({
+  frames,
+  onVideoReady,
+}: {
+  frames: { seq: number; at: string; bytes: number; url: string }[];
+  onVideoReady?: (url: string | null) => void;
+}) {
+  const [url, setUrl] = React.useState<string | null>(null);
+  const [failed, setFailed] = React.useState(false);
+  React.useEffect(() => {
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    setUrl(null);
+    setFailed(false);
+    onVideoReady?.(null);
+    const run = async () => {
+      if (!frames.length || typeof MediaRecorder === "undefined") {
+        setFailed(true);
+        return;
+      }
+      const bitmaps: ImageBitmap[] = [];
+      for (const frame of frames.slice(0, 600)) {
+        const response = await fetch(frame.url, { credentials: "include" });
+        if (!response.ok) continue;
+        try {
+          bitmaps.push(await createImageBitmap(await response.blob()));
+        } catch {
+          /* skip corrupt legacy frame */
+        }
+      }
+      if (!bitmaps.length || cancelled) {
+        for (const bitmap of bitmaps) bitmap.close();
+        if (!cancelled) setFailed(true);
+        return;
+      }
+      const maxWidth = Math.max(...bitmaps.map((bitmap) => bitmap.width));
+      const scale = Math.min(1, 1280 / maxWidth);
+      const width = Math.max(2, Math.floor((bitmaps[0]!.width * scale) / 2) * 2);
+      const height = Math.max(2, Math.floor((bitmaps[0]!.height * scale) / 2) * 2);
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d");
+      if (!context) {
+        for (const bitmap of bitmaps) bitmap.close();
+        setFailed(true);
+        return;
+      }
+      const stream = canvas.captureStream(5);
+      const mimeType = ["video/webm;codecs=vp8", "video/webm"].find((type) => MediaRecorder.isTypeSupported(type));
+      if (!mimeType) {
+        for (const bitmap of bitmaps) bitmap.close();
+        for (const track of stream.getTracks()) track.stop();
+        setFailed(true);
+        return;
+      }
+      const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 900_000 });
+      const chunks: Blob[] = [];
+      recorder.addEventListener("dataavailable", (event) => {
+        if (event.data?.size) chunks.push(event.data);
+      });
+      const stopped = new Promise<void>((resolve) => recorder.addEventListener("stop", () => resolve(), { once: true }));
+      // Show every still for a short readable dwell; the player still gets a
+      // single continuous video timeline.
+      const frameDelayMs = frames.length <= 60 ? 300 : 120;
+      recorder.start();
+      for (const bitmap of bitmaps) {
+        if (cancelled) break;
+        context.fillStyle = "#000";
+        context.fillRect(0, 0, width, height);
+        context.drawImage(bitmap, 0, 0, width, height);
+        await new Promise((resolve) => window.setTimeout(resolve, frameDelayMs));
+      }
+      for (const bitmap of bitmaps) bitmap.close();
+      try {
+        recorder.stop();
+      } catch {
+        /* recorder already stopped */
+      }
+      await stopped;
+      for (const track of stream.getTracks()) track.stop();
+      if (cancelled) return;
+      objectUrl = URL.createObjectURL(new Blob(chunks, { type: "video/webm" }));
+      setUrl(objectUrl);
+      onVideoReady?.(objectUrl);
+    };
+    void run().catch(() => {
+      if (!cancelled) setFailed(true);
+    });
+    return () => {
+      cancelled = true;
+      onVideoReady?.(null);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frames]);
+  if (failed) {
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        تبدیل ضبط قدیمی به ویدئو در این مرورگر ممکن نشد.
+      </p>
+    );
+  }
+  if (!url) {
+    return (
+      <p className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground" role="status">
+        <Loader2 className="size-4 animate-spin" /> آماده‌سازی ویدئوی ضبط…
+      </p>
+    );
+  }
+  return (
+    <video
+      controls
+      playsInline
+      src={url}
+      className="max-h-[60vh] w-full rounded-control border border-border bg-black"
+      data-testid="session-recording-video"
+    />
+  );
+}
+
 export function AdminSessionsPage() {
   const { t, locale, digits } = useI18n();
   const { can } = useAuth();
   const { toast } = useToast();
+  const [page, setPage] = React.useState(1);
   const [status, setStatus] = React.useState("");
   const [search, setSearch] = React.useState("");
   const [query, setQuery] = React.useState("");
   React.useEffect(() => {
-    const timer = window.setTimeout(() => setQuery(search), 300);
+    const timer = window.setTimeout(() => {
+      setQuery(search);
+      setPage(1);
+    }, 300);
     return () => window.clearTimeout(timer);
   }, [search]);
-  const path = `/admin/sessions?pageSize=50${status ? `&status=${status}` : ""}${query ? `&q=${encodeURIComponent(query)}` : ""}`;
+  const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
+  if (status) params.set("status", status);
+  if (query) params.set("q", query);
+  const path = `/admin/sessions?${params.toString()}`;
   const { data, loading, error, reload } = useApi<SessionsResponse>(path);
   const [terminateTarget, setTerminateTarget] = React.useState<SessionRow | null>(null);
   const [reason, setReason] = React.useState("admin_requested");
@@ -49,8 +194,17 @@ export function AdminSessionsPage() {
   const [transfersBusy, setTransfersBusy] = React.useState(false);
   const [recordingTarget, setRecordingTarget] = React.useState<SessionRow | null>(null);
   const [recordingFrames, setRecordingFrames] = React.useState<{ seq: number; at: string; bytes: number; url: string }[]>([]);
-  const [recordingIndex, setRecordingIndex] = React.useState(0);
+  const [recordingVideo, setRecordingVideo] = React.useState<{ url: string; bytes: number; chunks: number; durationMs?: number; finalized?: boolean } | null>(null);
+  const [legacyVideoUrl, setLegacyVideoUrl] = React.useState<string | null>(null);
   const [recordingBusy, setRecordingBusy] = React.useState(false);
+  const [chatTarget, setChatTarget] = React.useState<SessionRow | null>(null);
+  const [chatMessages, setChatMessages] = React.useState<
+    { id: string; from: "user" | "admin"; text: string; actorLabel: string | null; createdAt: string }[]
+  >([]);
+  const [chatText, setChatText] = React.useState("");
+  const [chatBusy, setChatBusy] = React.useState(false);
+  const [chatError, setChatError] = React.useState<string | null>(null);
+  const [callTarget, setCallTarget] = React.useState<SessionRow | null>(null);
 
   React.useEffect(() => {
     const timer = window.setInterval(reload, 15000);
@@ -100,16 +254,55 @@ export function AdminSessionsPage() {
   const openRecordings = async (session: SessionRow) => {
     setRecordingTarget(session);
     setRecordingFrames([]);
-    setRecordingIndex(0);
+    setRecordingVideo(null);
+    setLegacyVideoUrl(null);
     setRecordingBusy(true);
     try {
-      const result = await get<{ frames: { seq: number; at: string; bytes: number; url: string }[] }>(`/admin/sessions/${session.id}/recordings`);
+      const result = await get<{
+        frames: { seq: number; at: string; bytes: number; url: string }[];
+        video?: { url: string; bytes: number; chunks: number; durationMs?: number; finalized?: boolean } | null;
+      }>(`/admin/sessions/${session.id}/recordings`);
       setRecordingFrames(result.frames);
-      if (!result.frames.length) toast({ title: "برای این نشست فریمی ضبط نشده است", variant: "default" });
+      setRecordingVideo(result.video ?? null);
+      if (!result.frames.length && !result.video) toast({ title: "برای این نشست ضبطی ثبت نشده است", variant: "default" });
     } catch (err) {
       toast({ title: err instanceof Error ? err.message : "دریافت ضبط ناموفق بود", variant: "error" });
     } finally {
       setRecordingBusy(false);
+    }
+  };
+
+  const loadChat = React.useCallback(async (sessionId: string) => {
+    try {
+      const result = await get<{
+        messages: { id: string; from: "user" | "admin"; text: string; actorLabel: string | null; createdAt: string }[];
+      }>(`/admin/sessions/${encodeURIComponent(sessionId)}/chat`);
+      setChatMessages(result.messages);
+      setChatError(null);
+    } catch (err) {
+      setChatError(err instanceof Error ? err.message : "دریافت گفتگو ناموفق بود");
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (!chatTarget) return;
+    void loadChat(chatTarget.id);
+    const timer = window.setInterval(() => void loadChat(chatTarget.id), 3000);
+    return () => window.clearInterval(timer);
+  }, [chatTarget, loadChat]);
+
+  const sendChat = async () => {
+    if (!chatTarget || !chatText.trim() || chatBusy) return;
+    setChatBusy(true);
+    setChatError(null);
+    try {
+      await post(`/admin/sessions/${encodeURIComponent(chatTarget.id)}/chat`, { text: chatText.trim() });
+      setChatText("");
+      await loadChat(chatTarget.id);
+    } catch (err) {
+      setChatError(err instanceof Error ? err.message : "ارسال پیام ناموفق بود");
+    } finally {
+      setChatBusy(false);
     }
   };
 
@@ -152,15 +345,20 @@ export function AdminSessionsPage() {
           </Button>
         }
       />
-      <div className="mb-3 flex flex-wrap gap-2">
-        <div className="relative max-w-sm flex-1">
-          <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input aria-label="جست‌وجوی نشست‌ها" placeholder="کاربر، برنامه یا میزبان…" className="ps-9" value={search} onChange={(e) => setSearch(e.target.value)} />
-        </div>
+      <ListToolbar>
+        <SearchField
+          value={search}
+          onChange={setSearch}
+          placeholder="جست‌وجوی کاربر، برنامه یا میزبان…"
+          ariaLabel="جست‌وجوی نشست‌ها"
+        />
         <Select
           aria-label="وضعیت نشست"
           value={status}
-          onChange={(e) => setStatus(e.target.value)}
+          onChange={(e) => {
+            setStatus(e.target.value);
+            setPage(1);
+          }}
           options={[
             { value: "", label: "همه‌ی وضعیت‌ها" },
             { value: "running", label: "در حال اجرا" },
@@ -171,19 +369,42 @@ export function AdminSessionsPage() {
           ]}
           className="w-44"
         />
-        <Badge variant="secondary">{digits(data?.meta.total ?? 0)} نشست</Badge>
-      </div>
+        <Badge variant="secondary" className="w-fit rounded-full border border-border px-2.5">
+          {digits(data?.meta.total ?? 0)} نشست
+        </Badge>
+        {(status || query) && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setStatus("");
+              setSearch("");
+              setQuery("");
+              setPage(1);
+            }}
+          >
+            پاک‌کردن فیلترها
+          </Button>
+        )}
+      </ListToolbar>
       {loading ? (
         <LoadingPanel />
       ) : error ? (
         <ErrorPanel error={error} onRetry={reload} />
       ) : !data?.sessions.length ? (
-        <EmptyPanel title="نشستی یافت نشد" description="با اجرای یک برنامه توسط کاربر، نشست اینجا ظاهر می‌شود." />
+        <EmptyPanel
+          title="نشستی یافت نشد"
+          description={
+            status || query
+              ? "فیلتر وضعیت یا جست‌وجو را تغییر دهید."
+              : "با اجرای یک برنامه توسط کاربر، نشست اینجا ظاهر می‌شود."
+          }
+        />
       ) : (
-        <div className="overflow-hidden rounded-surface border-line border-border">
+        <div className="overflow-hidden rounded-surface border-line border-border bg-card/40">
           <div className="np-table-wrap" role="region" aria-label="نشست‌های زنده" tabIndex={0}>
             <table className="w-full text-xs">
-              <thead className="bg-card/70">
+              <thead className="bg-card/80">
                 <tr className="border-b border-border text-muted-foreground">
                   <th className="px-3 py-2.5 text-start font-medium">کاربر</th>
                   <th className="px-3 py-2.5 text-start font-medium">برنامه</th>
@@ -199,24 +420,40 @@ export function AdminSessionsPage() {
                   <tr key={session.id} className="border-b border-border/60 last:border-0 hover:bg-accent/30">
                     <td className="px-3 py-2.5">
                       <p className="font-medium">{session.user_name}</p>
-                      <p className="mono text-[10px] text-muted-foreground" dir="ltr">{session.user_email}</p>
+                      <p className="mono text-xs text-muted-foreground" dir="ltr">{session.user_username}</p>
                     </td>
                     <td className="px-3 py-2.5">
-                      <div className="flex items-center gap-1.5">
-                        <span>{session.application_name}</span>
-                        <Badge variant="outline">{session.application_kind === "desktop" ? "دسکتاپ" : "برنامه"}</Badge>
-                        <Badge variant={session.transport === "rdp" ? "brand" : "secondary"}>
-                          {session.transport === "rdp" ? "RDP" : "Agent"}
-                        </Badge>
+                      <div className="flex items-center gap-2">
+                        <AppIcon
+                          icon={session.application_icon}
+                          name={session.application_name}
+                          kind={session.application_kind}
+                          category={session.application_category ?? ""}
+                          size="sm"
+                        />
+                        <span className="min-w-0">
+                          <span className="block max-w-44 truncate">{session.application_name}</span>
+                          <span className="mt-0.5 flex flex-wrap items-center gap-1">
+                            <Badge variant="outline" className="rounded-full border border-border px-1.5 text-xs">
+                              {session.application_kind === "desktop" ? "دسکتاپ" : "برنامه"}
+                            </Badge>
+                            <Badge
+                              variant={session.transport === "rdp" ? "brand" : "secondary"}
+                              className={`rounded-full border px-1.5 text-xs ${session.transport === "rdp" ? "border-brand/30 bg-brand/10" : "border-border"}`}
+                            >
+                              {session.transport === "rdp" ? "RDP" : "Agent"}
+                            </Badge>
+                          </span>
+                        </span>
                       </div>
                     </td>
                     <td className="px-3 py-2.5 text-muted-foreground">{session.host_name}</td>
                     <td className="px-3 py-2.5"><StatusBadge status={session.status} /></td>
                     <td className="px-3 py-2.5 text-muted-foreground">
                       {formatDuration((Date.now() - new Date(session.created_at).getTime()) / 1000, locale)}
-                      <span className="block text-[10px]">{formatDate(session.created_at, locale)}</span>
+                      <span className="block text-xs">{formatDate(session.created_at, locale)}</span>
                     </td>
-                    <td className="mono px-3 py-2.5 text-[10px] text-muted-foreground" dir="ltr">{session.client_ip || "—"}</td>
+                    <td className="mono px-3 py-2.5 text-xs text-muted-foreground" dir="ltr">{session.client_ip || "—"}</td>
                     <td className="px-3 py-2.5">
                       <div className="flex flex-wrap gap-1">
                         {can("sessions.manage") && ["running", "launching", "disconnected"].includes(session.status) && (
@@ -244,7 +481,21 @@ export function AdminSessionsPage() {
                         <Button variant="ghost" size="sm" onClick={() => void openEvents(session)} aria-label="رویدادها">
                           <Activity className="size-4" />
                         </Button>
-                        {session.transport !== "rdp" && Boolean((session.metadata as { policy?: { sessionRecording?: boolean } } | undefined)?.policy?.sessionRecording) && (
+                        <Button variant="ghost" size="sm" onClick={() => { setChatTarget(session); setChatText(""); setChatError(null); }} aria-label="گفتگوی نشست" data-testid={`session-chat-${session.id}`}>
+                          <MessageSquare className="size-4" />
+                        </Button>
+                        {can("sessions.manage") && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setCallTarget(session)}
+                            aria-label="تماس تصویری"
+                            data-testid={`session-call-${session.id}`}
+                          >
+                            <Phone className="size-4" />
+                          </Button>
+                        )}
+                        {Boolean((session.metadata as { policy?: { sessionRecording?: boolean } } | undefined)?.policy?.sessionRecording) && (
                           <Button variant="ghost" size="sm" onClick={() => void openRecordings(session)} aria-label="ضبط نشست">
                             <Video className="size-4" />
                           </Button>
@@ -256,9 +507,16 @@ export function AdminSessionsPage() {
               </tbody>
             </table>
           </div>
+          <ListFooter
+            page={data.meta.page}
+            pageSize={data.meta.pageSize}
+            total={data.meta.total}
+            onPageChange={setPage}
+            unitLabel="نشست"
+          />
         </div>
       )}
-      <p className="mt-3 text-[10px] text-muted-foreground">
+      <p className="mt-3 text-xs text-muted-foreground">
         ضبط تصویر فقط برای برنامه‌هایی فعال می‌شود که سیاست «ضبط نشست» دارند. مشاهده‌ی زنده فقط‌خواندنی است، به رضایت آگاهانه‌ی کاربر (پیام درون‌نشست) و ثبت رویداد امنیتی وابسته است و حداکثر ۱۵ دقیقه دوام دارد.
       </p>
 
@@ -294,42 +552,134 @@ export function AdminSessionsPage() {
 
       <Dialog
         open={Boolean(recordingTarget)}
-        onOpenChange={(open) => !open && setRecordingTarget(null)}
-        title="ضبط نشست"
+        onOpenChange={(open) => {
+          if (!open) {
+            setRecordingTarget(null);
+            setRecordingVideo(null);
+            setLegacyVideoUrl(null);
+          }
+        }}
+        title="ویدئوی ضبط نشست"
         description={recordingTarget ? `${recordingTarget.user_name} · ${recordingTarget.application_name}` : undefined}
+        className="max-w-4xl"
         footer={
-          recordingFrames.length ? (
-            <div className="flex items-center gap-2">
-              <Button variant="outline" onClick={() => setRecordingIndex((index) => Math.max(0, index - 1))} disabled={recordingIndex === 0}>
-                <ChevronRight /> قبلی
-              </Button>
-              <Button variant="outline" onClick={() => setRecordingIndex((index) => Math.min(recordingFrames.length - 1, index + 1))} disabled={recordingIndex >= recordingFrames.length - 1}>
-                بعدی <ChevronLeft />
-              </Button>
-              <a className="inline-flex items-center gap-1 text-xs text-primary underline" href={recordingFrames[recordingIndex]?.url} download>
-                <Download className="size-4" /> دانلود فریم
+          recordingVideo || (recordingFrames.length > 0 && legacyVideoUrl) ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                className="inline-flex items-center gap-1 text-xs text-primary underline"
+                href={recordingVideo?.url ?? legacyVideoUrl ?? "#"}
+                download={`recording-${recordingTarget?.id ?? "session"}.webm`}
+              >
+                <Download className="size-4" /> دانلود ویدئو
               </a>
+              {recordingVideo && (
+                <span className="text-xs text-muted-foreground">
+                  {recordingVideo.chunks} قطعه · {formatBytes(recordingVideo.bytes)}
+                  {recordingVideo.durationMs
+                    ? ` · ${formatDuration(recordingVideo.durationMs / 1000, locale)}`
+                    : ""}
+                </span>
+              )}
             </div>
           ) : undefined
         }
       >
         {recordingBusy ? (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="animate-spin" /> در حال دریافت…</p>
+          <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="animate-spin" /> در حال دریافت ضبط…</p>
+        ) : recordingVideo ? (
+          <video
+            controls
+            playsInline
+            preload="metadata"
+            src={recordingVideo.url}
+            className="max-h-[60vh] w-full rounded-control border border-border bg-black"
+            data-testid="session-recording-video"
+          />
         ) : recordingFrames.length ? (
           <div className="space-y-2">
-            <img
-              src={recordingFrames[recordingIndex]?.url}
-              alt={`فریم ${recordingIndex + 1} از ضبط نشست`}
-              className="max-h-[60vh] w-full rounded-control border border-border object-contain"
-            />
-            <p className="text-center text-xs text-muted-foreground" dir="auto">
-              فریم {recordingIndex + 1} از {recordingFrames.length} · {new Date(recordingFrames[recordingIndex]!.at).toLocaleString(locale === "fa" ? "fa-IR" : "en-US")} · {Math.round(recordingFrames[recordingIndex]!.bytes / 1024)} KB
+            <LegacyFramesVideo frames={recordingFrames} onVideoReady={setLegacyVideoUrl} />
+            <p className="text-center text-xs text-muted-foreground">
+              ضبط قدیمی از {recordingFrames.length} تصویر ساخته شده و به‌صورت ویدئو پخش می‌شود.
             </p>
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground">برای این نشست فریمی ضبط نشده است. ضبط باید پیش از اجرای نشست در سیاست برنامه فعال شده باشد.</p>
+          <p className="text-sm text-muted-foreground">
+            برای این نشست ضبطی ثبت نشده است. اگر ضبط را تازه فعال کرده‌اید، باید هنگام اجرای نشست فعال باشد؛ نشست‌های قبلی ضبط نمی‌شوند.
+          </p>
         )}
       </Dialog>
+
+      <Dialog
+        open={Boolean(chatTarget)}
+        onOpenChange={(open) => {
+          if (!open && !chatBusy) setChatTarget(null);
+        }}
+        title="گفتگوی نشست"
+        description={chatTarget ? `${chatTarget.user_name} · ${chatTarget.application_name}` : undefined}
+        className="max-w-lg"
+        footer={
+          <Button variant="outline" onClick={() => setChatTarget(null)} disabled={chatBusy}>
+            بستن
+          </Button>
+        }
+      >
+        <div className="space-y-3">
+          {chatError && <p role="alert" className="text-xs text-destructive">{chatError}</p>}
+          <div data-testid="admin-chat-messages" className="scrollbar-thin max-h-72 min-h-32 space-y-2 overflow-y-auto rounded-control border border-border bg-muted/20 p-3">
+            {chatMessages.length === 0 ? (
+              <p className="py-6 text-center text-xs text-muted-foreground">هنوز پیامی در این نشست ثبت نشده است.</p>
+            ) : (
+              chatMessages.map((message) => (
+                <div key={message.id} className={`flex ${message.from === "admin" ? "justify-end" : "justify-start"}`}>
+                  <div
+                    className={`max-w-[85%] rounded-control px-3 py-2 text-xs leading-6 ${
+                      message.from === "admin"
+                        ? "bg-primary text-primary-foreground"
+                        : "border border-border bg-card text-card-foreground"
+                    }`}
+                  >
+                    <p className="whitespace-pre-wrap break-words" dir="auto">{message.text}</p>
+                    <p className={`mt-1 text-xs ${message.from === "admin" ? "opacity-75" : "text-muted-foreground"}`}>
+                      {message.from === "admin" ? "مدیر" : chatTarget?.user_name || "کاربر"} ·{" "}
+                      {new Date(message.createdAt).toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit" })}
+                    </p>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+          <form
+            className="flex items-end gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void sendChat();
+            }}
+          >
+            <Input
+              value={chatText}
+              onChange={(event) => setChatText(event.target.value)}
+              placeholder="پاسخ به کاربر…"
+              aria-label="متن پیام گفتگو"
+              maxLength={2000}
+              disabled={chatBusy}
+              data-testid="admin-chat-input"
+            />
+            <Button type="submit" disabled={chatBusy || !chatText.trim()} data-testid="admin-chat-send">
+              {chatBusy ? <Loader2 className="animate-spin" /> : null} ارسال
+            </Button>
+          </form>
+        </div>
+      </Dialog>
+
+      <VideoCallDialog
+        open={Boolean(callTarget)}
+        onOpenChange={(open) => {
+          if (!open) setCallTarget(null);
+        }}
+        sessionId={callTarget?.id ?? ""}
+        role="admin"
+        sessionLabel={callTarget ? `${callTarget.user_name} · ${callTarget.application_name}` : undefined}
+      />
 
       <Dialog
         open={Boolean(messageTarget)}
@@ -383,7 +733,7 @@ export function AdminSessionsPage() {
                       <Badge variant={transfer.status === "completed" ? "success" : transfer.status === "failed" ? "destructive" : "outline"}>
                         {transfer.status === "completed" ? "کامل" : transfer.status === "failed" ? "ناموفق" : transfer.status === "cancelled" ? "لغو" : transfer.status === "in_progress" ? "در حال انتقال" : "در انتظار"}
                       </Badge>
-                      {transfer.error && <span className="block text-[10px] text-destructive">{transfer.error}</span>}
+                      {transfer.error && <span className="block text-xs text-destructive">{transfer.error}</span>}
                     </td>
                     <td className="px-2 py-2 text-muted-foreground">{formatBytes(transfer.sizeBytes)}</td>
                     <td className="px-2 py-2 text-muted-foreground">{formatDate(transfer.createdAt, locale)}</td>
@@ -412,9 +762,9 @@ export function AdminSessionsPage() {
               <div key={event.id} className="rounded-control border-line border-border p-2 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className="mono">{event.type}</span>
-                  <span className="text-[10px] text-muted-foreground">{formatDate(event.created_at, locale)}</span>
+                  <span className="text-xs text-muted-foreground">{formatDate(event.created_at, locale)}</span>
                 </div>
-                {Object.keys(event.detail ?? {}).length > 0 && <pre dir="ltr" className="mono mt-1 max-h-24 overflow-auto whitespace-pre-wrap text-[10px] text-muted-foreground">{JSON.stringify(event.detail, null, 2)}</pre>}
+                {Object.keys(event.detail ?? {}).length > 0 && <pre dir="ltr" className="mono mt-1 max-h-24 overflow-auto whitespace-pre-wrap text-xs text-muted-foreground">{JSON.stringify(event.detail, null, 2)}</pre>}
               </div>
             ))}
           </div>

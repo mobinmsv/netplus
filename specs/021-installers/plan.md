@@ -34,6 +34,7 @@ Signing, clean-VM install, service start/stop, HTTPS login, upgrade/rollback and
 - **Evidence-based parity:** `NotSigned` and clean-VM gaps are published.
 - **Least privilege:** LocalSystem default is documented as a gap.
 - **Reproducible installation:** build script uses a temp hoisted workspace from the lockfile.
+- **No licensing bypass:** PostgreSQL prerequisite; Windows licensing unchanged.
 - **Documentation completeness:** README/BUILD_EVIDENCE/manifest record tested vs not tested.
 
 **Result:** PASS for the build-only scope; B-07 signing/clean-VM remains open.

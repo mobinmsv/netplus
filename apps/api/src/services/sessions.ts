@@ -41,7 +41,7 @@ export interface SessionRow {
 const SESSION_COLUMNS = `id, org_id, user_id, application_id, host_id, status, jti, pid, client_ip, user_agent,
   created_at, connected_at, last_heartbeat_at, ended_at, end_reason, metadata, windows_sid, transport`;
 
-export function issueSessionToken(config: RuntimeConfig, sessionId: string, userId: string, authSessionId: string, ttlSeconds = 900): {
+export function issueSessionToken(config: Pick<RuntimeConfig, "controlKeys">, sessionId: string, userId: string, authSessionId: string, ttlSeconds = 900): {
   token: string;
   expiresAt: Date;
 } {

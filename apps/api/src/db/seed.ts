@@ -7,14 +7,14 @@ import { generateTemporaryPassword, hashPassword } from "../lib/crypto.js";
 
 export interface SeedResult {
   orgId: string;
-  adminEmail: string;
+  adminUsername: string;
   adminPassword?: string;
   createdAdmin: boolean;
 }
 
 export async function seedDatabase(
   db: ReturnType<typeof createDb>,
-  options: { adminEmail: string; adminPassword?: string; orgName?: string },
+  options: { adminUsername: string; adminPassword?: string; orgName?: string },
 ): Promise<SeedResult> {
   await migrate(db);
   let org = (await db.query<{ id: string }>("SELECT id FROM organizations ORDER BY created_at LIMIT 1")).rows[0];
@@ -44,19 +44,19 @@ export async function seedDatabase(
     await db.query<{ id: string }>("SELECT id FROM users WHERE org_id=$1 ORDER BY created_at LIMIT 1", [orgId])
   ).rows[0];
   if (existingAdmin) {
-    return { orgId, adminEmail: options.adminEmail, createdAdmin: false };
+    return { orgId, adminUsername: options.adminUsername, createdAdmin: false };
   }
 
   const generated = !options.adminPassword;
   const password = options.adminPassword ?? generateTemporaryPassword();
   const passwordHash = await hashPassword(password);
-  const email = options.adminEmail.toLowerCase();
+  const username = options.adminUsername.trim().toLowerCase() || "admin";
   const admin = await db.query<{ id: string }>(
-    `INSERT INTO users (org_id, email, username, display_name, password_hash, status, must_change_password)
-     VALUES ($1,$2,'admin','مدیر سامانه',$3,'active',false) RETURNING id`,
-    [orgId, email, passwordHash],
+    `INSERT INTO users (org_id, username, display_name, password_hash, status, must_change_password)
+     VALUES ($1,$2,'مدیر سامانه',$3,'active',false) RETURNING id`,
+    [orgId, username, passwordHash],
   );
   await db.query("INSERT INTO user_roles (user_id, role_id) VALUES ($1,$2)", [admin.rows[0]!.id, adminRole.id]);
   await db.query("INSERT INTO user_preferences (user_id, locale) VALUES ($1,'fa') ON CONFLICT DO NOTHING", [admin.rows[0]!.id]);
-  return { orgId, adminEmail: email, adminPassword: generated ? password : undefined, createdAdmin: true };
+  return { orgId, adminUsername: username, adminPassword: generated ? password : undefined, createdAdmin: true };
 }

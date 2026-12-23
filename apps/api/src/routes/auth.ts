@@ -209,7 +209,7 @@ export async function registerAuthRoutes(
       category: "security",
       actorType: "user",
       actorId: issued.user.id,
-      actorLabel: issued.user.email,
+      actorLabel: issued.user.username,
       action: "auth.windows_login",
       ip: clientIp(req),
       userAgent: userAgent(req),
@@ -233,7 +233,7 @@ export async function registerAuthRoutes(
       category: "security",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "auth.logout",
       ip: clientIp(req),
       userAgent: userAgent(req),
@@ -264,7 +264,7 @@ export async function registerAuthRoutes(
           severity: "warning",
           actorType: "user",
           actorId: auth.user.id,
-          actorLabel: auth.user.email,
+          actorLabel: auth.user.username,
           action: "auth.reauth_failed",
           ip: clientIp(req),
           userAgent: userAgent(req),
@@ -298,12 +298,20 @@ export async function registerAuthRoutes(
         }
       }
       await db.query("UPDATE auth_sessions SET reauth_at=now() WHERE id=$1 AND revoked_at IS NULL", [auth.sessionId]);
+      // Best effort: a fresh password proof is the only moment the control
+      // plane can provision a Windows account on a newly approved personal
+      // host without ever storing the password. Only the caller's own personal
+      // hosts are reconciled here; the full sign-in sync still covers all
+      // eligible hosts (organization + owned).
+      await syncWindowsAccountsOnLogin(db, hub, { userId: auth.user.id, password: body.password }, { personalOnly: true }).catch(
+        () => undefined,
+      );
       await recordAudit(db, {
         orgId: auth.user.orgId,
         category: "security",
         actorType: "user",
         actorId: auth.user.id,
-        actorLabel: auth.user.email,
+        actorLabel: auth.user.username,
         action: "auth.reauthenticated",
         ip: clientIp(req),
         userAgent: userAgent(req),
@@ -330,7 +338,7 @@ export async function registerAuthRoutes(
     const devices = await revokeAllTrustedDevices(db, {
       orgId: auth.user.orgId,
       userId: auth.user.id,
-      actor: { id: auth.user.id, label: auth.user.email },
+      actor: { id: auth.user.id, label: auth.user.username },
       reason: "password_changed",
       exceptSessionId: auth.sessionId,
     });
@@ -346,7 +354,7 @@ export async function registerAuthRoutes(
       category: "security",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "auth.password_changed",
       ip: clientIp(req),
       detail: {
@@ -382,11 +390,11 @@ export async function registerAuthRoutes(
       category: "security",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "auth.mfa_setup_started",
       ip: clientIp(req),
     });
-    return reply.send({ secret, otpauthUri: otpauthUri(secret, auth.user.email) });
+    return reply.send({ secret, otpauthUri: otpauthUri(secret, auth.user.username) });
   });
 
   app.post("/api/v1/auth/mfa/enable", async (req, reply) => {
@@ -405,7 +413,7 @@ export async function registerAuthRoutes(
       category: "security",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "auth.mfa_enabled",
       ip: clientIp(req),
     });
@@ -433,7 +441,7 @@ export async function registerAuthRoutes(
     const devices = await revokeAllTrustedDevices(db, {
       orgId: auth.user.orgId,
       userId: auth.user.id,
-      actor: { id: auth.user.id, label: auth.user.email },
+      actor: { id: auth.user.id, label: auth.user.username },
       reason: "mfa_disabled",
       exceptSessionId: auth.sessionId,
     });
@@ -446,7 +454,7 @@ export async function registerAuthRoutes(
       severity: "warning",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "auth.mfa_disabled",
       ip: clientIp(req),
       detail: { trustedDevicesRevoked: devices.devices, otherSessionsRevoked: otherSessions },
@@ -467,7 +475,7 @@ export async function registerAuthRoutes(
     const devices = await revokeAllTrustedDevices(db, {
       orgId: auth.user.orgId,
       userId: auth.user.id,
-      actor: { id: auth.user.id, label: auth.user.email },
+      actor: { id: auth.user.id, label: auth.user.username },
       reason: "recovery_codes_regenerated",
       exceptSessionId: auth.sessionId,
     });
@@ -478,7 +486,7 @@ export async function registerAuthRoutes(
       severity: "warning",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "auth.recovery_codes_regenerated",
       ip: clientIp(req),
       detail: { otherSessionsRevoked: revoked, trustedDevicesRevoked: devices.devices },

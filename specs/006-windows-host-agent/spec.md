@@ -141,6 +141,7 @@ An administrator installs the unsigned host-agent MSI, configures enrollment thr
 - **No arbitrary execution:** admin-defined paths only; approved-executable hash check when configured.
 - **No secret leakage:** private key at rest (DPAPI/AES-GCM fallback), no ticket/key logging, child environment allow-listed.
 - **Honest packaging:** MSI is unsigned and not clean-VM tested; service runs as LocalSystem by default.
+- **No licensing bypass:** multi-user Windows requires RDS or per-VM isolation.
 
 ## Acceptance evidence
 

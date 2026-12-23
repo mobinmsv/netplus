@@ -11,7 +11,7 @@ interface UsageReport {
   days: number;
   totals: { total_sessions: number; active_sessions: number; avg_duration_seconds: number };
   byApplication: { name: string; sessions: number; duration_seconds: number }[];
-  byUser: { display_name: string; email: string; sessions: number }[];
+  byUser: { display_name: string; username: string; sessions: number }[];
   byDay: { day: string; sessions: number }[];
 }
 
@@ -111,10 +111,10 @@ export function ReportsPage() {
                 ) : (
                   <div className="space-y-2">
                     {data.byUser.map((user) => (
-                      <div key={user.email} className="flex items-center justify-between gap-2 border-b border-border/60 pb-2 last:border-0">
+                      <div key={user.username} className="flex items-center justify-between gap-2 border-b border-border/60 pb-2 last:border-0">
                         <div className="min-w-0">
                           <p className="truncate text-xs">{user.display_name}</p>
-                          <p className="mono truncate text-[10px] text-muted-foreground">{user.email}</p>
+                          <p className="mono truncate text-xs text-muted-foreground">@{user.username}</p>
                         </div>
                         <span className="text-xs tabular-nums text-muted-foreground">{digits(user.sessions)}</span>
                       </div>
@@ -131,7 +131,7 @@ export function ReportsPage() {
                     {data.byDay.map((day) => {
                       const max = Math.max(...data.byDay.map((d) => d.sessions), 1);
                       return (
-                        <div key={day.day} className="flex items-center gap-2 text-[10px]">
+                        <div key={day.day} className="flex items-center gap-2 text-xs">
                           <span className="mono w-20 shrink-0 text-muted-foreground">{day.day}</span>
                           <div className="h-2 flex-1 overflow-hidden rounded-full bg-secondary">
                             <div className="h-full bg-primary/70" style={{ width: `${(day.sessions / max) * 100}%` }} />
@@ -145,7 +145,7 @@ export function ReportsPage() {
               </div>
             </div>
           </div>
-          <p className="mt-3 text-[10px] text-muted-foreground">گزارش‌ها از جدول sessions ساخته می‌شوند و دوره‌ی نگهداری آن‌ها تابع سیاست پایگاه‌داده است.</p>
+          <p className="mt-3 text-xs text-muted-foreground">گزارش‌ها از جدول sessions ساخته می‌شوند و دوره‌ی نگهداری آن‌ها تابع سیاست پایگاه‌داده است.</p>
         </>
       ) : null}
     </div>

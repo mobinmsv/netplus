@@ -14,7 +14,6 @@ COPY packages/ui/package.json packages/ui/package.json
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY apps/host-agent/package.json apps/host-agent/package.json
-COPY apps/electron-client/package.json apps/electron-client/package.json
 RUN pnpm install --frozen-lockfile
 COPY packages/shared packages/shared
 COPY packages/ui packages/ui

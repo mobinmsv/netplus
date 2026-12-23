@@ -111,7 +111,7 @@ export async function registerPrintRoutes(
         category: "print",
         actorType: "user",
         actorId: auth.user.id,
-        actorLabel: auth.user.email,
+        actorLabel: auth.user.username,
         action: "print.requested",
         objectType: "print_job",
         objectId: job.rows[0]!.id,

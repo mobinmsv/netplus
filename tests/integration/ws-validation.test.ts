@@ -27,7 +27,7 @@ describe("session WebSocket rejects malformed client messages without closing", 
   beforeAll(async () => {
     server = await createTestServer();
     admin = new TestClient(server.baseUrl);
-    expect((await admin.login(server.adminEmail, server.adminPassword)).status).toBe(200);
+    expect((await admin.login(server.adminUsername, server.adminPassword)).status).toBe(200);
     const roles = await admin.get<{ roles: { id: string; key: string }[] }>("/api/v1/admin/roles");
     const userRole = roles.data.roles.find((role) => role.key === "user")!;
     const userId = await createUserViaAdmin(admin, {

@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { statSync } from "node:fs";
 import type { RemoteAppSyncEntry, RemoteAppSyncResult } from "@netplus/shared";
 import { RemoteAppSyncEntrySchema } from "@netplus/shared";
 import { currentTokenElevation } from "./wts-session.js";
@@ -11,6 +12,25 @@ const WINDOWS_ABSOLUTE_PATH = /^(?:[a-zA-Z]:\\|\\\\)/;
 
 export function remoteAppRegistryKeyName(applicationId: string): string {
   return `${KEY_PREFIX}${applicationId}`;
+}
+
+/**
+ * Only applications whose executable actually exists on this host may be
+ * registered in the RemoteApp allow-list. Different hosts can have different
+ * installed programs; reporting a path that is not present would let the
+ * broker choose a host that cannot run the application.
+ */
+export function filterInstalledRemoteAppEntries(
+  entries: readonly RemoteAppSyncEntry[],
+  isFile: (path: string) => boolean,
+): RemoteAppSyncEntry[] {
+  return entries.filter((entry) => {
+    try {
+      return isFile(entry.executablePath);
+    } catch {
+      return false;
+    }
+  });
 }
 
 export function validateRemoteAppEntries(entries: unknown): RemoteAppSyncEntry[] {
@@ -87,6 +107,7 @@ export async function syncRemoteAppAllowList(entries: unknown): Promise<RemoteAp
     };
   }
   try {
+    const present = filterInstalledRemoteAppEntries(validated, (path) => statSync(path).isFile());
     let existing: string[];
     try {
       existing = parseNetPlusApplicationKeys(await runReg(["query", TS_APPLICATIONS_KEY]));
@@ -94,7 +115,7 @@ export async function syncRemoteAppAllowList(entries: unknown): Promise<RemoteAp
       existing = [];
     }
     const desired = new Set<string>();
-    for (const entry of validated) {
+    for (const entry of present) {
       const keyName = remoteAppRegistryKeyName(entry.applicationId);
       desired.add(keyName);
       const keyPath = `${TS_APPLICATIONS_KEY}\\${keyName}`;
@@ -114,7 +135,7 @@ export async function syncRemoteAppAllowList(entries: unknown): Promise<RemoteAp
       if (desired.has(keyName)) continue;
       await runReg(["delete", `${TS_APPLICATIONS_KEY}\\${keyName}`, "/f"]).catch(() => undefined);
     }
-    return { ok: true, syncedPaths: validated.map((entry) => entry.executablePath) };
+    return { ok: true, syncedPaths: present.map((entry) => entry.executablePath) };
   } catch (error) {
     return {
       ok: false,

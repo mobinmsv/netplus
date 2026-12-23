@@ -130,12 +130,12 @@
     },
     {
       "id": "T-013",
-      "featureId": "ELEC-001",
-      "spec": "specs/011-electron-client/spec.md",
-      "priority": "P1",
-      "status": "IN_PROGRESS",
-      "title": "Secure Electron client + admin shell (sandboxed source shell and unsigned NSIS/portable done; signing/native parity pending)",
-      "blocker": "Code signing/auto-update, full admin/native multi-window/printing parity and host-agent MSI/service remain; no signing certificate or isolated service test host."
+      "featureId": "REF-017",
+      "spec": "",
+      "priority": "P3",
+      "status": "NOT_APPLICABLE",
+      "title": "Electron desktop client (retired 2026-12-23; browser portal/PWA is the sole client path)",
+      "blocker": "Out of scope by design (retired). apps/electron-client, tests and packaging removed."
     },
     {
       "id": "T-014",
@@ -218,7 +218,7 @@
       "priority": "P2",
       "status": "IN_PROGRESS",
       "title": "Playwright E2E, mobile/touch and accessibility audit",
-      "blocker": "Portal + Electron source E2E and axe/mobile E2E exist; live-session/admin-route, screen-reader and physical-device coverage remain"
+      "blocker": "Portal and axe/mobile E2E exist (Electron retired 2026-12-23); live-session/admin-route, screen-reader and physical-device coverage remain"
     },
     {
       "id": "T-022",

@@ -3,7 +3,7 @@ import type { Db } from "../db/index.js";
 import type { RuntimeConfig } from "../config.js";
 import type { AgentHub } from "../services/agent-hub.js";
 import { assertCsrf, clientIp, requirePermission } from "../auth/context.js";
-import { badRequest, parseBody } from "../lib/errors.js";
+import { parseBody } from "../lib/errors.js";
 import { recordAudit } from "../lib/audit.js";
 import {
   NotificationService,
@@ -62,15 +62,13 @@ export async function registerNotificationRoutes(
       category: "admin",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "notifications.settings_updated",
       ip: clientIp(req),
       detail: {
         fields: Object.keys(body),
         enabled: saved.enabled,
-        emailEnabled: saved.emailEnabled,
         webhookEnabled: saved.webhookEnabled,
-        recipients: saved.emailRecipients.length,
         offlineThresholdMinutes: saved.offlineThresholdMinutes,
         cooldownMinutes: saved.cooldownMinutes,
       },
@@ -82,7 +80,6 @@ export async function registerNotificationRoutes(
     const auth = requirePermission(req, "settings.write");
     assertCsrf(req);
     const body = parseBody(NotificationTestSchema, req.body ?? {});
-    if (body.channel !== "email" && body.channel !== "webhook") throw badRequest("کانال اعلان معتبر نیست");
     const result = await service.testSend(auth.user.orgId, body.channel);
     await recordAudit(db, {
       orgId: auth.user.orgId,
@@ -90,7 +87,7 @@ export async function registerNotificationRoutes(
       severity: result.ok ? "info" : "warning",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: result.ok ? "notifications.test_sent" : "notifications.test_failed",
       ip: clientIp(req),
       detail: {

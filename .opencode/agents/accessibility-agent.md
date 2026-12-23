@@ -40,4 +40,4 @@ Tasks:
 3. The session page now captures keyboard input only while the remote canvas is focused, with Escape releasing focus. Verify that fix and add a regression test that surrounding header buttons remain reachable by Tab while the canvas is not focused. Do not reintroduce a global keydown listener.
 4. Add a concise docs/ACCESSIBILITY_AUDIT.md with the axe version, exact commands, pass/fail evidence, fixed defects, remaining issues and any mobile/touch limitations. Do not claim WCAG conformance beyond what the automated/manual checks prove.
 
-Run `pnpm --filter @netplus/web typecheck`, `pnpm --filter @netplus/web build`, and the Playwright accessibility test against the running API. If the API is unavailable, say so and keep the test gated; do not fake a pass. Do not touch API/host-agent/Electron source.
+Run `pnpm --filter @netplus/web typecheck`, `pnpm --filter @netplus/web build`, and the Playwright accessibility test against the running API. If the API is unavailable, say so and keep the test gated; do not fake a pass. Do not touch API/host-agent source; the Electron client is retired.

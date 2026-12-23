@@ -7,5 +7,5 @@
     }
   },
   "include": ["tests/**/*.ts", "scripts/**/*.ts", "packages/**/*.ts", "apps/**/*.ts", "apps/**/*.tsx"],
-  "exclude": ["node_modules", "**/dist/**", "apps/web/**", "apps/electron-*/**"]
+  "exclude": ["node_modules", "**/dist/**", "apps/web/**"]
 }

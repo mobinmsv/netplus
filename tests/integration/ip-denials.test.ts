@@ -14,7 +14,7 @@ describe("expiring IP denials (SEC-B)", () => {
     // could never observe enforcement on the test transport.
     server = await createTestServer({ ACCESS_CONTROL_LOOPBACK_BYPASS: "false", ACCESS_CONTROL_CACHE_SECONDS: "0" });
     admin = new TestClient(server.baseUrl);
-    const login = await admin.login(server.adminEmail, server.adminPassword);
+    const login = await admin.login(server.adminUsername, server.adminPassword);
     expect(login.status, JSON.stringify(login.data)).toBe(200);
     const roles = await admin.get<{ roles: { id: string; key: string }[] }>("/api/v1/admin/roles");
     const userRoleId = roles.data.roles.find((role) => role.key === "user")!.id;

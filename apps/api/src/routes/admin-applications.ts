@@ -22,6 +22,11 @@ function safeIcon(value: string): string {
   return "";
 }
 
+async function assertDesktopUser(db: Db, orgId: string, userId: string): Promise<void> {
+  const user = await db.query("SELECT 1 FROM users WHERE id=$1 AND org_id=$2 AND status='active'", [userId, orgId]);
+  if (!user.rows[0]) throw badRequest("کاربر تخصیص‌یافته برای دسکتاپ ویندوزی معتبر یا فعال نیست");
+}
+
 async function terminateAppSessions(db: Db, hub: AgentHub, appId: string, reason: string): Promise<void> {
   const rows = await db.query<{ id: string }>(
     "SELECT id FROM sessions WHERE application_id=$1 AND status IN ('requested','launching','running','disconnected')",
@@ -41,6 +46,8 @@ export async function registerApplicationRoutes(
   app.get("/api/v1/admin/applications", async (req, reply) => {
     const auth = requirePermission(req, "applications.read");
     const query = PaginationSchema.parse(req.query ?? {});
+    const categoryParam = (req.query as { category?: unknown }).category;
+    const category = typeof categoryParam === "string" && categoryParam.trim() ? categoryParam.trim().slice(0, 120) : null;
     const search = query.q ? `%${query.q}%` : null;
     const rows = await db.query(
       `SELECT a.*, h.name AS host_name,
@@ -48,15 +55,27 @@ export async function registerApplicationRoutes(
               (SELECT count(*)::int FROM sessions s WHERE s.application_id=a.id AND s.status IN ('requested','launching','running','disconnected')) AS active_sessions
          FROM applications a LEFT JOIN hosts h ON h.id=a.host_id
         WHERE a.org_id=$1 AND a.deleted_at IS NULL
-          AND ($2::text IS NULL OR a.name ILIKE $2 OR a.category ILIKE $2)
+          AND ($2::text IS NULL OR a.name ILIKE $2 OR a.category ILIKE $2 OR a.description ILIKE $2 OR a.executable_path ILIKE $2)
+          AND ($5::text IS NULL OR a.category=$5)
         ORDER BY a.name LIMIT $3 OFFSET $4`,
-      [auth.user.orgId, search, query.pageSize, (query.page - 1) * query.pageSize],
+      [auth.user.orgId, search, query.pageSize, (query.page - 1) * query.pageSize, category],
     );
     const total = await db.query<{ count: string }>(
-      "SELECT count(*)::text AS count FROM applications a WHERE a.org_id=$1 AND a.deleted_at IS NULL AND ($2::text IS NULL OR a.name ILIKE $2 OR a.category ILIKE $2)",
-      [auth.user.orgId, search],
+      `SELECT count(*)::text AS count FROM applications a
+        WHERE a.org_id=$1 AND a.deleted_at IS NULL
+          AND ($2::text IS NULL OR a.name ILIKE $2 OR a.category ILIKE $2 OR a.description ILIKE $2 OR a.executable_path ILIKE $2)
+          AND ($3::text IS NULL OR a.category=$3)`,
+      [auth.user.orgId, search, category],
     );
-    return reply.send({ applications: rows.rows, meta: { page: query.page, pageSize: query.pageSize, total: Number(total.rows[0]?.count ?? 0) } });
+    const categoryRows = await db.query<{ category: string }>(
+      "SELECT DISTINCT category FROM applications WHERE org_id=$1 AND deleted_at IS NULL ORDER BY category",
+      [auth.user.orgId],
+    );
+    return reply.send({
+      applications: rows.rows,
+      categories: categoryRows.rows.map((row) => row.category),
+      meta: { page: query.page, pageSize: query.pageSize, total: Number(total.rows[0]?.count ?? 0) },
+    });
   });
 
   app.get("/api/v1/admin/applications/:id", async (req, reply) => {
@@ -75,11 +94,16 @@ export async function registerApplicationRoutes(
       const host = await db.query("SELECT 1 FROM hosts WHERE id=$1 AND org_id=$2", [body.hostId, auth.user.orgId]);
       if (!host.rows[0]) throw badRequest("میزبان انتخاب‌شده معتبر نیست");
     }
+    if (body.kind !== "desktop" && body.desktopUserId) {
+      throw badRequest("تخصیص حساب ویندوزی فقط برای دسکتاپ ویندوزی مجاز است");
+    }
+    if (body.desktopUserId) await assertDesktopUser(db, auth.user.orgId, body.desktopUserId);
     const row = await db.query<{ id: string }>(
       `INSERT INTO applications
         (org_id, name, description, kind, executable_path, arguments, working_directory, environment, icon, category,
-         host_id, enabled, instance_limit, session_timeout_seconds, idle_timeout_seconds, reuse_sessions, policy, schedule, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`,
+         host_id, enabled, instance_limit, session_timeout_seconds, idle_timeout_seconds, reuse_sessions, policy, schedule, created_by,
+         desktop_user_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id`,
       [
         auth.user.orgId,
         body.name,
@@ -100,6 +124,7 @@ export async function registerApplicationRoutes(
         JSON.stringify(body.policy),
         body.schedule ? JSON.stringify(body.schedule) : null,
         auth.user.id,
+        body.desktopUserId ?? null,
       ],
     );
     await recordAudit(db, {
@@ -107,13 +132,13 @@ export async function registerApplicationRoutes(
       category: "admin",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "application.created",
       objectType: "application",
       objectId: row.rows[0]!.id,
       ip: clientIp(req),
       userAgent: userAgent(req),
-      detail: { name: body.name, kind: body.kind, hostId: body.hostId ?? null },
+      detail: { name: body.name, kind: body.kind, hostId: body.hostId ?? null, desktopUserId: body.desktopUserId ?? null },
     });
     void syncRemoteAppsForOrg(db, hub, auth.user.orgId).catch(() => undefined);
     return reply.code(201).send({ id: row.rows[0]!.id });
@@ -135,6 +160,10 @@ export async function registerApplicationRoutes(
     if (nextKind === "application" && !/^[a-zA-Z]:[\\/]|^\\\\/.test(nextExecutablePath)) {
       throw badRequest("مسیر اجرایی باید یک مسیر مطلق ویندوز باشد");
     }
+    if (nextKind !== "desktop" && body.desktopUserId) {
+      throw badRequest("تخصیص حساب ویندوزی فقط برای دسکتاپ ویندوزی مجاز است");
+    }
+    if (body.desktopUserId) await assertDesktopUser(db, auth.user.orgId, body.desktopUserId);
     const sets: string[] = [];
     const values: unknown[] = [params.id, auth.user.orgId];
     const push = (column: string, value: unknown) => {
@@ -151,6 +180,8 @@ export async function registerApplicationRoutes(
     if (body.icon !== undefined) push("icon", safeIcon(body.icon));
     if (body.category !== undefined) push("category", body.category);
     if (body.hostId !== undefined) push("host_id", body.hostId);
+    if (body.desktopUserId !== undefined) push("desktop_user_id", body.desktopUserId);
+    else if (nextKind === "application" && existing.desktop_user_id !== null) push("desktop_user_id", null);
     if (body.enabled !== undefined) push("enabled", body.enabled);
     if (body.instanceLimit !== undefined) push("instance_limit", body.instanceLimit);
     if (body.sessionTimeoutSeconds !== undefined) push("session_timeout_seconds", body.sessionTimeoutSeconds);
@@ -169,7 +200,7 @@ export async function registerApplicationRoutes(
       category: "admin",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "application.updated",
       objectType: "application",
       objectId: params.id,
@@ -194,7 +225,7 @@ export async function registerApplicationRoutes(
       severity: "warning",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "application.deleted",
       objectType: "application",
       objectId: params.id,
@@ -215,8 +246,8 @@ export async function registerApplicationRoutes(
                    THEN (SELECT u.display_name FROM users u WHERE u.id=aa.principal_id)
                    ELSE (SELECT g.name FROM groups g WHERE g.id=aa.principal_id) END AS principal_name,
               CASE WHEN aa.principal_type='user'
-                   THEN (SELECT u.email FROM users u WHERE u.id=aa.principal_id)
-                   ELSE NULL END AS principal_email
+                   THEN (SELECT u.username FROM users u WHERE u.id=aa.principal_id)
+                   ELSE NULL END AS principal_username
          FROM application_assignments aa
         WHERE aa.application_id=$1 AND aa.org_id=$2
         ORDER BY aa.principal_type, principal_name`,
@@ -253,7 +284,7 @@ export async function registerApplicationRoutes(
       category: "admin",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "assignment.upserted",
       objectType: "application",
       objectId: params.id,
@@ -281,7 +312,7 @@ export async function registerApplicationRoutes(
       severity: "warning",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "assignment.deleted",
       objectType: "application",
       objectId: params.id,
@@ -344,7 +375,7 @@ export async function registerApplicationRoutes(
       severity: "warning",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "application.sessions_revoked",
       objectType: "application",
       objectId: params.id,

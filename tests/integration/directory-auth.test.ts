@@ -5,10 +5,10 @@ import { TestClient } from "../helpers/http.js";
 
 const DIRECTORY_PASSWORD = "Directory!Pass2026";
 
-const PEOPLE: Record<string, { key: string; email: string; display: string; groups: string[] }> = {
+const PEOPLE: Record<string, { key: string; username: string; display: string; groups: string[] }> = {
   "alice@example.com": {
     key: "guid-alice",
-    email: "alice@example.com",
+    username: "alice",
     display: "Alice Example",
     groups: ["CN=NetPlus Users,OU=Groups,DC=example,DC=com"],
   },
@@ -25,8 +25,7 @@ const fakeDirectory: DirectoryAdapterFactory = () => ({
     return {
       directoryKey: person.key,
       dn: `CN=${person.display},OU=People,DC=example,DC=com`,
-      username: person.email.split("@")[0]!,
-      email: person.email,
+      username: person.username,
       displayName: person.display,
       groups: person.groups,
     };
@@ -59,7 +58,7 @@ describe("LDAP / Active Directory login", () => {
   beforeAll(async () => {
     server = await createTestServer({}, { directoryAdapterFactory: fakeDirectory });
     admin = new TestClient(server.baseUrl);
-    const login = await admin.login(server.adminEmail, server.adminPassword);
+    const login = await admin.login(server.adminUsername, server.adminPassword);
     expect(login.status, JSON.stringify(login.data)).toBe(200);
   });
 
@@ -105,8 +104,8 @@ describe("LDAP / Active Directory login", () => {
 
     const first = await directoryLogin("alice@example.com", DIRECTORY_PASSWORD);
     expect(first.status, JSON.stringify(first.data)).toBe(200);
-    const firstUser = (first.data as { user: { id: string; email: string } }).user;
-    expect(firstUser.email).toBe("alice@example.com");
+    const firstUser = (first.data as { user: { id: string; username: string } }).user;
+    expect(firstUser.username).toBe("alice");
     expect(first.headers.getSetCookie().some((cookie) => cookie.startsWith("np_session="))).toBe(true);
 
     const second = await directoryLogin("alice@example.com", DIRECTORY_PASSWORD);
@@ -114,7 +113,7 @@ describe("LDAP / Active Directory login", () => {
     expect((second.data as { user: { id: string } }).user.id).toBe(firstUser.id);
 
     const users = await server.db.query<{ count: string }>(
-      "SELECT count(*)::text AS count FROM users WHERE lower(email)='alice@example.com'",
+      "SELECT count(*)::text AS count FROM users WHERE lower(username)='alice'",
     );
     expect(users.rows[0]!.count).toBe("1");
 
@@ -143,7 +142,7 @@ describe("LDAP / Active Directory login", () => {
 
   it("never skips local MFA: a directory account with TOTP is refused", async () => {
     await admin.put("/api/v1/admin/directory/ldap", settingsBody({ enabled: true }));
-    await server.db.query("UPDATE users SET totp_enabled=true WHERE lower(email)='alice@example.com'");
+    await server.db.query("UPDATE users SET totp_enabled=true WHERE lower(username)='alice'");
 
     const result = await directoryLogin("alice@example.com", DIRECTORY_PASSWORD);
     expect(result.status).toBe(403);

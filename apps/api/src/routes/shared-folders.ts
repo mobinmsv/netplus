@@ -70,7 +70,7 @@ function auditBase(req: FastifyRequest, auth: Auth): Omit<AuditInput, "action"> 
     category: "file",
     actorType: "user",
     actorId: auth.user.id,
-    actorLabel: auth.user.email,
+    actorLabel: auth.user.username,
     ip: clientIp(req),
     userAgent: userAgent(req),
   };
@@ -317,7 +317,7 @@ export async function registerSharedFolderRoutes(
       if (!sha || !FILE_TRANSFER_SHA256_RE.test(sha)) {
         throw new ApiError(400, "FILE_HASH_REQUIRED", "چک‌سام SHA-256 فایل لازم است");
       }
-      const ready = await completeSharedUpload(db, config, { file, sha256: sha, actor: { id: auth.user.id, label: auth.user.email } });
+      const ready = await completeSharedUpload(db, config, { file, sha256: sha, actor: { id: auth.user.id, label: auth.user.username } });
       await recordAudit(db, {
         ...auditBase(req, auth),
         action: "shared_file.uploaded",

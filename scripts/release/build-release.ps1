@@ -8,7 +8,7 @@
     * runs `pnpm build` and refuses to package if the build fails;
     * verifies the API, web and host-agent build outputs exist;
     * regenerates the CycloneDX SBOM from the installed production tree;
-    * copies the built outputs and the existing Electron NSIS/portable artifacts;
+    * copies the built outputs and installer artifacts;
     * copies the CycloneDX SBOM, license inventory and limitation/test evidence;
     * records the real `pnpm audit --prod --json` result (or a supplied JSON file);
     * writes manifest.json, checksums.sha256 and an UNSIGNED notice;
@@ -199,7 +199,6 @@ function Get-ComponentForPath {
   if ($RelPath.StartsWith('artifacts/api/')) { return 'api' }
   if ($RelPath.StartsWith('artifacts/web/')) { return 'web' }
   if ($RelPath.StartsWith('artifacts/host-agent/')) { return 'host-agent' }
-  if ($RelPath.StartsWith('artifacts/electron/')) { return 'electron-client' }
   if ($RelPath.StartsWith('artifacts/installers/')) { return 'installers' }
   if ($RelPath.StartsWith('artifacts/docker/')) { return 'docker' }
   if ($RelPath.StartsWith('evidence/sbom/')) { return 'sbom' }
@@ -352,33 +351,8 @@ if (-not (Test-Path -LiteralPath $sbomSourcePath -PathType Leaf)) {
 $lockfileSha256 = Get-Sha256 -Path (Join-Path $script:RepoRoot 'pnpm-lock.yaml')
 
 # ---------------------------------------------------------------------------
-# 2. Existing Electron artifacts and source freshness
+# 2. Installers
 # ---------------------------------------------------------------------------
-
-$electronReleaseDir = Join-Path $script:RepoRoot 'apps/electron-client/release'
-$electronCandidates = @(
-  [pscustomobject]@{ File = 'NetPlus-Client-Setup-x64.exe'; Kind = 'windows-nsis-installer' },
-  [pscustomobject]@{ File = 'NetPlus-Client-Portable-x64.exe'; Kind = 'windows-portable' },
-  [pscustomobject]@{ File = 'NetPlus-Client-Setup-x64.exe.blockmap'; Kind = 'update-blockmap' }
-)
-
-$electronPresent = @()
-$electronMissing = @()
-foreach ($candidate in $electronCandidates) {
-  $candidatePath = Join-Path $electronReleaseDir $candidate.File
-  if (Test-Path -LiteralPath $candidatePath -PathType Leaf) {
-    $item = Get-Item -LiteralPath $candidatePath
-    $electronPresent += [pscustomobject]@{
-      File        = $candidate.File
-      Kind        = $candidate.Kind
-      Path        = $candidatePath
-      SizeBytes   = $item.Length
-      LastWriteUtc = $item.LastWriteTimeUtc
-    }
-  } else {
-    $electronMissing += $candidate.File
-  }
-}
 
 $installerDir = Join-Path $script:RepoRoot 'installer/windows'
 $installerCandidates = @('NetPlus-Server-Setup-x64.exe', 'NetPlus-Host-Agent-x64.msi')
@@ -387,35 +361,6 @@ foreach ($fileName in $installerCandidates) {
   $full = Join-Path $installerDir $fileName
   if (Test-Path -LiteralPath $full -PathType Leaf) {
     $installerPresent += [pscustomobject]@{ File = $fileName; FullPath = $full; LastWriteUtc = (Get-Item -LiteralPath $full).LastWriteTimeUtc }
-  }
-}
-
-$electronSourceLatestUtc = $null
-$electronSourceRoots = @(
-  'apps/electron-client/src',
-  'apps/electron-client/build',
-  'apps/electron-client/package.json'
-)
-foreach ($sourceRel in $electronSourceRoots) {
-  $sourcePath = Join-Path $script:RepoRoot $sourceRel
-  if (Test-Path -LiteralPath $sourcePath -PathType Container) {
-    Get-ChildItem -LiteralPath $sourcePath -Recurse -File | ForEach-Object {
-      if ($null -eq $electronSourceLatestUtc -or $_.LastWriteTimeUtc -gt $electronSourceLatestUtc) {
-        $electronSourceLatestUtc = $_.LastWriteTimeUtc
-      }
-    }
-  } elseif (Test-Path -LiteralPath $sourcePath -PathType Leaf) {
-    $item = Get-Item -LiteralPath $sourcePath
-    if ($null -eq $electronSourceLatestUtc -or $item.LastWriteTimeUtc -gt $electronSourceLatestUtc) {
-      $electronSourceLatestUtc = $item.LastWriteTimeUtc
-    }
-  }
-}
-
-$electronStale = @()
-foreach ($artifact in $electronPresent) {
-  if ($null -ne $electronSourceLatestUtc -and $artifact.LastWriteUtc -lt $electronSourceLatestUtc) {
-    $electronStale += $artifact.File
   }
 }
 
@@ -464,13 +409,6 @@ try {
   Copy-ReleaseFile -SourceRel 'package.json' -DestRel 'artifacts/workspace-package.json'
   Copy-ReleaseFile -SourceRel 'pnpm-lock.yaml' -DestRel 'evidence/provenance/pnpm-lock.yaml'
   Copy-ReleaseFile -SourceRel 'pnpm-workspace.yaml' -DestRel 'evidence/provenance/pnpm-workspace.yaml'
-
-  # --- existing Electron artifacts ----------------------------------------
-  foreach ($artifact in $electronPresent) {
-    Copy-ReleaseFile `
-      -SourceRel ('apps/electron-client/release/' + $artifact.File) `
-      -DestRel ('artifacts/electron/' + $artifact.File)
-  }
 
   # --- unsigned server/host-agent installers -----------------------------
   foreach ($artifact in $installerPresent) {
@@ -726,38 +664,6 @@ try {
 
   # --- Authenticode status (never sign) ----------------------------------
   $signatureRecords = @()
-  $electronArtifactInfo = @()
-  foreach ($artifact in $electronPresent) {
-    $destRel = 'artifacts/electron/' + $artifact.File
-    $destFull = Join-Path $script:Stage $destRel
-    $destItem = Get-Item -LiteralPath $destFull
-    $builtAfterSource = $true
-    if ($null -ne $electronSourceLatestUtc) {
-      $builtAfterSource = ($artifact.LastWriteUtc -ge $electronSourceLatestUtc)
-    }
-    $electronArtifactInfo += [pscustomobject][ordered]@{
-      file                       = $artifact.File
-      kind                       = $artifact.Kind
-      packagedPath               = $destRel
-      sourcePath                 = 'apps/electron-client/release/' + $artifact.File
-      sizeBytes                  = $destItem.Length
-      sha256                     = Get-Sha256 -Path $destFull
-      sourceLastWriteTimeUtc     = $artifact.LastWriteUtc.ToString('o')
-      electronSourceLatestWriteUtc = if ($null -ne $electronSourceLatestUtc) { $electronSourceLatestUtc.ToString('o') } else { $null }
-      builtAfterSource           = $builtAfterSource
-    }
-
-    if ($artifact.File -notmatch '\.(exe|msi|dll|sys)$') { continue }
-    $signatureInfo = Get-AuthenticodeInfo -Path $destFull
-    $signatureRecords += [pscustomobject][ordered]@{
-      path             = $destRel
-      sizeBytes        = $destItem.Length
-      sha256           = Get-Sha256 -Path $destFull
-      authenticode     = $signatureInfo
-      unsigned         = (-not $signatureInfo.signatureValid)
-    }
-  }
-
   foreach ($artifact in $installerPresent) {
     $destRel = 'artifacts/installers/' + $artifact.File
     $destFull = Join-Path $script:Stage $destRel
@@ -777,20 +683,6 @@ try {
     $envValue = [System.Environment]::GetEnvironmentVariable($envName)
     if (-not [string]::IsNullOrWhiteSpace($envValue)) {
       $certificateSources += $envName
-    }
-  }
-  $electronPackagePath = Join-Path $script:RepoRoot 'apps/electron-client/package.json'
-  if (Test-Path -LiteralPath $electronPackagePath -PathType Leaf) {
-    try {
-      $electronPackage = Get-Content -LiteralPath $electronPackagePath -Raw | ConvertFrom-Json
-      $winConfig = Get-JsonProperty -Object (Get-JsonProperty -Object $electronPackage -Name 'build' -Default $null) -Name 'win' -Default $null
-      foreach ($certField in @('certificateFile', 'certificateSubjectName', 'certificateSha1')) {
-        if ($null -ne (Get-JsonProperty -Object $winConfig -Name $certField -Default $null)) {
-          $certificateSources += ('electron-builder win.' + $certField)
-        }
-      }
-    } catch {
-      # package.json parsing failure is recorded indirectly by the build; do not invent a cert state.
     }
   }
   $certificateConfigured = ($certificateSources.Count -gt 0)
@@ -882,7 +774,7 @@ try {
     '  artifacts/api/          API dist, package.json, SQL migrations',
     '  artifacts/web/          Vite production build',
     '  artifacts/host-agent/   Host-agent dist and package.json',
-    '  artifacts/electron/     Existing electron-builder NSIS/portable artifacts',
+    '  artifacts/installers/   Server/host-agent installer artifacts',
     '  evidence/sbom/          CycloneDX SBOM regenerated from the installed production tree',
     '  evidence/licenses/      Existing license/dependency inventory',
     '  evidence/audit/         Recorded pnpm audit output and factual summary',
@@ -903,7 +795,7 @@ try {
     '  sha256sum -c checksums.sha256',
     '',
     'PowerShell equivalent (one file):',
-    '  (Get-FileHash -Algorithm SHA256 .\artifacts\electron\NetPlus-Client-Setup-x64.exe).Hash',
+    '  (Get-FileHash -Algorithm SHA256 .\artifacts\installers\NetPlus-Server-Setup-x64.exe).Hash',
     '',
     'Reproduce this bundle from a clean checkout with:',
     '  pnpm install --frozen-lockfile',
@@ -963,7 +855,7 @@ try {
     $blockers += [pscustomobject][ordered]@{
       id     = 'release-script-gitignored'
       status = 'BLOCKED'
-      detail = 'scripts/release/build-release.ps1 is ignored by the repository .gitignore rule `release/`. The workflow runs locally, but it will not be committed unless the rule is narrowed (for example /release/ plus apps/electron-client/release/) or the script is force-added with git add -f. This release-agent session could not edit .gitignore.'
+      detail = 'scripts/release/build-release.ps1 is ignored by the repository .gitignore `release/` rule. Narrow the rule (for example `/release/`) or force-add with git add -f so the release workflow is reproducible from the commit.'
     }
   }
   if ($signingStatus -ne 'SIGNED_VALID') {
@@ -971,20 +863,6 @@ try {
       id     = 'code-signing'
       status = 'BLOCKED'
       detail = 'No Authenticode certificate is configured; Windows binaries are unsigned. This workflow does not sign or timestamp.'
-    }
-  }
-  if ($electronMissing.Count -gt 0) {
-    $blockers += [pscustomobject][ordered]@{
-      id     = 'electron-artifacts-missing'
-      status = 'BLOCKED'
-      detail = ('Missing electron-builder artifacts: ' + ($electronMissing -join ', '))
-    }
-  }
-  if ($electronStale.Count -gt 0) {
-    $blockers += [pscustomobject][ordered]@{
-      id     = 'electron-artifacts-stale'
-      status = 'BLOCKED'
-      detail = ('These Electron artifacts are older than the current electron-client source: ' + ($electronStale -join ', ') + '. Rebuild them with pnpm --filter @netplus/electron-client dist:win.')
     }
   }
   $hostAgentMsi = @($installerPresent | Where-Object { $_.File -eq 'NetPlus-Host-Agent-x64.msi' })
@@ -1006,7 +884,7 @@ try {
   $blockers += [pscustomobject][ordered]@{
     id     = 'installer-test-matrix'
     status = 'BLOCKED'
-    detail = 'No clean-VM install/uninstall/upgrade evidence was produced. The Electron artifacts were packaged but not installed during this run.'
+    detail = 'No clean-VM install/uninstall/upgrade evidence was produced for this bundle.'
   }
   if ($auditSummary.advisoryCount -gt 0) {
     $blockers += [pscustomobject][ordered]@{
@@ -1060,11 +938,9 @@ try {
         dirty        = $gitDirty
         statusEntries = $gitStatusEntries
       }
-      electronSourceLatestWriteUtc = if ($null -ne $electronSourceLatestUtc) { $electronSourceLatestUtc.ToString('o') } else { $null }
     }
     files         = $files
     components    = $componentSummaries
-    electronArtifacts = $electronArtifactInfo
     windowsBinaries = $signatureRecords
     signing       = $signingInfo
     sbom          = $sbomInfo

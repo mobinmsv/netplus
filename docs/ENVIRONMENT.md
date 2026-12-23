@@ -1,4 +1,4 @@
-> **Historical bootstrap snapshot (2026-12-02).** Current lab/status is in `AGENTS.md`, `docs/COMPATIBILITY_MATRIX.md`, `docs/WINDOWS_LAB_STATUS.md` and `.project-state/`. The Server 2022 Evaluation VM (`NP-LAB-BASE`) and RDS grace exist; Inno Setup/WiX build tools are present under `.data/installer-tools`; the repo has 150+ commits and GitHub workflows; Electron EXEs are stale and unsigned. The bullets below describe the bootstrap day and are not all current.
+> **Historical bootstrap snapshot (2026-12-02).** Current lab/status is in `AGENTS.md`, `docs/COMPATIBILITY_MATRIX.md`, `docs/WINDOWS_LAB_STATUS.md` and `.project-state/`. The Server 2022 Evaluation VM (`NP-LAB-BASE`) and RDS grace exist; Inno Setup/WiX build tools are present under `.data/installer-tools`; the repo has 150+ commits and GitHub workflows; the Electron desktop client was retired on 2026-12-23. The bullets below describe the bootstrap day and are not all current.
 
 # Environment
 
@@ -32,8 +32,8 @@ Captured: 2026-12-02
 | Spec Kit | 1.4.7.dev0 | initialized with `--integration opencode` |
 | VibeFarsi MCP | reachable + configured | official remote MCP added to the OpenCode config; design rules/components/theme fetched |
 | REA | MCP `rea-agents@6.7.0` connected (207 tools, protocol 2025-11-25) + `reverse-engineer-anything` skill v42; local CLI 6.7.0 not on PATH; Ghidra 12.1.4 + JDK 21 user-local, managed TSplus PE rejected | portable/static analysis available; runtime TSplus analysis blocked by no isolated VM |
-| Playwright | 1.65.2 (@playwright/test); Chromium 1234 + headless shell downloaded | Portal E2E passed 19:36; Electron source E2E passed 20:06 after the dependency upgrade; accessibility/axe/mobile 5 passed + 1 skipped at 19:40 (0 serious/critical). Config uses system Chrome channel; Electron spec is skipped unless `E2E_ELECTRON=1` and must not run concurrently with the full suite. |
-| Electron | 45.6.0 + electron-builder 26.0.12 installed in `apps/electron-client` | sandboxed source shell; unsigned NSIS + portable EXEs were rebuilt at 20:10 after the dependency upgrade and exist under `apps/electron-client/release`; the final final Phase 4 bundle includes them. Packaged smoke passed; no install/uninstall test. |
+| Playwright | 1.65.2 (@playwright/test); Chromium 1234 + headless shell downloaded | Portal E2E passed 19:36; accessibility/axe/mobile 5 passed + 1 skipped at 19:40 (0 serious/critical). Config uses system Chrome channel. |
+| Electron | retired 2026-12-23 | `apps/electron-client`, its tests and packaging were removed; the browser portal/PWA is the sole client path. |
 
 ## Database
 
@@ -53,10 +53,10 @@ Captured: 2026-12-02
 
 - Isolated/clean Windows VM image for production acceptance (the Evaluation RDS lab exists but is not a licensed/clean production image; TSplus runtime, OS isolation and RDP/printing acceptance remain blocked).
 - Windows Server/RDS CALs and a licensed production host (the Evaluation RDS lab exists in grace only).
-- Code-signing certificate (blocks signed installers/updates; the Electron NSIS/portable EXEs are `NotSigned`).
+- Code-signing certificate (blocks signed installers/updates).
 - Windows service/session-worker packaging and a trusted, signed host-agent MSI (Inno/WiX tools and an unsigned MSI exist; clean-VM/trusted-signing acceptance is missing).
 - SMTP/IdP/AD lab for federation tests.
 - GPU/current hardware for performance work.
 - No MSVC/Windows SDK/CMake/Ninja; host-agent native deps (`koffi`, `node-screenshots`, `sharp`) use prebuilt binaries.
-- Inno Setup/WiX are available under `.data/installer-tools`; the host-agent MSI is unsigned and the Electron artifacts are stale.
+- Inno Setup/WiX are available under `.data/installer-tools`; the host-agent MSI is unsigned.
 - No Git remote configured; local GitHub workflows exist but no hosted CI run was observed. The repo has 150+ local commits.

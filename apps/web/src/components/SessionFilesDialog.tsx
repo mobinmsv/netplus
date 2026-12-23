@@ -353,7 +353,7 @@ export function SessionFilesDialog({ open, onOpenChange, sessionId }: SessionFil
               />
               {data.policy.allowedDirectories.length > 0 ? (
                 <div className="space-y-1">
-                  <p className="text-[11px] text-muted-foreground">پوشه‌های مجاز میزبان (برای درج مسیر کلیک کنید):</p>
+                  <p className="text-xs text-muted-foreground">پوشه‌های مجاز میزبان (برای درج مسیر کلیک کنید):</p>
                   <div className="flex flex-wrap gap-1">
                     {data.policy.allowedDirectories.map((directory) => (
                       <button
@@ -361,7 +361,7 @@ export function SessionFilesDialog({ open, onOpenChange, sessionId }: SessionFil
                         type="button"
                         dir="ltr"
                         onClick={() => setDownloadPath(`${directory}\\`)}
-                        className="max-w-full truncate rounded border border-border bg-muted/40 px-2 py-1 text-[10px] hover:bg-accent"
+                        className="max-w-full truncate rounded border border-border bg-muted/40 px-2 py-1 text-xs hover:bg-accent"
                         title={directory}
                       >
                         {directory}
@@ -370,7 +370,7 @@ export function SessionFilesDialog({ open, onOpenChange, sessionId }: SessionFil
                   </div>
                 </div>
               ) : (
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   هیچ پوشه‌ی میزبان مجاز نیست؛ فقط فایل‌هایی که در همین نشست ارسال کرده‌اید قابل دریافت‌اند.
                 </p>
               )}
@@ -383,7 +383,7 @@ export function SessionFilesDialog({ open, onOpenChange, sessionId }: SessionFil
                 {requesting ? <Loader2 className="animate-spin" /> : <Download />}
                 {requesting ? "در حال ثبت…" : "درخواست دریافت"}
               </Button>
-              <p className="text-[11px] leading-5 text-muted-foreground">
+              <p className="text-xs leading-5 text-muted-foreground">
                 میزبان فقط مسیرهای داخل پوشه‌های مجاز را می‌خواند. پسوند و حجم نیز دوباره در عامل اجرا بررسی می‌شوند.
               </p>
             </section>
@@ -408,17 +408,17 @@ export function SessionFilesDialog({ open, onOpenChange, sessionId }: SessionFil
                       </span>
                       <Badge variant={statusVariant(transfer.status)}>{statusLabel(transfer.status)}</Badge>
                     </div>
-                    <p className="mt-1 text-[10px] text-muted-foreground">
+                    <p className="mt-1 text-xs text-muted-foreground">
                       {faFileSize(transfer.sizeBytes)} · {formatDate(transfer.createdAt, locale)}
                       {transfer.completedAt ? ` · پایان ${formatDate(transfer.completedAt, locale)}` : ""}
                     </p>
                     {transfer.remotePath && transfer.status === "completed" && transfer.direction === "upload" && (
-                      <p dir="ltr" className="mt-1 break-all font-mono text-[10px] text-muted-foreground">
+                      <p dir="ltr" className="mt-1 break-all font-mono text-xs text-muted-foreground">
                         {transfer.remotePath}
                       </p>
                     )}
                     {transfer.error && (
-                      <p className="mt-1 flex items-center gap-1 text-[10px] text-destructive">
+                      <p className="mt-1 flex items-center gap-1 text-xs text-destructive">
                         <XCircle className="size-3" /> {transfer.error}
                       </p>
                     )}
@@ -457,7 +457,7 @@ export function SessionFilesDialog({ open, onOpenChange, sessionId }: SessionFil
                           {preview?.id === transfer.id ? "بستن پیش‌نمایش" : "پیش‌نمایش"}
                         </Button>
                         {data.limits.retentionMinutes > 0 && (
-                          <span className="text-[10px] text-muted-foreground">
+                          <span className="text-xs text-muted-foreground">
                             نگه‌داری موقت تا {data.limits.retentionMinutes} دقیقه
                           </span>
                         )}
@@ -472,11 +472,11 @@ export function SessionFilesDialog({ open, onOpenChange, sessionId }: SessionFil
                             className="mx-auto max-h-64 max-w-full object-contain"
                           />
                         ) : (
-                          <pre dir="ltr" className="max-h-64 overflow-auto whitespace-pre-wrap break-all text-left font-mono text-[10px] leading-5">
+                          <pre dir="ltr" className="max-h-64 overflow-auto whitespace-pre-wrap break-all text-left font-mono text-xs leading-5">
                             {preview.data.text || "فایل خالی است."}
                           </pre>
                         )}
-                        <p className="mt-1 text-[10px] text-muted-foreground">
+                        <p className="mt-1 text-xs text-muted-foreground">
                           حداکثر ۵۱۲ کیلوبایت اول فایل؛ محتوای کامل با دانلود دریافت می‌شود.
                         </p>
                       </div>

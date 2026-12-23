@@ -14,7 +14,6 @@ This is the honest scope of P-016:
 | Host-agent verified staging (`apps/host-agent/src/updater.ts`) | implemented; writes a marker and stops |
 | Host-agent apply/rollback core (`apps/host-agent/src/update-apply.ts`) | implemented with injected installer/service ports; 51 unit tests including load/re-verify and rollback-integrity cases |
 | Real MSI apply, service restart, previous-version restore on a host | **not implemented / BLOCKED** (needs x64 clean install and trusted artifacts) |
-| Electron verifier helper (`apps/electron-client/src/updater.mjs`) | implemented, intentionally unused |
 | Windows Authenticode / publisher identity | **not implemented** (P-022); self-signed lab only |
 | Real release channel, CDN, key custody/rotation drill | **not implemented** |
 
@@ -186,23 +185,21 @@ says `"status": "staged"` and `"apply": "deferred"`. A stale higher staged
 version blocks staging a lower one. There is no spawn, shell, service control or
 file replacement in this module.
 
-## Electron helper
+## Retired Electron helper (historical)
 
-`apps/electron-client/src/updater.mjs` exports `verifyUpdateManifest`,
-`verifyUpdateArtifact`, `verifyArtifactFile` and `readVerifiedManifestFile`.
-`main.mjs` does not import it, there is no auto-update timer and there is no
-unsigned fallback. Wiring it is a later Electron task (P-070) after P-016 merges.
+The Electron desktop client and its `apps/electron-client/src/updater.mjs` helper
+were removed on 2026-12-23. The shared update manifest and host-agent updater
+remain the supported path.
 
 ## Tests
 
 ```powershell
 pnpm exec vitest run tests/unit/update-manifest.test.ts tests/unit/sign-update-script.test.ts `
-  tests/unit/agent-updater.test.ts tests/unit/electron-updater.test.ts tests/unit/update-keys.test.ts `
+  tests/unit/agent-updater.test.ts tests/unit/update-keys.test.ts `
   tests/integration/updates.test.ts
 pnpm exec tsc --noEmit -p apps/api/tsconfig.json
 pnpm exec tsc --noEmit -p apps/host-agent/tsconfig.json
 node --check scripts/release/sign-update.mjs
-node --check apps/electron-client/src/updater.mjs
 ```
 
 The integration suite uses ephemeral keys and a fake small artifact; no key or

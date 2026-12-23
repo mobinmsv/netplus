@@ -45,7 +45,7 @@ export async function registerAdminSecurityNetworkRoutes(
       confirmLockout: body.confirmLockout,
       requestIp: address.ip,
       userAgent: userAgent(req),
-      actor: { id: auth.user.id, label: auth.user.email },
+      actor: { id: auth.user.id, label: auth.user.username },
     });
     const view = await networkAccess.view(auth.user.orgId, req);
     return reply.send({

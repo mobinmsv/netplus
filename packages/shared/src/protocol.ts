@@ -12,6 +12,7 @@ import type {
   HostAccountsResultMessage,
   WindowsAccountActionPayload,
 } from "./windows-accounts.js";
+import type { HostFolderListing } from "./host-folders.js";
 
 /** Maximum number of files accepted in one clipboard file-list operation. */
 export const CLIPBOARD_FILES_MAX = 20;
@@ -95,6 +96,7 @@ export type ServerToAgent =
       requestId: string;
     } & WindowsAccountActionPayload)
   | { type: "host.rdp.request"; requestId: string }
+  | { type: "host.folders.request"; requestId: string; path?: string }
   | { type: "host.remoteapp.sync"; requestId: string; entries: RemoteAppSyncEntry[] }
   | { type: "host.wallpaper.request"; requestId: string; sid: string; username: string }
   | { type: "session.input"; sessionId: string; event: InputEvent }
@@ -283,6 +285,8 @@ export type AgentToServer =
   | { type: "host.discovery.result"; requestId: string; ok: false; error: string }
   | { type: "host.rdp.result"; requestId: string; ok: true; info: HostRdpInfo }
   | { type: "host.rdp.result"; requestId: string; ok: false; error: string }
+  | { type: "host.folders.result"; requestId: string; ok: true; listing: HostFolderListing }
+  | { type: "host.folders.result"; requestId: string; ok: false; error: string }
   | { type: "host.remoteapp.sync.result"; requestId: string; result: RemoteAppSyncResult }
   | { type: "host.wallpaper.result"; requestId: string; result: HostWallpaperResult }
   | HostAccountsResultMessage

@@ -78,6 +78,7 @@ export class FakeAgent {
   /** Account requests received by the fake agent (contains a password on create). */
   readonly accountsRequests: Extract<ServerToAgent, { type: "host.accounts.request" }>[] = [];
   readonly rdpRequests: Extract<ServerToAgent, { type: "host.rdp.request" }>[] = [];
+  readonly foldersRequests: Extract<ServerToAgent, { type: "host.folders.request" }>[] = [];
   readonly remoteAppSyncRequests: Extract<ServerToAgent, { type: "host.remoteapp.sync" }>[] = [];
   readonly wallpaperRequests: Extract<ServerToAgent, { type: "host.wallpaper.request" }>[] = [];
   /** Optional live discovery response used by the host-discovery API tests. */
@@ -90,6 +91,9 @@ export class FakeAgent {
     | null = null;
   rdpHandler:
     | ((message: Extract<ServerToAgent, { type: "host.rdp.request" }>) => Extract<AgentToServer, { type: "host.rdp.result" }>)
+    | null = null;
+  foldersHandler:
+    | ((message: Extract<ServerToAgent, { type: "host.folders.request" }>) => Extract<AgentToServer, { type: "host.folders.result" }>)
     | null = null;
   remoteAppSyncHandler:
     | ((message: Extract<ServerToAgent, { type: "host.remoteapp.sync" }>) => Extract<AgentToServer, { type: "host.remoteapp.sync.result" }>)
@@ -117,6 +121,7 @@ export class FakeAgent {
     name = "TEST-HOST",
     options: {
       rdpHandler?: FakeAgent["rdpHandler"];
+      foldersHandler?: FakeAgent["foldersHandler"];
       accountsHandler?: FakeAgent["accountsHandler"];
       remoteAppSyncHandler?: FakeAgent["remoteAppSyncHandler"];
       wallpaperHandler?: FakeAgent["wallpaperHandler"];
@@ -145,9 +150,28 @@ export class FakeAgent {
     if (!enrollResponse.ok) throw new Error(`enroll failed: ${JSON.stringify(enrollment)}`);
     const agent = new FakeAgent(enrollment.hostId, enrollment.controlPublicKey, privateKeyPem, publicKeyPem, null as unknown as WebSocket, baseUrl);
     agent.rdpHandler = options.rdpHandler ?? null;
+    agent.foldersHandler = options.foldersHandler ?? null;
     agent.accountsHandler = options.accountsHandler ?? null;
     agent.remoteAppSyncHandler = options.remoteAppSyncHandler ?? null;
     agent.wallpaperHandler = options.wallpaperHandler ?? null;
+    await agent.connect(baseUrl);
+    return agent;
+  }
+
+  /** Connects a fake agent using credentials approved through host pairing. */
+  static async connectApproved(
+    baseUrl: string,
+    approved: { hostId: string; controlPublicKey: string },
+    keys: { privateKeyPem: string; publicKeyPem: string },
+  ): Promise<FakeAgent> {
+    const agent = new FakeAgent(
+      approved.hostId,
+      approved.controlPublicKey,
+      keys.privateKeyPem,
+      keys.publicKeyPem,
+      null as unknown as WebSocket,
+      baseUrl,
+    );
     await agent.connect(baseUrl);
     return agent;
   }
@@ -228,6 +252,22 @@ export class FakeAgent {
               port: 3389,
               certificateSha256: "ab".repeat(32),
               managementElevated: true,
+            },
+          };
+      this.socket.send(JSON.stringify(result));
+    } else if (message.type === "host.folders.request") {
+      this.foldersRequests.push(message);
+      const result: Extract<AgentToServer, { type: "host.folders.result" }> = this.foldersHandler
+        ? this.foldersHandler(message)
+        : {
+            type: "host.folders.result",
+            requestId: message.requestId,
+            ok: true,
+            listing: {
+              path: message.path ?? "",
+              parent: null,
+              entries: [{ name: "Users", path: "C:\\Users" }],
+              truncated: false,
             },
           };
       this.socket.send(JSON.stringify(result));

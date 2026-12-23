@@ -18,7 +18,7 @@ const SESSION = {
   client_ip: "127.0.0.1",
   metadata: {},
   user_name: "alice",
-  user_email: "alice@example.test",
+  user_username: "alice",
   application_name: "Notepad",
   application_kind: "application",
   host_name: "DEMO",

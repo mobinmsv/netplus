@@ -14,7 +14,7 @@ describe("session epoch revocation guard (F-019)", () => {
   beforeAll(async () => {
     server = await createTestServer();
     admin = new TestClient(server.baseUrl);
-    const adminLogin = await admin.login(server.adminEmail, server.adminPassword);
+    const adminLogin = await admin.login(server.adminUsername, server.adminPassword);
     expect(adminLogin.status).toBe(200);
     const roles = await admin.get<{ roles: { id: string; key: string }[] }>("/api/v1/admin/roles");
     const userRole = roles.data.roles.find((role) => role.key === "user")!;

@@ -70,12 +70,14 @@ if (Get-Service -Name 'NetPlusPostgres' -ErrorAction SilentlyContinue) {
   }
 }
 
-# Remove the per-user Startup shortcut created by start-host-agent.ps1.
+# Remove the per-user Startup shortcut and Scheduled Task from older builds.
 $startupPattern = Join-Path $env:SystemDrive 'Users\*\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\NetPlus Host Agent.lnk'
 foreach ($link in (Get-ChildItem -Path $startupPattern -ErrorAction SilentlyContinue)) {
   Remove-Item -LiteralPath $link.FullName -Force -ErrorAction SilentlyContinue
   Write-Log ('Removed startup shortcut ' + $link.FullName)
 }
+& schtasks.exe /Delete /TN 'NetPlusHostAgent' /F 2>&1 | Out-Null
+if ($LASTEXITCODE -eq 0) { Write-Log 'Removed NetPlusHostAgent Scheduled Task' }
 
 foreach ($rule in (Get-NetFirewallRule -DisplayName 'NetPlus Beta*' -ErrorAction SilentlyContinue)) {
   Remove-NetFirewallRule -InputObject $rule -ErrorAction SilentlyContinue

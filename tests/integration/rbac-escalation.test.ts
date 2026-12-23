@@ -18,7 +18,7 @@ describe("delegated administrator cannot escalate to super_admin", () => {
   beforeAll(async () => {
     server = await createTestServer();
     superAdmin = new TestClient(server.baseUrl);
-    expect((await superAdmin.login(server.adminEmail, server.adminPassword)).status).toBe(200);
+    expect((await superAdmin.login(server.adminUsername, server.adminPassword)).status).toBe(200);
 
     const me = await superAdmin.get<{ user: { id: string } }>("/api/v1/auth/me");
     superAdminId = me.data.user.id;

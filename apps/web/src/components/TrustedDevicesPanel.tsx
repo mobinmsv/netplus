@@ -16,7 +16,7 @@ interface AdminDevice {
   status: "active" | "revoked";
   createdAt: string;
   lastUsedAt: string | null;
-  userEmail: string;
+  userUsername: string;
   userName: string;
 }
 
@@ -77,7 +77,7 @@ export function TrustedDevicesPanel({ canWrite }: { canWrite: boolean }): React.
   };
 
   const revoke = async (device: AdminDevice) => {
-    if (!window.confirm(`مرورگر «${device.label || "بدون برچسب"}» برای ${device.userEmail} لغو شود؟`)) return;
+    if (!window.confirm(`مرورگر «${device.label || "بدون برچسب"}» برای ${device.userUsername} لغو شود؟`)) return;
     setSaving(true);
     setError(null);
     try {
@@ -162,8 +162,8 @@ export function TrustedDevicesPanel({ canWrite }: { canWrite: boolean }): React.
               {activeDevices.map((device) => (
                 <li key={device.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
                   <div>
-                    <p className="font-medium">{device.userEmail} · {device.label || "بدون برچسب"}</p>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    <p className="font-medium">@{device.userUsername} · {device.label || "بدون برچسب"}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
                       افزوده‌شده: {formatDate(device.createdAt, locale)}
                       {device.lastUsedAt ? ` · آخرین استفاده: ${formatDate(device.lastUsedAt, locale)}` : ""}
                     </p>
@@ -176,7 +176,7 @@ export function TrustedDevicesPanel({ canWrite }: { canWrite: boolean }): React.
             </ul>
           )}
 
-          <p className="text-[10px] leading-5 text-muted-foreground">
+          <p className="text-xs leading-5 text-muted-foreground">
             کلید خصوصی روی مرورگر و غیرقابل‌استخراج است؛ سرور فقط کلید عمومی و هش شناسه را نگه می‌دارد. این کنترل جایگزین رمز نیست، attestation سخت‌افزاری ندارد و کلون پروفایل مرورگر را تشخیص نمی‌دهد.
           </p>
         </div>

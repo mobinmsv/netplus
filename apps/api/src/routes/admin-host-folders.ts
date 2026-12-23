@@ -30,7 +30,7 @@ function auditBase(req: FastifyRequest, auth: Auth): Omit<AuditInput, "action"> 
     category: "file",
     actorType: "user",
     actorId: auth.user.id,
-    actorLabel: auth.user.email,
+    actorLabel: auth.user.username,
     ip: clientIp(req),
     userAgent: userAgent(req),
   };

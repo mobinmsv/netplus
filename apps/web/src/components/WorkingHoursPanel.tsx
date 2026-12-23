@@ -18,7 +18,7 @@ interface WorkingWindowRow {
 }
 
 interface UsersResponse {
-  users: { id: string; email: string; displayName: string }[];
+  users: { id: string; username: string; displayName: string }[];
 }
 
 interface GroupsResponse {
@@ -141,7 +141,7 @@ export function WorkingHoursPanel({ canWrite }: { canWrite: boolean }): React.JS
     if (row.principalType === "organization") return "کل سازمان";
     if (row.principalType === "user") {
       const found = users.data?.users.find((item) => item.id === row.principalId);
-      return found ? found.displayName || found.email : "کاربر";
+      return found ? found.displayName || found.username : "کاربر";
     }
     const found = groups.data?.groups.find((item) => item.id === row.principalId);
     return found ? found.name : "گروه";
@@ -156,7 +156,7 @@ export function WorkingHoursPanel({ canWrite }: { canWrite: boolean }): React.JS
     [],
   );
   const userOptions = React.useMemo(
-    () => [{ value: "", label: "انتخاب کنید…" }, ...(users.data?.users ?? []).map((user) => ({ value: user.id, label: user.displayName || user.email }))],
+    () => [{ value: "", label: "انتخاب کنید…" }, ...(users.data?.users ?? []).map((user) => ({ value: user.id, label: user.displayName || user.username }))],
     [users.data],
   );
   const groupOptions = React.useMemo(

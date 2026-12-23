@@ -693,7 +693,7 @@ export async function listUserDevices(db: Queryable, userId: string): Promise<De
 
 export interface AdminDeviceSummary extends DeviceSummary {
   userId: string;
-  userEmail: string;
+  userUsername: string;
   userName: string;
   revokedAt: Date | null;
   revokedReason: string;
@@ -714,15 +714,15 @@ export async function listOrgDevices(
     last_used_at: Date | null;
     revoked_at: Date | null;
     revoked_reason: string;
-    user_email: string;
+    user_username: string;
     user_name: string;
   }>(
     `SELECT d.id, d.user_id, d.label, d.status, d.created_at, d.last_used_at,
-            d.revoked_at, d.revoked_reason, u.email AS user_email, u.display_name AS user_name
+            d.revoked_at, d.revoked_reason, u.username AS user_username, u.display_name AS user_name
        FROM trusted_devices d
        JOIN users u ON u.id=d.user_id
       WHERE d.org_id=$1
-        AND ($2::text IS NULL OR u.email ILIKE $2 OR u.display_name ILIKE $2 OR d.label ILIKE $2)
+        AND ($2::text IS NULL OR u.username ILIKE $2 OR u.display_name ILIKE $2 OR d.label ILIKE $2)
       ORDER BY d.created_at DESC
       LIMIT $3 OFFSET $4`,
     [orgId, search, page.pageSize, (page.page - 1) * page.pageSize],
@@ -732,14 +732,14 @@ export async function listOrgDevices(
        FROM trusted_devices d
        JOIN users u ON u.id=d.user_id
       WHERE d.org_id=$1
-        AND ($2::text IS NULL OR u.email ILIKE $2 OR u.display_name ILIKE $2 OR d.label ILIKE $2)`,
+        AND ($2::text IS NULL OR u.username ILIKE $2 OR u.display_name ILIKE $2 OR d.label ILIKE $2)`,
     [orgId, search],
   );
   return {
     devices: rows.rows.map((row) => ({
       id: row.id,
       userId: row.user_id,
-      userEmail: row.user_email,
+      userUsername: row.user_username,
       userName: row.user_name,
       label: row.label,
       status: row.status === "revoked" ? "revoked" : "active",

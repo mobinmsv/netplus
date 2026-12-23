@@ -8,13 +8,13 @@ import { expect, test, type Page } from "@playwright/test";
  * Runs only when E2E_ADMIN_PASSWORD is set (alongside a seeded admin).
  */
 
-const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "admin@netplus.local";
+const ADMIN_USERNAME = process.env.E2E_ADMIN_USERNAME ?? "admin";
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD;
 
 async function loginAsAdmin(page: Page): Promise<void> {
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "ورود به نت پلاس" })).toBeVisible();
-  await page.getByLabel("ایمیل یا نام کاربری").fill(ADMIN_EMAIL);
+  await page.getByLabel("نام کاربری").fill(ADMIN_USERNAME);
   await page.getByLabel("رمز عبور").fill(ADMIN_PASSWORD!);
   await page.getByRole("button", { name: "ورود امن" }).click();
   await expect(page).toHaveURL(/\/admin/, { timeout: 20_000 });

@@ -236,7 +236,7 @@ Only specs/documentation were changed. No implementation status was changed and 
 - **Corrected** the stale Electron note in `specs/011-electron-client/spec.md`: source scaffold and gated E2E exist, but no built/packaged/signed client exists; status remains `NOT IMPLEMENTED / BLOCKED`.
 - **Corrected** the stale backup/restore note in `specs/019-backup-recovery/spec.md`: the restore verification passed (`users=4`, `apps=3`, `audit=73`, `schema_migrations=1`); encryption/scheduling/retention remain missing; status remains `PARTIAL`.
 - **Updated** `specs/README.md` to link this audit and to describe the artifact profile as lightweight.
-- **Could not edit** `scripts/docs/generate_specs.py` (tool permission denied)
+- **Could not edit** `scripts/docs/generate_specs.py` (tool permission denied). Its stale Electron/backup strings remain at lines 182 and 295; do not rerun it until they are updated.
 - **Did not run** `python scripts/docs/generate_matrix.py`: no matrix source data was changed.
 - **Did not change** `docs/FEATURE_MATRIX.json`, `docs/FEATURE_MATRIX.md` or `docs/REQUIREMENTS_TRACEABILITY.csv`.
 

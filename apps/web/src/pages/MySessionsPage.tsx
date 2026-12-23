@@ -109,7 +109,7 @@ export function MySessionsPage() {
           ))}
         </div>
       )}
-      <p className="mt-4 text-[11px] text-muted-foreground">تعداد نشست‌های فعال: {digits(data?.sessions.length ?? 0)}</p>
+      <p className="mt-4 text-xs text-muted-foreground">تعداد نشست‌های فعال: {digits(data?.sessions.length ?? 0)}</p>
       <SessionHandoffDialog
         session={handoff}
         open={handoff !== null}

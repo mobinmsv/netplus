@@ -3,7 +3,6 @@ import type { Permission, ApplicationPolicy, MonitorInfo } from "@netplus/shared
 export interface User {
   id: string;
   orgId: string;
-  email: string;
   username: string;
   displayName: string;
   status: string;
@@ -53,7 +52,6 @@ export interface OidcIdentity {
   id: string;
   providerName: string;
   issuer: string;
-  email: string;
   linkedAt: string;
   lastLoginAt: string | null;
 }
@@ -68,8 +66,6 @@ export interface AdminOidcSettings {
   defaultRole: string | null;
   autoProvision: boolean;
   autoProvisionDefault: boolean;
-  autoLinkByEmail: boolean;
-  autoLinkByEmailDefault: boolean;
   linkedIdentities: number;
 }
 
@@ -178,6 +174,7 @@ export interface AdminApplication {
   icon: string;
   category: string;
   host_id: string | null;
+  desktop_user_id?: string | null;
   host_name: string | null;
   enabled: boolean;
   instance_limit: number;
@@ -232,8 +229,37 @@ export interface HostRow {
   active_sessions: number;
   online: boolean;
   inventoryCount: number;
+  inventoryScannedAt?: string | null;
+  owner_user_id?: string | null;
+  owner_name?: string | null;
+  owner_username?: string | null;
   isolation?: { reported: boolean; health: HostIsolationHealth | null };
   rdpReadiness?: HostRdpReadiness | null;
+}
+
+export interface InventoryApp {
+  name: string;
+  executablePath: string;
+  version: string;
+  publisher: string;
+}
+
+export interface PortalComputer {
+  id: string;
+  name: string;
+  hostname: string;
+  os: string;
+  version: string;
+  online: boolean;
+  maintenance: boolean;
+  connectedAt: string | null;
+  lastSeenAt: string | null;
+  createdAt: string;
+  inventoryCount: number;
+  inventoryScannedAt: string | null;
+  windowsAccountReady: boolean;
+  activeSessions: number;
+  rdpReadiness: HostRdpReadiness | null;
 }
 
 export interface AuditEvent {
@@ -264,9 +290,11 @@ export interface SessionRow {
   client_ip: string;
   metadata: Record<string, unknown>;
   user_name: string;
-  user_email: string;
+  user_username: string;
   application_name: string;
   application_kind: string;
+  application_icon?: string | null;
+  application_category?: string | null;
   host_name: string;
 }
 

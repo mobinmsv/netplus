@@ -34,7 +34,7 @@ describe("SEC-005 trusted browser devices", () => {
     // default, tests opt in explicitly.
     server = await createTestServer({ COOKIE_SECURE: "true" });
     admin = new TestClient(server.baseUrl);
-    const login = await admin.login(server.adminEmail, server.adminPassword);
+    const login = await admin.login(server.adminUsername, server.adminPassword);
     expect(login.status, JSON.stringify(login.data)).toBe(200);
     const roles = await admin.get<{ roles: { id: string; key: string }[] }>("/api/v1/admin/roles");
     userRoleId = roles.data.roles.find((role) => role.key === "user")!.id;
@@ -689,7 +689,7 @@ describe("SEC-005 trusted browser devices", () => {
     const { deviceId } = await enrollDevice(user.client);
 
     const plain = new TestClient(server.baseUrl);
-    expect((await plain.login(server.adminEmail, "wrong-password")).status).toBe(401);
+    expect((await plain.login(server.adminUsername, "wrong-password")).status).toBe(401);
     const plainEmail = "device-admin-plain@test.local";
     await createUserViaAdmin(admin, {
       email: plainEmail,

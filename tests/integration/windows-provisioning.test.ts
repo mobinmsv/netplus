@@ -3,6 +3,7 @@ import { createTestServer, type TestServer } from "../helpers/server.js";
 import { TestClient } from "../helpers/http.js";
 import { FakeAgent } from "../helpers/fake-agent.js";
 import { hashPassword } from "../../apps/api/src/lib/crypto.js";
+import { findLaunchReadyWindowsAccount } from "../../apps/api/src/services/windows-provisioning.js";
 
 const PASSWORD = "WinPass!2026";
 
@@ -27,7 +28,7 @@ describe("automatic Windows account provisioning lifecycle", () => {
   beforeAll(async () => {
     server = await createTestServer();
     admin = new TestClient(server.baseUrl);
-    expect((await admin.login(server.adminEmail, server.adminPassword)).status).toBe(200);
+    expect((await admin.login(server.adminUsername, server.adminPassword)).status).toBe(200);
     const roles = await admin.get<{ roles: { id: string; key: string }[] }>("/api/v1/admin/roles");
     userRoleId = roles.data.roles.find((role) => role.key === "user")!.id;
   });
@@ -119,7 +120,7 @@ describe("automatic Windows account provisioning lifecycle", () => {
     });
     expect(response.status).toBe(409);
     expect(response.data.error?.code).toBe("WINDOWS_HOST_UNAVAILABLE");
-    const row = await server.db.query("SELECT 1 FROM users WHERE email=$1", ["wp.nohost@test.local"]);
+    const row = await server.db.query("SELECT 1 FROM users WHERE username=$1", ["wp.nohost"]);
     expect(row.rowCount).toBe(0);
   });
 
@@ -151,7 +152,7 @@ describe("automatic Windows account provisioning lifecycle", () => {
     const deletion = first.accountsRequests.find((request) => request.action === "delete");
     expect(deletion).toBeDefined();
     expect(deletion!.payload).toMatchObject({ sid: expect.stringMatching(/^S-1-5-21-/) });
-    const users = await server.db.query("SELECT 1 FROM users WHERE email=$1", ["wp.rollback@test.local"]);
+    const users = await server.db.query("SELECT 1 FROM users WHERE username=$1", ["wp.rollback"]);
     expect(users.rowCount).toBe(0);
     const accounts = await server.db.query(
       "SELECT 1 FROM user_windows_accounts WHERE host_id IN ($1,$2)",
@@ -382,5 +383,350 @@ describe("automatic Windows account provisioning lifecycle", () => {
       [unlinkedId],
     );
     expect(failedAudit.rowCount).toBeGreaterThan(0);
+  });
+
+  it("links an existing local Windows account to a portal user, syncs its password on next login and unlinks", async () => {
+    const agent = await enroll("WIN-LINK");
+    const sid = "S-1-5-21-1594837261-1229612363-3615011590-1017";
+    let localEnabled = false;
+    let localRdp = false;
+    agent.accountsHandler = (message) => {
+      if (message.action === "list") {
+        return {
+          type: "host.accounts.result",
+          requestId: message.requestId,
+          ok: true,
+          data: {
+            elevated: true,
+            accounts: [
+              {
+                sid,
+                username: "demouser",
+                domain: "TEST",
+                accountType: "local",
+                enabled: localEnabled,
+                description: "NetPlus portal user (Demo User)",
+                local: true,
+                groups: localRdp ? ["Users", "Remote Desktop Users"] : ["Users"],
+                administrators: false,
+                remoteDesktopUsers: localRdp,
+                sessionIds: [],
+                sessionStates: [],
+                protectedReason: null,
+              },
+            ],
+          },
+        };
+      }
+      if (message.action === "set-enabled") {
+        localEnabled = message.payload.enabled;
+      }
+      if (message.action === "set-rdp") {
+        localRdp = message.payload.rdp;
+      }
+      return { type: "host.accounts.result", requestId: message.requestId, ok: true, data: { elevated: true } };
+    };
+    const adminRow = await server.db.query<{ id: string }>("SELECT id FROM users WHERE username=$1", ["admin"]);
+    const adminId = adminRow.rows[0]!.id;
+
+    const linked = await admin.post<{
+      account: { hostId: string; hostName: string; username: string; sid: string; synced: boolean; syncedPasswordVersion: number };
+    }>(`/api/v1/admin/users/${adminId}/windows-accounts`, { hostId: agent.hostId, sid });
+    expect(linked.status, JSON.stringify(linked.data)).toBe(200);
+    expect(linked.data.account).toMatchObject({
+      hostId: agent.hostId,
+      hostName: "WIN-LINK",
+      username: "demouser",
+      sid,
+      synced: false,
+      syncedPasswordVersion: 0,
+    });
+    expect(localEnabled).toBe(true);
+    expect(localRdp).toBe(true);
+
+    let row = await server.db.query<{
+      windows_username: string;
+      sid: string;
+      synced_password_version: number;
+      last_synced_at: Date | null;
+    }>(
+      `SELECT windows_username, sid, synced_password_version, last_synced_at
+         FROM user_windows_accounts WHERE user_id=$1 AND host_id=$2`,
+      [adminId, agent.hostId],
+    );
+    expect(row.rows[0]).toMatchObject({
+      windows_username: "demouser",
+      sid,
+      synced_password_version: 0,
+      last_synced_at: null,
+    });
+    expect(await findLaunchReadyWindowsAccount(server.db, adminId, agent.hostId)).toBeNull();
+
+    const listedAccounts = await admin.get<{
+      accounts: Array<{ username: string; linkedUser: { id: string; username: string; displayName: string } | null }>;
+    }>(`/api/v1/admin/hosts/${agent.hostId}/windows-accounts`);
+    expect(listedAccounts.status, JSON.stringify(listedAccounts.data)).toBe(200);
+    expect(listedAccounts.data.accounts.find((account) => account.username === "demouser")?.linkedUser).toEqual({
+      id: adminId,
+      username: "admin",
+      displayName: expect.any(String),
+    });
+
+    const audit = await server.db.query("SELECT 1 FROM audit_events WHERE action='user.windows_account_linked' AND object_id=$1", [
+      adminId,
+    ]);
+    expect(audit.rowCount).toBe(1);
+
+    // The next password-bearing login pushes the portal password to the linked local account.
+    const relogin = new TestClient(server.baseUrl);
+    const login = await relogin.login(server.adminUsername, server.adminPassword);
+    expect(login.status, JSON.stringify(login.data)).toBe(200);
+    expect(agent.accountsRequests.at(-1)).toMatchObject({
+      action: "set-password",
+      payload: { sid, password: server.adminPassword },
+    });
+    row = await server.db.query(
+      `SELECT windows_username, sid, synced_password_version, last_synced_at
+         FROM user_windows_accounts WHERE user_id=$1 AND host_id=$2`,
+      [adminId, agent.hostId],
+    );
+    expect(row.rows[0]?.synced_password_version).toBe(1);
+    expect(row.rows[0]?.last_synced_at).not.toBeNull();
+    expect(await findLaunchReadyWindowsAccount(server.db, adminId, agent.hostId)).toMatchObject({
+      username: "demouser",
+      sid,
+      domain: "TEST",
+    });
+
+    // The relogin must not have created a second account with the portal username.
+    expect(agent.accountsRequests.some((request) => request.action === "create")).toBe(false);
+
+    const removed = await admin.delete(`/api/v1/admin/users/${adminId}/windows-accounts/${agent.hostId}`);
+    expect(removed.status, JSON.stringify(removed.data)).toBe(200);
+    const gone = await server.db.query("SELECT 1 FROM user_windows_accounts WHERE user_id=$1 AND host_id=$2", [
+      adminId,
+      agent.hostId,
+    ]);
+    expect(gone.rowCount).toBe(0);
+    expect(agent.accountsRequests.some((request) => request.action === "delete")).toBe(false);
+    const unlinkAudit = await server.db.query(
+      "SELECT 1 FROM audit_events WHERE action='user.windows_account_unlinked' AND object_id=$1",
+      [adminId],
+    );
+    expect(unlinkAudit.rowCount).toBe(1);
+  });
+
+  it("refuses linking protected, unknown, domain and already-linked accounts and checks permissions", async () => {
+    const agent = await enroll("WIN-LINK-SAFE");
+    const protectedSid = "S-1-5-21-1-2-3-500";
+    const localSid = "S-1-5-21-1-2-3-1002";
+    const secondSid = "S-1-5-21-1-2-3-1003";
+    const domainSid = "S-1-5-21-9-9-9-1004";
+    const summary = (sid: string, username: string, overrides: Record<string, unknown> = {}) => ({
+      sid,
+      username,
+      domain: "TEST",
+      accountType: "local",
+      enabled: true,
+      description: null,
+      local: true,
+      groups: ["Users", "Remote Desktop Users"],
+      administrators: false,
+      remoteDesktopUsers: true,
+      sessionIds: [],
+      sessionStates: [],
+      protectedReason: null,
+      ...overrides,
+    });
+    agent.accountsHandler = (message) => {
+      if (message.action === "list") {
+        return {
+          type: "host.accounts.result",
+          requestId: message.requestId,
+          ok: true,
+          data: {
+            elevated: true,
+            accounts: [
+              summary(protectedSid, "Administrator", {
+                enabled: false,
+                remoteDesktopUsers: false,
+                protectedReason: "BUILTIN_ADMINISTRATOR",
+              }),
+              summary(localSid, "demouser"),
+              summary(secondSid, "demouser2"),
+              summary(domainSid, "CORP\\contractor", { local: false, accountType: "domain", domain: "CORP" }),
+            ],
+          },
+        };
+      }
+      if (message.action === "create") {
+        return {
+          type: "host.accounts.result",
+          requestId: message.requestId,
+          ok: false,
+          error: { code: "ACCOUNT_EXISTS", message: "A local account with this name already exists" },
+        };
+      }
+      return { type: "host.accounts.result", requestId: message.requestId, ok: true, data: { elevated: true } };
+    };
+    const adminRow = await server.db.query<{ id: string }>("SELECT id FROM users WHERE username=$1", ["admin"]);
+    const adminId = adminRow.rows[0]!.id;
+
+    const protectedLink = await admin.post<{ error: { code: string } }>(
+      `/api/v1/admin/users/${adminId}/windows-accounts`,
+      { hostId: agent.hostId, sid: protectedSid },
+    );
+    expect(protectedLink.status).toBe(409);
+    expect(protectedLink.data.error.code).toBe("WINDOWS_ACCOUNT_PROTECTED");
+    const unknownLink = await admin.post<{ error: { code: string } }>(
+      `/api/v1/admin/users/${adminId}/windows-accounts`,
+      { hostId: agent.hostId, sid: "S-1-5-21-1-2-3-9999" },
+    );
+    expect(unknownLink.status).toBe(404);
+    const domainLink = await admin.post<{ error: { code: string } }>(
+      `/api/v1/admin/users/${adminId}/windows-accounts`,
+      { hostId: agent.hostId, sid: domainSid },
+    );
+    expect(domainLink.status).toBe(400);
+    expect(domainLink.data.error.code).toBe("WINDOWS_ACCOUNT_NOT_LOCAL");
+    const unlinked = await server.db.query(
+      "SELECT 1 FROM user_windows_accounts WHERE user_id=$1 AND host_id=$2",
+      [adminId, agent.hostId],
+    );
+    expect(unlinked.rowCount).toBe(0);
+    expect(agent.accountsRequests.some((request) => request.action === "set-enabled")).toBe(false);
+    expect(agent.accountsRequests.some((request) => request.action === "set-rdp")).toBe(false);
+
+    const wrongHost = await admin.post<{ error: { code: string } }>(
+      `/api/v1/admin/users/${adminId}/windows-accounts`,
+      { hostId: "11111111-1111-4111-8111-111111111111", sid: localSid },
+    );
+    expect(wrongHost.status).toBe(404);
+
+    // A plain portal user without users.write cannot use the link API.
+    const plainRow = await server.db.query<{ id: string }>(
+      `INSERT INTO users (org_id, email, username, display_name, password_hash, status, must_change_password)
+       VALUES ($1,$2,$3,$4,$5,'active',false) RETURNING id`,
+      [server.orgId, "wp.plain@test.local", "wpplain", "Plain", await hashPassword(PASSWORD)],
+    );
+    const plainId = plainRow.rows[0]!.id;
+    await server.db.query("INSERT INTO user_roles (user_id, role_id) VALUES ($1,$2)", [plainId, userRoleId]);
+    const plain = new TestClient(server.baseUrl);
+    expect((await plain.login("wp.plain@test.local", PASSWORD)).status).toBe(200);
+    const forbiddenLink = await plain.post(`/api/v1/admin/users/${adminId}/windows-accounts`, {
+      hostId: agent.hostId,
+      sid: localSid,
+    });
+    expect(forbiddenLink.status).toBe(403);
+
+    const first = await admin.post(`/api/v1/admin/users/${adminId}/windows-accounts`, {
+      hostId: agent.hostId,
+      sid: localSid,
+    });
+    expect(first.status).toBe(200);
+    const same = await admin.post(`/api/v1/admin/users/${adminId}/windows-accounts`, {
+      hostId: agent.hostId,
+      sid: localSid,
+    });
+    expect(same.status).toBe(200);
+    const conflictLink = await admin.post<{ error: { code: string } }>(
+      `/api/v1/admin/users/${adminId}/windows-accounts`,
+      { hostId: agent.hostId, sid: secondSid },
+    );
+    expect(conflictLink.status).toBe(409);
+    expect(conflictLink.data.error.code).toBe("WINDOWS_ACCOUNT_ALREADY_LINKED");
+    const removed = await admin.delete(`/api/v1/admin/users/${adminId}/windows-accounts/${agent.hostId}`);
+    expect(removed.status).toBe(200);
+    const missing = await admin.delete(`/api/v1/admin/users/${adminId}/windows-accounts/${agent.hostId}`);
+    expect(missing.status).toBe(404);
+  });
+
+  it("adopts a pre-existing local account during user creation only with explicit opt-in", async () => {
+    const agent = await enroll("WIN-CREATE-ADOPT");
+    const sid = "S-1-5-21-1-2-3-1025";
+    const requests: Array<{ action: string; payload: Record<string, unknown> }> = [];
+    agent.accountsHandler = (message) => {
+      requests.push({ action: message.action, payload: message.payload as Record<string, unknown> });
+      if (message.action === "list") {
+        return {
+          type: "host.accounts.result",
+          requestId: message.requestId,
+          ok: true,
+          data: {
+            elevated: true,
+            accounts: [
+              {
+                sid,
+                username: "demoadopt",
+                domain: "TEST",
+                accountType: "local",
+                enabled: true,
+                description: "NetPlus portal user (Old)",
+                local: true,
+                groups: ["Users"],
+                administrators: false,
+                remoteDesktopUsers: false,
+                sessionIds: [],
+                sessionStates: [],
+                protectedReason: null,
+              },
+            ],
+          },
+        };
+      }
+      if (message.action === "create") {
+        return {
+          type: "host.accounts.result",
+          requestId: message.requestId,
+          ok: false,
+          error: { code: "ACCOUNT_EXISTS", message: "A local account with this name already exists" },
+        };
+      }
+      return { type: "host.accounts.result", requestId: message.requestId, ok: true, data: { elevated: true } };
+    };
+
+    // Without explicit opt-in the existing local account is never taken over.
+    const noOptIn = await admin.post<{ error?: { code?: string } }>("/api/v1/admin/users", {
+      email: "wp.adopt.no@test.local",
+      username: "demoadopt",
+      displayName: "Adopt No",
+      password: PASSWORD,
+      roleId: userRoleId,
+      groupIds: [],
+      status: "active",
+    });
+    expect(noOptIn.status).toBe(409);
+    expect(noOptIn.data.error?.code).toBe("WINDOWS_ACCOUNT_EXISTS");
+    const absent = await server.db.query("SELECT 1 FROM users WHERE username=$1", ["wp.adopt.no"]);
+    expect(absent.rowCount).toBe(0);
+
+    const adopted = await admin.post<{ id: string; windowsAccounts: Array<{ username: string; sid: string }> }>(
+      "/api/v1/admin/users",
+      {
+        email: "wp.adopt@test.local",
+        username: "demoadopt",
+        displayName: "Adopt Yes",
+        password: PASSWORD,
+        roleId: userRoleId,
+        groupIds: [],
+        status: "active",
+        linkExistingWindowsAccount: true,
+      },
+    );
+    expect(adopted.status, JSON.stringify(adopted.data)).toBe(201);
+    expect(adopted.data.windowsAccounts).toEqual([expect.objectContaining({ username: "demoadopt", sid })]);
+    expect(requests.some((request) => request.action === "set-rdp" && request.payload.rdp === true && request.payload.sid === sid)).toBe(true);
+    expect(
+      requests.some(
+        (request) =>
+          request.action === "set-password" && request.payload.password === PASSWORD && request.payload.sid === sid,
+      ),
+    ).toBe(true);
+    expect(requests.some((request) => request.action === "delete")).toBe(false);
+    const row = await server.db.query<{ windows_username: string; sid: string; synced_password_version: number }>(
+      "SELECT windows_username, sid, synced_password_version FROM user_windows_accounts WHERE user_id=$1 AND host_id=$2",
+      [adopted.data.id, agent.hostId],
+    );
+    expect(row.rows[0]).toEqual({ windows_username: "demoadopt", sid, synced_password_version: 1 });
   });
 });

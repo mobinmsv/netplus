@@ -4,7 +4,7 @@
 
 NetPlus is an independently implemented browser remote-access and application-delivery platform. A user can log in through a Persian-first portal, see only assigned Windows applications, launch one on a registered real Windows host, view live frames in the browser, and control it with mouse/keyboard. Authorization is server-side and deny-by-default, launches use signed short-lived tickets, and sessions are auditable/revocable.
 
-It is **not** a finished TSplus replacement: OS-level isolation, RDP, WebRTC, printing, file transfer, audio, federation, Electron, installers and runtime parity remain incomplete/blocked.
+It is **not** a finished TSplus replacement: OS-level isolation, RDP, WebRTC, printing, file transfer, audio, federation, installers and runtime parity remain incomplete/blocked. The Electron desktop client was retired on 2026-12-23; the browser portal/PWA is the sole client path.
 
 ![Real Windows app captured in the browser](docs/evidence/windows-session-character-map.jpg)
 
@@ -40,7 +40,7 @@ pnpm --filter @netplus/host-agent start -- --server http://127.0.0.1:8080 --toke
 
 ## Not complete
 
-Critical: OS-level application/filesystem/shell isolation. Also RDP compatibility, WebRTC, printing, drive redirection (server-mediated session file transfer is implemented as a tested partial slice, not drive redirection or malware scanning), audio/mic, multi-monitor, AD/Entra/SAML/OIDC/WebAuthn, IP/geo/EDR, Electron, signed installers/service/updates, farm HA, TSplus runtime parity and performance comparison. See `docs/KNOWN_LIMITATIONS.md`.
+Critical: OS-level application/filesystem/shell isolation. Also RDP compatibility, WebRTC, printing, drive redirection (server-mediated session file transfer is implemented as a tested partial slice, not drive redirection or malware scanning), audio/mic, multi-monitor, AD/Entra/SAML/OIDC/WebAuthn, IP/geo/EDR, signed installers/service/updates, farm HA, TSplus runtime parity and performance comparison. Native desktop shells are out of scope (Electron retired 2026-12-23). See `docs/KNOWN_LIMITATIONS.md`.
 
 ## Documentation
 
@@ -55,4 +55,4 @@ Critical: OS-level application/filesystem/shell isolation. Also RDP compatibilit
 
 ## Safety
 
-Do not expose this pre-release publicly. Provide TLS/WSS via a reverse proxy, restrict admin/metrics, and do not publish shells/desktop apps to restricted users until OS-level isolation is implemented and tested.
+Do not expose this pre-release publicly. Provide TLS/WSS via a reverse proxy, restrict admin/metrics, and do not publish shells/desktop apps to restricted users until OS-level isolation is implemented and tested. No Windows licensing/session-limit bypass exists or is supported.

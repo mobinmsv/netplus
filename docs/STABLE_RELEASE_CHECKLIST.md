@@ -82,7 +82,7 @@ compiling scaffold.
 |---|---|---|
 | Full unit/integration | **818 passed + 3 skipped / 103 files, 0 failed** (539.08 s) | `.data/phase7-final4.log` |
 | Typecheck/build | PASS (api, host-agent, web; WGC helper) | `pnpm typecheck`, `pnpm build` |
-| Browser E2E | **20 passed + 4 skipped** (Electron 3 + WebAuthn 1 skipped); dedicated device-key **1 passed** | `.data/phase7-e2e2.log`, `.data/phase7-device-key.log` |
+| Browser E2E | **20 passed + 4 skipped** (Electron 3 + WebAuthn 1 skipped; the Electron client and its gated spec were removed on 2026-12-23); dedicated device-key **1 passed** | `.data/phase7-e2e2.log`, `.data/phase7-device-key.log` |
 | Health load | 19,456 req, 0 errors, p95 64.1 ms, 647.5 req/s (30 s) | `.data/phase7-load-health.json` |
 | Health soak | 59,594 req, 0 errors, p95 46.8 ms, 496.6 req/s (120 s) | `.data/phase7-soak-health.json` |
 | Encrypted DB backup/restore | PASS; 3 users / 9 applications / 455 audit / 21 migrations both sides | `docs/evidence/phase7-release-2026-12-09/backup-restore.json` |

@@ -58,7 +58,6 @@ const SETTINGS: LdapRuntimeSettings = {
   userFilter: "(&(objectClass=user)(sAMAccountName={{login}}))",
   groupAttribute: "memberOf",
   uniqueIdAttribute: "objectGUID",
-  emailAttribute: "mail",
   displayNameAttribute: "displayName",
   groupRoleMap: [{ group: "Domain Users", role: "user" }],
   jitProvisioning: false,
@@ -90,7 +89,6 @@ const PROVIDER_ROW: LdapProviderRow = {
   user_filter: SETTINGS.userFilter,
   group_attribute: SETTINGS.groupAttribute,
   unique_id_attribute: SETTINGS.uniqueIdAttribute,
-  email_attribute: SETTINGS.emailAttribute,
   display_name_attribute: SETTINGS.displayNameAttribute,
   group_role_map: SETTINGS.groupRoleMap,
   jit_provisioning: false,
@@ -119,7 +117,6 @@ describe("LDAP directory adapter", () => {
       directoryKey: "01abff",
       dn: ALICE.dn,
       username: "alice",
-      email: "alice@example.com",
       displayName: "Alice Example",
       groups: ALICE.memberOf,
     });
@@ -134,7 +131,7 @@ describe("LDAP directory adapter", () => {
       explicitBufferAttributes: ["objectGUID"],
     });
     expect(clients[0]!.searches[0]!.options.attributes).toEqual(
-      expect.arrayContaining(["objectGUID", "mail", "displayName", "memberOf"]),
+      expect.arrayContaining(["objectGUID", "displayName", "memberOf", "sAMAccountName"]),
     );
     expect(clients[1]!.binds).toEqual([{ dn: ALICE.dn, password: "user-secret" }]);
     expect(clients[0]!.options).toMatchObject({
@@ -248,7 +245,6 @@ describe("LDAP directory adapter", () => {
     expect(user).toMatchObject({
       directoryKey: "cn=bob,ou=people,dc=example,dc=com",
       username: "bob",
-      email: "",
       displayName: "Bob",
       groups: [],
     });

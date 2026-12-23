@@ -36,6 +36,7 @@ const LAUNCH = {
   protocol: "ironrdp",
   wsPath: "/ws/rdp/cleanpath",
   destination: "127.0.0.2:3389",
+  hostName: "LAB-RDP-HOST",
   mode: "desktop",
   credentialHint: { username: "np-user1", domain: "LAB" },
   application: APPLICATION,
@@ -94,8 +95,11 @@ test("app route collects Windows credentials before connecting", async ({ page }
   );
   await page.goto("/app/app-1");
   await expect(page.getByTestId("rdp-credential-form")).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByTestId("rdp-username")).toHaveValue("np-user1");
-  await expect(page.getByTestId("rdp-domain")).toHaveValue("LAB");
+  // Username/domain are resolved by the server for the selected host; only the password is typed.
+  await expect(page.getByTestId("rdp-fixed-username")).toHaveText("LAB\\np-user1");
+  await expect(page.getByTestId("rdp-fixed-host")).toHaveText("LAB-RDP-HOST");
+  await expect(page.getByTestId("rdp-username")).toHaveCount(0);
+  await expect(page.getByTestId("rdp-domain")).toHaveCount(0);
   await expect(page.getByTestId("rdp-password")).toHaveValue("");
   await expect(page.getByTestId("rdp-connect")).toBeDisabled();
   await expect(page.getByTestId("rdp-credential-form")).toContainText("رمز");
@@ -173,6 +177,9 @@ test("admin navigation drops manual RDP targets and legacy multi-user pages", as
   await page.context().route("**/api/v1/admin/hosts?**", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ hosts: [], meta: { page: 1, pageSize: 100, total: 0 } }) }),
   );
+  await page.context().route("**/api/v1/admin/host-pairings", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ pairings: [] }) }),
+  );
   await page.goto("/admin/rdp");
   await expect.poll(() => new URL(page.url()).pathname).toBe("/admin/hosts");
   await expect(page.getByRole("link", { name: "میزبان‌ها" }).first()).toBeVisible();
@@ -249,4 +256,316 @@ test("users admin shows automatic Windows account sync status per host", async (
   await expect(cell).toContainText("WIN-OFFLINE: ali");
   await expect(cell).toContainText("در انتظار همگام‌سازی رمز");
   await expect(cell).toContainText("HOST_OFFLINE");
+});
+
+test("users admin links an existing local Windows account to a portal user", async ({ page }) => {
+  await mockAuth(page, ["users.read", "users.write", "hosts.read"]);
+  let linkBody: unknown = null;
+  await page.context().route("**/api/v1/admin/users?**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        users: [
+          {
+            id: "user-1",
+            email: "ali@example.test",
+            username: "ali",
+            displayName: "Ali",
+            status: "active",
+            mustChangePassword: false,
+            totpEnabled: false,
+            createdAt: new Date().toISOString(),
+            lastLoginAt: null,
+            roleIds: ["role-1"],
+            roleKeys: ["user"],
+            groupIds: [],
+            groupNames: [],
+            activeSessions: 0,
+            windowsPasswordVersion: 1,
+            windowsAccounts: [],
+          },
+        ],
+        meta: { page: 1, pageSize: 25, total: 1 },
+      }),
+    }),
+  );
+  await page.context().route("**/api/v1/admin/roles", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ roles: [{ id: "role-1", key: "user", name: "User", permissions: [], is_system: true }] }),
+    }),
+  );
+  await page.context().route("**/api/v1/admin/groups", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ groups: [] }) }),
+  );
+  await page.context().route("**/api/v1/admin/hosts?**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        hosts: [{ id: "host-1", name: "HOST-LAN", hostname: "Mobin", online: true }],
+        meta: { page: 1, pageSize: 100, total: 1 },
+      }),
+    }),
+  );
+  await page.context().route("**/api/v1/admin/hosts/host-1/windows-accounts", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        elevated: true,
+        accounts: [
+          {
+            sid: "S-1-5-21-1-2-3-1017",
+            username: "demouser",
+            domain: "TEST",
+            accountType: "local",
+            enabled: true,
+            description: "NetPlus portal user (Demo User)",
+            local: true,
+            groups: ["Users", "Remote Desktop Users"],
+            administrators: false,
+            remoteDesktopUsers: true,
+            sessionIds: [],
+            sessionStates: [],
+            protectedReason: null,
+          },
+          {
+            sid: "S-1-5-21-1-2-3-500",
+            username: "Administrator",
+            domain: "TEST",
+            accountType: "local",
+            enabled: false,
+            description: "Built-in account",
+            local: true,
+            groups: ["Administrators"],
+            administrators: true,
+            remoteDesktopUsers: false,
+            sessionIds: [],
+            sessionStates: [],
+            protectedReason: "BUILTIN_ADMINISTRATOR",
+          },
+        ],
+      }),
+    }),
+  );
+  await page.context().route("**/api/v1/admin/users/user-1/windows-accounts", async (route) => {
+    linkBody = route.request().postDataJSON();
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        ok: true,
+        account: {
+          hostId: "host-1",
+          hostName: "HOST-LAN",
+          username: "demouser",
+          sid: "S-1-5-21-1-2-3-1017",
+          domain: "TEST",
+          disabledDesired: false,
+          syncedPasswordVersion: 0,
+          synced: false,
+          lastSyncedAt: null,
+          lastError: null,
+        },
+      }),
+    });
+  });
+
+  await page.goto("/admin/users");
+  await page.getByTestId("user-windows-manage-ali").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("حساب ویندوزی کاربر");
+  const accountPicker = dialog.locator("#link-windows-account");
+  await expect(accountPicker).toBeVisible({ timeout: 10_000 });
+  await accountPicker.click();
+  await expect(page.getByRole("listbox")).toContainText("demouser");
+  await expect(page.getByRole("listbox")).not.toContainText("Administrator");
+  await accountPicker.fill("demouser");
+  await page.getByRole("option", { name: /demouser/ }).click();
+  await expect(accountPicker).toHaveValue("demouser");
+  await dialog.getByTestId("user-windows-link-submit").click();
+  await expect.poll(() => linkBody).toEqual({ hostId: "host-1", sid: "S-1-5-21-1-2-3-1017" });
+  await expect(dialog).toContainText("HOST-LAN: demouser");
+  await expect(dialog).toContainText("در انتظار همگام‌سازی رمز");
+  await expect(page.getByText("حساب ویندوزی متصل شد")).toBeVisible();
+});
+
+test("link dialog marks accounts linked to other portal users and explains why none are free", async ({ page }) => {
+  await mockAuth(page, ["users.read", "users.write", "hosts.read"]);
+  const windowsAccount = (hostName: string, username: string, sid: string) => ({
+    hostId: "host-1",
+    hostName,
+    username,
+    sid,
+    domain: "TEST",
+    disabledDesired: false,
+    syncedPasswordVersion: 1,
+    synced: true,
+    lastSyncedAt: new Date().toISOString(),
+    lastError: null,
+  });
+  await page.context().route("**/api/v1/admin/users?**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        users: [
+          {
+            id: "user-1",
+            email: "ali@example.test",
+            username: "ali",
+            displayName: "Ali",
+            status: "active",
+            mustChangePassword: false,
+            totpEnabled: false,
+            createdAt: new Date().toISOString(),
+            lastLoginAt: null,
+            roleIds: ["role-1"],
+            roleKeys: ["user"],
+            groupIds: [],
+            groupNames: [],
+            activeSessions: 0,
+            windowsPasswordVersion: 1,
+            windowsAccounts: [windowsAccount("HOST-LAN", "ali", "S-1-5-21-1-2-3-1001")],
+          },
+        ],
+        meta: { page: 1, pageSize: 25, total: 1 },
+      }),
+    }),
+  );
+  await page.context().route("**/api/v1/admin/roles", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ roles: [{ id: "role-1", key: "user", name: "User", permissions: [], is_system: true }] }),
+    }),
+  );
+  await page.context().route("**/api/v1/admin/groups", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ groups: [] }) }),
+  );
+  await page.context().route("**/api/v1/admin/hosts?**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        hosts: [{ id: "host-1", name: "HOST-LAN", hostname: "Mobin", online: true }],
+        meta: { page: 1, pageSize: 100, total: 1 },
+      }),
+    }),
+  );
+  await page.context().route("**/api/v1/admin/hosts/host-1/windows-accounts", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        elevated: true,
+        accounts: [
+          {
+            sid: "S-1-5-21-1-2-3-1001",
+            username: "ali",
+            domain: "TEST",
+            accountType: "local",
+            enabled: true,
+            description: null,
+            local: true,
+            groups: ["Users"],
+            administrators: false,
+            remoteDesktopUsers: true,
+            sessionIds: [],
+            sessionStates: [],
+            protectedReason: null,
+            linkedUser: { id: "user-1", username: "ali", displayName: "Ali" },
+          },
+          {
+            sid: "S-1-5-21-1-2-3-1002",
+            username: "bob",
+            domain: "TEST",
+            accountType: "local",
+            enabled: true,
+            description: null,
+            local: true,
+            groups: ["Users"],
+            administrators: false,
+            remoteDesktopUsers: true,
+            sessionIds: [],
+            sessionStates: [],
+            protectedReason: null,
+            linkedUser: { id: "user-2", username: "bob", displayName: "Bob" },
+          },
+        ],
+      }),
+    }),
+  );
+
+  await page.goto("/admin/users");
+  await page.getByTestId("user-windows-manage-ali").click();
+  const dialog = page.getByRole("dialog");
+  const accountPicker = dialog.locator("#link-windows-account");
+  await expect(accountPicker).toBeVisible({ timeout: 10_000 });
+  await accountPicker.click();
+  const listbox = page.getByRole("listbox");
+  await expect(listbox).toContainText("bob — متصل به Bob");
+  await expect(listbox).not.toContainText("ali");
+  await expect(page.getByRole("option", { name: /bob/ })).toHaveAttribute("aria-disabled", "true");
+  await accountPicker.press("Escape");
+  await expect(dialog.getByTestId("user-windows-link-empty")).toContainText("حساب آزادی برای اتصال نیست");
+  await expect(dialog.getByTestId("user-windows-link-submit")).toBeDisabled();
+});
+
+test("new user form sends explicit opt-in to adopt an existing local Windows account", async ({ page }) => {
+  await mockAuth(page, ["users.read", "users.write", "hosts.read"]);
+  let createBody: Record<string, unknown> | null = null;
+  await page.context().route("**/api/v1/admin/users?**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        users: [],
+        meta: { page: 1, pageSize: 25, total: 0 },
+      }),
+    }),
+  );
+  await page.context().route("**/api/v1/admin/roles", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ roles: [{ id: "role-1", key: "user", name: "User", permissions: [], is_system: true }] }),
+    }),
+  );
+  await page.context().route("**/api/v1/admin/groups", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ groups: [] }) }),
+  );
+  await page.context().route("**/api/v1/admin/users", async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.fallback();
+      return;
+    }
+    createBody = route.request().postDataJSON();
+    await route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: "user-2",
+        windowsAccounts: [{ hostId: "host-1", hostName: "HOST-LAN", username: "demouser", sid: "S-1-5-21-1-2-3-1017" }],
+      }),
+    });
+  });
+
+  await page.goto("/admin/users");
+  await page.getByRole("button", { name: /کاربر جدید/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.locator("#user-display-name").fill("Demo User");
+  await dialog.locator("#user-username").fill("demouser");
+  const adopt = dialog.getByRole("checkbox", { name: /اتصال به حساب ویندوزی موجود/ });
+  await expect(adopt).toHaveAttribute("aria-checked", "false");
+  await adopt.click();
+  await expect(adopt).toHaveAttribute("aria-checked", "true");
+  await dialog.getByRole("button", { name: "ذخیره" }).click();
+  await expect.poll(() => createBody).toMatchObject({
+    username: "demouser",
+    linkExistingWindowsAccount: true,
+  });
 });

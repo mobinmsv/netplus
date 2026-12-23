@@ -208,8 +208,7 @@ test("links a Windows account by creating a NetPlus user and assigning the deskt
   await expect(page.getByTestId("multi-user-user-row")).toHaveCount(2);
   const bobRow = page.getByTestId("multi-user-user-row").filter({ hasText: "bob" });
   await bobRow.getByTestId("multi-user-link").click();
-  await expect(page.getByTestId("multi-user-link-email")).toHaveValue("bob@netplus.local");
-  await expect(page.getByTestId("multi-user-link-email")).toBeVisible();
+  await expect(page.getByTestId("multi-user-link-email")).toHaveCount(0);
   await page.getByTestId("multi-user-link-submit").click();
 
   await expect(page.getByTestId("multi-user-created-password")).toHaveText("TmpPass!23");
@@ -217,7 +216,6 @@ test("links a Windows account by creating a NetPlus user and assigning the deskt
     {
       path: "create-user",
       body: {
-        email: "bob@netplus.local",
         username: "bob",
         displayName: "Bob",
         roleId: "role-user",

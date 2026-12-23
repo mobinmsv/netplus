@@ -3,9 +3,6 @@ import { z } from "zod";
 import type { Db } from "../db/index.js";
 import { recordAudit } from "../lib/audit.js";
 import { badRequest } from "../lib/errors.js";
-import { loadSmtpConfig, sendSmtpMail, type SmtpConfig, type SmtpMessage } from "./smtp.js";
-
-export { loadSmtpConfig };
 
 /**
  * OPS-007 notification service + HOST-011 configurable heartbeat thresholds.
@@ -14,9 +11,6 @@ export { loadSmtpConfig };
  * - Channel/trigger configuration lives in the existing `settings` table under
  *   key `notifications`; only the delivery ledger, cooldown claim and audit
  *   cursor are new tables (migration 007).
- * - SMTP credentials come from the environment only. The settings API can
- *   enable email and choose recipients, but can never read or write the SMTP
- *   password.
  * - The webhook URL is a capability URL and may embed a token, so it is never
  *   returned by the API; responses only expose a host-only preview.
  * - The transport is injectable. Tests use a fake and never open a real SMTP
@@ -37,13 +31,11 @@ export const NOTIFICATION_EVENT_CODES = [
 export type NotificationEventCode = (typeof NOTIFICATION_EVENT_CODES)[number];
 export type NotificationTestCode = "notification.test";
 export type NotificationSeverity = "info" | "warning" | "critical";
-export type NotificationChannel = "email" | "webhook";
+export type NotificationChannel = "webhook";
 export type DeliveryStatus = "queued" | "sent" | "failed" | "disabled";
 
 export interface NotificationSettings {
   enabled: boolean;
-  emailEnabled: boolean;
-  emailRecipients: string[];
   webhookEnabled: boolean;
   webhookUrl: string;
   offlineThresholdMinutes: number;
@@ -53,8 +45,6 @@ export interface NotificationSettings {
 export function defaultNotificationSettings(): NotificationSettings {
   return {
     enabled: false,
-    emailEnabled: false,
-    emailRecipients: [],
     webhookEnabled: false,
     webhookUrl: "",
     offlineThresholdMinutes: 5,
@@ -62,25 +52,18 @@ export function defaultNotificationSettings(): NotificationSettings {
   };
 }
 
-const RECIPIENT_SCHEMA = z.string().trim().min(3).max(254).email();
-
 export const NotificationSettingsSchema = z
   .object({
     enabled: z.boolean(),
-    emailEnabled: z.boolean(),
-    emailRecipients: z.array(RECIPIENT_SCHEMA).max(20),
     webhookEnabled: z.boolean(),
     webhookUrl: z.string().trim().max(2048),
     offlineThresholdMinutes: z.number().int().min(1).max(1440),
     cooldownMinutes: z.number().int().min(0).max(1440),
-  })
-  .strict();
+  });
 
 export const NotificationSettingsUpdateSchema = z
   .object({
     enabled: z.boolean().optional(),
-    emailEnabled: z.boolean().optional(),
-    emailRecipients: z.array(RECIPIENT_SCHEMA).max(20).optional(),
     webhookEnabled: z.boolean().optional(),
     webhookUrl: z.string().trim().max(2048).optional(),
     offlineThresholdMinutes: z.number().int().min(1).max(1440).optional(),
@@ -88,7 +71,7 @@ export const NotificationSettingsUpdateSchema = z
   })
   .strict();
 
-export const NotificationTestSchema = z.object({ channel: z.enum(["email", "webhook"]) }).strict();
+export const NotificationTestSchema = z.object({ channel: z.literal("webhook") }).strict();
 
 export interface NotificationEvent {
   code: NotificationEventCode | NotificationTestCode;
@@ -99,14 +82,10 @@ export interface NotificationEvent {
   summary: string;
   host?: { id: string; name: string; hostname: string };
   application?: { id: string; name: string };
-  user?: { id: string; email: string };
+  user?: { id: string; username: string };
   session?: { id: string; status: string; reason: string | null };
   detail: Record<string, unknown>;
   dedupeKey: string;
-}
-
-export interface EmailMessage extends SmtpMessage {
-  html: string;
 }
 
 export interface WebhookMessage {
@@ -115,9 +94,6 @@ export interface WebhookMessage {
 }
 
 export interface NotificationTransport {
-  /** False when SMTP_HOST/SMTP_FROM are missing or the credentials are partial. */
-  readonly emailConfigured: boolean;
-  sendEmail(message: EmailMessage): Promise<void>;
   sendWebhook(message: WebhookMessage): Promise<void>;
 }
 
@@ -145,8 +121,6 @@ export interface NotificationDeliveryRow {
 export interface NotificationView {
   settings: {
     enabled: boolean;
-    emailEnabled: boolean;
-    emailRecipients: string[];
     webhookEnabled: boolean;
     webhookUrlConfigured: boolean;
     webhookUrlPreview: string;
@@ -154,10 +128,8 @@ export interface NotificationView {
     cooldownMinutes: number;
   };
   channels: {
-    email: { enabled: boolean; configured: boolean; recipients: string[] };
     webhook: { enabled: boolean; configured: boolean; urlPreview: string };
   };
-  smtp: { configured: boolean };
   deliveries: NotificationDeliveryRow[];
 }
 
@@ -398,7 +370,7 @@ export function renderNotification(event: NotificationEvent): RenderedNotificati
   context.push(`سازمان: ${event.org.name}`);
   if (event.host) context.push(`میزبان: ${event.host.name} (${event.host.hostname})`);
   if (event.application) context.push(`برنامه: ${event.application.name}`);
-  if (event.user) context.push(`کاربر: ${event.user.email}`);
+  if (event.user) context.push(`کاربر: ${event.user.username}`);
   if (event.session) {
     context.push(`نشست: ${event.session.id}`);
     context.push(`وضعیت نشست: ${event.session.status}`);
@@ -463,19 +435,7 @@ function webhookTimeoutMs(env: NodeJS.ProcessEnv): number {
 }
 
 export class DefaultNotificationTransport implements NotificationTransport {
-  readonly emailConfigured: boolean;
-
-  constructor(
-    private readonly smtp: SmtpConfig | null,
-    private readonly timeoutMs = 10_000,
-  ) {
-    this.emailConfigured = Boolean(smtp);
-  }
-
-  async sendEmail(message: EmailMessage): Promise<void> {
-    if (!this.smtp) throw new Error("SMTP is not configured");
-    await sendSmtpMail(this.smtp, message);
-  }
+  constructor(private readonly timeoutMs = 10_000) {}
 
   async sendWebhook(message: WebhookMessage): Promise<void> {
     // redirect: "error" is intentional. Following a redirect could turn an
@@ -544,7 +504,7 @@ interface SessionContextRow {
   application_name: string;
   host_name: string;
   host_hostname: string;
-  user_email: string;
+  user_username: string;
 }
 
 export interface NotificationServiceConfig {
@@ -554,8 +514,6 @@ export interface NotificationServiceConfig {
 export interface NotificationServiceOptions {
   transport?: NotificationTransport;
   hub?: { isOnline: (hostId: string) => boolean };
-  /** Explicit SMTP settings override the environment (tests/embedded use). */
-  smtp?: SmtpConfig | null;
   production?: boolean;
   allowPrivateWebhook?: boolean;
   /** Parsed poll interval; the route plugin owns the actual timer. */
@@ -582,8 +540,7 @@ export class NotificationService {
     this.allowPrivateWebhook =
       options.allowPrivateWebhook ??
       (process.env.NOTIFICATION_WEBHOOK_ALLOW_PRIVATE === "true" || process.env.NOTIFICATION_WEBHOOK_ALLOW_PRIVATE === "1");
-    const smtp = options.smtp !== undefined ? options.smtp : loadSmtpConfig(process.env);
-    this.transport = options.transport ?? new DefaultNotificationTransport(smtp, webhookTimeoutMs(process.env));
+    this.transport = options.transport ?? new DefaultNotificationTransport(webhookTimeoutMs(process.env));
     this.hub = options.hub;
     const configuredPoll = Number(process.env.NOTIFICATION_POLL_SECONDS ?? "15");
     this.pollSeconds =
@@ -593,7 +550,7 @@ export class NotificationService {
 
   private parseSettings(value: unknown): NotificationSettings {
     const parsed = NotificationSettingsSchema.safeParse(value);
-    if (parsed.success) return { ...parsed.data, emailRecipients: [...parsed.data.emailRecipients] };
+    if (parsed.success) return parsed.data;
     // Never log the raw value: a previously corrupted row could contain a
     // pasted secret. Falling back to disabled channels is fail-safe.
     return defaultNotificationSettings();
@@ -607,15 +564,6 @@ export class NotificationService {
   }
 
   private validateForSave(settings: NotificationSettings): NotificationSettings {
-    const recipients: string[] = [];
-    for (const raw of settings.emailRecipients) {
-      const email = raw.trim().toLowerCase();
-      if (email && !recipients.includes(email)) recipients.push(email);
-    }
-    if (recipients.length > 20) throw badRequest("حداکثر ۲۰ گیرنده‌ی ایمیل مجاز است");
-    if (settings.emailEnabled && recipients.length === 0) {
-      throw badRequest("برای فعال‌سازی ایمیل، حداقل یک گیرنده لازم است");
-    }
     let webhookUrl = settings.webhookUrl.trim();
     if (webhookUrl) {
       const validated = validateWebhookUrl(webhookUrl, { production: this.production, allowPrivate: this.allowPrivateWebhook });
@@ -627,10 +575,10 @@ export class NotificationService {
     if (settings.webhookEnabled && !webhookUrl) {
       throw badRequest("برای فعال‌سازی وبهوک، نشانی آن را وارد کنید");
     }
-    if (settings.enabled && !settings.emailEnabled && !settings.webhookEnabled) {
-      throw badRequest("برای فعال‌سازی اعلان‌ها، حداقل یک کانال را فعال کنید");
+    if (settings.enabled && !settings.webhookEnabled) {
+      throw badRequest("برای فعال‌سازی اعلان‌ها، کانال وبهوک را فعال کنید");
     }
-    return { ...settings, emailRecipients: recipients, webhookUrl };
+    return { ...settings, webhookUrl };
   }
 
   async saveSettings(orgId: string, update: unknown): Promise<NotificationSettings> {
@@ -657,7 +605,7 @@ export class NotificationService {
     const rows = await this.db.query<NotificationDeliveryRow>(
       `SELECT id, event_code, severity, channel, recipient, status, is_test, error, detail, created_at, completed_at
          FROM notification_deliveries
-        WHERE org_id=$1
+        WHERE org_id=$1 AND channel='webhook'
         ORDER BY created_at DESC
         LIMIT $2`,
       [orgId, safeLimit],
@@ -680,8 +628,6 @@ export class NotificationService {
     return {
       settings: {
         enabled: settings.enabled,
-        emailEnabled: settings.emailEnabled,
-        emailRecipients: [...settings.emailRecipients],
         webhookEnabled: settings.webhookEnabled,
         webhookUrlConfigured: Boolean(settings.webhookUrl),
         webhookUrlPreview: preview,
@@ -689,18 +635,12 @@ export class NotificationService {
         cooldownMinutes: settings.cooldownMinutes,
       },
       channels: {
-        email: {
-          enabled: settings.emailEnabled,
-          configured: this.transport.emailConfigured,
-          recipients: [...settings.emailRecipients],
-        },
         webhook: {
           enabled: settings.webhookEnabled,
           configured: Boolean(settings.webhookUrl),
           urlPreview: preview,
         },
       },
-      smtp: { configured: this.transport.emailConfigured },
       deliveries: await this.listDeliveries(orgId),
     };
   }
@@ -790,39 +730,6 @@ export class NotificationService {
     return ids;
   }
 
-  private async dispatchEmail(
-    orgId: string,
-    event: NotificationEvent,
-    rendered: RenderedNotification,
-    settings: NotificationSettings,
-    isTest: boolean,
-  ): Promise<void> {
-    if (!settings.emailEnabled) {
-      await this.recordDisabled(orgId, event, "email", settings.emailRecipients, "EMAIL_DISABLED", isTest);
-      return;
-    }
-    if (!this.transport.emailConfigured) {
-      await this.recordDisabled(orgId, event, "email", settings.emailRecipients, "SMTP_NOT_CONFIGURED", isTest);
-      return;
-    }
-    if (settings.emailRecipients.length === 0) {
-      await this.recordDisabled(orgId, event, "email", [], "NO_RECIPIENTS", isTest);
-      return;
-    }
-    const ids = await this.insertQueued(orgId, event, "email", settings.emailRecipients, isTest);
-    try {
-      await this.transport.sendEmail({
-        to: [...settings.emailRecipients],
-        subject: rendered.subject,
-        text: rendered.text,
-        html: rendered.html,
-      });
-      await this.finishDeliveries(ids, "sent");
-    } catch (error) {
-      await this.finishDeliveries(ids, "failed", sanitizeError(error));
-    }
-  }
-
   private async dispatchWebhook(
     orgId: string,
     event: NotificationEvent,
@@ -878,11 +785,7 @@ export class NotificationService {
     if (!settings.enabled) return false;
     if (!(await this.claimDispatch(event.org.id, event.code, event.dedupeKey, settings.cooldownMinutes))) return false;
     const rendered = renderNotification(event);
-    // Channels are independent: an SMTP outage must not suppress a webhook.
-    await Promise.all([
-      this.dispatchEmail(event.org.id, event, rendered, settings, false),
-      this.dispatchWebhook(event.org.id, event, rendered, settings, false),
-    ]);
+    await this.dispatchWebhook(event.org.id, event, rendered, settings, false);
     return true;
   }
 
@@ -900,35 +803,6 @@ export class NotificationService {
       dedupeKey: `test:${randomUUID()}`,
     };
     const rendered = renderNotification(event);
-    if (channel === "email") {
-      if (!settings.emailEnabled) {
-        const ids = await this.recordDisabled(orgId, event, "email", settings.emailRecipients, "EMAIL_DISABLED", true);
-        return { ok: false, status: "disabled", channel, deliveryIds: ids, error: "EMAIL_DISABLED" };
-      }
-      if (!this.transport.emailConfigured) {
-        const ids = await this.recordDisabled(orgId, event, "email", settings.emailRecipients, "SMTP_NOT_CONFIGURED", true);
-        return { ok: false, status: "disabled", channel, deliveryIds: ids, error: "SMTP_NOT_CONFIGURED" };
-      }
-      if (settings.emailRecipients.length === 0) {
-        const ids = await this.recordDisabled(orgId, event, "email", [], "NO_RECIPIENTS", true);
-        return { ok: false, status: "disabled", channel, deliveryIds: ids, error: "NO_RECIPIENTS" };
-      }
-      const ids = await this.insertQueued(orgId, event, "email", settings.emailRecipients, true);
-      try {
-        await this.transport.sendEmail({
-          to: [...settings.emailRecipients],
-          subject: rendered.subject,
-          text: rendered.text,
-          html: rendered.html,
-        });
-        await this.finishDeliveries(ids, "sent");
-        return { ok: true, status: "sent", channel, deliveryIds: ids };
-      } catch (error) {
-        const message = sanitizeError(error);
-        await this.finishDeliveries(ids, "failed", message);
-        return { ok: false, status: "failed", channel, deliveryIds: ids, error: message };
-      }
-    }
     if (!settings.webhookEnabled) {
       const ids = await this.recordDisabled(orgId, event, "webhook", ["webhook"], "WEBHOOK_DISABLED", true);
       return { ok: false, status: "disabled", channel, deliveryIds: ids, error: "WEBHOOK_DISABLED" };
@@ -1094,7 +968,7 @@ export class NotificationService {
         org: { id: audit.org_id, name: org },
         title: `قفل حساب کاربری ${audit.actor_label || "ناشناس"}`,
         summary: "حساب کاربری پس از تلاش‌های ناموفق مکرر موقتاً قفل شد.",
-        user: { id: audit.actor_id ?? "", email: audit.actor_label },
+        user: { id: audit.actor_id ?? "", username: audit.actor_label },
         detail: sanitizeDetail({
           failedCount,
           method: audit.action === "auth.mfa_failed" ? "mfa" : "password",
@@ -1137,7 +1011,7 @@ export class NotificationService {
         `SELECT s.id, s.org_id, s.status, s.pid, s.connected_at, s.end_reason,
                 s.application_id, s.host_id, s.user_id,
                 a.name AS application_name, h.name AS host_name, h.hostname AS host_hostname,
-                u.email AS user_email
+                u.username AS user_username
            FROM sessions s
            JOIN applications a ON a.id=s.application_id
            JOIN hosts h ON h.id=s.host_id
@@ -1172,7 +1046,7 @@ export class NotificationService {
           : "نشستی که در حال اجرا بود بدون درخواست کاربر یا مدیر پایان یافت.",
       host: { id: session.host_id, name: session.host_name, hostname: session.host_hostname },
       application: { id: session.application_id, name: session.application_name },
-      user: { id: session.user_id, email: session.user_email },
+      user: { id: session.user_id, username: session.user_username },
       session: { id: session.id, status: session.status, reason },
       detail: sanitizeDetail({ reason, pid: session.pid }),
       dedupeKey: `session:${session.id}`,

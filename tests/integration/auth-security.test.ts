@@ -14,7 +14,7 @@ describe("authentication and session security", () => {
   beforeAll(async () => {
     server = await createTestServer();
     admin = new TestClient(server.baseUrl);
-    const login = await admin.login(server.adminEmail, server.adminPassword);
+    const login = await admin.login(server.adminUsername, server.adminPassword);
     expect(login.status, JSON.stringify(login.data)).toBe(200);
     const roles = await admin.get<{ roles: { id: string; key: string }[] }>("/api/v1/admin/roles");
     userRoleId = roles.data.roles.find((role) => role.key === "user")!.id;
@@ -71,7 +71,7 @@ describe("authentication and session security", () => {
     const enable = await client.post<{ recoveryCodes: string[] }>("/api/v1/auth/mfa/enable", { code: totpCode(setup.data.secret, step) });
     expect(enable.status, JSON.stringify(enable.data)).toBe(200);
     expect(enable.data.recoveryCodes.length).toBe(10);
-    const stored = await server.db.query<{ totp_secret: string }>("SELECT totp_secret FROM users WHERE email=$1", [email]);
+    const stored = await server.db.query<{ totp_secret: string }>("SELECT totp_secret FROM users WHERE username=$1", [email.split("@")[0]]);
     expect(stored.rows[0]!.totp_secret).not.toContain(setup.data.secret);
 
     await client.post("/api/v1/auth/logout", {});
@@ -116,8 +116,8 @@ describe("authentication and session security", () => {
 
     const audited = await server.db.query<{ count: string }>(
       `SELECT count(*)::text AS count FROM audit_events
-        WHERE action='auth.recovery_code_used' AND actor_id=(SELECT id FROM users WHERE email=$1)`,
-      [email],
+        WHERE action='auth.recovery_code_used' AND actor_id=(SELECT id FROM users WHERE username=$1)`,
+      [email.split("@")[0]],
     );
     expect(audited.rows[0]?.count).toBe("1");
   });
@@ -171,8 +171,8 @@ describe("authentication and session security", () => {
     expect((locked.data as { error?: { code?: string } }).error?.code).toBe("ACCOUNT_LOCKED");
 
     const stored = await server.db.query<{ failed_login_count: number; locked_until: Date | null }>(
-      "SELECT failed_login_count, locked_until FROM users WHERE email=$1",
-      [email],
+      "SELECT failed_login_count, locked_until FROM users WHERE username=$1",
+      [email.split("@")[0]],
     );
     expect(stored.rows[0]!.failed_login_count).toBe(5);
     expect(stored.rows[0]!.locked_until).not.toBeNull();
@@ -237,7 +237,7 @@ describe("authentication and session security", () => {
 
   it("rejects a revoked session immediately", async () => {
     const client = new TestClient(server.baseUrl);
-    expect((await client.login(server.adminEmail, server.adminPassword)).status).toBe(200);
+    expect((await client.login(server.adminUsername, server.adminPassword)).status).toBe(200);
     expect((await client.get("/api/v1/auth/me")).status).toBe(200);
     const logout = await client.post("/api/v1/auth/logout", {});
     expect(logout.status).toBe(200);

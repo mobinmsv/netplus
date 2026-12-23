@@ -77,6 +77,7 @@ async function mockPortal(page: Page, sessions: unknown[] = []) {
         protocol: "ironrdp",
         wsPath: "/ws/rdp/cleanpath",
         destination: "127.0.0.2:3389",
+        hostName: "WIN-LAB",
         mode: "desktop",
         credentialHint: { username: "npuser", domain: "LAB" },
         application: { id: DESKTOP_APP.id, name: DESKTOP_APP.name, kind: "desktop" },

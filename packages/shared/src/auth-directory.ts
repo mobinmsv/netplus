@@ -25,7 +25,6 @@ export const LDAP_LOGIN_PLACEHOLDER = "{{login}}";
 export const LDAP_DEFAULT_USER_FILTER = "(&(objectClass=person)(uid={{login}}))";
 export const LDAP_DEFAULT_GROUP_ATTRIBUTE = "memberOf";
 export const LDAP_DEFAULT_UNIQUE_ID_ATTRIBUTE = "objectGUID";
-export const LDAP_DEFAULT_EMAIL_ATTRIBUTE = "mail";
 export const LDAP_DEFAULT_DISPLAY_NAME_ATTRIBUTE = "displayName";
 export const LDAP_MAX_FILTER_LENGTH = 1024;
 export const LDAP_MAX_GROUP_MAPPINGS = 100;
@@ -269,7 +268,6 @@ export const LdapSettingsInputSchema = z
     userFilter: z.string().trim().min(8).max(LDAP_MAX_FILTER_LENGTH).default(LDAP_DEFAULT_USER_FILTER),
     groupAttribute: AttributeNameSchema.default(LDAP_DEFAULT_GROUP_ATTRIBUTE),
     uniqueIdAttribute: AttributeNameSchema.default(LDAP_DEFAULT_UNIQUE_ID_ATTRIBUTE),
-    emailAttribute: AttributeNameSchema.default(LDAP_DEFAULT_EMAIL_ATTRIBUTE),
     displayNameAttribute: AttributeNameSchema.default(LDAP_DEFAULT_DISPLAY_NAME_ATTRIBUTE),
     groupRoleMap: LdapGroupRoleMapSchema,
     jitProvisioning: z.boolean().default(false),
@@ -325,7 +323,6 @@ export interface AdminLdapSettings {
   userFilter: string;
   groupAttribute: string;
   uniqueIdAttribute: string;
-  emailAttribute: string;
   displayNameAttribute: string;
   groupRoleMap: LdapGroupRoleMapping[];
   jitProvisioning: boolean;
@@ -393,10 +390,6 @@ export function isPlausibleBindPrincipal(value: string): boolean {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(principal) && !principal.includes("\\");
   }
   return isPlausibleLdapDn(principal);
-}
-
-export function isEmailLike(value: string): boolean {
-  return value.length > 0 && value.length <= 320 && !/\s/.test(value) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
 /**

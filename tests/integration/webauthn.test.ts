@@ -38,7 +38,7 @@ describe("WebAuthn / passkeys", () => {
   beforeAll(async () => {
     server = await createTestServer();
     admin = new TestClient(server.baseUrl);
-    const login = await admin.login(server.adminEmail, server.adminPassword);
+    const login = await admin.login(server.adminUsername, server.adminPassword);
     expect(login.status, JSON.stringify(login.data)).toBe(200);
     const roles = await admin.get<{ roles: { id: string; key: string }[] }>("/api/v1/admin/roles");
     userRoleId = roles.data.roles.find((role) => role.key === "user")!.id;
@@ -85,7 +85,7 @@ describe("WebAuthn / passkeys", () => {
     const client = new TestClient(server.baseUrl);
     const result = await client.post<OptionsResult>(
       "/api/v1/auth/webauthn/login/options",
-      identifier ? { identifier } : {},
+      identifier ? { identifier: identifier.split("@")[0] } : {},
       false,
     );
     expect(result.status, JSON.stringify(result.data)).toBe(200);
@@ -137,7 +137,7 @@ describe("WebAuthn / passkeys", () => {
     const anonymous = new TestClient(server.baseUrl);
     const loginOptions = await anonymous.post<OptionsResult>(
       "/api/v1/auth/webauthn/login/options",
-      { identifier: email },
+      { identifier: email.split("@")[0] },
       false,
     );
     expect(loginOptions.status, JSON.stringify(loginOptions.data)).toBe(200);
@@ -145,13 +145,13 @@ describe("WebAuthn / passkeys", () => {
     expect(loginOptions.data.options.allowCredentials).toHaveLength(1);
 
     const assertion = authenticator.authenticationResponse(loginOptions.data.options.challenge);
-    const login = await anonymous.post<{ user: { email: string; id: string }; method: string; csrfToken: string }>(
+    const login = await anonymous.post<{ user: { username: string; id: string }; method: string; csrfToken: string }>(
       "/api/v1/auth/webauthn/login/verify",
       { challengeId: loginOptions.data.challengeId, credential: assertion },
       false,
     );
     expect(login.status, JSON.stringify(login.data)).toBe(200);
-    expect(login.data.user.email).toBe(email);
+    expect(login.data.user.username).toBe(email.split("@")[0]);
     expect(login.data.user.id).toBe(userId);
     expect(login.data.method).toBe("passkey");
     expect(JSON.stringify(login.data)).not.toContain("challenge");
@@ -160,9 +160,9 @@ describe("WebAuthn / passkeys", () => {
     const cookies = login.headers.getSetCookie();
     expect(cookies.find((cookie) => cookie.startsWith("np_session="))).toContain("HttpOnly");
     expect(cookies.find((cookie) => cookie.startsWith("np_session="))?.toLowerCase()).toContain("samesite=lax");
-    const me = await anonymous.get<{ user: { email: string } }>("/api/v1/auth/me");
+    const me = await anonymous.get<{ user: { username: string } }>("/api/v1/auth/me");
     expect(me.status).toBe(200);
-    expect(me.data.user.email).toBe(email);
+    expect(me.data.user.username).toBe(email.split("@")[0]);
 
     const counter = await server.db.query<{ counter: string }>(
       "SELECT counter::text FROM webauthn_credentials WHERE user_id=$1",

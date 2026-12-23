@@ -32,7 +32,7 @@ function envValue(key: string): string | undefined {
   }
 }
 
-const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? envValue("SEED_ADMIN_EMAIL") ?? "admin@netplus.local";
+const ADMIN_USERNAME = process.env.E2E_ADMIN_USERNAME ?? envValue("SEED_ADMIN_USERNAME") ?? "admin";
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? envValue("SEED_ADMIN_PASSWORD");
 
 const FRAME_JPEG = readFileSync(join(process.cwd(), "tests/e2e/fixtures/remoteapp-frame.jpg"));
@@ -104,7 +104,7 @@ async function audit(page: Page, label: string) {
 async function loginAsAdmin(page: Page): Promise<void> {
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "ورود به نت پلاس" })).toBeVisible();
-  await page.getByLabel("ایمیل یا نام کاربری").fill(ADMIN_EMAIL);
+  await page.getByLabel("نام کاربری").fill(ADMIN_USERNAME);
   await page.getByLabel("رمز عبور").fill(ADMIN_PASSWORD!);
   await page.getByRole("button", { name: "ورود امن" }).click();
   await expect(page).toHaveURL(/\/admin/, { timeout: 20_000 });
@@ -153,6 +153,7 @@ test("login page has no serious/critical WCAG 2.2 A/AA violations and can be sub
 
   const identifier = page.locator("#identifier");
   const password = page.locator("#password");
+  const showPassword = page.getByRole("button", { name: "نمایش رمز" });
   const submit = page.getByRole("button", { name: "ورود امن" });
 
   // The identifier is the documented autofocus target. Focus the password
@@ -164,16 +165,22 @@ test("login page has no serious/critical WCAG 2.2 A/AA violations and can be sub
   await expect(identifier).toBeFocused();
   await expectFocusVisible(page, identifier, "Identifier field");
 
-  await page.keyboard.type(ADMIN_EMAIL);
+  await page.keyboard.type(ADMIN_USERNAME);
   await page.keyboard.press("Tab");
   await expect(password).toBeFocused();
   await expectFocusVisible(page, password, "Password field");
   await page.keyboard.type(ADMIN_PASSWORD!);
 
-  // Tab must reach the submit button; Shift+Tab returns to the password field.
+  // Tab reaches the password visibility toggle, then the submit button;
+  // two Shift+Tabs return to the password field.
+  await page.keyboard.press("Tab");
+  await expect(showPassword).toBeFocused();
+  await expectFocusVisible(page, showPassword, "Password visibility toggle");
   await page.keyboard.press("Tab");
   await expect(submit).toBeFocused();
   await expectFocusVisible(page, submit, "Submit button");
+  await page.keyboard.press("Shift+Tab");
+  await expect(showPassword).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(password).toBeFocused();
 
@@ -409,12 +416,14 @@ test("supplemental: every admin route has no serious/critical WCAG 2.2 A/AA viol
     "/admin/applications",
     "/admin/applications/new",
     "/admin/hosts",
+    "/admin/windows-accounts",
     "/admin/sessions",
     "/admin/audit",
     "/admin/security",
     "/admin/reports",
     "/admin/settings",
     "/admin/monitoring",
+    "/computers",
     "/sessions",
     "/profile",
     "/admin/sessions/00000000-0000-4000-8000-000000000000/observe",

@@ -118,7 +118,7 @@ describe("shared folders: ACL, quota and lifecycle", () => {
       SHARED_TRASH_RETENTION_DAYS: "30",
     });
     admin = new TestClient(server.baseUrl);
-    expect((await admin.login(server.adminEmail, server.adminPassword)).status).toBe(200);
+    expect((await admin.login(server.adminUsername, server.adminPassword)).status).toBe(200);
 
     const roles = await admin.get<{ roles: { id: string; key: string }[] }>("/api/v1/admin/roles");
     const userRole = roles.data.roles.find((role) => role.key === "user")!.id;
@@ -180,8 +180,8 @@ describe("shared folders: ACL, quota and lifecycle", () => {
       name: "Restricted",
       visibility: "restricted",
       grants: [
-        { principalType: "user", principalId: (await admin.get<{ users: { id: string; email: string }[] }>("/api/v1/admin/users")).data.users.find((u) => u.email === "reader@shared.test")!.id, role: "read" },
-        { principalType: "user", principalId: (await admin.get<{ users: { id: string; email: string }[] }>("/api/v1/admin/users")).data.users.find((u) => u.email === "writer@shared.test")!.id, role: "write" },
+        { principalType: "user", principalId: (await admin.get<{ users: { id: string; username: string }[] }>("/api/v1/admin/users")).data.users.find((u) => u.username === "reader")!.id, role: "read" },
+        { principalType: "user", principalId: (await admin.get<{ users: { id: string; username: string }[] }>("/api/v1/admin/users")).data.users.find((u) => u.username === "writer")!.id, role: "write" },
         { principalType: "group", principalId: groupRead.data.id, role: "read" },
         { principalType: "group", principalId: groupWrite.data.id, role: "write" },
       ],
@@ -231,8 +231,8 @@ describe("shared folders: ACL, quota and lifecycle", () => {
 
     const suspended = new TestClient(server.baseUrl);
     expect((await suspended.login("suspended@shared.test", PASSWORD)).status).toBe(200);
-    const suspendedUser = (await admin.get<{ users: { id: string; email: string }[] }>("/api/v1/admin/users")).data.users.find(
-      (user) => user.email === "suspended@shared.test",
+    const suspendedUser = (await admin.get<{ users: { id: string; username: string }[] }>("/api/v1/admin/users")).data.users.find(
+      (user) => user.username === "suspended",
     )!;
     expect((await admin.patch(`/api/v1/admin/users/${suspendedUser.id}`, { status: "suspended" })).status).toBe(200);
     expect((await suspended.get(`/api/v1/portal/shared-folders/${orgFolder}/files`)).status).toBe(401);
@@ -508,7 +508,7 @@ describe("shared folders: fail-closed scanner hook", () => {
       FILE_TRANSFER_SCAN_ARGS: JSON.stringify(["-e", "process.exit(1)"]),
     });
     const admin = new TestClient(server.baseUrl);
-    expect((await admin.login(server.adminEmail, server.adminPassword)).status).toBe(200);
+    expect((await admin.login(server.adminUsername, server.adminPassword)).status).toBe(200);
     const roles = await admin.get<{ roles: { id: string; key: string }[] }>("/api/v1/admin/roles");
     const userRole = roles.data.roles.find((role) => role.key === "user")!.id;
     const ownerId = await createUserViaAdmin(admin, {

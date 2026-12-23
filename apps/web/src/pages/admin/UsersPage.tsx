@@ -1,13 +1,23 @@
 import * as React from "react";
-import { KeyRound, Loader2, Plus, RefreshCw, Search, ShieldCheck, UserPlus } from "lucide-react";
-import { Badge, Button, Checkbox, Dialog, Field, Input, Pagination, Select, useToast } from "@netplus/ui";
-import { get, patch, post } from "../../lib/api";
+import { KeyRound, Link2, Loader2, Plus, RefreshCw, ShieldCheck, Unlink, UserPlus } from "lucide-react";
+import { Badge, Button, Checkbox, Combobox, Dialog, Field, Input, Select, useToast } from "@netplus/ui";
+import { del, get, patch, post } from "../../lib/api";
 import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { formatDate } from "../../lib/format";
 import { useApi as useList } from "../../lib/useApi";
-import { CopyButton, EmptyPanel, ErrorPanel, LoadingPanel, PageHeader, StatusBadge } from "../../components/common";
+import {
+  CopyButton,
+  EmptyPanel,
+  ErrorPanel,
+  ListFooter,
+  ListToolbar,
+  LoadingPanel,
+  PageHeader,
+  SearchField,
+  StatusBadge,
+} from "../../components/common";
 
 interface UserWindowsAccount {
   hostId: string;
@@ -24,7 +34,6 @@ interface UserWindowsAccount {
 
 interface AdminUser {
   id: string;
-  email: string;
   username: string;
   displayName: string;
   status: string;
@@ -83,13 +92,13 @@ function UserDialog({
   onTemporaryPassword: (password: string) => void;
 }) {
   const { toast } = useToast();
-  const [email, setEmail] = React.useState("");
   const [username, setUsername] = React.useState("");
   const [displayName, setDisplayName] = React.useState("");
   const [roleId, setRoleId] = React.useState("");
   const [groupIds, setGroupIds] = React.useState<string[]>([]);
   const [status, setStatus] = React.useState("active");
   const [password, setPassword] = React.useState("");
+  const [linkExisting, setLinkExisting] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -97,7 +106,7 @@ function UserDialog({
     if (!open) return;
     setError(null);
     setPassword("");
-    setEmail(user?.email ?? "");
+    setLinkExisting(false);
     setUsername(user?.username ?? "");
     setDisplayName(user?.displayName ?? "");
     setRoleId(user?.roleIds[0] ?? roles.find((role) => role.key === "user")?.id ?? roles[0]?.id ?? "");
@@ -112,7 +121,6 @@ function UserDialog({
     try {
       if (user) {
         await patch(`/admin/users/${user.id}`, {
-          email,
           displayName,
           roleId,
           groupIds,
@@ -121,19 +129,19 @@ function UserDialog({
         toast({ title: "کاربر به‌روزرسانی شد", variant: "success" });
       } else {
         const result = await post<{ id: string; temporaryPassword?: string; windowsAccounts?: { hostName: string }[] }>("/admin/users", {
-          email,
           username,
           displayName,
           roleId,
           groupIds,
           status,
           ...(password ? { password } : {}),
+          ...(linkExisting ? { linkExistingWindowsAccount: true } : {}),
         });
         if (result.temporaryPassword) onTemporaryPassword(result.temporaryPassword);
         toast({
           title:
             result.windowsAccounts && result.windowsAccounts.length > 0
-              ? `کاربر ساخته شد و حساب ویندوزی روی ${result.windowsAccounts.length} میزبان ایجاد شد`
+              ? `کاربر ساخته شد و حساب ویندوزی روی ${result.windowsAccounts.length} میزبان آماده شد`
               : "کاربر ایجاد شد",
           variant: "success",
         });
@@ -155,7 +163,7 @@ function UserDialog({
       description={
         user
           ? "نقش و عضویت گروه‌ها بلافاصله در مجوزدهی مؤثرند."
-          : "با ساخت کاربر، یک حساب ویندوزی محلی با همان نام کاربری و همان رمز عبور اولیه روی میزبان‌های آماده ساخته می‌شود. نام کاربری باید ۳ تا ۲۰ نویسهٔ لاتین باشد."
+          : "با ساخت کاربر، یک حساب ویندوزی محلی با همان نام کاربری و همان رمز عبور اولیه روی میزبان‌های آماده ساخته می‌شود. نام کاربری باید ۳ تا ۲۰ نویسهٔ لاتین باشد. اگر حسابی با همین نام از قبل روی میزبان وجود دارد، گزینهٔ «اتصال به حساب ویندوزی موجود» را فعال کنید."
       }
       className="max-w-xl"
       footer={
@@ -172,9 +180,6 @@ function UserDialog({
       <form id="user-form" onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
         <Field label="نام نمایشی" htmlFor="user-display-name">
           <Input id="user-display-name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} required />
-        </Field>
-        <Field label="ایمیل" htmlFor="user-email">
-          <Input id="user-email" type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </Field>
         <Field label="نام کاربری" htmlFor="user-username" hint="۳ تا ۲۰ نویسهٔ لاتین؛ همان نام حساب محلی ویندوز">
           <Input
@@ -211,6 +216,18 @@ function UserDialog({
             <Input id="user-password" type="password" dir="ltr" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
           </Field>
         )}
+        {!user && (
+          <div className="sm:col-span-2">
+            <div data-testid="user-link-existing-box">
+              <Checkbox
+                checked={linkExisting}
+                onCheckedChange={setLinkExisting}
+                label="اتصال به حساب ویندوزی موجود با همین نام"
+                description="اگر حساب محلی با همین نام کاربری از قبل روی میزبان وجود دارد، به‌جای خطای تکراری به این کاربر متصل و رمز آن با رمز پورتال همگام می‌شود."
+              />
+            </div>
+          </div>
+        )}
         <div className="sm:col-span-2">
           <p className="mb-2 text-xs font-medium text-muted-foreground">عضویت گروه‌ها</p>
           <div className="scrollbar-thin grid max-h-40 gap-2 overflow-y-auto rounded-control border-line border-border p-3 sm:grid-cols-2">
@@ -236,6 +253,313 @@ function UserDialog({
   );
 }
 
+interface HostOption {
+  id: string;
+  name: string;
+  hostname: string;
+  online: boolean;
+}
+
+interface LocalWindowsAccount {
+  sid: string | null;
+  username: string;
+  domain: string | null;
+  enabled: boolean | null;
+  description: string | null;
+  local: boolean;
+  groups: string[];
+  remoteDesktopUsers: boolean;
+  protectedReason: string | null;
+  linkedUser?: { id: string; username: string; displayName: string } | null;
+}
+
+function windowsAccountState(account: Pick<UserWindowsAccount, "disabledDesired" | "synced" | "lastError">): {
+  label: string;
+  variant: "secondary" | "warning" | "success";
+} {
+  if (account.disabledDesired) return { label: "غیرفعال", variant: "secondary" };
+  if (!account.synced) return { label: "در انتظار همگام‌سازی رمز", variant: "warning" };
+  if (account.lastError) return { label: "خطای آخرین همگام‌سازی", variant: "warning" };
+  return { label: "همگام", variant: "success" };
+}
+
+function LinkWindowsAccountDialog({
+  open,
+  onOpenChange,
+  user,
+  onChanged,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  user: AdminUser | null;
+  onChanged: () => void;
+}) {
+  const { toast } = useToast();
+  const [accounts, setAccounts] = React.useState<UserWindowsAccount[]>([]);
+  const [hosts, setHosts] = React.useState<HostOption[]>([]);
+  const [hostId, setHostId] = React.useState("");
+  const [localAccounts, setLocalAccounts] = React.useState<LocalWindowsAccount[] | null>(null);
+  const [accountSid, setAccountSid] = React.useState("");
+  const [loadingHosts, setLoadingHosts] = React.useState(false);
+  const [loadingAccounts, setLoadingAccounts] = React.useState(false);
+  const [busy, setBusy] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!open || !user) return;
+    setAccounts(user.windowsAccounts ?? []);
+    setError(null);
+    setAccountSid("");
+    setLocalAccounts(null);
+    setLoadingHosts(true);
+    get<{ hosts: HostOption[] }>("/admin/hosts?pageSize=100")
+      .then((result) => {
+        setHosts(result.hosts);
+        setHostId((current) =>
+          result.hosts.some((host) => host.id === current)
+            ? current
+            : result.hosts.find((host) => host.online)?.id ?? result.hosts[0]?.id ?? "",
+        );
+      })
+      .catch((cause) => setError(cause instanceof Error ? cause.message : "دریافت میزبان‌ها ناموفق بود"))
+      .finally(() => setLoadingHosts(false));
+    // Reset only when the dialog opens for a user; actions update local state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, user?.id]);
+
+  React.useEffect(() => {
+    if (!open || !hostId) {
+      setLocalAccounts(null);
+      return;
+    }
+    let cancelled = false;
+    setLoadingAccounts(true);
+    setLocalAccounts(null);
+    setAccountSid("");
+    setError(null);
+    get<{ elevated: boolean; accounts: LocalWindowsAccount[] }>(`/admin/hosts/${hostId}/windows-accounts`)
+      .then((result) => {
+        if (!cancelled) setLocalAccounts(result.accounts);
+      })
+      .catch((cause) => {
+        if (!cancelled) setError(cause instanceof Error ? cause.message : "دریافت حساب‌های ویندوز ناموفق بود");
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingAccounts(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, hostId]);
+
+  const unprotectedAccounts = (localAccounts ?? []).filter(
+    (account) => account.local && Boolean(account.sid) && !account.protectedReason,
+  );
+  const ownLinkedSids = new Set(
+    accounts.filter((account) => account.hostId === hostId).map((account) => account.sid.toUpperCase()),
+  );
+  const isLinkedToCurrentUser = (account: LocalWindowsAccount) =>
+    account.linkedUser?.id === user?.id || ownLinkedSids.has((account.sid ?? "").toUpperCase());
+  // Accounts already linked to this portal user are shown in the section above;
+  // accounts linked to other portal users stay visible but cannot be selected.
+  const accountOptions = unprotectedAccounts
+    .filter((account) => !isLinkedToCurrentUser(account))
+    .map((account) => {
+      const linked = account.linkedUser;
+      return {
+        value: account.sid ?? "",
+        label: `${account.username}${account.enabled === false ? " (غیرفعال)" : ""}${
+          linked ? ` — متصل به ${linked.displayName || linked.username}` : ""
+        }`,
+        description: [account.sid, account.description].filter(Boolean).join(" · "),
+        keywords: account.groups.join(" "),
+        disabled: Boolean(linked),
+      };
+    });
+  const availableAccounts = accountOptions.filter((option) => !option.disabled);
+  const selectedAccountAvailable = availableAccounts.some((option) => option.value === accountSid);
+  const ownLinkedCount = unprotectedAccounts.filter(isLinkedToCurrentUser).length;
+  const otherLinkedCount = unprotectedAccounts.filter(
+    (account) => account.linkedUser && account.linkedUser.id !== user?.id,
+  ).length;
+
+  const link = async () => {
+    if (!user || !hostId || !accountSid) return;
+    setBusy("link");
+    setError(null);
+    try {
+      const result = await post<{ account: UserWindowsAccount }>(`/admin/users/${user.id}/windows-accounts`, {
+        hostId,
+        sid: accountSid,
+      });
+      setAccounts((current) => [
+        ...current.filter((account) => account.hostId !== result.account.hostId),
+        result.account,
+      ]);
+      setAccountSid("");
+      toast({
+        title: "حساب ویندوزی متصل شد",
+        description:
+          "رمز عبور در نخستین ورود بعدی کاربر (یا پس از بازنشانی رمز) با حساب ویندوزی همگام می‌شود؛ تا آن زمان اجرای برنامه‌ها بسته می‌ماند.",
+        variant: "success",
+      });
+      onChanged();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "اتصال حساب ناموفق بود");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const unlink = async (account: UserWindowsAccount) => {
+    if (!user) return;
+    if (
+      !window.confirm(
+        `اتصال حساب «${account.username}» از کاربر ${user.displayName} برداشته شود؟ حساب ویندوزی روی میزبان «${account.hostName}» باقی می‌ماند.`,
+      )
+    ) {
+      return;
+    }
+    setBusy(`unlink:${account.hostId}`);
+    setError(null);
+    try {
+      await del(`/admin/users/${user.id}/windows-accounts/${account.hostId}`);
+      setAccounts((current) => current.filter((item) => item.hostId !== account.hostId));
+      toast({ title: "اتصال حساب ویندوزی برداشته شد", variant: "success" });
+      onChanged();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "قطع اتصال ناموفق بود");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Dialog
+      open={open && Boolean(user)}
+      onOpenChange={(next) => {
+        if (!busy) onOpenChange(next);
+      }}
+      title="حساب ویندوزی کاربر"
+      description={user ? `${user.displayName} · ${user.username}` : undefined}
+      className="max-w-2xl"
+      footer={
+        <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy !== null}>
+          بستن
+        </Button>
+      }
+    >
+      <div className="space-y-4">
+        <section aria-labelledby="linked-windows-heading">
+          <h3 id="linked-windows-heading" className="text-sm font-semibold">حساب‌های متصل</h3>
+          {accounts.length === 0 ? (
+            <p className="mt-2 text-xs text-muted-foreground" data-testid="user-windows-linked-empty">
+              هنوز حساب ویندوزی به این کاربر متصل نیست.
+            </p>
+          ) : (
+            <ul className="mt-2 space-y-2">
+              {accounts.map((account) => {
+                const state = windowsAccountState(account);
+                return (
+                  <li
+                    key={account.hostId}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-muted/20 p-2.5 text-xs"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <p className="font-medium" dir="ltr">{account.hostName}: {account.username}</p>
+                      <p className="mono break-all text-muted-foreground" dir="ltr">{account.sid}</p>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <Badge variant={state.variant}>{state.label}</Badge>
+                        {account.lastError ? <span className="mono text-destructive" dir="ltr">{account.lastError}</span> : null}
+                      </div>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void unlink(account)}
+                      disabled={busy !== null}
+                      data-testid={`user-windows-unlink-${account.hostId}`}
+                    >
+                      {busy === `unlink:${account.hostId}` ? <Loader2 className="animate-spin" /> : <Unlink />}
+                      قطع اتصال
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        <section className="border-t border-border pt-4" aria-labelledby="link-windows-heading">
+          <h3 id="link-windows-heading" className="text-sm font-semibold">اتصال حساب ویندوزی موجود</h3>
+          <p className="mt-1 text-xs leading-6 text-muted-foreground">
+            فقط حساب‌های محلی، غیرمحافظت‌شده و دارای SID قابل اتصال‌اند. حساب انتخاب‌شده در صورت نیاز فعال و به گروه
+            Remote Desktop Users افزوده می‌شود. رمز عبور ذخیره نمی‌شود؛ در نخستین ورود بعدی کاربر یا پس از بازنشانی رمز،
+            با رمز پرتال همگام می‌شود.
+          </p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <Field label="میزبان" htmlFor="link-windows-host">
+              <Select
+                id="link-windows-host"
+                value={hostId}
+                onChange={(event) => setHostId(event.target.value)}
+                options={hosts.map((host) => ({
+                  value: host.id,
+                  label: `${host.name}${host.online ? "" : " (آفلاین)"}`,
+                }))}
+                placeholder={loadingHosts ? "در حال دریافت میزبان‌ها…" : "انتخاب میزبان…"}
+                disabled={loadingHosts || hosts.length === 0 || busy !== null}
+                data-testid="user-windows-link-host"
+              />
+            </Field>
+            <Field label="حساب ویندوزی" htmlFor="link-windows-account">
+              {loadingAccounts ? (
+                <Input id="link-windows-account" value="" placeholder="در حال خواندن حساب‌ها…" disabled readOnly />
+              ) : (
+                <Combobox
+                  id="link-windows-account"
+                  value={accountSid}
+                  onChange={setAccountSid}
+                  options={accountOptions}
+                  placeholder="انتخاب حساب…"
+                  searchPlaceholder="جست‌وجوی نام، SID یا گروه…"
+                  emptyLabel="حساب محلی قابل اتصالی یافت نشد"
+                  disabled={!hostId || busy !== null || accountOptions.length === 0}
+                  clearable
+                />
+              )}
+            </Field>
+          </div>
+          {loadingAccounts ? <p className="mt-2 text-xs text-muted-foreground">در حال خواندن حساب‌های محلی از میزبان…</p> : null}
+          {!loadingHosts && hosts.length === 0 ? <p className="mt-2 text-xs text-muted-foreground">میزبانی ثبت نشده است.</p> : null}
+          {hostId && !loadingAccounts && localAccounts && availableAccounts.length === 0 ? (
+            <p className="mt-2 text-xs text-muted-foreground" data-testid="user-windows-link-empty">
+              {unprotectedAccounts.length === 0
+                ? "هیچ حساب محلی غیرمحافظت‌شده و دارای SID روی این میزبان وجود ندارد؛ از صفحهٔ «حساب‌های ویندوز» حساب جدید بسازید."
+                : otherLinkedCount === 0
+                  ? "همهٔ حساب‌های محلی غیرمحافظت‌شدهٔ این میزبان به همین کاربر متصل‌اند؛ حساب آزاد دیگری برای اتصال نیست."
+                  : ownLinkedCount === 0
+                    ? "همهٔ حساب‌های محلی غیرمحافظت‌شدهٔ این میزبان از قبل به کاربران پورتال متصل‌اند؛ برای جابه‌جایی، اتصال فعلی را از همان کاربر قطع کنید."
+                    : "حساب آزادی برای اتصال نیست؛ حساب‌های محلی غیرمحافظت‌شده یا به همین کاربر یا به کاربران دیگر متصل‌اند. برای جابه‌جایی، اتصال فعلی را از همان کاربر قطع کنید."}
+            </p>
+          ) : null}
+          {error ? <p role="alert" className="mt-2 text-xs text-destructive">{error}</p> : null}
+          <div className="mt-3 flex justify-end">
+            <Button
+              onClick={() => void link()}
+              disabled={!hostId || !selectedAccountAvailable || busy !== null}
+              data-testid="user-windows-link-submit"
+            >
+              {busy === "link" ? <Loader2 className="animate-spin" /> : <Link2 />}
+              اتصال حساب
+            </Button>
+          </div>
+        </section>
+      </div>
+    </Dialog>
+  );
+}
+
 export function UsersPage() {
   const { t, locale, digits } = useI18n();
   const { can } = useAuth();
@@ -254,6 +578,7 @@ export function UsersPage() {
   const [createOpen, setCreateOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<AdminUser | null>(null);
   const [temporary, setTemporary] = React.useState<string | null>(null);
+  const [linkUser, setLinkUser] = React.useState<AdminUser | null>(null);
   const [busyId, setBusyId] = React.useState<string | null>(null);
 
   const resetPassword = async (user: AdminUser) => {
@@ -320,14 +645,21 @@ export function UsersPage() {
           </>
         }
       />
-      <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="relative max-w-sm flex-1">
-          <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input aria-label="جست‌وجوی کاربران" placeholder="جست‌وجوی نام، ایمیل یا نام کاربری…" className="ps-9" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
-        </div>
-        <Badge variant="secondary">{digits(data?.meta.total ?? 0)} کاربر</Badge>
+      <ListToolbar>
+        <SearchField
+          value={search}
+          onChange={(value) => {
+            setSearch(value);
+            setPage(1);
+          }}
+          placeholder="جست‌وجوی نام یا نام کاربری…"
+          ariaLabel="جست‌وجوی کاربران"
+        />
+        <Badge variant="secondary" className="w-fit rounded-full border border-border px-2.5">
+          {digits(data?.meta.total ?? 0)} کاربر
+        </Badge>
         {(!roles.data || !groups.data) && <span className="text-xs text-muted-foreground">در حال بارگذاری نقش‌ها…</span>}
-      </div>
+      </ListToolbar>
       {loading ? (
         <LoadingPanel />
       ) : error ? (
@@ -355,11 +687,14 @@ export function UsersPage() {
                   <tr key={user.id} className="border-b border-border/60 last:border-0 hover:bg-accent/30">
                     <td className="px-3 py-2.5">
                       <p className="font-medium">{user.displayName}</p>
-                      <p className="mono text-[10px] text-muted-foreground" dir="ltr">{user.email}</p>
-                      <p className="mono text-[10px] text-muted-foreground" dir="ltr" title="نام حساب ویندوزی">{user.username}</p>
+                      <p className="mono text-xs text-muted-foreground" dir="ltr" title="نام کاربری">{user.username}</p>
                     </td>
                     <td className="px-3 py-2.5" data-testid={`user-windows-${user.username}`}>
-                      <WindowsAccountsCell user={user} digits={digits} />
+                      <WindowsAccountsCell
+                        user={user}
+                        digits={digits}
+                        onManage={can("users.write") ? () => setLinkUser(user) : undefined}
+                      />
                     </td>
                     <td className="px-3 py-2.5">
                       <div className="flex flex-wrap gap-1">
@@ -396,10 +731,13 @@ export function UsersPage() {
               </tbody>
             </table>
           </div>
-          <div className="flex items-center justify-between border-t border-border px-3 py-2">
-            <span className="text-[11px] text-muted-foreground">صفحه {digits(data.meta.page)} از {digits(Math.max(1, Math.ceil(data.meta.total / data.meta.pageSize)))}</span>
-            <Pagination page={data.meta.page} total={Math.max(1, Math.ceil(data.meta.total / data.meta.pageSize))} onChange={setPage} size="sm" />
-          </div>
+          <ListFooter
+            page={data.meta.page}
+            pageSize={data.meta.pageSize}
+            total={data.meta.total}
+            onPageChange={setPage}
+            unitLabel="کاربر"
+          />
         </div>
       )}
 
@@ -433,7 +771,15 @@ export function UsersPage() {
           <CopyButton value={temporary ?? ""} />
         </div>
       </Dialog>
-      <div className="mt-4 flex items-center gap-2 text-[11px] text-muted-foreground">
+      <LinkWindowsAccountDialog
+        open={Boolean(linkUser)}
+        onOpenChange={(open) => {
+          if (!open) setLinkUser(null);
+        }}
+        user={linkUser}
+        onChanged={reload}
+      />
+      <div className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
         <ShieldCheck className="size-3.5 text-brand" />
         ورودهای ناموفق پس از ۵ تلاش، حساب را ۱۵ دقیقه قفل می‌کند. همه‌ی اقدامات مدیریتی ممیزی می‌شوند.
       </div>
@@ -444,46 +790,52 @@ export function UsersPage() {
 function WindowsAccountsCell({
   user,
   digits,
+  onManage,
 }: {
   user: AdminUser;
   digits: (value: string | number) => string;
+  onManage?: () => void;
 }) {
   const accounts = user.windowsAccounts ?? [];
-  if (accounts.length === 0) {
-    return <span className="text-[10px] text-muted-foreground">حساب ویندوزی ثبت نشده است</span>;
-  }
   return (
-    <div className="flex flex-col gap-1 text-[10px]">
-      {accounts.map((account) => {
-        const variant = account.disabledDesired
-          ? "secondary"
-          : !account.synced || account.lastError
-            ? "warning"
-            : "success";
-        const label = account.disabledDesired
-          ? "غیرفعال"
-          : !account.synced
-            ? "در انتظار همگام‌سازی رمز"
-            : account.lastError
-              ? "خطای آخرین همگام‌سازی"
-              : "همگام";
-        return (
-          <div key={account.hostId} className="flex flex-wrap items-center gap-1">
-            <span className="font-medium text-foreground" dir="ltr">
-              {account.hostName}: {account.username}
-            </span>
-            <Badge variant={variant}>{label}</Badge>
-            {account.lastError && (
-              <span className="mono text-destructive" dir="ltr" title={account.lastError}>
-                {account.lastError}
-              </span>
-            )}
-          </div>
-        );
-      })}
-      <span className="text-muted-foreground">
-        نسخهٔ رمز ویندوز: {digits(user.windowsPasswordVersion ?? 1)}
-      </span>
+    <div className="flex flex-col gap-1 text-xs">
+      {accounts.length === 0 ? (
+        <span className="text-muted-foreground">حساب ویندوزی ثبت نشده است</span>
+      ) : (
+        <>
+          {accounts.map((account) => {
+            const state = windowsAccountState(account);
+            return (
+              <div key={account.hostId} className="flex flex-wrap items-center gap-1">
+                <span className="font-medium text-foreground" dir="ltr">
+                  {account.hostName}: {account.username}
+                </span>
+                <Badge variant={state.variant}>{state.label}</Badge>
+                {account.lastError && (
+                  <span className="mono text-destructive" dir="ltr" title={account.lastError}>
+                    {account.lastError}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+          <span className="text-muted-foreground">
+            نسخهٔ رمز ویندوز: {digits(user.windowsPasswordVersion ?? 1)}
+          </span>
+        </>
+      )}
+      {onManage ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="w-fit"
+          onClick={onManage}
+          data-testid={`user-windows-manage-${user.username}`}
+        >
+          <Link2 />
+          {accounts.length === 0 ? "اتصال حساب ویندوزی" : "مدیریت حساب‌ها"}
+        </Button>
+      ) : null}
     </div>
   );
 }

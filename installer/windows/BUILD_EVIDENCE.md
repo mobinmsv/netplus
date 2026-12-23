@@ -1,4 +1,4 @@
-> **Historical build evidence (2026-12-02) and current delivery artifacts are mixed.** The files currently in `installer/windows` are unsigned and their actual SHA-256 hashes are in `SHA256SUMS` (Beta `75bf7e50…`, Server `2d1a279b…`, Host MSI `379d0096…`). The hashes below describe an older build and must not be used to verify the current delivery files. No clean-VM or production acceptance is claimed.
+> **Historical build evidence (2026-12-02) and current delivery artifacts are mixed.** The current delivery artifacts were rebuilt on 2026-12-23 from `release-20261221` and are unsigned: Beta `34af791…`, Server `a7581f5…`, Host MSI `5c3963f…` — verify them with `installer/windows/SHA256SUMS` and `installer-manifest.json`. The hashes below describe an older build and must not be used to verify the current delivery files. No clean-VM or production acceptance is claimed. The Electron desktop client was retired on 2026-12-23; Electron references below are historical.
 
 # Installer Build Evidence (2026-12-03)
 

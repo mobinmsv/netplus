@@ -1,3 +1,94 @@
+## Design/UX review + monitoring fix (2026-12-23)
+
+- Fixed monitoring page errors: `/api/v1/health` alias added; authenticated
+  `GET /api/v1/admin/monitoring/metrics` gated by `users.read` (public `/metrics`
+  remains loopback/token-protected); MonitoringPage switched to the new endpoints with
+  plain labels/stat cards and a focusable raw-metrics region.
+- Visual/UX redesign (calm legible workspace): readable typography scale + 4px grid,
+  token-only backdrop, brand glyph/localized tagline, redesigned sign-in with password
+  toggle, portal quick-start help + clearer tiles/sessions, Computers page onboarding
+  and readiness labels, shared skeleton/error/empty/stat patterns, profile MFA dialog,
+  404 page, readable labels across all TSX (removed 9–13px arbitrary text sizes).
+- Verification: typecheck/build pass; `tests/integration/monitoring.test.ts` 2 passed;
+  16 mocked Playwright tests pass; real-server WCAG 2.2 AA E2E 6 passed + 1 gated skip
+  with 0 serious/critical on 17 routes; targeted 43 unit tests pass. Full `pnpm test`
+  reached 980 passed + 12 skipped with 3 integration files timing out on the temporary
+  PG cluster; re-run of those 3 files on a fresh cluster passed 9/9 (no single clean full
+  run yet).
+- Evidence: `docs/DESIGN_REVIEW_2026-12-23.md`, `docs/UI_DESIGN_SYSTEM.md`.
+- Deployed the updated Beta build on the host (unsigned): install exit 0, services
+  Running, API/web hashes match workspace, SESSION_SECRET hash preserved, migrations
+  0/29 skipped, `/health` and `/api/v1/health` 200, admin metrics endpoint 401 without
+  session, loopback `/metrics` 200. Installer portal-health warning still appears on
+  this multi-address host due PowerShell probe; firewall ordering fix is visible in log.
+- Still open: clean-VM install/upgrade/rollback, production signing, launcher GUI
+  acceptance, F-001/RDS+CAL isolation, independent pentest, TURN/device parity.
+
+## Firewall-order fix + installer rebuild (2026-12-23)
+
+- `installer/windows/scripts/install-server.ps1`: firewall rule block moved before the
+  health-check block; added `tests/unit/install-server-script.test.ts` (RED→GREEN).
+- Rebuilt Server Setup (`a7581f57…`, 90,396,481 B), Beta Setup (`34af791e…`, 213,804,595 B)
+  and Host Agent MSI (`5c3963f3…`, 88,920,364 B) from `.data/release-20261221`; merged
+  `SHA256SUMS` (3/3 OK) and `installer-manifest.json`; all unsigned.
+- Verification: unit test 1 passed, typecheck pass, matrix 129 rows 20/48/25/23/10/1/2
+  (52.7%) pass. Evidence: `docs/evidence/installer-rebuild-2026-12-23.md`.
+- Full `pnpm test` was attempted and timed out at 1800 s with PostgreSQL
+  `ECONNRESET`/60 s timeouts in `updates`, `trusted-devices`, `shared-folders`; not green.
+- Still open: clean-VM install/upgrade/rollback (VM off, ~1.3 GB free RAM), signing,
+  launcher GUI acceptance, RDS/CAL isolation, independent pentest, TURN/device parity.
+
+## Electron desktop client retired (2026-12-23)
+
+- Removed `apps/electron-client` (source/build/release/node_modules), `specs/011-electron-client`,
+  `tests/e2e/electron.spec.ts`, `tests/unit/electron-updater.test.ts`,
+  `scripts/dev/electron-packaged-smoke.ps1`, Electron copy rules in release/installer scripts,
+  Docker build reference and tsconfig exclusion; lockfile refreshed (`pnpm install --lockfile-only`).
+- Matrix REF-017 -> NOT_APPLICABLE; regenerated matrix/traceability (129 rows: 20 VERIFIED /
+  48 TESTED / 25 IMPLEMENTED / 23 IN_PROGRESS / 10 BLOCKED / 1 DISCOVERED / 2 N/A; 52.7%).
+- Browser portal/PWA is the sole client path; historical docs/audits may mention Electron.
+- Verification: `pnpm -r typecheck` pass; `pnpm verify:matrix` pass (129 rows,
+  20/48/25/23/10/1/2, 52.7%); PowerShell parser pass for release/installer scripts;
+  `python -m py_compile` pass; targeted update tests: 3 unit files 42 passed +
+  `tests/integration/updates.test.ts` 17 passed (fresh rerun after a transient
+  Postgres connection failure; 283 s); full suite/E2E not re-run after retirement.
+  Lockfile regenerated (47 insertions / 2141 deletions; no `apps/electron-client`
+  importer or electron/electron-builder packages). Remaining Stable blockers unchanged (firewall order,
+  Server Setup rebuild, clean-VM, signing, F-001/RDS/CAL, pentest, TURN/device parity).
+
+## Clean upgrade + personal-host fixes (2026-12-21, later)
+
+- Installed **NetPlus 0.1.0-beta.2** (unsigned) globally in `C:\Program Files\NetPlus` for all
+  users; old `D:\Apps\NetPlus Server`, stale `NetPlusHostAgent` service/data and old payloads
+  were removed while the existing `C:\ProgramData\NetPlus` database/data were preserved:
+  migrations 9 → 29 (`029_personal_hosts.sql`), row counts unchanged (users 1, applications 13,
+  hosts 1, sessions 37, audit 1564), active SESSION_SECRET preserved (hash unchanged), pre-upgrade
+  `pg_dump` backup at `C:\ProgramData\NetPlus\backup-pre-upgrade-20261221.dump`.
+  `install-result.json` = ok; `NetPlusPostgres`/`NetPlusAPI` running from Program Files; LAN HTTP
+  `http://MOBIN:8080` and `http://192.168.1.14:8080` return 200; `/computers` returns 200 and
+  `/api/v1/portal/computers` returns 401 (route exists; the old manual `:8080` demo process was
+  stopped, removing the 404). All-users Start Menu has `NetPlus Host Agent` → native launcher.
+  Rebuilt Beta Setup (`c8c202cb…`, 213,800,360 bytes, zip/1) and Host Agent MSI
+  (`a3142225…`, 88,924,460 bytes); Server Setup not rebuilt; artifacts unsigned.
+- Per-host app presence: agent RemoteApp sync only registers/reports executables that exist on
+  that host; launch selection excludes hosts lacking the app (`REMOTEAPP_NOT_READY` if none).
+  Launch response includes `hostName`; RDP credential UI shows fixed account/host and asks only
+  for the Windows password. Targeted tests: 4 files / 16 passed; mocked Playwright 13 passed
+  against installed frontend.
+- Fixes during install: fresh dependency rebuild (stale `-ReuseDeps` head-hoisted missed
+  `ldapts`), API health timeout raised 90 → 240 s (cold startup ~104 s), silent install failure
+  dialog suppressed. Evidence: `docs/evidence/install-upgrade-2026-12-21.md`.
+- Still open: clean-VM upgrade/rollback and signing; Server Setup rebuild; launcher GUI E2E; all
+  previously reported RDS/isolation/TURN/device/pentest blockers.
+
+## Personal hosts + UX simplification (2026-12-21)
+
+- Research: `docs/UX_RESEARCH_2026-12-21.md`; design: `docs/superpowers/specs/2026-12-21-personal-hosts-ux-redesign-design.md`; implementation/limits: `docs/PERSONAL_HOSTS_AND_UX_REDESIGN.md`; evidence: `docs/evidence/ux-redesign-2026-12-21.md`.
+- Implemented migration 029 (`hosts.owner_user_id`), `/pair/:id` one-click pairing open to every active portal account (fresh step-up; admins can approve organization hosts), `/portal/computers` APIs, automatic inventory scan on agent `hello`, owner-scoped Windows account provisioning (login + personal-only reauth sync) and launch preference/ownership rules.
+- Web: PowerShell/token onboarding removed; guided Add-computer dialog; `/computers` portal page; pending pairings inline on Hosts; server search/pagination on hosts/applications/sessions (users/audit aligned); searchable `Combobox` picker; recognizable `AppIcon` glyphs; simplified admin nav; visual polish across key pages.
+- Installer sources now build a native WinForms launcher and use it for Start Menu/uninstall; **checked-in installer binaries were not rebuilt** (still contain old PowerShell shortcuts).
+- Verified: typecheck, web build, 28 targeted unit/integration tests (3 new personal-host integration tests), 5 new mocked Playwright + 8 existing mocked E2E tests, real-server axe sweep over 17 routes with 0 serious/critical WCAG 2.2 A/AA violations; launcher source compiled (`csc.exe`) and `--stop` smoke. Full unit/integration suite not re-run; clean-VM/installer rebuild/signing remain blocked.
+
 ## Phase 7 — Final stable release / GA (2026-12-09): NO-GO, UNSIGNED RC ONLY
 
 - Gate B/C remain NOT PASSED; no GA and no release tag.
@@ -23,7 +114,7 @@
 - S5.1 audio: browser input/output device selection, real HTTPS microphone (35 chunks, RMS 137 ambient; fake tone 27 chunks/RMS 5,792) and HTTP/HTTPS host-audio playback, device-change/track-ended recovery; 15 unit + 3 integration tests. Microphone is still a host monitor, not an app virtual device.
 - S5.7 branding/custom domain/role editor: 3 integration tests; backend permission enforcement, audit without values, custom role CRUD/inheritance, system-role immutability; custom domain via PUBLIC_ORIGIN/TLS proxy.
 - S5.2 print-to-PDF re-verified (6,738-byte PDF); app print dialog/virtual driver BLOCKED. S5.3 webcam BLOCKED (no camera). S5.4 drive redirection BLOCKED. S5.5 coturn REST credentials + deployment doc, real TURN/WAN BLOCKED. S5.6 code/tests pass, real multi-display BLOCKED (one monitor).
-- Matrix: 129 rows, 20 VERIFIED / 48 TESTED / 25 IMPLEMENTED / 24 IN_PROGRESS / 10 BLOCKED / 1 DISCOVERED / 1 N/A = 52.7% evidence coverage, not parity.
+- Matrix: 129 rows, 20 VERIFIED / 48 TESTED / 25 IMPLEMENTED / 23 IN_PROGRESS / 10 BLOCKED / 1 DISCOVERED / 2 N/A = 52.7% evidence coverage, not parity (REF-017 Electron retired 2026-12-23).
 - Reports: `docs/execution/PHASE_5_REPORT_FA.md`, `docs/PHASE5_MEDIA_DEVICES.md`, `docs/HOST_MEDIA.md`, `docs/TURN_DEPLOYMENT.md`, `docs/evidence/phase5-media-2026-12-09/`.
 
 ## Phase 4 — Multi-user, HA and performance (2026-12-09): GATE NOT PASSED
@@ -109,8 +200,7 @@ Updated: 2026-12-07 (Asia/Tehran)
 
 - **Environment inventory VERIFIED:** only the official Server 2022 Evaluation ISO is available (Standard/Datacenter, Core/Desktop Experience; index 2 installed in `NP-LAB-BASE`); no Server 2025 or licensed media. Host 8 GB, VM 1.5/1.0/3.0 GB dynamic, guest ~1–1.5 GiB during the matrix; the VM is now Off.
 - **OS/RDS capability TESTED (eval grace only):** `RDS-RD-Server` installed; two concurrent RDP sessions observed 2026-12-07 03:44. No CALs/broker/deployment; ENF-009/REF-016 stay BLOCKED.
-- **Evaluation-integrity incident:** restoring `clean-os` left the RDS grace key absent (the checkpoint predates the first RDP logon); the next RDP logon would start a fresh grace
-- **MSI lifecycle PASS (clean) on Server 2022 Eval:** x64 0.1.0 install exit 0 → reboot survival → 0.1.1 upgrade exit 0 (version 0.1.1) → repair → uninstall exit 0; only the documented generated XML remains. Green confirmation `ok=true`; the earlier clean JSON's `ok=false` was only old preflight scoring. Evidence: `.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07-green.json` (`ok=true`; committed `docs/evidence/phase4-msi-matrix-2026-12-07-green.json`), `docs/PHASE4_COMPATIBILITY_BENCHMARK.md`. VM cleanly Off; no service/ARP; only the 37-byte XML residue; grace key absent. Not agent/capture acceptance.
+- **Evaluation-integrity incident:** restoring `clean-os` left the RDS grace key absent (the checkpoint predates the first RDP logon); the next RDP logon would start a fresh grace.- **MSI lifecycle PASS (clean) on Server 2022 Eval:** x64 0.1.0 install exit 0 → reboot survival → 0.1.1 upgrade exit 0 (version 0.1.1) → repair → uninstall exit 0; only the documented generated XML remains. Green confirmation `ok=true`; the earlier clean JSON's `ok=false` was only old preflight scoring. Evidence: `.data/windows-lab/evidence/phase4-msi-matrix-2026-12-07-green.json` (`ok=true`; committed `docs/evidence/phase4-msi-matrix-2026-12-07-green.json`), `docs/PHASE4_COMPATIBILITY_BENCHMARK.md`. VM cleanly Off; no service/ARP; only the 37-byte XML residue; grace key absent. Not agent/capture acceptance.
 - **Agent on Server NOT RUN:** guest RAM, no Node, API loopback-only; reconnect/service/resource tests blocked.
 - **TSplus lawful research COMPLETE (public docs/static):** `research/reports/TSPLUS_V19_ARCHITECTURE_AND_LICENSING.md`; runtime BLOCKED_POLICY (bootstrappers downloaded/static verified; not installed/activated/authorized in this pass). CAL-dependent/production RDS BLOCKED_EXTERNAL_COST.
 - **Benchmark:** honest input-to-software-display methodology designed; no harness run, no photon/WAN/load/RDP-TSplus comparison. PERF-002 stays BLOCKED.
@@ -122,16 +212,14 @@ Updated: 2026-12-07 (Asia/Tehran)
 - AppContainer adversarial suite **5/5** on Windows 11: only `SeChangeNotifyPrivilege`, low integrity, parent process/named pipe/SCM/clipboard/junction/network/desktop denied. The Job active-process limit (production default 4), not AppContainer alone, is the child-process boundary. Evidence: `docs/PHASE2_ISOLATION_ACCEPTANCE.md`, commit `da0765d`.
 - AppLocker in `NP-LAB-BASE`: path-rule policy Enforced; as standard user `labuser1` the allowed binary ran and the denied copy was blocked (event 8004); empty policy restored and the denied binary ran after reboot. In-place rollback needs a reboot; the built-in Administrator is exempt.
 - Local-account separation: `labuser1`/`labuser2` non-admin, medium integrity, no dangerous privileges; cross-profile read/write/delete and System32 write denied (`LOCAL_ACCOUNT_PASS`).
-- The post-pass `Restore-VMSnapshot clean-os` left the RDS grace key absent; the next RDP logon would start a fresh grace. **Not done:** private desktop/per-user worker, production AppLocker/WDAC, product launch-as-user/credential vault (AUTH-008), AppContainer-in-RDS-VM, COM/Open-Save escape tests, LocalSystem service ACL audit.
-
+- The post-pass `Restore-VMSnapshot clean-os` left the RDS grace key absent; the next RDP logon would start a fresh grace. **Not done:** private desktop/per-user worker, production AppLocker/WDAC, product launch-as-user/credential vault (AUTH-008), AppContainer-in-RDS-VM, COM/Open-Save escape tests, LocalSystem service ACL audit. 
 ## Phase 3 — service/install/update (2026-12-07): PARTIAL / BLOCKED
 
 - **T3.4 MSI:** build script now passes WiX `-arch x64`; WXS takes `ProductVersion` and intentionally retains the generated `service\NetPlusHostAgent.xml` across upgrades (the earlier RemoveFile rule broke MajorUpgrade); config directory restricted after elevation. Current-payload x64 0.1.0/0.1.1 MSIs built in `.data/installer-build` and statically verified (`x64;1033`, ProgramFiles64Folder, extracted hashes match current source). Checked-in delivery MSI is still the old 32-bit artifact; the 2026-12-07 clean MSI lifecycle passed every step on the Server 2022 eval VM (see Phase 4).
 - **T3.5 Authenticode:** self-signed lab pipeline revalidated (`SIGNED_UNTRUSTED_LAB`, untrusted chain; optional free DigiCert timestamp). Trusted production signing remains **BLOCKED** on a CA-issued certificate; delivery artifacts stay NotSigned.
 - **T3.1 worker:** Session-0 supervisor + per-user worker design and security gates recorded in `docs/SESSION_WORKER_ARCHITECTURE.md`; service config/XML ACLs hardened. No worker implementation was merged; HOST-009 remains BLOCKED.
 - **T3.2 update apply/rollback:** verified staged-update loader + executor core with fake installer/service ports and unit tests; real MSI apply/rollback remains **BLOCKED** on clean VM/x64 install and trusted signing.
-- **T3.3 clean VM matrix:** the x64 MSI clean lifecycle passed every step on the Server 2022 eval VM on 2026-12-07 (install, reboot, upgrade 0.1.1, repair, uninstall); green `ok=true` confirmation passed
-
+- **T3.3 clean VM matrix:** the x64 MSI clean lifecycle passed every step on the Server 2022 eval VM on 2026-12-07 (install, reboot, upgrade 0.1.1, repair, uninstall); green `ok=true` confirmation passed. 
 
 
 ## Phase S — Session shadowing (SES-007): TESTED (2026-12-06)
@@ -282,3 +370,28 @@ Persian-first RTL, English LTR infrastructure, Lapis/light themes, real API call
 - Added targeted tests against a protocol-accurate fake guacd plus an opt-in live guacd argument probe. No database, no guacd and no RDS host required for the default suite.
 - **Not implemented:** Fastify RDP route, DB `rdp_targets`/`execution_mode`, admin UI, vendored browser client, real RDP rendering/input, PDF delivery, audio/microphone, virtual drive, true multi-monitor, RDS/CAL integration, recording, RD Gateway. Capability endpoint remains false; do not claim parity.
 - Design/lab/licensing/acceptance: `docs/PHASE6_RDP_DEVICE_REDIRECTION.md`. Guacamole 1.6.x has no true RDP multi-monitor (`GUACAMOLE-288` open, updated 2026-07-20); Ghostscript AGPL/commercial gate remains.
+
+## RDP-first foundation, automatic Windows accounts and RAIL wallpaper — DONE (lab-verified, 2026-12-21)
+
+- Product flow: `/app/:applicationId` → IronRDP/RDCleanPath desktop or RemoteApp/RAIL from
+  `applications.kind`; manual RDP targets/CRUD, `RDP_ALLOWED_TARGETS` requirement, legacy guacd
+  `/ws/rdp` route and old `/rdp/:targetId`, `/session/:id`, `/sessions`, `/handoff` flows retired
+  from product routes/navigation (dormant legacy modules kept).
+- Host agent: reports RDP port + pinned leaf SHA-256, elevation and RemoteApp allow-list sync;
+  manages deterministic `NetPlus_<appId>` registry entries, wallpaper read and NetAPI `set-password`.
+- API: `host_rdp_state`, automatic per-host Windows accounts (`user_windows_accounts`,
+  `users.windows_password_version`), launch guard, launch records (`rdp_launches`), `sessions.transport`,
+  launch-bound single-use relay, authorized wallpaper proxy/cache. Passwords exist in memory only.
+- Web: `/app/:applicationId` RDP page with wallpaper-backed transparent RAIL canvas, no manual RDP
+  target page, Users Windows-account sync status, Hosts read-only RDP readiness; pinned IronRDP WASM
+  rebuilt with transparent RAIL background/opaque windows and preserved alpha draws.
+- Verified: Windows 11 lab host elevated agent auto-report (3389, cert `26bb81b4...b1d4`, Elevated),
+  auto Registry sync for changemap/notepad, auto `labuser` account in Remote Desktop Users, real
+  `LogonUser` sync for change/reset/suspend/reactivate, browser RAIL Notepad with host wallpaper
+  behind it (transparent canvas corner `[0,0,0,0]`), typing/minimize/restore/maximize/relaunch,
+  desktop RDP mode opaque, admin UI screenshots. Evidence 09–18 +
+  `docs/evidence/rdp-ironrdp-remoteapp/2026-12-21-acceptance.md`.
+- Automated: focused unit/integration/transport passes; mocked Playwright 8 passed; default mocked
+  E2E 9 passed + 36 skipped (retired/gated); full suite rerun tracked in final report.
+- Open: RDS/CAL multi-user isolation, packaged elevated agent service/installer, clean-VM install/
+  upgrade/uninstall, protected/DRM handling, independent security review; `productAvailable=false`.

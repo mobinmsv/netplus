@@ -82,7 +82,7 @@ describe("P-016 signed update releases", () => {
       updateKeyRing: { keys: { [KEY_ID]: PUBLIC_PEM } },
     });
     admin = new TestClient(server.baseUrl);
-    expect((await admin.login(server.adminEmail, server.adminPassword)).status).toBe(200);
+    expect((await admin.login(server.adminUsername, server.adminPassword)).status).toBe(200);
   });
 
   afterAll(async () => {

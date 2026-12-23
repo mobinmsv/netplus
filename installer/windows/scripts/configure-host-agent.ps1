@@ -24,6 +24,7 @@ param(
   [string]$ConfigPath = '',
   [string]$InstallDir = '',
   [switch]$ForceReenroll,
+  [switch]$SkipRdpWrapper,
   [switch]$NoPause
 )
 
@@ -54,6 +55,7 @@ if (-not $isAdmin) {
   if ($Name) { $arguments += @('-Name', ('"' + $Name + '"')) }
   if ($ConfigPath) { $arguments += @('-ConfigPath', ('"' + $ConfigPath + '"')) }
   if ($AllowHttp) { $arguments += '-AllowHttp' }
+  if ($SkipRdpWrapper) { $arguments += '-SkipRdpWrapper' }
   Start-Process -FilePath 'powershell.exe' -ArgumentList $arguments -Verb RunAs | Out-Null
   exit 0
 }
@@ -83,6 +85,21 @@ if ($ConfigPath -and (Test-Path -LiteralPath $ConfigPath -PathType Leaf)) {
 if (-not (Test-Path -LiteralPath $Node -PathType Leaf)) { throw "Node runtime not found at $Node" }
 if (-not (Test-Path -LiteralPath $EnrollHelper -PathType Leaf)) { throw "Enrollment helper not found at $EnrollHelper" }
 if (-not (Test-Path -LiteralPath $ServiceExe -PathType Leaf)) { throw "WinSW service wrapper not found at $ServiceExe" }
+
+# Enable concurrent Remote Desktop sessions on Windows client editions. On a
+# server OS the RDS role governs capacity instead; failures never block agent
+# enrollment or keep the host from reporting its real single-session state.
+$rdpWrapperScript = Join-Path $PSScriptRoot 'install-rdpwrap.ps1'
+if (-not $SkipRdpWrapper -and (Test-Path -LiteralPath $rdpWrapperScript -PathType Leaf)) {
+  $productType = (Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\ProductOptions' -Name ProductType -ErrorAction SilentlyContinue).ProductType
+  if ($productType -eq 'WinNT') {
+    Write-Host 'Enabling multi-session RDP (RDP Wrapper)...'
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $rdpWrapperScript
+    if ($LASTEXITCODE -ne 0) {
+      Write-Host ('RDP Wrapper was not enabled (exit ' + $LASTEXITCODE + '); the host stays single-session.') -ForegroundColor Yellow
+    }
+  }
+}
 
 function Write-Xml {
   param([string]$Token)

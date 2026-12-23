@@ -114,7 +114,7 @@ export function SessionHandoffDialog({
             {t("handoff.expiresIn")} {digits(remaining)} {t("handoff.seconds")}
           </p>
         )}
-        <p className="flex items-start gap-2 text-start text-[11px] leading-5 text-muted-foreground">
+        <p className="flex items-start gap-2 text-start text-xs leading-5 text-muted-foreground">
           <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-brand" aria-hidden="true" />
           {t("handoff.securityNote")}
         </p>

@@ -26,12 +26,14 @@ import type { DirectoryAdapterFactory } from "./auth/directory/types.js";
 import { registerOidcRoutes } from "./routes/auth-oidc.js";
 import { registerWebAuthnRoutes } from "./routes/auth-webauthn.js";
 import { registerPortalRoutes } from "./routes/portal.js";
+import { registerPortalHostRoutes } from "./routes/portal-hosts.js";
 import { registerPortalWindowsRoutes } from "./routes/portal-windows.js";
 import { registerAdminIdentityRoutes } from "./routes/admin-identity.js";
 import { registerApplicationRoutes } from "./routes/admin-applications.js";
 import { registerHostRoutes } from "./routes/hosts.js";
 import { registerHostPairingRoutes } from "./routes/host-pairings.js";
 import { registerAdminSessionRoutes } from "./routes/admin-sessions.js";
+import { registerSessionChatRoutes } from "./routes/session-chat.js";
 import { registerFileTransferRoutes } from "./routes/file-transfers.js";
 import { registerSharedFolderRoutes } from "./routes/shared-folders.js";
 import { registerAdminHostFolderRoutes } from "./routes/admin-host-folders.js";
@@ -46,6 +48,7 @@ import type { UpdateKeyRing } from "./services/updates.js";
 import { registerRdpRoutes } from "./routes/rdp.js";
 import { registerSystemRoutes } from "./routes/system.js";
 import { registerGateway } from "./ws/gateway.js";
+import { registerCallWebSocket } from "./ws/call.js";
 import { startFileTransferSweeper } from "./services/file-transfer.js";
 import { startSharedFolderSweeper } from "./services/shared-folders.js";
 import { createGeoResolver } from "./security/geo.js";
@@ -163,7 +166,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
     global: true,
     max: 600,
     timeWindow: "1 minute",
-    allowList: (req) => req.url === "/health",
+    allowList: (req) => req.url === "/health" || req.url === "/api/v1/health",
     keyGenerator: (req) => req.ip,
     errorResponseBuilder: () => ({ statusCode: 429, code: "RATE_LIMITED", message: "درخواست‌های بیش از حد؛ کمی بعد دوباره تلاش کنید" }),
   });
@@ -244,12 +247,14 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
   await registerOidcRoutes(app, deps);
   await registerWebAuthnRoutes(app, deps);
   await registerPortalRoutes(app, deps);
+  await registerPortalHostRoutes(app, deps);
   await registerPortalWindowsRoutes(app, deps);
   await registerAdminIdentityRoutes(app, deps);
   await registerApplicationRoutes(app, deps);
   await registerHostRoutes(app, deps);
   await registerHostPairingRoutes(app, deps);
   await registerAdminSessionRoutes(app, deps);
+  await registerSessionChatRoutes(app, deps);
   await registerFileTransferRoutes(app, deps);
   await registerSharedFolderRoutes(app, deps);
   await registerAdminHostFolderRoutes(app, deps);
@@ -283,6 +288,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<AppBundle
   });
   await registerSystemRoutes(app, { ...deps, startedAt });
   await registerGateway(app, deps);
+  registerCallWebSocket(app, deps);
 
   const webDist = fileURLToPath(new URL("../../web/dist", import.meta.url));
   const withStatic = options.withStatic ?? true;

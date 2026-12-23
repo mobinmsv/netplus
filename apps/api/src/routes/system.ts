@@ -1,4 +1,4 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { SettingsUpdateSchema } from "@netplus/shared";
 import type { Db } from "../db/index.js";
 import type { RuntimeConfig } from "../config.js";
@@ -64,7 +64,7 @@ export async function registerSystemRoutes(
 ): Promise<void> {
   const { db, config, hub, startedAt } = deps;
 
-  app.get("/health", async (_req, reply) => {
+  const healthHandler = async (_req: FastifyRequest, reply: FastifyReply) => {
     try {
       await db.query("SELECT 1");
       return reply.send({
@@ -77,20 +77,11 @@ export async function registerSystemRoutes(
     } catch {
       return reply.code(503).send({ status: "degraded", database: "unavailable" });
     }
-  });
+  };
+  app.get("/health", healthHandler);
+  app.get("/api/v1/health", healthHandler);
 
-  app.get("/metrics", async (req, reply) => {
-    // Aggregate metrics are still operational intelligence. Require a bearer
-    // token when configured; otherwise only allow loopback scrapers.
-    const loopback = ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip);
-    if (config.METRICS_TOKEN) {
-      if (req.headers.authorization !== `Bearer ${config.METRICS_TOKEN}`) {
-        reply.header("www-authenticate", "Bearer");
-        return reply.code(401).send({ error: { code: "UNAUTHORIZED", message: "metrics token required" } });
-      }
-    } else if (!loopback) {
-      return reply.code(403).send({ error: { code: "FORBIDDEN", message: "metrics are restricted to loopback unless METRICS_TOKEN is set" } });
-    }
+  const buildMetrics = async (): Promise<string> => {
     // Metrics contain only aggregate counts, no user identifiers.
     const [users, hosts, sessions, audit, onlineHosts] = await Promise.all([
       db.query<{ count: string }>("SELECT count(*)::text AS count FROM users WHERE status='active'"),
@@ -117,9 +108,9 @@ export async function registerSystemRoutes(
       `netplus_hosts_online ${onlineHosts}`,
       "# HELP netplus_sessions Session counts by state.",
       "# TYPE netplus_sessions gauge",
-      `netplus_sessions{status="running"} ${sessionCount("running")}`,
-      `netplus_sessions{status="disconnected"} ${sessionCount("disconnected")}`,
-      `netplus_sessions{status="launching"} ${sessionCount("launching")}`,
+      `netplus_sessions{status=\"running\"} ${sessionCount("running")}`,
+      `netplus_sessions{status=\"disconnected\"} ${sessionCount("disconnected")}`,
+      `netplus_sessions{status=\"launching\"} ${sessionCount("launching")}`,
       "# HELP netplus_security_events_24h Security audit events in the last 24 hours.",
       "# TYPE netplus_security_events_24h gauge",
       `netplus_security_events_24h ${Number(audit.rows[0]?.count ?? 0)}`,
@@ -128,8 +119,34 @@ export async function registerSystemRoutes(
       `netplus_process_uptime_seconds ${Math.floor((Date.now() - startedAt) / 1000)}`,
       "",
     ];
+    return lines.join("\n");
+  };
+
+  app.get("/metrics", async (req, reply) => {
+    // Aggregate metrics are still operational intelligence. Require a bearer
+    // token when configured; otherwise only allow loopback scrapers.
+    const loopback = ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip);
+    if (config.METRICS_TOKEN) {
+      if (req.headers.authorization !== `Bearer ${config.METRICS_TOKEN}`) {
+        reply.header("www-authenticate", "Bearer");
+        return reply.code(401).send({ error: { code: "UNAUTHORIZED", message: "metrics token required" } });
+      }
+    } else if (!loopback) {
+      return reply.code(403).send({ error: { code: "FORBIDDEN", message: "metrics are restricted to loopback unless METRICS_TOKEN is set" } });
+    }
     reply.header("content-type", "text/plain; version=0.0.4; charset=utf-8");
-    return reply.send(lines.join("\n"));
+    return reply.send(await buildMetrics());
+  });
+
+  // The admin monitoring page runs in a browser and cannot use the
+  // loopback-only Prometheus scrapers endpoint. Keep that endpoint's
+  // protection and expose the same aggregate text behind the same permission
+  // as /admin/overview.
+  app.get("/api/v1/admin/monitoring/metrics", async (req, reply) => {
+    requirePermission(req, "users.read");
+    reply.header("content-type", "text/plain; version=0.0.4; charset=utf-8");
+    reply.header("cache-control", "no-store");
+    return reply.send(await buildMetrics());
   });
 
   app.get("/api/v1/admin/overview", async (req, reply) => {
@@ -270,7 +287,7 @@ export async function registerSystemRoutes(
       category: "admin",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "settings.updated",
       ip: clientIp(req),
       detail: { fields: Object.keys(body) },
@@ -290,10 +307,10 @@ export async function registerSystemRoutes(
         [auth.user.orgId, days],
       ),
       db.query(
-        `SELECT u.display_name, u.email, count(*)::int AS sessions
+        `SELECT u.display_name, u.username, count(*)::int AS sessions
            FROM sessions s JOIN users u ON u.id=s.user_id
           WHERE s.org_id=$1 AND s.created_at > now() - ($2 || ' days')::interval
-          GROUP BY u.display_name, u.email ORDER BY sessions DESC LIMIT 20`,
+          GROUP BY u.display_name, u.username ORDER BY sessions DESC LIMIT 20`,
         [auth.user.orgId, days],
       ),
       db.query(
@@ -323,21 +340,21 @@ export async function registerSystemRoutes(
     const auth = requirePermission(req, "reports.read");
     const days = Math.min(90, Math.max(1, Number((req.query as { days?: string }).days ?? 30)));
     const rows = await db.query(
-      `SELECT s.created_at, s.ended_at, s.status, u.email, a.name AS application, h.name AS host, s.end_reason
+      `SELECT s.created_at, s.ended_at, s.status, u.username, a.name AS application, h.name AS host, s.end_reason
          FROM sessions s JOIN users u ON u.id=s.user_id JOIN applications a ON a.id=s.application_id JOIN hosts h ON h.id=s.host_id
         WHERE s.org_id=$1 AND s.created_at > now() - ($2 || ' days')::interval ORDER BY s.created_at DESC LIMIT 50000`,
       [auth.user.orgId, days],
     );
     const lines = ["created_at,ended_at,status,user,application,host,end_reason"];
     for (const row of rows.rows as Record<string, unknown>[]) {
-      lines.push([row.created_at, row.ended_at, row.status, row.email, row.application, row.host, row.end_reason].map(csvEscape).join(","));
+      lines.push([row.created_at, row.ended_at, row.status, row.username, row.application, row.host, row.end_reason].map(csvEscape).join(","));
     }
     await recordAudit(db, {
       orgId: auth.user.orgId,
       category: "audit",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "report.sessions_exported",
       ip: clientIp(req),
       detail: { days, rows: rows.rows.length },
@@ -360,7 +377,7 @@ export async function registerSystemRoutes(
       db.query("SELECT id, key, name, description, permissions, is_system FROM roles WHERE org_id=$1", [orgId]),
       db.query("SELECT id, name, description FROM groups WHERE org_id=$1", [orgId]),
       db.query(
-        `SELECT u.id, u.email, u.username, u.display_name, u.status, u.must_change_password,
+        `SELECT u.id, u.username, u.display_name, u.status, u.must_change_password,
                 (SELECT array_agg(role_id) FROM user_roles WHERE user_id=u.id) AS role_ids
            FROM users u WHERE u.org_id=$1`,
         [orgId],
@@ -392,7 +409,7 @@ export async function registerSystemRoutes(
       severity: "warning",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "backup.configuration_exported",
       ip: clientIp(req),
     });

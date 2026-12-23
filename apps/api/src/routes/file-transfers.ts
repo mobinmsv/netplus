@@ -175,7 +175,7 @@ export async function registerFileTransferRoutes(
     const auditCtx = {
       orgId: session.org_id,
       userId: auth.user.id,
-      userLabel: auth.user.email,
+      userLabel: auth.user.username,
       sessionId: session.id,
       ip: clientIp(req),
       userAgent: userAgent(req),
@@ -377,7 +377,7 @@ export async function registerFileTransferRoutes(
         void auditFileDenied(db, {
           orgId: session.org_id,
           userId: auth.user.id,
-          userLabel: auth.user.email,
+          userLabel: auth.user.username,
           sessionId: session.id,
           ip: clientIp(req),
           userAgent: userAgent(req),
@@ -408,7 +408,7 @@ export async function registerFileTransferRoutes(
         await recordFailure(db, config, ready, "HOST_OFFLINE");
         throw serviceUnavailable("میزبان این نشست آفلاین است", "HOST_OFFLINE");
       }
-      await auditFileRequested(db, ready, { id: auth.user.id, label: auth.user.email }, clientIp(req), userAgent(req));
+      await auditFileRequested(db, ready, { id: auth.user.id, label: auth.user.username }, clientIp(req), userAgent(req));
       return reply.code(201).send({ transfer: transferToJson(ready) });
     },
   );
@@ -438,7 +438,7 @@ export async function registerFileTransferRoutes(
         category: "file",
         actorType: "user",
         actorId: auth.user.id,
-        actorLabel: auth.user.email,
+        actorLabel: auth.user.username,
         action: "file.cancelled",
         objectType: "file_transfer",
         objectId: cancelled.id,
@@ -465,7 +465,7 @@ export async function registerFileTransferRoutes(
       const auditCtx = {
         orgId: session.org_id,
         userId: auth.user.id,
-        userLabel: auth.user.email,
+        userLabel: auth.user.username,
         sessionId: session.id,
         ip,
         userAgent: ua,
@@ -540,7 +540,7 @@ export async function registerFileTransferRoutes(
         await recordFailure(db, config, transfer, "HOST_OFFLINE");
         throw serviceUnavailable("میزبان این نشست آفلاین است", "HOST_OFFLINE");
       }
-      await auditFileRequested(db, transfer, { id: auth.user.id, label: auth.user.email }, ip, ua);
+      await auditFileRequested(db, transfer, { id: auth.user.id, label: auth.user.username }, ip, ua);
       return reply.code(201).send({ transfer: transferToJson(transfer) });
     },
   );
@@ -571,7 +571,7 @@ export async function registerFileTransferRoutes(
         category: "file",
         actorType: "user",
         actorId: auth.user.id,
-        actorLabel: auth.user.email,
+        actorLabel: auth.user.username,
         action: "file.previewed",
         objectType: "file_transfer",
         objectId: transfer.id,
@@ -593,7 +593,7 @@ export async function registerFileTransferRoutes(
         category: "print",
         actorType: "user",
         actorId: auth.user.id,
-        actorLabel: auth.user.email,
+        actorLabel: auth.user.username,
         action: "print.delivered",
         objectType: "file_transfer",
         objectId: transfer.id,
@@ -612,7 +612,7 @@ export async function registerFileTransferRoutes(
       category: "file",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "file.downloaded",
       objectType: "file_transfer",
       objectId: transfer.id,

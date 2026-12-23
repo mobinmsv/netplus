@@ -1237,10 +1237,13 @@ export function RemoteAppDesktop({
       <div ref={stageRef} className="remoteapp-stage" data-testid="remoteapp-stage">
         {!firstFrameReady && (
           <div className="win10-boot" data-testid="win10-boot" role="status" aria-live="polite">
+            {branding?.logoUrl && (
+              <img src={branding.logoUrl} alt="" className="mx-auto mb-3 size-12 max-w-32 object-contain" />
+            )}
             <span className="win10-boot-spinner" aria-hidden="true" />
             <p>{branding?.bootTitle?.trim() || (locale === "fa" ? "در حال آماده‌سازی ویندوز…" : "Starting Windows…")}</p>
-            {branding?.bootSubtitle?.trim() && <p className="mt-1 text-[10px] opacity-70">{branding.bootSubtitle}</p>}
-            {branding?.copyrightText?.trim() && <p className="mt-2 text-[9px] opacity-50">{branding.copyrightText}</p>}
+            {branding?.bootSubtitle?.trim() && <p className="mt-1 text-xs opacity-70">{branding.bootSubtitle}</p>}
+            {branding?.copyrightText?.trim() && <p className="mt-2 text-xs opacity-50">{branding.copyrightText}</p>}
           </div>
         )}
         {snapPreview && (
@@ -1311,11 +1314,11 @@ export function RemoteAppDesktop({
               name={appName}
               category={appCategory}
               size="sm"
-              className="size-4 rounded-[4px] border-0 text-[9px]"
+              className="size-4 rounded-[4px] border-0 text-xs"
             />
             <span className="truncate text-xs font-medium">{appName}</span>
             {titlebarBadge && (
-              <span className="rounded-full bg-accent px-2 py-0.5 text-[10px] text-muted-foreground">
+              <span className="rounded-full bg-accent px-2 py-0.5 text-xs text-muted-foreground">
                 {titlebarBadge}
               </span>
             )}
@@ -1515,14 +1518,14 @@ export function RemoteAppDesktop({
           }}
           onClick={activateTaskbarApp}
         >
-          <AppIcon icon={appIcon} name={appName} category={appCategory} size="sm" className="size-6 rounded-[5px] border-0 text-[11px]" />
+          <AppIcon icon={appIcon} name={appName} category={appCategory} size="sm" className="size-6 rounded-[5px] border-0 text-xs" />
           <span className="hidden max-w-44 truncate text-xs sm:inline">{appName}</span>
           <span className="sr-only"> — {copy.taskbarApp}, {taskbarState}</span>
           <span className={cn("absolute bottom-0 h-[2px] rounded-full transition-all", active ? "w-6 bg-brand" : minimized ? "w-2 bg-muted-foreground/60" : "w-3 bg-muted-foreground/40")} aria-hidden="true" />
         </button>
 
         <div className="ms-auto flex min-w-0 items-center gap-1">
-          <div className="hidden items-center gap-2 pe-2 text-[10px] text-muted-foreground xl:flex">
+          <div className="hidden items-center gap-2 pe-2 text-xs text-muted-foreground xl:flex">
             <span className="mono">{digits(Math.round(metrics.fps))} FPS</span>
             {metrics.codec && (
               <span className="mono" data-testid="session-codec" title={copy.codec}>
@@ -1534,7 +1537,7 @@ export function RemoteAppDesktop({
           </div>
 
           <span
-            className="hidden items-center gap-1.5 rounded-full border border-border/70 px-2 py-1 text-[10px] text-muted-foreground sm:flex"
+            className="hidden items-center gap-1.5 rounded-full border border-border/70 px-2 py-1 text-xs text-muted-foreground sm:flex"
             role="status"
             aria-live="polite"
             aria-label={`${copy.connection}: ${statusLabel}`}
@@ -1582,11 +1585,11 @@ export function RemoteAppDesktop({
           </button>
 
           <time
-            className="remoteapp-clock ms-1 hidden text-end text-[10px] leading-tight text-muted-foreground sm:block"
+            className="remoteapp-clock ms-1 hidden text-end text-xs leading-tight text-muted-foreground sm:block"
             dateTime={now.toISOString()}
             aria-label={`${copy.clock}: ${dateFormatter.format(now)} ${timeFormatter.format(now)}`}
           >
-            <span className="block font-mono text-[12px] text-foreground/90">{timeFormatter.format(now)}</span>
+            <span className="block font-mono text-xs text-foreground/90">{timeFormatter.format(now)}</span>
             <span className="block">{dateFormatter.format(now)}</span>
           </time>
         </div>
@@ -1604,12 +1607,12 @@ export function RemoteAppDesktop({
               <span className="win10-logo" aria-hidden="true"><i /><i /><i /><i /></span>
               <div className="min-w-0">
                 <p className="text-xs font-semibold">Windows</p>
-                <p className="text-[10px] opacity-70">NetPlus</p>
+                <p className="text-xs opacity-70">NetPlus</p>
               </div>
             </div>
 
             <div className="p-2">
-              <p className="px-2 pb-1.5 text-[10px] font-medium opacity-70">{copy.apps}</p>
+              <p className="px-2 pb-1.5 text-xs font-medium opacity-70">{copy.apps}</p>
               {desktopEntries.map((entry) => (
                 <button
                   key={entry.id}
@@ -1630,17 +1633,17 @@ export function RemoteAppDesktop({
                   <AppIcon icon={entry.icon} name={entry.name} kind={entry.kind} category={entry.category} size="sm" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-xs font-medium">{entry.name}</span>
-                    <span className="block text-[10px] opacity-70">
+                    <span className="block text-xs opacity-70">
                       {entry.id === appId ? statusLabel : locale === "fa" ? "اجرا" : "Open"}
                     </span>
                   </span>
-                  {entry.id === appId && active && <span className="text-[9px] text-success" aria-hidden="true">●</span>}
+                  {entry.id === appId && active && <span className="text-xs text-success" aria-hidden="true">●</span>}
                 </button>
               ))}
             </div>
 
             <div className="border-t border-border/70 p-2">
-              <p className="px-2 pb-1.5 text-[10px] font-medium text-muted-foreground">{copy.quality}</p>
+              <p className="px-2 pb-1.5 text-xs font-medium text-muted-foreground">{copy.quality}</p>
               <div className="flex gap-1" role="group" aria-label={copy.quality}>
                 {qualityOptions.map((option) => (
                   <button
@@ -1648,7 +1651,7 @@ export function RemoteAppDesktop({
                     type="button"
                     aria-pressed={quality === option.value}
                     className={cn(
-                      "flex-1 rounded-control px-2 py-1.5 text-[11px] transition-colors",
+                      "flex-1 rounded-control px-2 py-1.5 text-xs transition-colors",
                       quality === option.value ? "bg-brand/15 text-brand" : "text-muted-foreground hover:bg-accent",
                     )}
                     onClick={() => onQualityChange(option.value)}
@@ -1664,7 +1667,7 @@ export function RemoteAppDesktop({
                 <AppWindow className="size-4" aria-hidden="true" />
                 <span className="min-w-0">
                   <span className="block">{copy.portal}</span>
-                  <span className="block text-[10px] text-muted-foreground">{copy.portalHint}</span>
+                  <span className="block text-xs text-muted-foreground">{copy.portalHint}</span>
                 </span>
               </button>
               <button type="button" className="remoteapp-popover-item text-destructive" onClick={onExit}>
@@ -1673,7 +1676,7 @@ export function RemoteAppDesktop({
               </button>
             </div>
 
-            <p className="border-t border-border/70 px-3 py-2 text-[10px] leading-5 text-muted-foreground">{copy.oneAppNote}</p>
+            <p className="border-t border-border/70 px-3 py-2 text-xs leading-5 text-muted-foreground">{copy.oneAppNote}</p>
           </div>
         )}
       </footer>

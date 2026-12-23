@@ -39,15 +39,14 @@ describe("generic OIDC SSO", () => {
       OIDC_CLIENT_ID: CLIENT_ID,
       OIDC_CLIENT_SECRET: CLIENT_SECRET,
       OIDC_REDIRECT_URI: REDIRECT_URI,
-      OIDC_SCOPES: "openid email profile",
+      OIDC_SCOPES: "openid profile",
       OIDC_AUTO_PROVISION: "true",
-      OIDC_AUTO_LINK_BY_VERIFIED_EMAIL: "false",
       OIDC_DEFAULT_ROLE: "user",
       OIDC_PROVIDER_NAME: "Mock SSO",
       OIDC_TRANSACTION_TTL_SECONDS: "600",
     });
     admin = new TestClient(server.baseUrl);
-    const login = await admin.login(server.adminEmail, server.adminPassword);
+    const login = await admin.login(server.adminUsername, server.adminPassword);
     expect(login.status, JSON.stringify(login.data)).toBe(200);
     const roles = await admin.get<{ roles: { id: string; key: string }[] }>("/api/v1/admin/roles");
     userRoleId = roles.data.roles.find((role) => role.key === "user")!.id;
@@ -98,7 +97,7 @@ describe("generic OIDC SSO", () => {
     expect(authUrl.searchParams.get("response_type")).toBe("code");
     expect(authUrl.searchParams.get("client_id")).toBe(CLIENT_ID);
     expect(authUrl.searchParams.get("redirect_uri")).toBe(REDIRECT_URI);
-    expect(authUrl.searchParams.get("scope")).toBe("openid email profile");
+    expect(authUrl.searchParams.get("scope")).toBe("openid profile");
     expect(authUrl.searchParams.get("code_challenge_method")).toBe("S256");
     expect(authUrl.searchParams.get("code_challenge")?.length).toBeGreaterThan(20);
     expect(authUrl.searchParams.get("state")?.length).toBeGreaterThan(20);
@@ -133,11 +132,9 @@ describe("generic OIDC SSO", () => {
     };
   }
 
-  function setClaims(input: { sub: string; email: string; emailVerified?: boolean; name?: string }): void {
+  function setClaims(input: { sub: string; email: string; name?: string }): void {
     provider.claims = {
       sub: input.sub,
-      email: input.email,
-      email_verified: input.emailVerified ?? true,
       name: input.name ?? "SSO Test User",
       preferred_username: input.email.split("@")[0],
     };
@@ -160,9 +157,9 @@ describe("generic OIDC SSO", () => {
     expect(sessionCookie?.toLowerCase()).toContain("samesite=lax");
 
     const client = clientFromCallback(outcome.response.headers);
-    const me = await client.get<{ user: { id: string; email: string; username: string } }>("/api/v1/auth/me");
+    const me = await client.get<{ user: { id: string; username: string } }>("/api/v1/auth/me");
     expect(me.status, JSON.stringify(me.data)).toBe(200);
-    expect(me.data.user.email).toBe(email);
+    expect(me.data.user.username).toBe("sso.provision");
 
     const user = await server.db.query<{
       id: string;
@@ -174,8 +171,8 @@ describe("generic OIDC SSO", () => {
       `SELECT u.id, u.status, u.password_hash, u.must_change_password,
               coalesce(array_agg(r.key) FILTER (WHERE r.key IS NOT NULL), '{}') AS role_keys
          FROM users u LEFT JOIN user_roles ur ON ur.user_id=u.id LEFT JOIN roles r ON r.id=ur.role_id
-        WHERE u.email=$1 GROUP BY u.id`,
-      [email],
+        WHERE u.username=$1 GROUP BY u.id`,
+      ["sso.provision"],
     );
     expect(user.rows).toHaveLength(1);
     expect(user.rows[0]!.status).toBe("active");
@@ -183,16 +180,15 @@ describe("generic OIDC SSO", () => {
     expect(user.rows[0]!.must_change_password).toBe(false);
     expect(user.rows[0]!.role_keys).toEqual(["user"]);
 
-    const identity = await server.db.query<{ issuer: string; subject: string; email_verified: boolean }>(
-      "SELECT issuer, subject, email_verified FROM external_identities WHERE user_id=$1",
+    const identity = await server.db.query<{ issuer: string; subject: string }>(
+      "SELECT issuer, subject FROM external_identities WHERE user_id=$1",
       [user.rows[0]!.id],
     );
     expect(identity.rows).toHaveLength(1);
     expect(identity.rows[0]!.issuer).toBe(provider.issuer);
     expect(identity.rows[0]!.subject).toBe(sub);
-    expect(identity.rows[0]!.email_verified).toBe(true);
 
-    const identities = await client.get<{ identities: { providerName: string; email: string }[]; canUnlink: boolean }>(
+    const identities = await client.get<{ identities: { providerName: string }[]; canUnlink: boolean }>(
       "/api/v1/auth/oidc/identities",
     );
     expect(identities.status).toBe(200);
@@ -314,8 +310,8 @@ describe("generic OIDC SSO", () => {
     for (const entry of cases) {
       setClaims({ sub: `sub-bad-${entry.name}`, email: entry.email });
       const before = await server.db.query<{ count: string }>(
-        "SELECT count(*)::text AS count FROM users WHERE email=$1",
-        [entry.email],
+        "SELECT count(*)::text AS count FROM users WHERE username=$1",
+        [entry.email.split("@")[0]],
       );
       expect(before.rows[0]!.count).toBe("0");
       const flow = await begin();
@@ -323,8 +319,8 @@ describe("generic OIDC SSO", () => {
       expect(outcome.errorCode, entry.name).toBe("OIDC_EXCHANGE_FAILED");
       expectNoSession(outcome.response.headers);
       const after = await server.db.query<{ count: string }>(
-        "SELECT count(*)::text AS count FROM users WHERE email=$1",
-        [entry.email],
+        "SELECT count(*)::text AS count FROM users WHERE username=$1",
+        [entry.email.split("@")[0]],
       );
       expect(after.rows[0]!.count, entry.name).toBe("0");
     }
@@ -340,7 +336,7 @@ describe("generic OIDC SSO", () => {
     const outcome = await finish(flow, { nonce: "nonce-from-an-earlier-transaction" });
     expect(outcome.errorCode).toBe("OIDC_EXCHANGE_FAILED");
     expectNoSession(outcome.response.headers);
-    const user = await server.db.query("SELECT 1 FROM users WHERE email=$1", [email]);
+    const user = await server.db.query("SELECT 1 FROM users WHERE username=$1", ["sso.nonce"]);
     expect(user.rows).toHaveLength(0);
   });
 
@@ -349,7 +345,7 @@ describe("generic OIDC SSO", () => {
     setClaims({ sub: "sub-disabled", email });
     const provisioned = await finish(await begin());
     expect(provisioned.errorCode).toBeNull();
-    const user = await server.db.query<{ id: string }>("SELECT id FROM users WHERE email=$1", [email]);
+    const user = await server.db.query<{ id: string }>("SELECT id FROM users WHERE username=$1", ["sso.disabled"]);
     const userId = user.rows[0]!.id;
     await server.db.query("UPDATE users SET status='suspended' WHERE id=$1", [userId]);
 
@@ -367,14 +363,17 @@ describe("generic OIDC SSO", () => {
     await server.db.query("UPDATE users SET status='active' WHERE id=$1", [userId]);
   });
 
-  it("honours admin auto-provisioning disable and explicit email linking", async () => {
+  it("honours admin auto-provisioning disable and never auto-links an existing account", async () => {
     const status = await admin.get<{
-      oidc: { configured: boolean; clientSecret?: unknown; autoProvision: boolean; autoLinkByEmail: boolean };
+      oidc: { configured: boolean; clientSecret?: unknown; autoProvision: boolean; autoLinkByEmail?: unknown };
     }>("/api/v1/admin/identity/oidc");
     expect(status.status, JSON.stringify(status.data)).toBe(200);
     expect(status.data.oidc.configured).toBe(true);
     expect(JSON.stringify(status.data)).not.toContain(CLIENT_SECRET);
     expect(status.data.oidc.autoProvision).toBe(true);
+    expect(status.data.oidc.autoLinkByEmail).toBeUndefined();
+    const legacyEmailSetting = await admin.patch("/api/v1/admin/identity/oidc", { autoLinkByEmail: true });
+    expect(legacyEmailSetting.status).toBe(400);
 
     const disabled = await admin.patch("/api/v1/admin/identity/oidc", { autoProvision: false });
     expect(disabled.status, JSON.stringify(disabled.data)).toBe(200);
@@ -383,7 +382,7 @@ describe("generic OIDC SSO", () => {
     const blocked = await finish(await begin());
     expect(blocked.errorCode).toBe("OIDC_PROVISIONING_DISABLED");
     expectNoSession(blocked.response.headers);
-    expect((await server.db.query("SELECT 1 FROM users WHERE email=$1", ["sso.no-provision@test.local"])).rows).toHaveLength(0);
+    expect((await server.db.query("SELECT 1 FROM users WHERE username=$1", ["sso.no-provision"])).rows).toHaveLength(0);
 
     await admin.patch("/api/v1/admin/identity/oidc", { autoProvision: true });
 
@@ -394,49 +393,29 @@ describe("generic OIDC SSO", () => {
       roleId: userRoleId,
       password: PASSWORD,
     });
-
     setClaims({ sub: "sub-link", email: localEmail });
-    const notLinked = await finish(await begin());
-    expect(notLinked.errorCode).toBe("OIDC_ACCOUNT_NOT_LINKED");
-    expectNoSession(notLinked.response.headers);
-    expect(
-      (await server.db.query("SELECT 1 FROM external_identities WHERE user_id=$1", [localUserId])).rows,
-    ).toHaveLength(0);
-
-    const linked = await admin.patch("/api/v1/admin/identity/oidc", { autoLinkByEmail: true });
-    expect(linked.status, JSON.stringify(linked.data)).toBe(200);
-
-    setClaims({ sub: "sub-link", email: localEmail });
-    const success = await finish(await begin());
-    expect(success.errorCode).toBeNull();
+    const provisioned = await finish(await begin());
+    expect(provisioned.errorCode).toBeNull();
     const identity = await server.db.query<{ user_id: string; issuer: string }>(
       "SELECT user_id, issuer FROM external_identities WHERE subject='sub-link'",
     );
     expect(identity.rows).toHaveLength(1);
-    expect(identity.rows[0]!.user_id).toBe(localUserId);
+    expect(identity.rows[0]!.user_id).not.toBe(localUserId);
     expect(identity.rows[0]!.issuer).toBe(provider.issuer);
-
-    const audit = await adminAudit<{ events: { action: string }[] }>("auth.oidc_identity_linked");
-    expect(audit.events.map((event) => event.action)).toContain("auth.oidc_identity_linked");
-
-    await admin.patch("/api/v1/admin/identity/oidc", { autoLinkByEmail: false });
   });
 
-  it("requires a verified email and protects the last remaining sign-in method", async () => {
-    setClaims({ sub: "sub-unverified", email: "sso.unverified@test.local", emailVerified: false });
-    const unverified = await finish(await begin());
-    expect(unverified.errorCode).toBe("OIDC_EMAIL_UNVERIFIED");
-    expectNoSession(unverified.response.headers);
-    expect(
-      (await server.db.query("SELECT 1 FROM users WHERE email=$1", ["sso.unverified@test.local"])).rows,
-    ).toHaveLength(0);
+  it("requires a username claim and protects the last remaining sign-in method", async () => {
+    provider.claims = { sub: "sub-no-username", name: "No Username" };
+    const missing = await finish(await begin());
+    expect(missing.errorCode).toBe("OIDC_USERNAME_REQUIRED");
+    expectNoSession(missing.response.headers);
 
     const email = "sso.unlink@test.local";
     setClaims({ sub: "sub-unlink", email });
     const success = await finish(await begin());
     expect(success.errorCode).toBeNull();
     const client = clientFromCallback(success.response.headers);
-    const user = await server.db.query<{ id: string }>("SELECT id FROM users WHERE email=$1", [email]);
+    const user = await server.db.query<{ id: string }>("SELECT id FROM users WHERE username=$1", ["sso.unlink"]);
     const userId = user.rows[0]!.id;
     const identity = await server.db.query<{ id: string }>(
       "SELECT id FROM external_identities WHERE user_id=$1",

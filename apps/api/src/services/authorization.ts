@@ -26,6 +26,7 @@ export interface ApplicationRow {
   icon: string;
   category: string;
   host_id: string | null;
+  desktop_user_id: string | null;
   enabled: boolean;
   instance_limit: number;
   session_timeout_seconds: number;
@@ -39,7 +40,7 @@ export interface ApplicationRow {
 }
 
 const APP_COLUMNS = `id, org_id, name, description, kind, executable_path, arguments, working_directory,
-  environment, icon, category, host_id, enabled, instance_limit, session_timeout_seconds,
+  environment, icon, category, host_id, desktop_user_id, enabled, instance_limit, session_timeout_seconds,
   idle_timeout_seconds, reuse_sessions, policy, schedule, created_at, updated_at, deleted_at`;
 
 export async function getApplication(db: Db, orgId: string, applicationId: string): Promise<ApplicationRow | null> {

@@ -7,7 +7,7 @@ import { expect, test } from "@playwright/test";
  *
  * The dedicated config starts a disposable seeded API on localhost.
  */
-const ADMIN_EMAIL = "admin@netplus.test";
+const ADMIN_USERNAME = "admin";
 const ADMIN_PASSWORD = "E2E!Admin2026";
 const USER_PASSWORD = "E2E!Passkey2026";
 const PASSKEY_LABEL = "پاسکی تست";
@@ -25,7 +25,7 @@ test("adds a passkey with a virtual authenticator and signs in without a passwor
   let userId: string | undefined;
 
   const adminLogin = await request.post("/api/v1/auth/login", {
-    data: { identifier: ADMIN_EMAIL, password: ADMIN_PASSWORD },
+    data: { identifier: ADMIN_USERNAME, password: ADMIN_PASSWORD },
   });
   expect(adminLogin.ok(), await adminLogin.text()).toBeTruthy();
   const adminState = await request.storageState();
@@ -43,7 +43,6 @@ test("adds a passkey with a virtual authenticator and signs in without a passwor
     const userResponse = await request.post("/api/v1/admin/users", {
       headers,
       data: {
-        email,
         username,
         displayName: "E2E Passkey User",
         password: USER_PASSWORD,
@@ -58,7 +57,7 @@ test("adds a passkey with a virtual authenticator and signs in without a passwor
 
     // Password login still works and is unchanged.
     await page.goto("/login");
-    await page.getByLabel("ایمیل یا نام کاربری").fill(email);
+    await page.getByLabel("نام کاربری").fill(username);
     await page.getByLabel("رمز عبور").fill(USER_PASSWORD);
     await page.getByRole("button", { name: "ورود امن" }).click();
     await expect(page.getByRole("heading", { name: "برنامه‌های شما" })).toBeVisible({ timeout: 15_000 });
@@ -101,7 +100,7 @@ test("adds a passkey with a virtual authenticator and signs in without a passwor
     // location state (a reload of /login can preserve the previous
     // "return to /profile" state).
     await page.goto("/login?e2e=passkey");
-    await page.getByLabel("ایمیل یا نام کاربری").fill(email);
+    await page.getByLabel("نام کاربری").fill(username);
     await page.getByRole("button", { name: "ورود با پاسکی" }).click();
     await expect(page.getByRole("heading", { name: "برنامه‌های شما" })).toBeVisible({ timeout: 15_000 });
 

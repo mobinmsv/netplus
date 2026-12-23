@@ -105,3 +105,127 @@ export function railWindowCommand(
 export function railExecute(app: RemoteApp): Extension {
   return new Extension("rail_execute", { ...app });
 }
+
+/** RDP audio output (RDPSND): PCM16 wave, protocol volume and close messages. */
+export function audioPlayback(callback: (message: unknown) => void): Extension {
+  return new Extension("audio_playback", callback);
+}
+
+export interface RedirectedPrinter {
+  name: string;
+  driverName?: string;
+  deviceId?: number;
+  isDefault?: boolean;
+  network?: boolean;
+}
+
+export function printers(list: RedirectedPrinter[]): Extension {
+  return new Extension("printers", list);
+}
+
+export function printerName(name: string): Extension {
+  return new Extension("printer_name", name);
+}
+
+export function printerDriverName(driverName: string): Extension {
+  return new Extension("printer_driver_name", driverName);
+}
+
+export function printerDeviceId(id: number): Extension {
+  return new Extension("printer_device_id", id);
+}
+
+export interface PrintJobStreamCallbacks {
+  onJobStart?: (fileId: number, deviceId: number) => void;
+  onJobData: (fileId: number, chunk: Uint8Array) => void;
+  onJobComplete: (fileId: number) => void;
+  onJobError?: (fileId: number) => void;
+  onPrinterAnnounced?: (deviceId: number, accepted: boolean, resultCode: number) => void;
+}
+
+export function printJobStreamCallbacks(callbacks: PrintJobStreamCallbacks): Extension {
+  return new Extension("print_job_stream_callbacks", callbacks);
+}
+
+export interface RedirectedDrive {
+  deviceId: number;
+  name: string;
+}
+
+export function drives(list: RedirectedDrive[]): Extension {
+  return new Extension("drives", list);
+}
+
+export interface DriveStat {
+  name?: string;
+  dir: boolean;
+  size: number;
+  created: number;
+  accessed: number;
+  written: number;
+  changed: number;
+  attributes?: number;
+  deletePending?: boolean;
+}
+
+export type DriveRequest = {
+  id: number;
+  deviceId: number;
+  fileId: number;
+} & (
+  | {
+      op: "create";
+      path: string;
+      desiredAccess: number;
+      disposition: number;
+      options: number;
+      attributes: number;
+      shareAccess: number;
+    }
+  | { op: "close" | "stat" | "volume" | "reset" }
+  | { op: "read"; offset: number; length: number }
+  | { op: "write"; offset: number; data: Uint8Array }
+  | { op: "list"; path: string }
+  | { op: "setBasic"; created: number; accessed: number; written: number; changed: number; attributes: number }
+  | { op: "setSize"; size: number }
+  | { op: "setDelete"; delete: boolean }
+  | { op: "rename"; to: string; replace: boolean }
+  | { op: "announced"; accepted: boolean; resultCode: number }
+);
+
+export interface DriveReply {
+  id: number;
+  status: number;
+  fileId?: number;
+  information?: number;
+  data?: Uint8Array;
+  length?: number;
+  stat?: DriveStat;
+  entries?: DriveStat[];
+  total?: number;
+  free?: number;
+}
+
+export function driveRequestCallback(callback: (request: DriveRequest) => void): Extension {
+  return new Extension("drive_request_callback", callback);
+}
+
+export function driveReply(reply: DriveReply): Extension {
+  return new Extension("drive_reply", reply);
+}
+
+export function camera(callback: (message: unknown) => void): Extension {
+  return new Extension("camera", callback);
+}
+
+export function cameraName(name: string): Extension {
+  return new Extension("camera_name", name);
+}
+
+export function cameraSample(frame: Uint8Array): Extension {
+  return new Extension("camera_sample", frame);
+}
+
+export function cameraWanted(): Extension {
+  return new Extension("camera_wanted", null);
+}

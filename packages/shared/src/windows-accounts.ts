@@ -74,6 +74,13 @@ export const WindowsAccountCreateInputSchema = z
     rdp: z.boolean().default(false),
   });
 
+export const WindowsAccountLinkInputSchema = z.strictObject({
+  hostId: z.string().uuid(),
+  sid: WindowsAccountSidSchema,
+});
+
+export type WindowsAccountLinkInput = z.infer<typeof WindowsAccountLinkInputSchema>;
+
 export const WindowsAccountPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("list"), payload: z.strictObject({}) }),
   z.strictObject({ action: z.literal("create"), payload: WindowsAccountCreateInputSchema }),

@@ -6,7 +6,7 @@ import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { formatDate } from "../../lib/format";
-import { EmptyPanel, ErrorPanel, LoadingPanel, PageHeader } from "../../components/common";
+import { EmptyPanel, ErrorPanel, ListToolbar, LoadingPanel, PageHeader, SearchField } from "../../components/common";
 
 interface GroupRow {
   id: string;
@@ -20,7 +20,7 @@ interface GroupRow {
 interface UserOption {
   id: string;
   displayName: string;
-  email: string;
+  username: string;
 }
 
 export function GroupsPage() {
@@ -37,6 +37,8 @@ export function GroupsPage() {
   const [memberIds, setMemberIds] = React.useState<string[]>([]);
   const [membersBusy, setMembersBusy] = React.useState(false);
   const [deleteTarget, setDeleteTarget] = React.useState<GroupRow | null>(null);
+  const [groupSearch, setGroupSearch] = React.useState("");
+  const [memberSearch, setMemberSearch] = React.useState("");
 
   const create = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -57,6 +59,7 @@ export function GroupsPage() {
 
   const openMembers = async (group: GroupRow) => {
     setMembersGroup(group);
+    setMemberSearch("");
     setMembersBusy(true);
     try {
       const result = await get<{ members: UserOption[] }>(`/admin/groups/${group.id}`);
@@ -99,6 +102,15 @@ export function GroupsPage() {
     }
   };
 
+  const groupNeedle = groupSearch.trim().toLowerCase();
+  const visibleGroups = (data?.groups ?? []).filter(
+    (group) => !groupNeedle || group.name.toLowerCase().includes(groupNeedle) || group.description.toLowerCase().includes(groupNeedle),
+  );
+  const memberNeedle = memberSearch.trim().toLowerCase();
+  const visibleUsers = (users.data?.users ?? []).filter(
+    (user) => !memberNeedle || user.displayName.toLowerCase().includes(memberNeedle) || user.username.toLowerCase().includes(memberNeedle),
+  );
+
   return (
     <div className="np-enter">
       <PageHeader
@@ -117,15 +129,38 @@ export function GroupsPage() {
           </>
         }
       />
+      {!loading && !error && (data?.groups.length ?? 0) > 0 && (
+        <ListToolbar>
+          <SearchField
+            value={groupSearch}
+            onChange={setGroupSearch}
+            placeholder="جست‌وجوی نام یا توضیح گروه…"
+            ariaLabel="جست‌وجوی گروه‌ها"
+          />
+          <Badge variant="secondary" className="w-fit rounded-full border border-border px-2.5">
+            {digits(visibleGroups.length)} گروه
+          </Badge>
+        </ListToolbar>
+      )}
       {loading ? (
         <LoadingPanel />
       ) : error ? (
         <ErrorPanel error={error} onRetry={reload} />
       ) : !data?.groups.length ? (
         <EmptyPanel title="گروهی وجود ندارد" description="با ساخت گروه، تخصیص برنامه به چند کاربر را ساده‌تر کنید." />
+      ) : visibleGroups.length === 0 ? (
+        <EmptyPanel
+          title="گروهی با این جست‌وجو یافت نشد"
+          description="عبارت دیگری را امتحان کنید."
+          action={
+            <Button variant="outline" size="sm" onClick={() => setGroupSearch("")}>
+              پاک‌کردن جست‌وجو
+            </Button>
+          }
+        />
       ) : (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {data.groups.map((group) => (
+          {visibleGroups.map((group) => (
             <div key={group.id} className="rounded-surface border-line border-border bg-card p-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-start gap-2.5">
@@ -139,7 +174,7 @@ export function GroupsPage() {
                 </div>
                 <Badge variant="secondary">{digits(group.member_count)} عضو</Badge>
               </div>
-              <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+              <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                 <Badge variant="outline">{digits(group.application_count)} برنامه</Badge>
                 <span>ساخته‌شده {formatDate(group.created_at, locale)}</span>
               </div>
@@ -196,18 +231,30 @@ export function GroupsPage() {
         {membersBusy ? (
           <LoadingPanel />
         ) : (
-          <div className="scrollbar-thin grid max-h-72 gap-2 overflow-y-auto">
-            {(users.data?.users ?? []).map((user) => (
-              <Checkbox
-                key={user.id}
-                label={user.displayName}
-                description={user.email}
-                checked={memberIds.includes(user.id)}
-                onCheckedChange={(checked) =>
-                  setMemberIds((current) => (checked ? [...new Set([...current, user.id])] : current.filter((id) => id !== user.id)))
-                }
-              />
-            ))}
+          <div className="space-y-3">
+            <SearchField
+              value={memberSearch}
+              onChange={setMemberSearch}
+              placeholder="جست‌وجوی نام یا نام کاربری…"
+              ariaLabel="جست‌وجوی کاربران برای عضویت در گروه"
+            />
+            {visibleUsers.length === 0 ? (
+              <EmptyPanel title="کاربری یافت نشد" description="عبارت دیگری را امتحان کنید." />
+            ) : (
+              <div className="scrollbar-thin grid max-h-72 gap-2 overflow-y-auto">
+                {visibleUsers.map((user) => (
+                  <Checkbox
+                    key={user.id}
+                    label={user.displayName}
+                    description={`@${user.username}`}
+                    checked={memberIds.includes(user.id)}
+                    onCheckedChange={(checked) =>
+                      setMemberIds((current) => (checked ? [...new Set([...current, user.id])] : current.filter((id) => id !== user.id)))
+                    }
+                  />
+                ))}
+              </div>
+            )}
           </div>
         )}
       </Dialog>

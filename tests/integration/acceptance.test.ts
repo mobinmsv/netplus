@@ -41,7 +41,7 @@ describe("USER_A / USER_B / USER_C application access scenario (real API + real 
   beforeAll(async () => {
     server = await createTestServer();
     admin = new TestClient(server.baseUrl);
-    const login = await admin.login(server.adminEmail, server.adminPassword);
+    const login = await admin.login(server.adminUsername, server.adminPassword);
     expect(login.status, JSON.stringify(login.data)).toBe(200);
 
     const roles = await admin.get<{ roles: { id: string; key: string }[] }>("/api/v1/admin/roles");

@@ -448,11 +448,11 @@ export function SharedFilesDialog({ open, onOpenChange }: SharedFilesDialogProps
                           <div className="flex flex-wrap items-center gap-2">
                             <span dir="auto" className="min-w-0 flex-1 truncate text-xs font-medium">{file.name}</span>
                             <Badge variant={fileStatusVariant(file.status)}>{fileStatusLabel(file.status)}</Badge>
-                            <span className="text-[10px] text-muted-foreground">{faFileSize(file.sizeBytes)}</span>
+                            <span className="text-xs text-muted-foreground">{faFileSize(file.sizeBytes)}</span>
                           </div>
-                          <p className="mt-1 text-[10px] text-muted-foreground">{formatDate(file.createdAt, locale)}</p>
+                          <p className="mt-1 text-xs text-muted-foreground">{formatDate(file.createdAt, locale)}</p>
                           {file.error && (
-                            <p className="mt-1 flex items-center gap-1 text-[10px] text-destructive">
+                            <p className="mt-1 flex items-center gap-1 text-xs text-destructive">
                               <XCircle className="size-3" /> {file.error}
                             </p>
                           )}
@@ -535,11 +535,11 @@ export function SharedFilesDialog({ open, onOpenChange }: SharedFilesDialogProps
                                   className="mx-auto max-h-64 max-w-full object-contain"
                                 />
                               ) : (
-                                <pre dir="ltr" className="max-h-64 overflow-auto whitespace-pre-wrap break-all text-left font-mono text-[10px] leading-5">
+                                <pre dir="ltr" className="max-h-64 overflow-auto whitespace-pre-wrap break-all text-left font-mono text-xs leading-5">
                                   {preview.data.text || "فایل خالی است."}
                                 </pre>
                               )}
-                              <p className="mt-1 text-[10px] text-muted-foreground">حداکثر ۵۱۲ کیلوبایت اول فایل.</p>
+                              <p className="mt-1 text-xs text-muted-foreground">حداکثر ۵۱۲ کیلوبایت اول فایل.</p>
                             </div>
                           )}
                         </li>

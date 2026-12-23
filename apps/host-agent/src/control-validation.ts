@@ -249,6 +249,11 @@ export const ServerToAgentSchema = z.union([
     requestId: z.string().min(1).max(64),
   }),
   z.strictObject({
+    type: z.literal("host.folders.request"),
+    requestId: z.string().min(1).max(64),
+    path: z.string().max(4096).optional(),
+  }),
+  z.strictObject({
     type: z.literal("host.remoteapp.sync"),
     requestId: z.string().min(1).max(64),
     entries: z

@@ -1477,7 +1477,7 @@ export function SessionPage() {
 
   const keyboardPanel = (
     <>
-      <div className="mb-1 flex items-center justify-between text-[11px] text-muted-foreground">
+      <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
         <span>ورودی متنی برای صفحه‌های لمسی و صفحه‌کلید مجازی</span>
         <button
           type="button"
@@ -1907,7 +1907,7 @@ export function SessionPage() {
           >
             <Signal className="size-3" /> {statusLabel(status, locale)}
           </Badge>
-          <div className="hidden items-center gap-3 text-[11px] text-muted-foreground sm:flex">
+          <div className="hidden items-center gap-3 text-xs text-muted-foreground sm:flex">
             <span className="mono">{fps} FPS</span>
             {codec && (
               <span className="mono" title={locale === "fa" ? "کدک جریان تصویر" : "Video stream codec"}>
@@ -1923,12 +1923,12 @@ export function SessionPage() {
             <span className="mono">{formatBytes(bandwidth)}/s</span>
           </div>
           {captureSource && (
-            <Badge variant="outline" className="text-[10px]">
+            <Badge variant="outline" className="text-xs">
               {captureSourceLabel(captureSource, locale)}
             </Badge>
           )}
           {monitors.length > 1 && (
-            <label className="flex items-center gap-1 text-[11px] text-muted-foreground">
+            <label className="flex items-center gap-1 text-xs text-muted-foreground">
               <MonitorSmartphone className="size-3.5" aria-hidden="true" />
               <span className="hidden md:inline">نمایشگر</span>
               <Select
@@ -2410,7 +2410,7 @@ export function SessionPage() {
                     <span dir="auto" className="min-w-0 flex-1 truncate text-xs font-medium" title={file.path}>
                       {file.name}
                     </span>
-                    <span className="text-[10px] text-muted-foreground">{formatBytes(file.sizeBytes)}</span>
+                    <span className="text-xs text-muted-foreground">{formatBytes(file.sizeBytes)}</span>
                     <Button
                       size="sm"
                       variant="outline"
@@ -2425,11 +2425,11 @@ export function SessionPage() {
               </ul>
             )}
             {!clipboardFilesCanDownload && clipboardFiles.length > 0 && (
-              <p className="text-[11px] leading-5 text-warning">
+              <p className="text-xs leading-5 text-warning">
                 دریافت فایل برای این برنامه مجاز نیست؛ فهرست فقط خوانده شده است.
               </p>
             )}
-            <p className="text-[11px] leading-5 text-muted-foreground">
+            <p className="text-xs leading-5 text-muted-foreground">
               برای فرستادن فایل به نشست، فایل‌ها را روی ناحیه‌ی ریموت رها کنید یا پس از فوکوس روی آن، Ctrl+V بزنید. فایل‌ها با
               همان سیاست انتقال فایل بارگذاری و سپس در کلیپ‌بورد ویندوز قرار می‌گیرند.
             </p>
@@ -2512,7 +2512,7 @@ export function SessionPage() {
           </label>
           {mediaPolicy?.microphone && audioDevices.inputs.some((device) => !device.hasLabel) && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line bg-background/60 p-3">
-              <p className="text-[11px] leading-5 text-muted-foreground">
+              <p className="text-xs leading-5 text-muted-foreground">
                 برای نمایش نام دستگاه‌ها، یک‌بار اجازهٔ دسترسی به میکروفون لازم است.
               </p>
               <Button variant="outline" size="sm" onClick={() => void requestAudioPermission()} disabled={audioPermissionPending}>
@@ -2527,7 +2527,7 @@ export function SessionPage() {
             </p>
           )}
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] leading-5 text-muted-foreground">
+            <p className="text-xs leading-5 text-muted-foreground">
               تغییر دستگاه هنگام فعال بودن جلسه، ضبط را با دستگاه جدید ادامه می‌دهد. اگر دستگاه قطع شود، وضعیت خطا نمایش داده می‌شود.
             </p>
             <Button variant="outline" size="sm" onClick={() => void refreshAudioDevices()}>
@@ -2566,7 +2566,7 @@ export function SessionPage() {
       </Dialog>
 
       {isDesktop && (
-        <footer className="hidden shrink-0 items-center justify-between border-t border-border bg-card/70 px-4 py-1.5 text-[10px] text-muted-foreground sm:flex">
+        <footer className="hidden shrink-0 items-center justify-between border-t border-border bg-card/70 px-4 py-1.5 text-xs text-muted-foreground sm:flex">
           <span className="flex items-center gap-2">
             <Gauge className="size-3" /> کیفیت
             <Select

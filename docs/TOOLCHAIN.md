@@ -7,7 +7,6 @@
 - Windows 10/11 for the host agent (capture/input are Win32-specific).
 - Python 3.11+ only for docs/research generators (optional).
 - Chrome/Edge for browser testing.
-- Electron 45.6.0 + electron-builder 26.0.12 for `apps/electron-client` (optional for core development).
 - Playwright 1.65.2 + Chromium for E2E (`pnpm exec playwright install chromium`).
 
 ## Bootstrap
@@ -63,8 +62,8 @@ Migrations: `apps/api/migrations/*.sql`. Start migration: `pnpm --filter @netplu
 - Docker daemon is not running; no container tests were performed.
 - No .NET SDK (runtime 6.0.36 only); host agent is Node/TS on Windows. WiX v4/v5 and `dotnet tool` require the SDK.
 - No signing certificate and no `signtool` (Windows SDK not installed); builds are development/unsigned.
-- Electron 45.6.0 and electron-builder 26.0.12 are installed in `apps/electron-client`; the sandboxed shell, unsigned NSIS/portable EXEs and `win-unpacked` build exist under `apps/electron-client/release`. The existing package predates the production dependency upgrade and must be rebuilt. There is no signing certificate, so these packages are `NotSigned`; no install/uninstall/upgrade test has run.
+- The Electron desktop client was retired on 2026-12-23; `apps/electron-client` and its Electron/electron-builder dependencies were removed from the workspace and lockfile. Do not install Electron tooling for this repository.
 - Playwright 1.65.2 is installed; Chromium 1234 and the headless shell are downloaded, and the config uses the system Chrome channel.
 - No MSVC/Windows SDK/CMake/Ninja. Native host-agent dependencies (`koffi`, `node-screenshots`, `sharp`) load from prebuilt binaries; rebuilding them would require VS Build Tools and a Python with `setuptools`.
-- Global `script-shell=powershell.exe` (PowerShell 5.1) breaks `&&` in package scripts. Confirmed on `@netplus/electron-client check`; `pnpm db:setup` uses `&&`. Use `pnpm config set script-shell cmd.exe` (not applied by this audit) or split the scripts.
+- Global `script-shell=powershell.exe` (PowerShell 5.1) breaks `&&` in package scripts. Confirmed on package scripts; `pnpm db:setup` uses `&&`. Use `pnpm config set script-shell cmd.exe` (not applied by this audit) or split the scripts.
 - PostgreSQL is 16rc1 (pre-release); plan a GA upgrade (16.x/17.x) in a controlled change.

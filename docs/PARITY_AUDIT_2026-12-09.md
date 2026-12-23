@@ -7,8 +7,8 @@ behavioral parity. Row-level status: `docs/FEATURE_MATRIX.json` /
 
 ## Snapshot
 
-- 129 tracked rows: 20 VERIFIED / 48 TESTED / 25 IMPLEMENTED / 24 IN_PROGRESS /
-  10 BLOCKED / 1 DISCOVERED / 1 N/A.
+- 129 tracked rows: 20 VERIFIED / 48 TESTED / 25 IMPLEMENTED / 23 IN_PROGRESS /
+  10 BLOCKED / 1 DISCOVERED / 2 N/A. (REF-017 Electron client retired 2026-12-23.)
 - Verified-or-tested evidence coverage: **68/129 = 52.7%** of tracked scope.
   This is not runtime parity.
 - Current additions since the 2026-12-07 snapshot: H.264/WebCodecs (real
@@ -39,7 +39,7 @@ behavioral parity. Row-level status: `docs/FEATURE_MATRIX.json` /
 - Accessibility (axe 15 routes + session/mobile; physical screen reader absent).
 - Mobile/QR (simulated 3/3; physical device absent).
 - Compatibility (Chrome/Windows 11; Edge/Firefox/Server not run).
-- Electron (source E2E; packaged parity/signing/tray/update incomplete).
+- Electron (retired 2026-12-23; browser portal/PWA is the sole client path).
 - OIDC/LDAP (mock/fake directory; SAML/real AD/Entra/Kerberos absent).
 - Audio (browser input/output selection, real mic/loopback active; audible
   routing, physical unplug and app-level virtual devices absent).

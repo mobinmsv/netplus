@@ -18,8 +18,8 @@ import { issueSessionForUser, type LoginResult } from "./service.js";
  *    transaction bound to an HttpOnly browser cookie;
  *  - the redirect URI is the exact configured value, never request-provided;
  *  - no access, refresh or ID token is persisted or logged;
- *  - verified email is the only automatic account-mapping key, and only when
- *    auto-provisioning or explicit email linking is enabled.
+ *  - accounts are keyed by the provider subject and created with a username
+ *    derived from the provider's username claim; no automatic account linking.
  */
 
 export const OIDC_BINDING_COOKIE = "np_oidc_binding";
@@ -29,15 +29,12 @@ export const OIDC_SETTINGS_KEY = "oidc.settings";
 
 export interface OidcSettings {
   autoProvision: boolean;
-  autoLinkByEmail: boolean;
 }
 
 export interface OidcIdentityRow {
   id: string;
   issuer: string;
   subject: string;
-  email: string;
-  email_verified: boolean;
   linked_at: Date;
   last_login_at: Date | null;
 }
@@ -46,7 +43,6 @@ export interface LinkedIdentitySummary {
   id: string;
   providerName: string;
   issuer: string;
-  email: string;
   linkedAt: string;
   lastLoginAt: string | null;
 }
@@ -62,39 +58,28 @@ interface TransactionRow {
 
 interface MappingResult {
   userId: string;
+  username: string;
   provisioned: boolean;
   linked: boolean;
-  email: string;
-}
-
-interface UserByEmailRow {
-  id: string;
-  status: string;
 }
 
 function internalError(code: string, message: string, statusCode = 400): ApiError {
   return new ApiError(statusCode, code, message);
 }
 
-export function isEmailClaim(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    value.length > 0 &&
-    value.length <= 320 &&
-    !/\s/.test(value) &&
-    value.includes("@")
-  );
-}
-
-function normalizeEmail(value: unknown): string {
-  if (!isEmailClaim(value)) return "";
-  return value.trim().toLowerCase();
-}
-
-function isEmailVerifiedClaim(value: unknown): boolean {
-  // Some providers serialize the boolean as a string. Only exact truthy
-  // encodings count; absent or ambiguous values stay unverified.
-  return value === true || value === "true";
+function claimUsername(claims: Record<string, unknown>): string {
+  const candidates = [claims.preferred_username, claims.username];
+  for (const value of candidates) {
+    if (typeof value !== "string" || !value.trim()) continue;
+    const cleaned = value
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]/g, "")
+      .replace(/^[._-]+|[._-]+$/g, "")
+      .slice(0, 32);
+    if (cleaned.length >= 3) return cleaned;
+  }
+  return "";
 }
 
 function safeReturnTo(value: string | undefined, publicOrigin: string): string {
@@ -113,21 +98,11 @@ function safeReturnTo(value: string | undefined, publicOrigin: string): string {
   }
 }
 
-function usernameBase(email: string): string {
-  const local = (email.split("@")[0] ?? "sso")
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]/g, "")
-    .replace(/^[._-]+|[._-]+$/g, "")
-    .slice(0, 32);
-  return local || "sso";
-}
-
-function displayNameFromClaims(claims: Record<string, unknown>, email: string): string {
+function displayNameFromClaims(claims: Record<string, unknown>, username: string): string {
   for (const candidate of [claims.name, claims.preferred_username]) {
     if (typeof candidate === "string" && candidate.trim()) return candidate.trim().slice(0, 120);
   }
-  const local = email.split("@")[0];
-  return (local || "کاربر SSO").slice(0, 120);
+  return (username || "کاربر SSO").slice(0, 120);
 }
 
 function stringArray(value: unknown): string[] {
@@ -153,16 +128,14 @@ async function loadStoredSettings(db: Db, orgId: string): Promise<Partial<OidcSe
   const value = row.value as Record<string, unknown>;
   const result: Partial<OidcSettings> = {};
   if (typeof value.autoProvision === "boolean") result.autoProvision = value.autoProvision;
-  if (typeof value.autoLinkByEmail === "boolean") result.autoLinkByEmail = value.autoLinkByEmail;
   return result;
 }
 
 export async function effectiveOidcSettings(db: Db, config: RuntimeConfig, orgId: string): Promise<OidcSettings> {
-  if (!config.oidc) return { autoProvision: false, autoLinkByEmail: false };
+  if (!config.oidc) return { autoProvision: false };
   const stored = await loadStoredSettings(db, orgId);
   return {
     autoProvision: stored.autoProvision ?? config.oidc.autoProvision,
-    autoLinkByEmail: stored.autoLinkByEmail ?? config.oidc.autoLinkByEmail,
   };
 }
 
@@ -398,17 +371,12 @@ export class OidcService {
       throw internalError("OIDC_EXCHANGE_FAILED", "اعتبارسنجی پاسخ ارائه‌دهنده‌ی هویت ناموفق بود", 401);
     }
 
-    const email = normalizeEmail(claims.email);
-    const emailVerified = isEmailVerifiedClaim(claims.email_verified);
-
     let mapping: MappingResult;
     try {
       mapping = await this.mapIdentity({
         orgId: transaction.org_id,
         issuer: canonicalIssuer,
         subject,
-        email,
-        emailVerified,
         claims,
       });
     } catch (error) {
@@ -439,7 +407,7 @@ export class OidcService {
       severity: "info",
       actorType: "user",
       actorId: mapping.userId,
-      actorLabel: mapping.email,
+      actorLabel: mapping.username,
       action: "auth.oidc_login",
       ip: input.meta.ip,
       userAgent: input.meta.userAgent,
@@ -458,15 +426,13 @@ export class OidcService {
     orgId: string;
     issuer: string;
     subject: string;
-    email: string;
-    emailVerified: boolean;
     claims: Record<string, unknown>;
   }): Promise<MappingResult> {
     const settings = await effectiveOidcSettings(this.db, this.config, input.orgId);
 
     const existing = (
-      await this.db.query<{ user_id: string; status: string }>(
-        `SELECT e.user_id, u.status
+      await this.db.query<{ user_id: string; username: string; status: string }>(
+        `SELECT e.user_id, u.username, u.status
            FROM external_identities e
            JOIN users u ON u.id = e.user_id
           WHERE e.issuer=$1 AND e.subject=$2 AND e.org_id=$3`,
@@ -476,35 +442,10 @@ export class OidcService {
     if (existing) {
       if (existing.status !== "active") throw internalError("ACCOUNT_DISABLED", "این حساب غیرفعال است", 401);
       await this.db.query(
-        "UPDATE external_identities SET last_login_at=now(), email=$3, email_verified=$4 WHERE issuer=$1 AND subject=$2",
-        [input.issuer, input.subject, input.email, input.emailVerified],
+        "UPDATE external_identities SET last_login_at=now() WHERE issuer=$1 AND subject=$2",
+        [input.issuer, input.subject],
       );
-      return { userId: existing.user_id, provisioned: false, linked: false, email: input.email };
-    }
-
-    const byEmail = input.email
-      ? (
-          await this.db.query<UserByEmailRow>(
-            "SELECT id, status FROM users WHERE org_id=$1 AND lower(email)=lower($2) LIMIT 1",
-            [input.orgId, input.email],
-          )
-        ).rows[0]
-      : undefined;
-
-    if (byEmail) {
-      if (byEmail.status !== "active") throw internalError("ACCOUNT_DISABLED", "این حساب غیرفعال است", 401);
-      if (!input.emailVerified) {
-        throw internalError("OIDC_EMAIL_UNVERIFIED", "ایمیل تأییدشده از ارائه‌دهنده‌ی هویت دریافت نشد", 403);
-      }
-      if (!settings.autoLinkByEmail) {
-        throw internalError(
-          "OIDC_ACCOUNT_NOT_LINKED",
-          "حساب محلی با این ایمیل وجود دارد اما اتصال خودکار غیرفعال است؛ با مدیر سامانه تماس بگیرید",
-          403,
-        );
-      }
-      await this.linkExisting(input.orgId, byEmail.id, input.issuer, input.subject, input.email, input.emailVerified);
-      return { userId: byEmail.id, provisioned: false, linked: true, email: input.email };
+      return { userId: existing.user_id, username: existing.username, provisioned: false, linked: false };
     }
 
     if (!settings.autoProvision) {
@@ -514,24 +455,22 @@ export class OidcService {
         403,
       );
     }
-    if (!input.email || !input.emailVerified) {
-      throw internalError("OIDC_EMAIL_UNVERIFIED", "برای ایجاد حساب، ایمیل تأییدشده لازم است", 403);
+    const base = claimUsername(input.claims);
+    if (!base) {
+      throw internalError("OIDC_USERNAME_REQUIRED", "نام کاربری معتبر از ارائه‌دهنده‌ی هویت دریافت نشد", 403);
     }
 
     return withTransaction(this.db, async (client) => {
-      // Serialize two callbacks for the same identity/email. Different
-      // identities claiming one email must not create duplicate accounts.
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
         `oidc:${input.orgId}:${input.issuer}:${input.subject}`,
       ]);
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-        `oidc-email:${input.orgId}:${input.email}`,
+        `oidc-username:${input.orgId}:${base}`,
       ]);
 
-      // Re-check after acquiring the locks.
       const raced = (
-        await client.query<{ user_id: string; status: string }>(
-          `SELECT e.user_id, u.status
+        await client.query<{ user_id: string; username: string; status: string }>(
+          `SELECT e.user_id, u.username, u.status
              FROM external_identities e JOIN users u ON u.id=e.user_id
             WHERE e.issuer=$1 AND e.subject=$2`,
           [input.issuer, input.subject],
@@ -539,25 +478,7 @@ export class OidcService {
       ).rows[0];
       if (raced) {
         if (raced.status !== "active") throw internalError("ACCOUNT_DISABLED", "این حساب غیرفعال است", 401);
-        return { userId: raced.user_id, provisioned: false, linked: false, email: input.email };
-      }
-      const racedEmail = (
-        await client.query<UserByEmailRow>(
-          "SELECT id, status FROM users WHERE org_id=$1 AND lower(email)=lower($2) LIMIT 1",
-          [input.orgId, input.email],
-        )
-      ).rows[0];
-      if (racedEmail) {
-        if (racedEmail.status !== "active") throw internalError("ACCOUNT_DISABLED", "این حساب غیرفعال است", 401);
-        if (!settings.autoLinkByEmail) {
-          throw internalError(
-            "OIDC_ACCOUNT_NOT_LINKED",
-            "حساب محلی با این ایمیل وجود دارد اما اتصال خودکار غیرفعال است",
-            403,
-          );
-        }
-        await this.linkUserLocked(client, input.orgId, racedEmail.id, input.issuer, input.subject, input.email, input.emailVerified);
-        return { userId: racedEmail.id, provisioned: false, linked: true, email: input.email };
+        return { userId: raced.user_id, username: raced.username, provisioned: false, linked: false };
       }
 
       const role = (
@@ -570,37 +491,33 @@ export class OidcService {
         throw internalError("OIDC_DEFAULT_ROLE_INVALID", "نقش پیش‌فرض ورود یکپارچه در سازمان وجود ندارد", 503);
       }
 
-      const base = usernameBase(input.email);
-      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-        `oidc-username:${input.orgId}:${base}`,
-      ]);
       const username = await this.chooseUsername(client, input.orgId, base);
-      const displayName = displayNameFromClaims(input.claims, input.email);
+      const displayName = displayNameFromClaims(input.claims, username);
       const user = (
         await client.query<{ id: string }>(
-          `INSERT INTO users (org_id, email, username, display_name, password_hash, status, must_change_password)
-           VALUES ($1,$2,$3,$4,$5,'active',false)
+          `INSERT INTO users (org_id, username, display_name, password_hash, status, must_change_password)
+           VALUES ($1,$2,$3,$4,'active',false)
            RETURNING id`,
-          [input.orgId, input.email, username, displayName, OIDC_NO_PASSWORD_HASH],
+          [input.orgId, username, displayName, OIDC_NO_PASSWORD_HASH],
         )
       ).rows[0]!;
       await client.query("INSERT INTO user_roles (user_id, role_id) VALUES ($1,$2)", [user.id, role.id]);
       await client.query("INSERT INTO user_preferences (user_id, locale) VALUES ($1,'fa') ON CONFLICT DO NOTHING", [user.id]);
       await client.query(
-        `INSERT INTO external_identities (org_id, user_id, issuer, subject, email, email_verified)
-         VALUES ($1,$2,$3,$4,$5,$6)`,
-        [input.orgId, user.id, input.issuer, input.subject, input.email, input.emailVerified],
+        `INSERT INTO external_identities (org_id, user_id, issuer, subject)
+         VALUES ($1,$2,$3,$4)`,
+        [input.orgId, user.id, input.issuer, input.subject],
       );
       await recordAudit(client as unknown as Db, {
         orgId: input.orgId,
         category: "security",
         actorType: "system",
         actorId: user.id,
-        actorLabel: input.email,
+        actorLabel: username,
         action: "auth.oidc_account_provisioned",
         detail: { provider: this.cfg.providerName, role: this.cfg.defaultRole },
       });
-      return { userId: user.id, provisioned: true, linked: false, email: input.email };
+      return { userId: user.id, username, provisioned: true, linked: false };
     });
   }
 
@@ -616,63 +533,7 @@ export class OidcService {
     return `${base}-${randomToken(4).toLowerCase()}`;
   }
 
-  private async linkUserLocked(
-    client: PoolClient,
-    orgId: string,
-    userId: string,
-    issuer: string,
-    subject: string,
-    email: string,
-    emailVerified: boolean,
-  ): Promise<void> {
-    const already = (
-      await client.query<{ user_id: string }>("SELECT user_id FROM external_identities WHERE issuer=$1 AND subject=$2", [
-        issuer,
-        subject,
-      ])
-    ).rows[0];
-    if (already) {
-      if (already.user_id !== userId) {
-        throw internalError("OIDC_ACCOUNT_NOT_LINKED", "این هویت قبلاً به حساب دیگری متصل شده است", 403);
-      }
-      await client.query(
-        "UPDATE external_identities SET last_login_at=now(), email=$3, email_verified=$4 WHERE issuer=$1 AND subject=$2",
-        [issuer, subject, email, emailVerified],
-      );
-      return;
-    }
-    await client.query(
-      `INSERT INTO external_identities (org_id, user_id, issuer, subject, email, email_verified)
-       VALUES ($1,$2,$3,$4,$5,$6)`,
-      [orgId, userId, issuer, subject, email, emailVerified],
-    );
-    await recordAudit(client as unknown as Db, {
-      orgId,
-      category: "security",
-      severity: "warning",
-      actorType: "system",
-      actorId: userId,
-      actorLabel: email,
-      action: "auth.oidc_identity_linked",
-      detail: { provider: this.cfg.providerName, rule: "verified_email" },
-    });
-  }
 
-  private async linkExisting(
-    orgId: string,
-    userId: string,
-    issuer: string,
-    subject: string,
-    email: string,
-    emailVerified: boolean,
-  ): Promise<void> {
-    await withTransaction(this.db, async (client) => {
-      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-        `oidc:${orgId}:${issuer}:${subject}`,
-      ]);
-      await this.linkUserLocked(client, orgId, userId, issuer, subject, email, emailVerified);
-    });
-  }
 }
 
 export async function listLinkedIdentities(
@@ -682,7 +543,7 @@ export async function listLinkedIdentities(
 ): Promise<{ identities: LinkedIdentitySummary[]; canUnlink: boolean }> {
   const rows = (
     await db.query<OidcIdentityRow>(
-      `SELECT id, issuer, subject, email, email_verified, linked_at, last_login_at
+      `SELECT id, issuer, subject, linked_at, last_login_at
          FROM external_identities WHERE user_id=$1 ORDER BY linked_at DESC`,
       [userId],
     )
@@ -710,7 +571,6 @@ export async function listLinkedIdentities(
           ? config.oidc.providerName
           : hostOf(row.issuer),
       issuer: row.issuer,
-      email: row.email,
       linkedAt: new Date(row.linked_at).toISOString(),
       lastLoginAt: row.last_login_at ? new Date(row.last_login_at).toISOString() : null,
     })),

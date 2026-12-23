@@ -1,6 +1,6 @@
 # Project memory index
 
-**Updated:** 2026-12-05. Read this before broad code exploration. Facts only; link evidence rather than duplicating long documents.
+**Updated:** 2026-12-23. Read this before broad code exploration. Facts only; link evidence rather than duplicating long documents.
 
 | File | Use |
 |---|---|

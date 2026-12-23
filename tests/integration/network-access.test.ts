@@ -69,7 +69,7 @@ describe("network access policy (SEC-002/SEC-003)", () => {
       TRUSTED_PROXIES: "",
     });
     admin = new TestClient(server.baseUrl);
-    const login = await admin.login(server.adminEmail, server.adminPassword);
+    const login = await admin.login(server.adminUsername, server.adminPassword);
     expect(login.status, JSON.stringify(login.data)).toBe(200);
     const roles = await admin.get<{ roles: { id: string; key: string }[] }>("/api/v1/admin/roles");
     const userRoleId = roles.data.roles.find((role) => role.key === "user")!.id;

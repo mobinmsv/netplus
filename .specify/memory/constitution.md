@@ -9,7 +9,7 @@ This constitution is mandatory for every change. When a principle conflicts with
 ## Core principles
 
 ### I. Security-first architecture
-Every trust boundary is explicit: browser, Electron renderer/main, public gateway, control plane, identity provider, broker, host agent, Windows session, database, cache, files, printer. New components must declare their boundary, credentials, inputs and failure mode before code is merged.
+Every trust boundary is explicit: browser portal/PWA, public gateway, control plane, identity provider, broker, host agent, Windows session, database, cache, files, printer. New components must declare their boundary, credentials, inputs and failure mode before code is merged.
 
 ### II. Deny-by-default access control
 No application access is granted by omission. Explicit deny has precedence. Authorization is evaluated server-side for each launch and re-checked by the host agent. Hiding a tile, disabling a button or filtering JavaScript is not enforcement.
@@ -18,10 +18,10 @@ No application access is granted by omission. Explicit deny has precedence. Auth
 Application restrictions must rely on supported Windows mechanisms (accounts, groups, tokens, ACLs, AppLocker/WDAC, Job Objects, RDS/VM isolation) where the claim is made. Application-only window capture is a privacy/presentation control, not an isolation boundary. Do not advertise OS isolation until an authorized real-Windows security test passes.
 
 ### IV. Browser-first remote access
-Core remote access must work in a modern browser without installing Electron. Native-client-only features must be labelled as such and must not block the browser core.
+Core remote access must work in a modern browser without installing a native client. The browser portal/PWA is the sole client path; the Electron desktop client was retired on 2026-12-23.
 
 ### V. Independent clean-room implementation
-Reference products are analyzed for observable behavior and documented capabilities only. No proprietary source, assets, branding, credentials, keys or binaries are copied.
+Reference products are analyzed for observable behavior and documented capabilities only. No proprietary source, assets, branding, credentials, keys or binaries are copied. No trial restriction, activation, licensing or security protection is bypassed.
 
 ### VI. Evidence-based parity
 A feature is never marked complete because a screen exists. Acceptance evidence must be real: automated test output, API/DB observation, or a real-host recording/screenshot. Reference capabilities that were not runtime-verified stay visibly uncertain; they are never removed from the denominator to raise a percentage.
@@ -40,6 +40,9 @@ Prefer a modular monolith while it reduces operational risk. Keep identity, auth
 
 ### XI. Accessibility and Persian-first design
 All UI uses the VibeFarsi design system and actual components where suitable. Persian is the default language with correct RTL, typography, digits, Jalali dates and logical properties. English/LTR is supported. Keyboard navigation, focus visibility, labels, contrast and error announcement are required. Remote pixels are never mirrored for RTL.
+
+### XII. Windows licensing compliance
+No termsrv.dll patching, session-limit bypass, activation bypass or unlicensed multi-user deployment. Multi-user Windows requires RDS licensing or per-VM isolation. Document deployment/licensing requirements rather than promising unsupported configurations.
 
 ### XIII. Secure defaults
 Bind to loopback unless an operator explicitly configures a public listener. No default production administrator password. Cookies are HttpOnly/Secure/SameSite in production; CSRF is required for cookie mutations; host HTTP is refused outside loopback unless explicitly allowed for a private lab.
@@ -67,7 +70,7 @@ Never report a task as successful when it failed. Never turn a blocker into "com
 
 ## Additional constraints
 
-- Primary stack: TypeScript/Node.js, React/Vite/Tailwind v4, PostgreSQL, Electron for native client (when built), Windows host agent.
+- Primary stack: TypeScript/Node.js, React/Vite/Tailwind v4, PostgreSQL, browser portal/PWA, Windows host agent. The Electron desktop client is retired (2026-12-23).
 - Database migrations are additive and checksummed; no silent edits of applied migrations.
 - The remote transport in the verified slice is authenticated WebSocket JPEG/WebP frames. RDP and WebRTC are separate blocked strategies and must not be conflated.
 - TLS termination is external (reverse proxy) in the current deployment; production must supply HTTPS/WSS.

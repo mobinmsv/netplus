@@ -17,7 +17,7 @@ export async function forceRecentAuthByEmail(server: TestServer, email: string):
   await server.db.query(
     `UPDATE auth_sessions s SET reauth_at=now()
        FROM users u
-      WHERE s.user_id=u.id AND s.revoked_at IS NULL AND lower(u.email)=lower($1)`,
+      WHERE s.user_id=u.id AND s.revoked_at IS NULL AND lower(u.username)=lower(split_part($1, '@', 1))`,
     [email],
   );
 }

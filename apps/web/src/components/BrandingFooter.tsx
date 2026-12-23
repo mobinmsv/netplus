@@ -2,15 +2,19 @@ import * as React from "react";
 import { Link } from "react-router-dom";
 import { DEFAULT_FOOTER_TEXT, DEFAULT_FOOTER_URL } from "@netplus/shared";
 import { get } from "../lib/api";
+import { readableForeground } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 import type { Branding } from "../lib/types";
+import { BrandGlyph } from "./common";
 
 let cache: Branding | null = null;
 let inflight: Promise<Branding | null> | null = null;
 
-/** Call after saving settings so the next mounted footer/logo refetches. */
+/** Call after saving settings so mounted branding consumers refetch and re-theme. */
 export function invalidateBranding(): void {
   cache = null;
+  inflight = null;
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("np:branding"));
 }
 
 function loadBranding(): Promise<Branding | null> {
@@ -27,16 +31,59 @@ function loadBranding(): Promise<Branding | null> {
 export function useBranding(): Branding | null {
   const [branding, setBranding] = React.useState<Branding | null>(cache);
   React.useEffect(() => {
-    if (branding) return;
     let cancelled = false;
-    void loadBranding().then((value) => {
-      if (!cancelled && value) setBranding(value);
-    });
+    const sync = () => {
+      if (cache) {
+        setBranding(cache);
+        return;
+      }
+      void loadBranding().then((value) => {
+        if (!cancelled && value) setBranding(value);
+      });
+    };
+    sync();
+    window.addEventListener("np:branding", sync);
     return () => {
       cancelled = true;
+      window.removeEventListener("np:branding", sync);
     };
-  }, [branding]);
+  }, []);
   return branding;
+}
+
+/**
+ * Applies operator branding (primary colour, readable foregrounds, favicon)
+ * at the document root so login, portal, admin, dialogs and embedded windows
+ * all use the same palette.
+ */
+export function BrandingTheme() {
+  const branding = useBranding();
+  React.useEffect(() => {
+    const root = document.documentElement;
+    const color = branding?.primaryColor?.trim() ?? "";
+    if (/^#[0-9a-f]{6}$/i.test(color)) {
+      const foreground = readableForeground(color);
+      root.style.setProperty("--primary", color);
+      root.style.setProperty("--ring", color);
+      root.style.setProperty("--brand", color);
+      root.style.setProperty("--primary-foreground", foreground);
+      root.style.setProperty("--brand-foreground", foreground);
+    } else {
+      for (const key of ["--primary", "--ring", "--brand", "--primary-foreground", "--brand-foreground"]) {
+        root.style.removeProperty(key);
+      }
+    }
+    if (branding?.logoUrl) {
+      let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+      if (!link) {
+        link = document.createElement("link");
+        link.rel = "icon";
+        document.head.appendChild(link);
+      }
+      link.href = branding.logoUrl;
+    }
+  }, [branding]);
+  return null;
 }
 
 function httpsUrl(value: string | undefined): string {
@@ -53,23 +100,18 @@ export function BrandingLogo({ compact = false }: { compact?: boolean }) {
   const { t } = useI18n();
   const name = branding?.organizationName?.trim() || t("brand.name");
   return (
-    <Link to="/" className="flex items-center gap-2.5 text-foreground no-underline">
+    <Link to="/" className="flex items-center gap-3 rounded-control text-foreground no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       {branding?.logoUrl ? (
-        <img src={branding.logoUrl} alt="" className="size-9 shrink-0 object-contain" />
+        <img src={branding.logoUrl} alt="" className="size-10 shrink-0 object-contain" />
       ) : (
-        <span className="grid size-9 shrink-0 place-items-center rounded-control border-line border-brand/40 bg-brand/10 text-brand">
-          <svg viewBox="0 0 32 32" className="size-5" aria-hidden="true">
-            <path d="M6 24V8h4l8 10V8h4v16h-4L10 14v10z" fill="currentColor" />
-            <path d="M24 8v16" stroke="currentColor" strokeWidth="2.5" />
-          </svg>
-        </span>
+        <BrandGlyph size={compact ? "sm" : "md"} />
       )}
       {compact ? (
         <span className="sr-only">{name}</span>
       ) : (
         <span className="min-w-0">
           <span className="block truncate font-display text-base font-semibold leading-tight">{name}</span>
-          <span className="block text-[10px] text-muted-foreground">RemoteAccess Enterprise</span>
+          <span className="mt-0.5 hidden truncate text-xs leading-5 text-muted-foreground sm:block">{t("brand.tagline")}</span>
         </span>
       )}
     </Link>
@@ -108,19 +150,14 @@ export function BrandingFooter() {
   const text = branding?.footerText?.trim() || DEFAULT_FOOTER_TEXT;
   const url = httpsUrl(branding?.footerUrl ?? DEFAULT_FOOTER_URL);
   return (
-    <footer className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-5 text-[11px] text-muted-foreground">
+    <footer className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-5 text-xs text-muted-foreground">
       <span className="flex min-w-0 items-center gap-2">
-        {branding?.footerLogoUrl && <img src={branding.footerLogoUrl} alt="" className="h-5 w-auto max-w-24 object-contain" />}
+        {branding?.footerLogoUrl && <img src={branding.footerLogoUrl} alt="" className="h-6 w-auto max-w-28 object-contain" />}
         <span>
           <FooterText text={text} url={url} />
         </span>
       </span>
-      <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {branding?.copyrightText && <span>{branding.copyrightText}</span>}
-        <span className="flex items-center gap-1.5">
-          <span className="size-1.5 rounded-full bg-success" /> سرویس کنترل فعال
-        </span>
-      </span>
+      {branding?.copyrightText && <span>{branding.copyrightText}</span>}
     </footer>
   );
 }

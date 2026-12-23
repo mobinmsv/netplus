@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseRdpPortOutput, sha256CertificateLeaf } from "../../apps/host-agent/src/rdp-info.js";
 import {
+  filterInstalledRemoteAppEntries,
   parseNetPlusApplicationKeys,
   remoteAppRegistryKeyName,
   validateRemoteAppEntries,
@@ -52,6 +53,17 @@ describe("host-agent RDP management helpers", () => {
         "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Terminal Server\\TSAppAllowList\\Applications\\NetPlus_abc\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Terminal Server\\TSAppAllowList\\Applications\\AdminEntry\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Terminal Server\\TSAppAllowList\\Applications\\NetPlus_def\r\n",
       ),
     ).toEqual(["NetPlus_abc", "NetPlus_def"]);
+  });
+
+  it("only registers RemoteApp entries whose executable exists on this host", () => {
+    const entries = [
+      { applicationId: "22222222-2222-4222-8222-222222222222", name: "Notepad", executablePath: "C:\\Windows\\System32\\notepad.exe" },
+      { applicationId: "33333333-3333-4333-8333-333333333333", name: "Charmap", executablePath: "C:\\Windows\\System32\\charmap.exe" },
+    ];
+    const present = filterInstalledRemoteAppEntries(entries, (path) => path.toLowerCase().endsWith("\\notepad.exe"));
+    expect(present).toHaveLength(1);
+    expect(present[0]!.name).toBe("Notepad");
+    expect(filterInstalledRemoteAppEntries(entries, () => { throw new Error("missing"); })).toEqual([]);
   });
 
   it("selects wallpaper paths from the user profile/default Windows wallpaper and sniffs images", () => {

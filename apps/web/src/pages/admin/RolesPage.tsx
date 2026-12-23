@@ -5,7 +5,7 @@ import { del, patch, post } from "../../lib/api";
 import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
-import { ErrorPanel, LoadingPanel, PageHeader } from "../../components/common";
+import { ErrorPanel, LoadingPanel, PageHeader, SearchField } from "../../components/common";
 
 interface Role {
   id: string;
@@ -56,6 +56,7 @@ export function RolesPage() {
   const [description, setDescription] = React.useState("");
   const [selected, setSelected] = React.useState<string[]>([]);
   const [busy, setBusy] = React.useState(false);
+  const [permissionSearch, setPermissionSearch] = React.useState("");
 
   const openCreate = () => {
     setEditing(null);
@@ -63,6 +64,7 @@ export function RolesPage() {
     setName("");
     setDescription("");
     setSelected([]);
+    setPermissionSearch("");
     setCreateOpen(true);
   };
 
@@ -72,6 +74,7 @@ export function RolesPage() {
     setName(role.name);
     setDescription(role.description);
     setSelected(role.permissions);
+    setPermissionSearch("");
     setCreateOpen(true);
   };
 
@@ -143,7 +146,7 @@ export function RolesPage() {
                       <h2 className="font-semibold">{role.name}</h2>
                       <Badge variant={role.is_system ? "secondary" : "brand"}>{role.is_system ? "سیستمی" : "سفارشی"}</Badge>
                     </div>
-                    <p className="mono text-[10px] text-muted-foreground" dir="ltr">{role.key}</p>
+                    <p className="mono text-xs text-muted-foreground" dir="ltr">{role.key}</p>
                     <p className="mt-1 text-xs text-muted-foreground">{role.description || "بدون توضیح"}</p>
                   </div>
                 </div>
@@ -202,17 +205,31 @@ export function RolesPage() {
           </div>
         </div>
         <div className="mt-4">
-          <p className="mb-2 text-xs font-medium text-muted-foreground">مجوزها</p>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-medium text-muted-foreground">مجوزها ({selected.length} انتخاب‌شده)</p>
+            <SearchField
+              value={permissionSearch}
+              onChange={setPermissionSearch}
+              placeholder="جست‌وجوی مجوز…"
+              ariaLabel="جست‌وجوی مجوزها"
+              className="sm:max-w-56"
+            />
+          </div>
           <div className="scrollbar-thin grid max-h-72 gap-2 overflow-y-auto rounded-control border-line border-border p-3 sm:grid-cols-2">
-            {(permissions.data?.permissions ?? []).map((permission) => (
-              <Checkbox
-                key={permission}
-                label={PERMISSION_LABELS[permission] ?? permission}
-                description={<span className="mono text-[9px]" dir="ltr">{permission}</span>}
-                checked={selected.includes(permission)}
-                onCheckedChange={(checked) => setSelected((current) => checked ? [...new Set([...current, permission])] : current.filter((item) => item !== permission))}
-              />
-            ))}
+            {(permissions.data?.permissions ?? [])
+              .filter((permission) => {
+                const needle = permissionSearch.trim().toLowerCase();
+                return !needle || `${PERMISSION_LABELS[permission] ?? ""} ${permission}`.toLowerCase().includes(needle);
+              })
+              .map((permission) => (
+                <Checkbox
+                  key={permission}
+                  label={PERMISSION_LABELS[permission] ?? permission}
+                  description={<span className="mono text-xs" dir="ltr">{permission}</span>}
+                  checked={selected.includes(permission)}
+                  onCheckedChange={(checked) => setSelected((current) => checked ? [...new Set([...current, permission])] : current.filter((item) => item !== permission))}
+                />
+              ))}
           </div>
         </div>
       </Dialog>

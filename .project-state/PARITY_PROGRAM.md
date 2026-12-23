@@ -55,7 +55,7 @@ Parallel quick win: P-032 touches only CI/release docs and can run alongside the
 | P-012 | File-transfer hardening: progress, cancel, resume, quota, retention, DLP/AV hook, admin browser (REF-006) | `file-transfer` implementer | backlog | resume/cancel idempotent; quota/retention; AV hook fail-closed; no drive-letter claim |
 | P-036 | Entra/OIDC hardening: tenant allowlist, group/role claims, SLO, refresh policy (AUTH-009) | `identity-oidc` implementer | backlog | mock IdP wrong tenant/nonce rejected; group mapping; SLO; commercial tenant E3 |
 | P-064 | Compatibility matrix: .NET/WPF/WinForms, Office, Electron, single-instance, UWP/Store resolver (COMP-003) | `compatibility` implementer | backlog | reproducible matrix; UWP Notepad resolver or honest failure; Office E3 |
-| P-070 | Electron parity: admin mode, multi-window, print/tray/deep links, auto-update consumer (REF-017) | `electron` implementer | backlog | packaged E2E; admin route; print; tray; unsigned disclosure |
+| P-070 | ~~Electron parity (REF-017)~~ — retired 2026-12-23; Electron desktop client removed, browser portal/PWA is the sole client path | — | retired | none |
 | P-058 | Mobile/QR handoff: QR to session, PWA deep link, viewport/gesture polish (REF-013) | `mobile` implementer | backlog | QR resolves and expires; mobile layout; physical device E2 |
 
 ## Wave 5 — hardening and residual enterprise
@@ -78,8 +78,7 @@ Parallel quick win: P-032 touches only CI/release docs and can run alongside the
 
 ## Lab-conditional lane (environment exists; agent not tested)
 
-`NP-LAB-BASE` is a Gen2, 2 vCPU Server 2022 Evaluation VM with 1.5 GB startup / 1.0–3.0 GB dynamic (currently 1 GiB assigned), 50 GB dynamic VHDX, RDS-RD-Server in grace and `clean-os` present. Host: 7.9 GB RAM, ~1–2.5 GB free; D: ~10.5–12 GB free. The guest needs 2 GB for agent/capture work; MSI lifecycle runs at 1 GiB. Matrix rows stay BLOCKED until agent/multi-user evidence exists.
-
+`NP-LAB-BASE` is a Gen2, 2 vCPU Server 2022 Evaluation VM with 1.5 GB startup / 1.0–3.0 GB dynamic (currently 1 GiB assigned), 50 GB dynamic VHDX, RDS-RD-Server in grace and `clean-os` present. Host: 7.9 GB RAM, ~1–2.5 GB free; D: ~10.5–12 GB free. The guest needs 2 GB for agent/capture work; MSI lifecycle runs at 1 GiB. Matrix rows stay BLOCKED until agent/multi-user evidence exists. 
 | Card | Scope | Lab constraint | Evidence gate |
 |---|---|---|---|
 | P-014 | AppLocker/WDAC deployment + effective-policy readback (ENF-005) | OS install + snapshot; WDAC self-signed lab-only | audit mode; deploy; revert; `Get-AppLockerPolicy -Effective` |

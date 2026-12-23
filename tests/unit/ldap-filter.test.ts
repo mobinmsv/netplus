@@ -3,7 +3,6 @@ import {
   buildLdapUserFilter,
   escapeLdapFilterValue,
   groupNameFromDn,
-  isEmailLike,
   isPlausibleBindPrincipal,
   isPlausibleLdapDn,
   mappedRoleKeysForGroups,
@@ -105,9 +104,4 @@ describe("LDAP DN and identity validation", () => {
     expect(isPlausibleBindPrincipal("EXAMPLE\\svc")).toBe(false);
   });
 
-  it("accepts only email-shaped directory mail values", () => {
-    expect(isEmailLike("user@example.com")).toBe(true);
-    expect(isEmailLike("user")).toBe(false);
-    expect(isEmailLike("user @example.com")).toBe(false);
-  });
 });

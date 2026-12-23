@@ -115,7 +115,7 @@ Evidence: `E-016-worker-diagnostics-2026-12-10.log`.
 ## Limits (must be stated with the feature)
 
 - The worker sees the **shared interactive console**; this is not a per-user
-  isolated desktop. Real isolation needs a multi-session Windows host or a VM.
+  isolated desktop. Real isolation needs Windows Server RDS + CALs or a VM.
 - Frames are returned as bounded base64 JPEGs for the authenticated diagnostic
   channel; the worker is **not yet streaming to the browser/control plane**.
   The existing per-user agent still serves the browser.

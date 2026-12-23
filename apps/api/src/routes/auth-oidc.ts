@@ -18,7 +18,6 @@ import { recordAudit } from "../lib/audit.js";
 const OidcSettingsUpdateSchema = z
   .object({
     autoProvision: z.boolean().optional(),
-    autoLinkByEmail: z.boolean().optional(),
   })
   .strict();
 
@@ -118,7 +117,7 @@ export async function registerOidcRoutes(
       severity: "warning",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "auth.oidc_identity_unlinked",
       ip: clientIp(req),
       userAgent: userAgent(req),
@@ -149,8 +148,6 @@ export async function registerOidcRoutes(
         defaultRole: config.oidc?.defaultRole ?? null,
         autoProvision: effective.autoProvision,
         autoProvisionDefault: config.oidc?.autoProvision ?? false,
-        autoLinkByEmail: effective.autoLinkByEmail,
-        autoLinkByEmailDefault: config.oidc?.autoLinkByEmail ?? false,
         linkedIdentities: Number(count?.count ?? 0),
       },
     });
@@ -161,12 +158,11 @@ export async function registerOidcRoutes(
     assertCsrf(req);
     if (!config.oidc) throw badRequest("ورود یکپارچه پیکربندی نشده است");
     const body = parseBody(OidcSettingsUpdateSchema, req.body);
-    if (body.autoProvision === undefined && body.autoLinkByEmail === undefined) {
+    if (body.autoProvision === undefined) {
       throw badRequest("حداقل یک تنظیم باید تغییر کند");
     }
     const patch: Record<string, boolean> = {};
     if (body.autoProvision !== undefined) patch.autoProvision = body.autoProvision;
-    if (body.autoLinkByEmail !== undefined) patch.autoLinkByEmail = body.autoLinkByEmail;
     await db.query(
       `INSERT INTO settings (org_id, key, value) VALUES ($1,$2,$3::jsonb)
        ON CONFLICT (org_id, key) DO UPDATE SET value = settings.value || EXCLUDED.value, updated_at = now()`,
@@ -178,7 +174,7 @@ export async function registerOidcRoutes(
       severity: "warning",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "settings.oidc_updated",
       ip: clientIp(req),
       userAgent: userAgent(req),

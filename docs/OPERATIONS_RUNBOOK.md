@@ -79,8 +79,7 @@ grep -RInE "(SESSION_SECRET|BEGIN (RSA|OPENSSH|EC|PGP) PRIVATE KEY|np_csrf|autho
   62 OK**.
 - Contains SBOM (193 components), dependency/licence inventory, lockfile,
   audit evidence/manifest and known limitations.
-- **Unsigned**, Electron artifacts older than source, installer clean-VM matrix
-  not run. The current tree has upgraded i18next to 26.3.4 (0 advisories); this historical bundle predates that change. It is a pre-release candidate,
+- **Unsigned**, installer clean-VM matrix not run. The Electron client is retired (2026-12-23); Electron artifacts mentioned in this historical snapshot are no longer built. The current tree has upgraded i18next to 26.3.4 (0 advisories); this historical bundle predates that change. It is a pre-release candidate,
   **not Gate B**.
 
 ## 7. Resource limits

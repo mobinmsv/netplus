@@ -25,7 +25,7 @@ export interface HostFolderGrantRow {
 }
 
 export interface AdminHostFolderGrantRow extends HostFolderGrantRow {
-  user_email: string;
+  user_username: string;
   user_display_name: string;
 }
 
@@ -97,8 +97,8 @@ export async function createHostFolderGrant(
     createdBy: string;
   },
 ): Promise<AdminHostFolderGrantRow> {
-  const user = await db.query<{ email: string; display_name: string }>(
-    "SELECT email, display_name FROM users WHERE id = $1 AND org_id = $2",
+  const user = await db.query<{ username: string; display_name: string }>(
+    "SELECT username, display_name FROM users WHERE id = $1 AND org_id = $2",
     [input.userId, input.orgId],
   );
   if (!user.rows[0]) throw notFound("کاربر یافت نشد");
@@ -110,7 +110,7 @@ export async function createHostFolderGrant(
   );
   return {
     ...result.rows[0]!,
-    user_email: user.rows[0].email,
+    user_username: user.rows[0].username,
     user_display_name: user.rows[0].display_name,
   };
 }
@@ -118,7 +118,7 @@ export async function createHostFolderGrant(
 export async function listAdminHostFolderGrants(db: Db, orgId: string): Promise<AdminHostFolderGrantRow[]> {
   const result = await db.query<AdminHostFolderGrantRow>(
     `SELECT ${ADMIN_GRANT_COLUMNS},
-            u.email AS user_email, u.display_name AS user_display_name
+            u.username AS user_username, u.display_name AS user_display_name
        FROM host_folder_grants g
        JOIN users u ON u.id = g.user_id
       WHERE g.org_id = $1 AND g.revoked_at IS NULL
@@ -293,7 +293,7 @@ export function hostFolderGrantToAdminJson(row: AdminHostFolderGrantRow) {
   return {
     id: row.id,
     userId: row.user_id,
-    userEmail: row.user_email,
+    userUsername: row.user_username,
     userDisplayName: row.user_display_name,
     label: row.label,
     rootPath: row.root_path,

@@ -23,12 +23,12 @@ export function Input({ className, type, startAddon, endAddon, error, id, dir, .
       dir={grouped ? undefined : dir}
       aria-invalid={error ? true : undefined}
       className={cn(
-        "flex w-full min-w-0 text-sm text-foreground placeholder:text-muted-foreground",
+        "flex w-full min-w-0 text-base text-foreground placeholder:text-muted-foreground/80",
         "disabled:cursor-not-allowed disabled:opacity-50",
         grouped
           ? "h-full bg-transparent px-0 outline-none"
           : cn(
-              "h-10 rounded-field border-line-field border-input bg-field shadow-field px-3 transition-colors",
+              "h-11 rounded-field border-line-field border-input bg-field px-3.5 shadow-field transition-colors",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:border-transparent",
               "aria-invalid:border-destructive/60",
             ),
@@ -45,7 +45,7 @@ export function Input({ className, type, startAddon, endAddon, error, id, dir, .
     <div
       dir={dir}
       className={cn(
-        "flex h-10 w-full items-center gap-2 rounded-field border-line-field border-input bg-field shadow-field px-3 text-sm transition-colors",
+        "flex h-11 w-full items-center gap-2 rounded-field border-line-field border-input bg-field shadow-field px-3.5 text-base transition-colors",
         "focus-within:border-transparent focus-within:ring-2 focus-within:ring-ring/60",
         error && "border-destructive/60",
       )}
@@ -69,7 +69,7 @@ function withError(node: React.ReactNode, error?: string) {
 }
 
 export function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLabelElement>) {
-  return <label className={cn("text-sm font-medium text-foreground/90", className)} {...props} />;
+  return <label className={cn("text-sm font-semibold text-foreground/90", className)} {...props} />;
 }
 
 /** Stacks a Label above a control with consistent spacing. */
@@ -94,10 +94,10 @@ export function Field({
       })
     : children;
   return (
-    <div className={cn("flex flex-col gap-1.5", className)}>
+    <div className={cn("flex flex-col gap-2", className)}>
       <Label htmlFor={htmlFor}>{label}</Label>
       {described}
-      {hint && <p id={hintId} className="text-xs text-muted-foreground">{hint}</p>}
+      {hint && <p id={hintId} className="text-xs leading-6 text-muted-foreground">{hint}</p>}
     </div>
   );
 }

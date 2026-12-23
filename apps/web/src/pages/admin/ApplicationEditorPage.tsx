@@ -22,6 +22,7 @@ import {
   Button,
   Card,
   Checkbox,
+  Combobox,
   Dialog,
   Field,
   Input,
@@ -43,6 +44,7 @@ import { useAuth } from "../../lib/auth";
 import { useI18n } from "../../lib/i18n";
 import { EmptyPanel, ErrorPanel, LoadingPanel, PageHeader, StatusBadge } from "../../components/common";
 import { AppIcon } from "../../components/AppIcon";
+import { ImageUploadField } from "../../components/ImageUploadField";
 import type { AdminApplication, HostRow } from "../../lib/types";
 
 const DAYS = [
@@ -66,6 +68,7 @@ interface FormState {
   icon: string;
   category: string;
   hostId: string;
+  desktopUserId: string;
   enabled: boolean;
   instanceLimit: number;
   sessionTimeoutSeconds: number;
@@ -84,7 +87,7 @@ interface Assignment {
   principal_type: "user" | "group";
   principal_id: string;
   principal_name: string;
-  principal_email: string | null;
+  principal_username: string | null;
   effect: "allow" | "deny";
   policy_overrides: Record<string, unknown>;
   enabled: boolean;
@@ -93,8 +96,8 @@ interface Assignment {
 
 interface UserOption {
   id: string;
+  username: string;
   displayName: string;
-  email: string;
 }
 
 interface GroupOption {
@@ -122,6 +125,7 @@ function defaultForm(kind: "application" | "desktop" = "application", labels?: {
     icon: "",
     category: desktop ? (labels?.category ?? "دسکتاپ") : "عمومی",
     hostId: "",
+    desktopUserId: "",
     enabled: true,
     instanceLimit: 1,
     sessionTimeoutSeconds: 28800,
@@ -212,6 +216,7 @@ export function ApplicationEditorPage() {
           icon: application.icon,
           category: application.category,
           hostId: application.host_id ?? "",
+          desktopUserId: application.desktop_user_id ?? "",
           enabled: application.enabled,
           instanceLimit: application.instance_limit,
           sessionTimeoutSeconds: application.session_timeout_seconds,
@@ -257,6 +262,7 @@ export function ApplicationEditorPage() {
         icon: form.icon,
         category: form.category,
         hostId: form.hostId || null,
+        desktopUserId: form.kind === "desktop" ? form.desktopUserId || null : null,
         enabled: form.enabled,
         instanceLimit: form.instanceLimit,
         sessionTimeoutSeconds: form.sessionTimeoutSeconds,
@@ -377,6 +383,7 @@ export function ApplicationEditorPage() {
     setForm((current) => ({
       ...current,
       kind: "application",
+      desktopUserId: "",
       // Switching away from a desktop entry point should not leave the broader
       // desktop policy silently attached to an application. Least privilege.
       policy: { ...current.policy, clipboard: "disabled", fileTransfer: "disabled", captureMode: "window" },
@@ -397,7 +404,7 @@ export function ApplicationEditorPage() {
   return (
     <div className="np-enter">
       <PageHeader
-        eyebrow={isNew ? "APPLICATION PUBLISHER / NEW" : `APPLICATION PUBLISHER / ${form.kind.toUpperCase()}`}
+        eyebrow={isNew ? "انتشار برنامه" : "ویرایش برنامه"}
         title={isNew ? "برنامه‌ی جدید" : form.name}
         description={
           isNew
@@ -425,7 +432,7 @@ export function ApplicationEditorPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <h2 className="text-sm font-semibold">{t("admin.templateTitle")}</h2>
-              <p className="mt-1 max-w-2xl text-[11px] leading-6 text-muted-foreground">{t("admin.templateHint")}</p>
+              <p className="mt-1 max-w-2xl text-xs leading-6 text-muted-foreground">{t("admin.templateHint")}</p>
             </div>
             <div className="flex flex-wrap gap-2" role="group" aria-label={t("admin.templateTitle")}>
               <Button
@@ -480,12 +487,23 @@ export function ApplicationEditorPage() {
                     ]}
                   />
                 </Field>
-                <Field label="میزبان" htmlFor="app-host" hint="خالی یعنی انتخاب خودکار بین میزبان‌های آنلاین">
-                  <Select
+                <Field label="میزبان" htmlFor="app-host" hint="خالی یعنی انتخاب خودکار؛ رایانه‌ی شخصی آماده‌ی کاربر ترجیح داده می‌شود">
+                  <Combobox
                     id="app-host"
                     value={form.hostId}
-                    onChange={(e) => setForm({ ...form, hostId: e.target.value })}
-                    options={[{ value: "", label: "انتخاب خودکار / هر میزبان آنلاین" }, ...(hosts.data?.hosts ?? []).map((host) => ({ value: host.id, label: `${host.name}${host.online ? "" : " (آفلاین)"}` }))]}
+                    onChange={(value) => setForm({ ...form, hostId: value })}
+                    placeholder="انتخاب خودکار / هر میزبان آنلاین"
+                    searchPlaceholder="جست‌وجوی نام یا سیستم میزبان…"
+                    emptyLabel="میزبانی یافت نشد"
+                    options={[
+                      { value: "", label: "انتخاب خودکار / هر میزبان آنلاین", description: "اجرا روی هر میزبان آنلاین آماده" },
+                      ...(hosts.data?.hosts ?? []).map((host) => ({
+                        value: host.id,
+                        label: `${host.name}${host.online ? "" : " (آفلاین)"}`,
+                        description: `${host.owner_user_id ? "رایانه‌ی شخصی" : "میزبان سازمانی"} · ${host.hostname} · ${host.os}`,
+                        keywords: `${host.hostname} ${host.os} ${host.owner_name ?? ""} ${host.owner_username ?? ""}`,
+                      })),
+                    ]}
                   />
                 </Field>
                 <div className="sm:col-span-2">
@@ -508,10 +526,41 @@ export function ApplicationEditorPage() {
                   </Field>
                 </div>
                 {form.kind === "desktop" && (
-                  <div className="flex items-start gap-2 rounded-control border-line border-brand/30 bg-brand/10 p-3 text-[11px] leading-6 text-brand sm:col-span-2">
-                    <Laptop className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                    <span>دسکتاپ ویندوز با کلیپ‌بورد دوطرفه و انتقال فایل دوطرفه منتشر می‌شود. تا زمانی که کاربر یا گروهی تخصیص نداشته باشد، اجرای آن رد می‌شود.</span>
-                  </div>
+                  <>
+                    <div className="sm:col-span-2">
+                      <Field
+                        label="حساب ویندوزی اجراکننده"
+                        htmlFor="app-desktop-user"
+                        hint="برای دسکتاپ اشتراکی، حساب ویندوزی کاربر انتخاب‌شده اجرا می‌شود و دیگران با تخصیص همین دسکتاپ به آن دسترسی دارند. برنامه‌های RemoteApp همیشه با حساب ویندوزی خود کاربر درخواست‌کننده اجرا می‌شوند."
+                      >
+                        <Combobox
+                          id="app-desktop-user"
+                          value={form.desktopUserId}
+                          onChange={(value) => setForm({ ...form, desktopUserId: value })}
+                          placeholder="خود کاربر درخواست‌کننده (بدون تخصیص)"
+                          searchPlaceholder="جست‌وجوی نام یا نام کاربری…"
+                          emptyLabel="کاربری یافت نشد"
+                          options={[
+                            {
+                              value: "",
+                              label: "خود کاربر درخواست‌کننده (بدون تخصیص)",
+                              description: "رفتار قبلی: هر کاربر با حساب ویندوزی متصل به خودش وارد می‌شود",
+                            },
+                            ...(users.data?.users ?? []).map((user) => ({
+                              value: user.id,
+                              label: user.displayName,
+                              description: `@${user.username}`,
+                              keywords: `${user.displayName} ${user.username}`,
+                            })),
+                          ]}
+                        />
+                      </Field>
+                    </div>
+                    <div className="flex items-start gap-2 rounded-control border-line border-brand/30 bg-brand/10 p-3 text-xs leading-6 text-brand sm:col-span-2">
+                      <Laptop className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                      <span>دسکتاپ ویندوز با کلیپ‌بورد دوطرفه و انتقال فایل دوطرفه منتشر می‌شود. تا زمانی که کاربر یا گروهی تخصیص نداشته باشد، اجرای آن رد می‌شود. دسکتاپ با حساب ویندوزی انتخاب‌شده فقط روی میزبان‌های سازمانی (یا میزبان شخصی خود درخواست‌کننده) اجرا می‌شود و هم‌زمان فقط یک نشست فعال برای آن حساب مجاز است.</span>
+                    </div>
+                  </>
                 )}
                 <Field label="آرگومان‌ها" htmlFor="app-args" hint="فقط آرگومان‌های ثابت؛ هرگز از ورودی کاربر ساخته نمی‌شود">
                   <Input id="app-args" dir="ltr" value={form.arguments} onChange={(e) => setForm({ ...form, arguments: e.target.value })} />
@@ -529,12 +578,17 @@ export function ApplicationEditorPage() {
                     <Textarea id="app-env" dir="ltr" rows={3} value={form.environmentText} onChange={(e) => setForm({ ...form, environmentText: e.target.value })} />
                   </Field>
                 </div>
-                <Field label="نشانی آیکون (اختیاری)" htmlFor="app-icon" hint="https یا data:image/png/jpeg/webp">
-                  <div className="flex items-center gap-2">
-                    <AppIcon icon={form.icon} name={form.name || "N"} kind={form.kind} category={form.category} size="md" />
-                    <Input id="app-icon" dir="ltr" value={form.icon} onChange={(e) => setForm({ ...form, icon: e.target.value })} />
-                  </div>
-                </Field>
+                <div className="sm:col-span-2">
+                  <ImageUploadField
+                    id="app-icon"
+                    label="آیکون برنامه (اختیاری)"
+                    hint="فایل PNG، JPEG یا WebP تا ۱ مگابایت؛ در پرتال، دسکتاپ و فهرست‌ها استفاده می‌شود."
+                    value={form.icon}
+                    onChange={(value) => setForm({ ...form, icon: value })}
+                    disabled={!canWrite}
+                    previewAlt="پیش‌نمایش آیکون برنامه"
+                  />
+                </div>
                 <Field label="وضعیت انتشار" htmlFor="app-enabled">
                   <div className="flex h-10 items-center gap-3 rounded-field border-line border-border px-3">
                     <Switch checked={form.enabled} onCheckedChange={(checked) => setForm({ ...form, enabled: checked })} id="app-enabled" label="وضعیت انتشار" />
@@ -568,7 +622,7 @@ export function ApplicationEditorPage() {
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm font-medium">زمان‌بندی دسترسی</p>
-                    <p className="text-[11px] text-muted-foreground">خارج از این بازه، اجرای جدید رد می‌شود.</p>
+                    <p className="text-xs text-muted-foreground">خارج از این بازه، اجرای جدید رد می‌شود.</p>
                   </div>
                   <Switch checked={form.scheduleEnabled} onCheckedChange={(checked) => setForm({ ...form, scheduleEnabled: checked })} label="زمان‌بندی دسترسی" />
                 </div>
@@ -594,11 +648,11 @@ export function ApplicationEditorPage() {
                         <Input id="app-end" type="time" dir="ltr" value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} />
                       </Field>
                     </div>
-                    <p className="terminal-label">TZ: {form.timezone}</p>
+                    <p className="text-xs text-muted-foreground">منطقه‌ی زمانی: <span className="mono" dir="ltr">{form.timezone}</span></p>
                   </div>
                 )}
                 {form.kind === "desktop" && (
-                  <div className="rounded-control border-line border-warning/40 bg-warning/10 p-3 text-[11px] leading-6 text-warning">
+                  <div className="rounded-control border-line border-warning/40 bg-warning/10 p-3 text-xs leading-6 text-warning">
                     {t("admin.desktopWarning")}
                   </div>
                 )}
@@ -720,7 +774,7 @@ export function ApplicationEditorPage() {
                 </Field>
               </div>
             </fieldset>
-            <div className="mt-4 flex items-start gap-2 rounded-control border-line border-warning/40 bg-warning/10 p-3 text-[11px] leading-6 text-warning">
+            <div className="mt-4 flex items-start gap-2 rounded-control border-line border-warning/40 bg-warning/10 p-3 text-xs leading-6 text-warning">
               <ShieldAlert className="mt-0.5 size-4 shrink-0" />
               جداسازی واقعی برنامه در این نسخه به سرویس/کارگر نشست ویندوز وابسته است. سیاست‌های بالا در عامل اجرا و کنترل‌پلین اعمال می‌شوند، اما جایگزین مرز امنیتی سیستم‌عامل نیستند.
             </div>
@@ -757,7 +811,7 @@ export function ApplicationEditorPage() {
                         </span>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-medium">{item.principal_name}</p>
-                          <p className="truncate text-[11px] text-muted-foreground">{item.principal_email ?? `گروه ${item.principal_type === "group" ? "" : ""}`}</p>
+                          <p className="truncate text-xs text-muted-foreground">{item.principal_username ?? (item.principal_type === "group" ? "گروه" : "")}</p>
                         </div>
                         <StatusBadge status={item.effect} />
                         {Object.keys(item.policy_overrides ?? {}).length > 0 && <Badge variant="outline">محدودیت فردی</Badge>}
@@ -777,12 +831,20 @@ export function ApplicationEditorPage() {
                   <Eye className="size-4 text-primary" /> پیش‌نمایش دسترسی مؤثر
                 </h2>
                 <p className="mt-1 text-xs leading-6 text-muted-foreground">نتیجه‌ی همان الگوریتم سمت سرور را برای یک کاربر بررسی کنید.</p>
-                <div className="mt-3 flex gap-2">
-                  <Select
-                    aria-label="کاربر"
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                  <Combobox
+                    aria-label="کاربر برای پیش‌نمایش"
                     value={previewUserId}
-                    onChange={(e) => setPreviewUserId(e.target.value)}
-                    options={[{ value: "", label: "انتخاب کاربر…" }, ...(users.data?.users ?? []).map((user) => ({ value: user.id, label: `${user.displayName} (${user.email})` }))]}
+                    onChange={setPreviewUserId}
+                    placeholder="انتخاب کاربر…"
+                    searchPlaceholder="جست‌وجوی نام یا نام کاربری…"
+                    emptyLabel="کاربری یافت نشد"
+                    options={(users.data?.users ?? []).map((user) => ({
+                      value: user.id,
+                      label: user.displayName,
+                      description: `@${user.username}`,
+                      keywords: `${user.displayName} ${user.username}`,
+                    }))}
                     className="flex-1"
                   />
                   <Button variant="outline" onClick={() => void checkEffective()} disabled={!previewUserId || previewBusy}>
@@ -795,7 +857,7 @@ export function ApplicationEditorPage() {
                       {preview.allowed ? <CheckCircle2 className="size-4 text-success" /> : <ShieldAlert className="size-4 text-destructive" />}
                       <p className="text-sm font-medium">{preview.allowed ? "دسترسی مجاز است" : "دسترسی رد می‌شود"}</p>
                     </div>
-                    <p className="mt-1 text-[11px] text-muted-foreground">کد دلیل: <span className="mono">{preview.reason}</span></p>
+                    <p className="mt-1 text-xs text-muted-foreground">کد دلیل: <span className="mono">{preview.reason}</span></p>
                     <div className="mt-2 flex flex-wrap gap-1">
                       <Badge variant="outline">کلیپ‌بورد: {preview.policy.clipboard}</Badge>
                       <Badge variant="outline">فایل: {preview.policy.fileTransfer}</Badge>
@@ -803,7 +865,7 @@ export function ApplicationEditorPage() {
                     </div>
                   </div>
                 )}
-                <div className="mt-4 flex items-start gap-2 text-[11px] leading-6 text-muted-foreground">
+                <div className="mt-4 flex items-start gap-2 text-xs leading-6 text-muted-foreground">
                   <ShieldCheck className="mt-1 size-3.5 shrink-0 text-brand" />
                   پنهان‌شدن کارت برنامه در پرتال، مکانیزم امنیتی نیست. API اجرا و عامل میزبان مستقل از رابط کاربری بررسی می‌کنند.
                 </div>
@@ -840,16 +902,26 @@ export function ApplicationEditorPage() {
             />
           </Field>
           <Field label={assignment.principalType === "user" ? "کاربر" : "گروه"} htmlFor="assign-principal">
-            <Select
+            <Combobox
               id="assign-principal"
               value={assignment.principalId}
-              onChange={(e) => setAssignment({ ...assignment, principalId: e.target.value })}
-              options={[
-                { value: "", label: "انتخاب کنید…" },
-                ...(assignment.principalType === "user"
-                  ? (users.data?.users ?? []).map((user) => ({ value: user.id, label: `${user.displayName} (${user.email})` }))
-                  : (groups.data?.groups ?? []).map((group) => ({ value: group.id, label: group.name }))),
-              ]}
+              onChange={(value) => setAssignment({ ...assignment, principalId: value })}
+              placeholder={assignment.principalType === "user" ? "انتخاب کاربر…" : "انتخاب گروه…"}
+              searchPlaceholder={assignment.principalType === "user" ? "جست‌وجوی نام یا نام کاربری…" : "جست‌وجوی نام گروه…"}
+              emptyLabel={assignment.principalType === "user" ? "کاربری یافت نشد" : "گروهی یافت نشد"}
+              options={
+                assignment.principalType === "user"
+                  ? (users.data?.users ?? []).map((user) => ({
+                      value: user.id,
+                      label: user.displayName,
+                      description: `@${user.username}`,
+                      keywords: `${user.displayName} ${user.username}`,
+                    }))
+                  : (groups.data?.groups ?? []).map((group) => ({
+                      value: group.id,
+                      label: group.name,
+                    }))
+              }
             />
           </Field>
           <Field label="اثر" htmlFor="assign-effect">
@@ -919,27 +991,35 @@ export function ApplicationEditorPage() {
       >
         <div className="space-y-3">
           <Field label="میزبان" htmlFor="discover-host">
-            <Select
+            <Combobox
               id="discover-host"
               value={discoverHost}
-              onChange={(e) => {
-                setDiscoverHost(e.target.value);
-                void loadInventory(e.target.value);
+              onChange={(value) => {
+                setDiscoverHost(value);
+                void loadInventory(value);
               }}
-              options={[{ value: "", label: "انتخاب میزبان…" }, ...(hosts.data?.hosts ?? []).map((host) => ({ value: host.id, label: `${host.name} (${host.inventoryCount} برنامه)` }))]}
+              placeholder="انتخاب میزبان…"
+              searchPlaceholder="جست‌وجوی نام یا سیستم میزبان…"
+              emptyLabel="میزبانی یافت نشد"
+              options={(hosts.data?.hosts ?? []).map((host) => ({
+                value: host.id,
+                label: host.name,
+                description: `${host.inventoryCount} برنامه · ${host.hostname}${host.online ? "" : " · آفلاین"}`,
+                keywords: `${host.hostname} ${host.os} ${host.owner_name ?? ""}`,
+              }))}
             />
           </Field>
           {inventoryBusy ? (
             <LoadingPanel />
           ) : inventory.length === 0 ? (
-            <EmptyPanel title="فهرستی موجود نیست" description="ابتدا از صفحه‌ی میزبان‌ها یک اسکن فهرست برنامه‌ها اجرا کنید." />
+            <EmptyPanel title="فهرستی موجود نیست" description="فهرست برنامه‌ها هنگام اتصال هر میزبان خودکار کشف می‌شود؛ اگر میزبان تازه متصل شده، چند لحظه بعد دوباره تلاش کنید." />
           ) : (
             <div className="scrollbar-thin max-h-80 space-y-1 overflow-y-auto">
               {inventory.map((item) => (
                 <button
                   key={`${item.executablePath}-${item.name}`}
                   type="button"
-                  className="flex w-full items-center justify-between gap-2 rounded-control border-line border-transparent px-3 py-2 text-start hover:border-border hover:bg-accent"
+                  className="flex w-full items-center gap-2.5 rounded-control border-line border-transparent px-3 py-2 text-start hover:border-border hover:bg-accent"
                   onClick={() => {
                     setForm((current) => ({
                       ...current,
@@ -950,11 +1030,12 @@ export function ApplicationEditorPage() {
                     setDiscoverOpen(false);
                   }}
                 >
-                  <span className="min-w-0">
+                  <AppIcon icon="" name={item.name} kind="application" category={item.publisher || "برنامه"} size="sm" />
+                  <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm">{item.name}</span>
-                    <span className="mono block truncate text-[10px] text-muted-foreground" dir="ltr">{item.executablePath}</span>
+                    <span className="mono block truncate text-xs text-muted-foreground" dir="ltr">{item.executablePath}</span>
                   </span>
-                  <Badge variant="outline">{item.version || "—"}</Badge>
+                  <Badge variant="outline" className="rounded-full border border-border px-2">{item.version || "—"}</Badge>
                 </button>
               ))}
             </div>

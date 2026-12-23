@@ -4,25 +4,16 @@ import { createTestServer, type TestServer } from "../helpers/server.js";
 import { TestClient } from "../helpers/http.js";
 import {
   NotificationService,
-  type EmailMessage,
   type NotificationTransport,
   type WebhookMessage,
 } from "../../apps/api/src/services/notifications.js";
 
 class FakeNotificationTransport implements NotificationTransport {
-  readonly emailConfigured = true;
-  readonly emails: EmailMessage[] = [];
   readonly webhooks: WebhookMessage[] = [];
-  failEmail = false;
   failWebhook = false;
 
-  async sendEmail(message: EmailMessage): Promise<void> {
-    if (this.failEmail) throw new Error("SMTP failure: https://user:pass@mail.example.test/hook?token=super-secret");
-    this.emails.push(message);
-  }
-
   async sendWebhook(message: WebhookMessage): Promise<void> {
-    if (this.failWebhook) throw new Error("webhook failed with status 500");
+    if (this.failWebhook) throw new Error("webhook failed with status 500: https://user:pass@hooks.example.test/hook?token=super-secret");
     this.webhooks.push(message);
   }
 }
@@ -30,8 +21,6 @@ class FakeNotificationTransport implements NotificationTransport {
 interface NotificationView {
   settings: {
     enabled: boolean;
-    emailEnabled: boolean;
-    emailRecipients: string[];
     webhookEnabled: boolean;
     webhookUrlConfigured: boolean;
     webhookUrlPreview: string;
@@ -39,10 +28,8 @@ interface NotificationView {
     cooldownMinutes: number;
   };
   channels: {
-    email: { enabled: boolean; configured: boolean; recipients: string[] };
     webhook: { enabled: boolean; configured: boolean; urlPreview: string };
   };
-  smtp: { configured: boolean };
   deliveries: {
     id: string;
     event_code: string;
@@ -65,8 +52,6 @@ describe("OPS-007 notifications and HOST-011 health thresholds", () => {
 
   const settingsBase = {
     enabled: true,
-    emailEnabled: true,
-    emailRecipients: ["oncall@example.test", "noc@example.test"],
     webhookEnabled: true,
     webhookUrl: "http://127.0.0.1:9999/hooks/netplus?token=hook-secret",
     offlineThresholdMinutes: 1,
@@ -81,7 +66,7 @@ describe("OPS-007 notifications and HOST-011 health thresholds", () => {
       notificationProduction: false,
     });
     admin = new TestClient(server.baseUrl);
-    expect((await admin.login(server.adminEmail, server.adminPassword)).status).toBe(200);
+    expect((await admin.login(server.adminUsername, server.adminPassword)).status).toBe(200);
     const me = await admin.get<{ user: { id: string } }>("/api/v1/auth/me");
     adminId = me.data.user.id;
     service = new NotificationService(server.db, { NODE_ENV: "test" }, { transport: fake, production: false });
@@ -117,17 +102,15 @@ describe("OPS-007 notifications and HOST-011 health thresholds", () => {
     const result = await admin.get<NotificationView>("/api/v1/admin/notifications");
     expect(result.status, JSON.stringify(result.data)).toBe(200);
     expect(result.data.settings.enabled).toBe(false);
-    expect(result.data.settings.emailRecipients).toEqual([]);
     expect(result.data.settings.webhookUrlConfigured).toBe(false);
-    expect(result.data.smtp.configured).toBe(true);
     expect(JSON.stringify(result.data)).not.toContain("smtpPassword");
     expect(JSON.stringify(result.data)).not.toContain("password");
     expect(JSON.stringify(result.data)).not.toContain("secret");
   });
 
   it("validates settings and persists them, but masks the webhook URL in every response", async () => {
-    const invalidEmail = await admin.patch("/api/v1/admin/notifications", { emailRecipients: ["not-an-email"] });
-    expect(invalidEmail.status).toBe(400);
+    const removedEmailChannel = await admin.patch("/api/v1/admin/notifications", { emailEnabled: true });
+    expect(removedEmailChannel.status).toBe(400);
 
     const insecure = await admin.patch("/api/v1/admin/notifications", {
       webhookUrl: "http://hooks.example.test/netplus",
@@ -141,8 +124,6 @@ describe("OPS-007 notifications and HOST-011 health thresholds", () => {
     expect(saved.status, JSON.stringify(saved.data)).toBe(200);
     expect(saved.data.settings).toMatchObject({
       enabled: true,
-      emailEnabled: true,
-      emailRecipients: ["oncall@example.test", "noc@example.test"],
       webhookEnabled: true,
       webhookUrlConfigured: true,
       offlineThresholdMinutes: 1,
@@ -160,18 +141,6 @@ describe("OPS-007 notifications and HOST-011 health thresholds", () => {
     expect(JSON.stringify(read.data)).not.toContain("smtpPassword");
   });
 
-  it("sends a test email through the injected transport and records a sent attempt", async () => {
-    fake.emails.length = 0;
-    const result = await admin.post<{ ok: boolean; status: string; error?: string }>("/api/v1/admin/notifications/test", { channel: "email" });
-    expect(result.status, JSON.stringify(result.data)).toBe(200);
-    expect(result.data).toMatchObject({ ok: true, status: "sent" });
-    expect(fake.emails).toHaveLength(1);
-    expect(fake.emails[0]?.to).toEqual(["oncall@example.test", "noc@example.test"]);
-    expect(fake.emails[0]?.subject).toContain("آزمایش");
-    const rows = await deliveries("notification.test");
-    expect(rows.some((row) => row.channel === "email" && row.status === "sent" && row.is_test)).toBe(true);
-  });
-
   it("sends a test webhook through the injected transport and records a sent attempt", async () => {
     fake.webhooks.length = 0;
     const result = await admin.post<{ ok: boolean; status: string }>("/api/v1/admin/notifications/test", { channel: "webhook" });
@@ -185,63 +154,56 @@ describe("OPS-007 notifications and HOST-011 health thresholds", () => {
   });
 
   it("reports failed transport delivery as failed and never as sent", async () => {
-    fake.failEmail = true;
+    fake.failWebhook = true;
     try {
-      const result = await admin.post<{ ok: boolean; status: string; error?: string }>("/api/v1/admin/notifications/test", { channel: "email" });
+      const result = await admin.post<{ ok: boolean; status: string; error?: string }>("/api/v1/admin/notifications/test", { channel: "webhook" });
       expect(result.status, JSON.stringify(result.data)).toBe(200);
       expect(result.data.ok).toBe(false);
       expect(result.data.status).toBe("failed");
       const rows = await deliveries("notification.test");
-      const failed = rows.filter((row) => row.channel === "email" && row.status === "failed");
+      const failed = rows.filter((row) => row.channel === "webhook" && row.status === "failed");
       expect(failed.length).toBeGreaterThan(0);
-      expect(rows.some((row) => row.channel === "email" && row.status === "sent" && row.error === "SMTP failure")).toBe(false);
       expect(JSON.stringify(rows)).not.toContain("super-secret");
       expect(JSON.stringify(rows)).not.toContain("user:pass");
     } finally {
-      fake.failEmail = false;
+      fake.failWebhook = false;
     }
   });
 
   it("records disabled channels instead of pretending a delivery happened", async () => {
-    const disabled = await admin.patch<NotificationView>("/api/v1/admin/notifications", { emailEnabled: false });
+    const disabled = await admin.patch<NotificationView>("/api/v1/admin/notifications", { enabled: false, webhookEnabled: false });
     expect(disabled.status, JSON.stringify(disabled.data)).toBe(200);
-    fake.emails.length = 0;
-    const result = await admin.post<{ ok: boolean; status: string; error?: string }>("/api/v1/admin/notifications/test", { channel: "email" });
+    fake.webhooks.length = 0;
+    const result = await admin.post<{ ok: boolean; status: string; error?: string }>("/api/v1/admin/notifications/test", { channel: "webhook" });
     expect(result.status).toBe(200);
     expect(result.data).toMatchObject({ ok: false, status: "disabled" });
-    expect(fake.emails).toHaveLength(0);
+    expect(fake.webhooks).toHaveLength(0);
     const rows = await deliveries("notification.test");
-    expect(rows.some((row) => row.channel === "email" && row.status === "disabled")).toBe(true);
-    // Restore the configured channel for the trigger tests below.
-    const restored = await admin.patch<NotificationView>("/api/v1/admin/notifications", { emailEnabled: true });
+    expect(rows.some((row) => row.channel === "webhook" && row.status === "disabled")).toBe(true);
+    const removedChannel = await admin.post("/api/v1/admin/notifications/test", { channel: "email" });
+    expect(removedChannel.status).toBe(400);
+    const restored = await admin.patch<NotificationView>("/api/v1/admin/notifications", { enabled: true, webhookEnabled: true });
     expect(restored.status).toBe(200);
   });
 
   it("alerts once when a host exceeds the heartbeat threshold and updates its status", async () => {
-    fake.emails.length = 0;
     fake.webhooks.length = 0;
     const first = await service.runOnce();
     expect(first).toBeDefined();
     const host = await server.db.query<{ status: string }>("SELECT status FROM hosts WHERE id=$1", [hostId]);
     expect(host.rows[0]?.status).toBe("offline");
-    expect(fake.emails.length).toBe(1);
-    expect(fake.emails[0]?.text).toContain("host.offline");
-    expect(fake.emails[0]?.text).toContain("HOST-NOTIFY");
     expect(fake.webhooks.length).toBe(1);
     expect(fake.webhooks[0]?.payload).toMatchObject({ event: "host.offline", eventCode: "host.offline" });
     const rows = await deliveries("host.offline");
-    expect(rows.filter((row) => row.status === "sent").length).toBeGreaterThanOrEqual(3); // 2 recipients + webhook
+    expect(rows.filter((row) => row.status === "sent").length).toBeGreaterThanOrEqual(1);
 
     // The same stale host on the next sweep is suppressed by cooldown.
-    fake.emails.length = 0;
     fake.webhooks.length = 0;
     await service.runOnce();
-    expect(fake.emails).toHaveLength(0);
     expect(fake.webhooks).toHaveLength(0);
   });
 
   it("emits host.reconnected only from a new connected audit event", async () => {
-    fake.emails.length = 0;
     fake.webhooks.length = 0;
     await server.db.query(
       `INSERT INTO audit_events (org_id, category, severity, actor_type, actor_id, actor_label, action)
@@ -249,28 +211,26 @@ describe("OPS-007 notifications and HOST-011 health thresholds", () => {
       [server.orgId, hostId],
     );
     await service.runOnce();
-    expect(fake.emails).toHaveLength(1);
-    expect(fake.emails[0]?.text).toContain("host.reconnected");
     expect(fake.webhooks).toHaveLength(1);
+    expect(fake.webhooks[0]?.payload).toMatchObject({ event: "host.reconnected", eventCode: "host.reconnected" });
   });
 
   it("emits a lockout alert when a failed login crosses the lock threshold", async () => {
-    fake.emails.length = 0;
     fake.webhooks.length = 0;
     await server.db.query(
       `INSERT INTO audit_events (org_id, category, severity, actor_type, actor_id, actor_label, action, ip, detail)
-       VALUES ($1,'security','critical','anonymous',$2,'user@example.test','auth.login_failed','203.0.113.9',$3::jsonb)`,
+       VALUES ($1,'security','critical','anonymous',$2,'user1','auth.login_failed','203.0.113.9',$3::jsonb)`,
       [server.orgId, adminId, JSON.stringify({ failedCount: 5, locked: true })],
     );
     await service.runOnce();
-    expect(fake.emails).toHaveLength(1);
-    expect(fake.emails[0]?.text).toContain("security.login_lockout");
-    expect(fake.emails[0]?.text).toContain("user@example.test");
     expect(fake.webhooks).toHaveLength(1);
+    expect(fake.webhooks[0]?.payload).toMatchObject({
+      event: "security.login_lockout",
+      user: { id: adminId, username: "user1" },
+    });
   });
 
   it("distinguishes launch failure from an unexpected end of a running session", async () => {
-    fake.emails.length = 0;
     fake.webhooks.length = 0;
     const launchedNever = randomUUID();
     const ranThenDied = randomUUID();
@@ -295,9 +255,9 @@ describe("OPS-007 notifications and HOST-011 health thresholds", () => {
       [server.orgId, hostId, ranThenDied, JSON.stringify({ reason: "process_exit_1" })],
     );
     await service.runOnce();
-    expect(fake.emails.filter((message) => message.text.includes("session.launch_failed"))).toHaveLength(1);
-    expect(fake.emails.filter((message) => message.text.includes("session.ended_unexpectedly"))).toHaveLength(1);
-    expect(fake.emails.some((message) => message.text.includes("Notify App"))).toBe(true);
-    expect(fake.webhooks).toHaveLength(2);
+    const events = fake.webhooks.map((message) => message.payload.event);
+    expect(events.filter((event) => event === "session.launch_failed")).toHaveLength(1);
+    expect(events.filter((event) => event === "session.ended_unexpectedly")).toHaveLength(1);
+    expect(fake.webhooks.some((message) => message.payload.application && message.payload.application.name === "Notify App")).toBe(true);
   });
 });

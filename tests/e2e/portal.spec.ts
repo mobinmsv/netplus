@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "admin@netplus.local";
+const ADMIN_USERNAME = process.env.E2E_ADMIN_USERNAME ?? "admin";
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD;
 const USER_PASSWORD = process.env.E2E_USER_PASSWORD ?? "E2E!User2026";
 
@@ -8,13 +8,14 @@ test.skip(!ADMIN_PASSWORD, "Set E2E_ADMIN_PASSWORD to run the browser E2E test a
 
 test("admin creates an application and a user sees only that assigned app in the portal", async ({ page, request }) => {
   const stamp = Date.now();
-  const userEmail = `e2e.user.${stamp}@netplus.local`;
+  const username = `e2e_${stamp}`;
+  const userEmail = `${username}@netplus.local`;
   const appName = `E2E_App_${stamp}`;
   let userId: string | undefined;
   let appId: string | undefined;
   let assignmentId: string | undefined;
 
-  const login = await request.post("/api/v1/auth/login", { data: { identifier: ADMIN_EMAIL, password: ADMIN_PASSWORD } });
+  const login = await request.post("/api/v1/auth/login", { data: { identifier: ADMIN_USERNAME, password: ADMIN_PASSWORD } });
   expect(login.ok(), await login.text()).toBeTruthy();
   const state = await request.storageState();
   const csrf = state.cookies.find((cookie) => cookie.name === "np_csrf")?.value;
@@ -31,8 +32,7 @@ test("admin creates an application and a user sees only that assigned app in the
     const userResponse = await request.post("/api/v1/admin/users", {
       headers,
       data: {
-        email: userEmail,
-        username: `e2e_${stamp}`,
+        username,
         displayName: "E2E Portal User",
         password: USER_PASSWORD,
         roleId: userRole!.id,
@@ -77,7 +77,7 @@ test("admin creates an application and a user sees only that assigned app in the
     assignmentId = ((await assignmentResponse.json()) as { id: string }).id;
 
     await page.goto("/login");
-    await page.getByLabel("ایمیل یا نام کاربری").fill(userEmail);
+    await page.getByLabel("نام کاربری").fill(username);
     await page.getByLabel("رمز عبور").fill(USER_PASSWORD);
     await page.getByRole("button", { name: "ورود امن" }).click();
 

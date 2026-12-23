@@ -1,7 +1,7 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 .SYNOPSIS
-  NetPlus 0.1.0-beta.1 standalone installer payload script.
+  NetPlus 0.1.0-beta.2 standalone installer payload script.
 
 .DESCRIPTION
   Runs elevated after the Inno Setup files have been copied. It creates and
@@ -628,7 +628,7 @@ $runSeed = [bool](Get-ConfigValue $config 'runSeed' $true)
 $createDatabase = [bool](Get-ConfigValue $config 'createDatabase' $true)
 $embeddedDatabase = [bool](Get-ConfigValue $config 'embeddedDatabase' $true)
 $databasePort = [int](Get-ConfigValue $config 'databasePort' 55432)
-$adminEmail = [string](Get-ConfigValue $config 'adminEmail' '')
+$adminUsername = [string](Get-ConfigValue $config 'adminUsername' '')
 $adminPassword = [string](Get-ConfigValue $config 'adminPassword' '')
 
 if ($databasePort -lt 1 -or $databasePort -gt 65535) { throw 'databasePort must be between 1 and 65535' }
@@ -677,6 +677,85 @@ Write-Log ("Install directory: {0}" -f $script:InstallDir)
 Write-Log ("Data directory: {0}" -f $script:DataDir)
 Write-Log ("Mode: {0}; API port {1}; TLS port {2}; bindAll={3}; embeddedDB={4}; DB port {5}" -f $(if ($useHttps) { 'HTTPS (Caddy)' } elseif ($bindAll) { 'HTTP (LAN, insecure lab)' } else { 'HTTP (loopback evaluation)' }), $httpPort, $tlsPort, $bindAll, $embeddedDatabase, $databasePort)
 
+$upgradeEnvPath = Join-Path $script:DataDir 'upgrade.env'
+$legacyEnvPath = Join-Path $script:DataDir 'legacy-upgrade.env'
+
+if (-not $Repair) {
+  # Clean upgrade: stop any interactive launcher/agent and remove previous
+  # NetPlus installations registered in other directories (for example an
+  # older "NetPlus Server" install). Only the shared data directory
+  # ({commonappdata}\NetPlus: database, keys, credentials) is preserved.
+  Get-Process -Name 'NetPlusHostAgent' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  $uninstallRoots = @(
+    'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall',
+    'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
+  )
+  $seenLegacy = @{}
+  foreach ($root in $uninstallRoots) {
+    foreach ($key in (Get-ChildItem -Path $root -ErrorAction SilentlyContinue)) {
+      $item = Get-ItemProperty -Path $key.PSPath -ErrorAction SilentlyContinue
+      if ($null -eq $item -or $null -eq $item.DisplayName) { continue }
+      if ([string]$item.DisplayName -notmatch '^NetPlus(\s|$)') { continue }
+      $loc = ''
+      try {
+        if ($item.InstallLocation) { $loc = [System.IO.Path]::GetFullPath([string]$item.InstallLocation).TrimEnd('\') }
+      } catch { continue }
+      if (-not $loc -or $loc -ieq $script:InstallDir) { continue }
+      if ($seenLegacy.ContainsKey($loc.ToLowerInvariant())) { continue }
+      $seenLegacy[$loc.ToLowerInvariant()] = $true
+      $uninstaller = Join-Path $loc 'unins000.exe'
+      if (-not (Test-Path -LiteralPath $uninstaller -PathType Leaf)) { continue }
+      $legacyEnv = Join-Path $loc 'server\api\.env'
+      if ((Test-Path -LiteralPath $legacyEnv -PathType Leaf) -and -not (Test-Path -LiteralPath $legacyEnvPath -PathType Leaf)) {
+        Copy-Item -LiteralPath $legacyEnv -Destination $legacyEnvPath -Force
+        Set-RestrictedAcl $legacyEnvPath
+        Write-Log ("Preserved previous runtime settings from " + $loc)
+      }
+      Write-Log ("Removing previous NetPlus installation at " + $loc)
+      try {
+        $proc = Start-Process -FilePath $uninstaller -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-') -Wait -PassThru
+        Write-Log ("Previous uninstaller exit code: " + $proc.ExitCode)
+      } catch {
+        Write-Log ("Previous uninstaller failed: " + $_.Exception.Message) 'WARN'
+      }
+      if (Test-Path -LiteralPath $loc) {
+        Write-Log ("Removing leftover files at " + $loc)
+        Remove-Item -LiteralPath $loc -Recurse -Force -ErrorAction SilentlyContinue
+      }
+    }
+  }
+  # The legacy Session-0 host-agent service points at an old install and cannot
+  # capture an interactive desktop; the current product uses the per-user
+  # NetPlusHostAgent.exe launcher instead.
+  $staleHostAgent = Get-Service -Name 'NetPlusHostAgent' -ErrorAction SilentlyContinue
+  if ($null -ne $staleHostAgent) {
+    Write-Log 'Removing stale NetPlusHostAgent service from a previous installation'
+    & sc.exe stop NetPlusHostAgent 2>&1 | Out-Null
+    Start-Sleep -Seconds 1
+    & sc.exe delete NetPlusHostAgent 2>&1 | Out-Null
+  }
+  # Old per-user agent startup shortcuts referenced the removed PowerShell scripts.
+  $startupPattern = Join-Path $env:SystemDrive 'Users\*\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\NetPlus Host Agent.lnk'
+  foreach ($link in (Get-ChildItem -Path $startupPattern -ErrorAction SilentlyContinue)) {
+    Remove-Item -LiteralPath $link.FullName -Force -ErrorAction SilentlyContinue
+    Write-Log ('Removed legacy startup shortcut ' + $link.FullName)
+  }
+  # Legacy HKCU Run entries are migrated by the launcher to a Highest-privilege
+  # Scheduled Task; remove stale values under loaded user hives.
+  foreach ($runKey in (Get-ChildItem -Path 'Registry::HKEY_USERS' -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.PSPath 'Software\Microsoft\Windows\CurrentVersion\Run' })) {
+    try {
+      Remove-ItemProperty -LiteralPath $runKey -Name 'NetPlusHostAgent' -ErrorAction SilentlyContinue
+    } catch { }
+  }
+  # Legacy Host Agent MSI data/service directory is not used by the per-user
+  # launcher and is safe to remove during a clean upgrade.
+  $legacyAgentData = Join-Path $env:ProgramData 'NetPlusHostAgent'
+  if (Test-Path -LiteralPath $legacyAgentData) {
+    Remove-Item -LiteralPath $legacyAgentData -Recurse -Force -ErrorAction SilentlyContinue
+    Write-Log 'Removed legacy C:\ProgramData\NetPlusHostAgent data'
+  }
+}
+
 $startedPostgres = $false
 try {
   # -------------------------------------------------------------------------
@@ -718,24 +797,27 @@ try {
   Invoke-Node @('dist/bootstrap.js', '--check', '--database-url', $databaseUrl) 'database check'
 
   if ($runSeed) {
-    if ([string]::IsNullOrWhiteSpace($adminEmail)) { throw 'Admin email is required when seeding the database' }
+    if ([string]::IsNullOrWhiteSpace($adminUsername)) { throw 'Admin username is required when seeding the database' }
     if ($adminPassword.Length -lt 12) { throw 'The initial administrator password must be at least 12 characters' }
     $passwordFile = Join-Path $StateDir ('admin-' + [guid]::NewGuid().ToString('N') + '.tmp')
     try {
       [System.IO.File]::WriteAllText($passwordFile, $adminPassword + [Environment]::NewLine, $script:Utf8NoBom)
       Set-RestrictedAcl $passwordFile
-      Invoke-Node @('dist/bootstrap.js', '--seed', '--database-url', $databaseUrl, '--admin-email', $adminEmail, '--admin-password-file', $passwordFile) 'database seed'
+      Invoke-Node @('dist/bootstrap.js', '--seed', '--database-url', $databaseUrl, '--admin-username', $adminUsername, '--admin-password-file', $passwordFile) 'database seed'
     } finally {
       Remove-Item -LiteralPath $passwordFile -Force -ErrorAction SilentlyContinue
     }
-  } else {
-    Invoke-Node @('dist/bootstrap.js', '--migrate', '--database-url', $databaseUrl) 'database migration'
   }
+  # Always apply pending migrations (idempotent) so upgrades preserve the
+  # existing database and schema while adding new migrations.
+  Invoke-Node @('dist/bootstrap.js', '--migrate', '--database-url', $databaseUrl) 'database migration'
 
   # -------------------------------------------------------------------------
   # Runtime configuration
   # -------------------------------------------------------------------------
   $sessionSecret = Get-EnvValue $EnvPath 'SESSION_SECRET'
+  if ([string]::IsNullOrWhiteSpace($sessionSecret)) { $sessionSecret = Get-EnvValue $legacyEnvPath 'SESSION_SECRET' }
+  if ([string]::IsNullOrWhiteSpace($sessionSecret)) { $sessionSecret = Get-EnvValue $upgradeEnvPath 'SESSION_SECRET' }
   if ([string]::IsNullOrWhiteSpace($sessionSecret)) { $sessionSecret = New-RandomHex 48 }
   if ($sessionSecret.Length -lt 32) { $sessionSecret = New-RandomHex 48 }
 
@@ -779,15 +861,21 @@ try {
   Write-EnvLine $envLines 'LOG_LEVEL' 'info'
   Write-EnvLine $envLines 'RECORDING_DIR' ($RecordingsDir.Replace('\', '/'))
   Write-EnvLine $envLines 'FILE_TRANSFER_DIR' ($TransfersDir.Replace('\', '/'))
-  if (-not [string]::IsNullOrWhiteSpace($adminEmail)) { Write-EnvLine $envLines 'SEED_ADMIN_EMAIL' $adminEmail }
+  if (-not [string]::IsNullOrWhiteSpace($adminUsername)) { Write-EnvLine $envLines 'SEED_ADMIN_USERNAME' $adminUsername }
 
   # Preserve operator-only settings (OIDC, custom log levels, etc.) across
   # upgrades and repair. Managed keys are rewritten above; unknown keys survive.
-  $managedKeys = @('NODE_ENV','PORT','HOST','PUBLIC_ORIGIN','DATABASE_URL','SESSION_TTL_HOURS','SESSION_SECRET','CONTROL_KEY_DIR','TRUST_PROXY','COOKIE_SECURE','REQUIRE_APP_ISOLATION','LOG_LEVEL','RECORDING_DIR','FILE_TRANSFER_DIR','SEED_ADMIN_EMAIL')
-  if (Test-Path -LiteralPath $EnvPath -PathType Leaf) {
-    foreach ($line in (Get-Content -LiteralPath $EnvPath -ErrorAction SilentlyContinue)) {
+  $managedKeys = @('NODE_ENV','PORT','HOST','PUBLIC_ORIGIN','DATABASE_URL','SESSION_TTL_HOURS','SESSION_SECRET','CONTROL_KEY_DIR','TRUST_PROXY','COOKIE_SECURE','REQUIRE_APP_ISOLATION','LOG_LEVEL','RECORDING_DIR','FILE_TRANSFER_DIR','SEED_ADMIN_USERNAME')
+  $operatorKeys = @{}
+  foreach ($sourceEnv in @($EnvPath, $legacyEnvPath, $upgradeEnvPath)) {
+    if (-not (Test-Path -LiteralPath $sourceEnv -PathType Leaf)) { continue }
+    foreach ($line in (Get-Content -LiteralPath $sourceEnv -ErrorAction SilentlyContinue)) {
       if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=') {
-        if ($managedKeys -notcontains $matches[1]) { $envLines.Add($line) }
+        $name = $matches[1]
+        if (($managedKeys -notcontains $name) -and (-not $operatorKeys.ContainsKey($name))) {
+          $operatorKeys[$name] = $true
+          $envLines.Add($line)
+        }
       }
     }
   }
@@ -855,32 +943,6 @@ try {
   }
 
   # -------------------------------------------------------------------------
-  # Health checks
-  # -------------------------------------------------------------------------
-  $healthOk = $true
-  if ($startService) {
-    $internalHealth = 'http://127.0.0.1:{0}/health' -f $httpPort
-    $healthOk = Wait-HttpOk -Url $internalHealth -TimeoutSeconds 90
-    if (-not $healthOk) {
-      foreach ($logName in @('NetPlusAPI.out.log', 'NetPlusAPI.err.log', 'NetPlusAPI.wrapper.log')) {
-        $p = Join-Path $LogDir $logName
-        if (Test-Path -LiteralPath $p) {
-          Get-Content -LiteralPath $p -Tail 30 | ForEach-Object { Write-Log ("api: " + [string]$_) }
-        }
-      }
-      throw "The NetPlus API did not become healthy at $internalHealth"
-    }
-    $portalHealth = $publicOrigin.TrimEnd('/') + '/health'
-    if (-not (Wait-HttpOk -Url $portalHealth -TimeoutSeconds 45 -AllowSelfSigned $true)) {
-      Write-Log "WARN: portal health check failed at $portalHealth; the API is healthy but the reverse proxy may still be starting." 'WARN'
-    }
-    Write-Log 'API health check passed'
-  } else {
-    Stop-PostgresService
-    $startedPostgres = $false
-  }
-
-  # -------------------------------------------------------------------------
   # Firewall (explicit LAN opt-in only, private/domain profiles only)
   # -------------------------------------------------------------------------
   if ($DryRun) {
@@ -901,6 +963,32 @@ try {
         Write-Log ("WARN: could not add firewall rule: " + $_.Exception.Message) 'WARN'
       }
     }
+  }
+
+  # -------------------------------------------------------------------------
+  # Health checks
+  # -------------------------------------------------------------------------
+  $healthOk = $true
+  if ($startService) {
+    $internalHealth = 'http://127.0.0.1:{0}/health' -f $httpPort
+    $healthOk = Wait-HttpOk -Url $internalHealth -TimeoutSeconds 240
+    if (-not $healthOk) {
+      foreach ($logName in @('NetPlusAPI.out.log', 'NetPlusAPI.err.log', 'NetPlusAPI.wrapper.log')) {
+        $p = Join-Path $LogDir $logName
+        if (Test-Path -LiteralPath $p) {
+          Get-Content -LiteralPath $p -Tail 30 | ForEach-Object { Write-Log ("api: " + [string]$_) }
+        }
+      }
+      throw "The NetPlus API did not become healthy at $internalHealth"
+    }
+    $portalHealth = $publicOrigin.TrimEnd('/') + '/health'
+    if (-not (Wait-HttpOk -Url $portalHealth -TimeoutSeconds 45 -AllowSelfSigned $true)) {
+      Write-Log "WARN: portal health check failed at $portalHealth; the API is healthy but the reverse proxy may still be starting." 'WARN'
+    }
+    Write-Log 'API health check passed'
+  } else {
+    Stop-PostgresService
+    $startedPostgres = $false
   }
 
   # -------------------------------------------------------------------------
@@ -946,7 +1034,7 @@ try {
 
   $manifest = [ordered]@{
     product          = 'NetPlus'
-    version          = '0.1.0-beta.1'
+    version          = '0.1.0-beta.2'
     releaseType      = 'internal-evaluation-beta'
     buildOnly        = $true
     unsigned         = $true
@@ -969,12 +1057,17 @@ try {
     databasePort     = $(if ($embeddedDatabase) { $databasePort } else { $null })
     allowFirewall    = $allowFirewall
     services         = @('NetPlusPostgres', 'NetPlusAPI') + $(if ($useHttps) { @('NetPlusTLS') } else { @() })
-    adminEmail       = $adminEmail
+    adminUsername    = $adminUsername
     healthCheck      = $(if ($healthOk) { 'passed' } else { 'not-run' })
     notes            = 'Secrets are not stored in this manifest. Database credentials are in C:\ProgramData\NetPlus\database\netplus-credentials.json; runtime secrets are in server/api/.env.'
   }
   $manifestJson = $manifest | ConvertTo-Json -Depth 6
   [System.IO.File]::WriteAllText($ManifestPath, $manifestJson + [Environment]::NewLine, $script:Utf8NoBom)
+
+  # The legacy environment backups contain secrets; remove them after the new
+  # runtime configuration has been written successfully.
+  Remove-Item -LiteralPath $upgradeEnvPath -Force -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath $legacyEnvPath -Force -ErrorAction SilentlyContinue
 
   Write-Log 'Installation completed successfully'
   Write-InstallResult 'ok' ("NetPlus Beta installed. Open " + $portalUrl)

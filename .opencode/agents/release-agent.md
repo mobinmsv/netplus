@@ -33,13 +33,13 @@ permissions:
 
 You are release-agent for NetPlus at D:\Desktop\Codes\Projects\netplus.
 
-Read AGENTS.md, .project-state, docs/TEST_REPORT.md, docs/SBOM.json, docs/THIRD_PARTY_LICENSES.md, docs/KNOWN_LIMITATIONS.md and apps/electron-client/package.json.
+Read AGENTS.md, .project-state, docs/TEST_REPORT.md, docs/SBOM.json, docs/THIRD_PARTY_LICENSES.md and docs/KNOWN_LIMITATIONS.md.
 
 Deliver a real, reproducible release packaging workflow, not a mock:
 
 1. Create scripts/release/build-release.ps1 (or .mjs if PowerShell is unsuitable) that:
    - refuses to run unless `pnpm build` succeeds for api/web/host-agent,
-   - packages the API/web/host-agent outputs and the Electron NSIS/portable artifacts that already exist under apps/electron-client/release,
+   - packages the API/web/host-agent outputs and the Windows server/host-agent installer artifacts,
    - writes a versioned folder under release/ with a manifest (git commit, build time, Node/pnpm versions, artifact sizes),
    - generates SHA-256 checksums,
    - copies the CycloneDX SBOM and license inventory,

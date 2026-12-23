@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { Building2, Fingerprint, KeyRound, Loader2, LockKeyhole, Network, ShieldCheck, Terminal, UserRound } from "lucide-react";
+import { Building2, CircleAlert, Eye, EyeOff, Fingerprint, KeyRound, Loader2, LockKeyhole, MonitorSmartphone, Network, ShieldCheck, UserRound } from "lucide-react";
 import { Badge, Button, Field, Input } from "@netplus/ui";
 import { useBranding } from "../components/BrandingFooter";
 import { ApiError, get } from "../lib/api";
@@ -9,6 +9,7 @@ import { readableForeground } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 import type { OidcStatus } from "../lib/types";
 import { passkeyErrorMessage, passkeysSupported } from "../lib/webauthn";
+import { BrandGlyph } from "../components/common";
 
 type MfaMode = "totp" | "recovery";
 
@@ -23,6 +24,7 @@ export function LoginPage() {
   const [directory, setDirectory] = React.useState<{ enabled: boolean; providerName: string | null } | null>(null);
   const [identifier, setIdentifier] = React.useState("");
   const [password, setPassword] = React.useState("");
+  const [showPassword, setShowPassword] = React.useState(false);
   const [totp, setTotp] = React.useState("");
   const [recovery, setRecovery] = React.useState("");
   const [mfaRequired, setMfaRequired] = React.useState(false);
@@ -55,7 +57,7 @@ export function LoginPage() {
       "OIDC_CALLBACK_INVALID",
       "OIDC_TRANSACTION_INVALID",
       "OIDC_EXCHANGE_FAILED",
-      "OIDC_EMAIL_UNVERIFIED",
+      "OIDC_USERNAME_REQUIRED",
       "OIDC_PROVISIONING_DISABLED",
       "OIDC_ACCOUNT_NOT_LINKED",
       "OIDC_DEFAULT_ROLE_INVALID",
@@ -131,68 +133,70 @@ export function LoginPage() {
     window.location.assign(target);
   };
 
+  const heroFeatures = [
+    { icon: MonitorSmartphone, text: t("login.feature1") },
+    { icon: ShieldCheck, text: t("login.feature2") },
+    { icon: LockKeyhole, text: t("login.feature3") },
+  ];
+
   return (
     <div
-      className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]"
+      className="relative grid min-h-dvh bg-background lg:grid-cols-[1.08fr_0.92fr]"
       style={branding ? ({ "--primary": branding.primaryColor, "--primary-foreground": readableForeground(branding.primaryColor) } as React.CSSProperties) : undefined}
     >
-      <section className="relative hidden overflow-hidden border-e border-border bg-card/40 p-10 lg:flex lg:flex-col lg:justify-between">
-        <div className="absolute inset-0 opacity-70 [background-image:var(--backdrop)]" aria-hidden="true" />
+      <section className="relative hidden overflow-hidden border-e border-border bg-card/35 p-10 lg:flex lg:flex-col lg:justify-between xl:p-14">
+        <div className="pointer-events-none absolute inset-0 opacity-60 [background-image:var(--backdrop)]" aria-hidden="true" />
+        <div className="pointer-events-none absolute -top-40 start-1/3 size-[34rem] rounded-full bg-primary/10 blur-3xl" aria-hidden="true" />
         <div className="relative">
           <div className="flex items-center gap-3">
             {branding?.logoUrl ? (
-              <img src={branding.logoUrl} alt="" className="size-11 shrink-0 object-contain" />
+              <img src={branding.logoUrl} alt="" className="size-12 shrink-0 object-contain" />
             ) : (
-              <span className="grid size-11 place-items-center rounded-control border-line border-brand/40 bg-brand/10 text-brand">
-                <Terminal className="size-6" />
-              </span>
+              <BrandGlyph size="lg" />
             )}
             <div>
-              <p className="font-display text-lg font-semibold">{branding?.organizationName?.trim() || "نت پلاس"}</p>
-              <p className="terminal-label">REMOTEACCESS ENTERPRISE / v0.1.0</p>
+              <p className="font-display text-lg font-semibold">{branding?.organizationName?.trim() || t("brand.name")}</p>
+              <p className="mt-0.5 text-xs leading-6 text-muted-foreground">{t("brand.tagline")}</p>
             </div>
           </div>
-          <div className="mt-20 max-w-lg">
-            <Badge variant="brand" className="mb-4">دسترسی کنترل‌شده، نه دسترسی باز</Badge>
-            <p className="text-3xl font-semibold leading-[1.35]">
-              {branding?.bootTitle?.trim() || (
-                <>
-                  ویندوز سازمان شما،
-                  <br />
-                  پشت یک مرز امن و قابل‌ممیزی.
-                </>
-              )}
+          <div className="mt-20 max-w-xl">
+            <Badge variant="brand" className="mb-5 rounded-full border border-brand/25 bg-brand/10 px-3 py-1">
+              {t("login.heroBadge")}
+            </Badge>
+            <p className="font-display text-3xl font-semibold leading-[1.45] xl:text-4xl">
+              {branding?.bootTitle?.trim() || t("login.heroTitle")}
             </p>
-            <p className="mt-4 max-w-md text-sm leading-8 text-muted-foreground">
-              {branding?.bootSubtitle?.trim() ||
-                "برنامه‌ها بر اساس هویت، گروه و سیاست منتشر می‌شوند. هر اجرا با مجوز کوتاه‌عمر و امضاشده انجام می‌شود و هر نشست قابل ردیابی است."}
+            <p className="mt-5 max-w-lg text-base leading-8 text-muted-foreground">
+              {branding?.bootSubtitle?.trim() || t("login.heroSubtitle")}
             </p>
+            <ul className="mt-8 space-y-3">
+              {heroFeatures.map((feature) => (
+                <li key={feature.text} className="flex items-center gap-3 text-sm leading-7 text-foreground/90">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-control border-line border-border bg-background/70 text-brand">
+                    <feature.icon className="size-4" aria-hidden="true" />
+                  </span>
+                  {feature.text}
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
-        <div className="relative grid gap-3 text-xs text-muted-foreground sm:grid-cols-2">
-          <div className="rounded-surface border-line border-border bg-background/60 p-3">
-            <ShieldCheck className="mb-2 size-4 text-brand" />
-            مجوز در سمت سرور اعمال می‌شود؛ پنهان‌کردن آیکون امنیت نیست.
-          </div>
-          <div className="rounded-surface border-line border-border bg-background/60 p-3">
-            <LockKeyhole className="mb-2 size-4 text-primary" />
-            رمزها و رازهای دومرحله‌ای به‌صورت رمزنگاری‌شده نگهداری می‌شوند.
-          </div>
+        <div className="relative flex items-center gap-2 text-xs leading-6 text-muted-foreground">
+          <ShieldCheck className="size-4 text-brand" aria-hidden="true" />
+          {t("login.securityNote")}
         </div>
       </section>
 
-      <main className="flex items-center justify-center px-5 py-10">
+      <main className="flex items-center justify-center px-5 py-10 sm:px-8">
         <div className="w-full max-w-md">
           <div className="mb-8 flex items-center justify-between lg:hidden">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               {branding?.logoUrl ? (
-                <img src={branding.logoUrl} alt="" className="size-9 shrink-0 object-contain" />
+                <img src={branding.logoUrl} alt="" className="size-10 shrink-0 object-contain" />
               ) : (
-                <span className="grid size-9 place-items-center rounded-control border-line border-brand/40 bg-brand/10 text-brand">
-                  <Terminal className="size-5" />
-                </span>
+                <BrandGlyph size="sm" />
               )}
-              <span className="font-semibold">{branding?.organizationName?.trim() || "نت پلاس"}</span>
+              <span className="font-display text-base font-semibold">{branding?.organizationName?.trim() || t("brand.name")}</span>
             </div>
             <Button
               variant="ghost"
@@ -205,18 +209,22 @@ export function LoginPage() {
           </div>
 
           {branding?.maintenanceMode && (
-            <div className="mb-4 rounded-control border-line border-warning/40 bg-warning/10 p-3 text-xs leading-6 text-warning">
-              سامانه در حال تعمیرات برنامه‌ریزی‌شده است. ممکن است اجرای برنامه‌ها موقتاً در دسترس نباشد.
+            <div className="mb-4 flex items-start gap-2.5 rounded-control border-line border-warning/40 bg-warning/10 p-3.5 text-sm leading-7 text-warning">
+              <CircleAlert className="mt-1 size-4 shrink-0" aria-hidden="true" />
+              <span>سامانه در حال تعمیرات برنامه‌ریزی‌شده است. ممکن است اجرای برنامه‌ها موقتاً در دسترس نباشد.</span>
             </div>
           )}
           {branding?.announcement && (
-            <div className="mb-4 rounded-control border-line border-border bg-card p-3 text-xs leading-6 text-muted-foreground">{branding.announcement}</div>
+            <div className="mb-4 rounded-control border-line border-border bg-card p-3.5 text-sm leading-7 text-muted-foreground">{branding.announcement}</div>
           )}
 
-          <div className="mb-6">
-            <p className="terminal-label mb-2">{branding?.organizationName ?? "NETPLUS"}</p>
-            <h1 className="text-2xl font-semibold">{branding?.loginTitle?.trim() || t("login.title")}</h1>
-            <p className="mt-1 text-sm text-muted-foreground">{branding?.loginSubtitle?.trim() || t("login.subtitle")}</p>
+          <div className="mb-7">
+            <p className="mb-2 flex items-center gap-2 text-xs font-semibold text-brand">
+              <span className="size-1.5 rounded-full bg-brand" aria-hidden="true" />
+              {t("brand.name")}
+            </p>
+            <h1 className="font-display text-3xl font-semibold leading-tight">{branding?.loginTitle?.trim() || t("login.title")}</h1>
+            <p className="mt-2 text-sm leading-7 text-muted-foreground">{branding?.loginSubtitle?.trim() || t("login.subtitle")}</p>
           </div>
 
           {sso?.configured && (
@@ -226,8 +234,8 @@ export function LoginPage() {
                 {t("login.sso")}
                 {sso.providerName ? <span className="text-muted-foreground">({sso.providerName})</span> : null}
               </Button>
-              <p className="text-center text-[11px] leading-5 text-muted-foreground">{t("login.ssoHint")}</p>
-              <div className="flex items-center gap-3 text-[11px] text-muted-foreground" aria-hidden="true">
+              <p className="text-center text-xs leading-6 text-muted-foreground">{t("login.ssoHint")}</p>
+              <div className="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden="true">
                 <span className="h-px flex-1 bg-border" />
                 <span>{t("login.orPassword")}</span>
                 <span className="h-px flex-1 bg-border" />
@@ -236,44 +244,55 @@ export function LoginPage() {
           )}
 
           {ssoError && (
-            <p role="alert" className="mb-4 rounded-control border-line border-destructive/40 bg-destructive/10 px-3 py-2 text-xs leading-6 text-destructive">
+            <p role="alert" className="mb-4 rounded-control border-line border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-sm leading-7 text-destructive">
               {ssoError}
             </p>
           )}
 
-          <form onSubmit={submit} className="space-y-4" noValidate aria-busy={busy}>
+          <form onSubmit={submit} className="space-y-5" noValidate aria-busy={busy}>
             <Field label={t("login.identifier")} htmlFor="identifier">
               <div className="relative">
-                <UserRound className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <UserRound className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                 <Input
                   id="identifier"
                   name="identifier"
                   dir="ltr"
                   autoComplete="username"
-                  className="ps-9"
+                  className="ps-11"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                   required
                   autoFocus
-                  placeholder="name@company.ir"
+                  placeholder="username"
                 />
               </div>
             </Field>
             <Field label={t("login.password")} htmlFor="password">
               <div className="relative">
-                <KeyRound className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <KeyRound className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                 <Input
                   id="password"
                   name="password"
-                  type="password"
+                  type={showPassword ? "text" : "password"}
                   dir="ltr"
                   autoComplete="current-password"
-                  className="ps-9"
+                  className="ps-11 pe-14"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
                   placeholder="••••••••••••"
                 />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  aria-label={showPassword ? t("login.hidePassword") : t("login.showPassword")}
+                  aria-pressed={showPassword}
+                  className="absolute end-1 top-1/2 size-9 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                >
+                  {showPassword ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                </Button>
               </div>
             </Field>
 
@@ -310,9 +329,10 @@ export function LoginPage() {
             )}
 
             {error && (
-              <p role="alert" className="rounded-control border-line border-destructive/40 bg-destructive/10 px-3 py-2 text-xs leading-6 text-destructive">
-                {error}
-              </p>
+              <div role="alert" className="flex items-start gap-2.5 rounded-control border-line border-destructive/40 bg-destructive/10 px-3.5 py-2.5 text-sm leading-7 text-destructive">
+                <CircleAlert className="mt-1 size-4 shrink-0" aria-hidden="true" />
+                <span>{error}</span>
+              </div>
             )}
 
             <Button type="submit" className="w-full" size="lg" disabled={busy}>
@@ -346,15 +366,15 @@ export function LoginPage() {
                   {directoryBusy ? <Loader2 className="animate-spin" /> : <Network />}
                   ورود با حساب دایرکتوری{directory.providerName ? ` (${directory.providerName})` : ""}
                 </Button>
-                <p className="text-center text-[11px] leading-5 text-muted-foreground">
-                  ورود با حساب LDAP / Active Directory سازمان. حساب‌های دارای تأیید دومرحله‌ای محلی از این مسیر پشتیبانی نمی‌شوند.
+                <p className="text-center text-xs leading-6 text-muted-foreground">
+                  ورود با حساب دایرکتوری سازمان (LDAP یا Active Directory). حساب‌های دارای ورود دومرحله‌ای محلی از این مسیر پشتیبانی نمی‌شوند.
                 </p>
               </div>
             )}
 
             {passkeySupported && (
               <div className="space-y-3 border-t border-border pt-4">
-                <div className="flex items-center gap-3 text-[11px] text-muted-foreground" aria-hidden="true">
+                <div className="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden="true">
                   <span className="h-px flex-1 bg-border" />
                   <span>{t("login.or")}</span>
                   <span className="h-px flex-1 bg-border" />
@@ -371,28 +391,19 @@ export function LoginPage() {
                   {passkeyBusy ? <Loader2 className="animate-spin" /> : <Fingerprint />}
                   {t("login.passkey")}
                 </Button>
-                <p id="passkey-login-hint" className="text-center text-[11px] leading-5 text-muted-foreground">
+                <p id="passkey-login-hint" className="text-center text-xs leading-6 text-muted-foreground">
                   {t("login.passkeyHint")}
                 </p>
               </div>
             )}
           </form>
 
-          <p className="mt-8 flex items-center justify-center gap-1.5 text-[11px] text-muted-foreground">
-            <ShieldCheck className="size-3.5 text-brand" />
+          <p className="mt-8 flex items-center justify-center gap-2 text-center text-xs leading-6 text-muted-foreground">
+            <ShieldCheck className="size-4 shrink-0 text-brand" aria-hidden="true" />
             اتصال امن · نشست‌ها در سمت سرور قابل ابطال هستند
           </p>
-          <p className="mt-2 text-center text-[11px] text-muted-foreground">
-            <a href="/docs/security" className="hover:text-foreground">
-              راهنمای امنیت
-            </a>
-            <span className="mx-2">·</span>
-            <a href="/docs/support" className="hover:text-foreground">
-              پشتیبانی
-            </a>
-          </p>
           {branding?.copyrightText && (
-            <p className="mt-2 text-center text-[11px] text-muted-foreground">{branding.copyrightText}</p>
+            <p className="mt-2 text-center text-xs text-muted-foreground">{branding.copyrightText}</p>
           )}
         </div>
       </main>

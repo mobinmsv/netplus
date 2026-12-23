@@ -1,14 +1,15 @@
 # Session provisioning
 
 Date: 2026-12-10. Status: decisions **IMPLEMENTED + UNIT-TESTED**; real
-new-session creation is **BLOCKED_EXTERNAL** on this client OS.
+new-session creation is **BLOCKED_EXTERNAL** on this client OS. No licensing
+bypass (no termsrv patching, RDP Wrapper or CAL circumvention).
 
 ## Scenarios
 
 | Scenario | Supported path | This host |
 |---|---|---|
 | Existing Windows session | WTS enumeration + SID match; attach via the broker | **TESTED** (session 1, current SID) |
-| New Windows session | Windows logon/RDP on an RDS Session Host, or a VM lifecycle; the engine only allocates/attaches after Windows creates it | **BLOCKED_EXTERNAL** (`CLIENT_SINGLE_SESSION`) |
+| New Windows session | Windows logon/RDP on a licensed RDS Session Host, or a VM lifecycle; the engine only allocates/attaches after Windows creates it | **BLOCKED_EXTERNAL** (`CLIENT_SINGLE_SESSION`) |
 | Reconnect existing session | broker attach/reconnect with a fresh WS token; disconnected sessions are recoverable | **TESTED** (broker integration) |
 | Disconnected session | `WTSDisconnected`/`disconnected` status; recover/reconcile | **TESTED** at the broker/DB level |
 | Session termination | owner logoff → agent terminate → job cleanup | **TESTED** (broker + prior agent tests) |
@@ -21,7 +22,7 @@ new-session creation is **BLOCKED_EXTERNAL** on this client OS.
 |---|---|---|
 | Windows 10/11 client | **No** | one interactive console; the engine allocates only that console and refuses a second owner |
 | Windows Server without RDSH | Limited (2 admin sessions) | not a multi-user product path; engine returns `RDS_SESSION_HOST_REQUIRED` |
-| Windows Server + RDSH | Yes, after a real user logon | the engine attaches to the Windows-created session; RDS CAL capacity is `UNKNOWN` unless proven |
+| Windows Server + RDSH + CALs | Yes, after a real user logon | the engine attaches to the Windows-created session; RDS CAL capacity is `UNKNOWN` unless proven |
 | VM per user | Yes, independent | requires VM integration/lifecycle; not implemented in this lab |
 
 ## Worker mapping

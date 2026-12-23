@@ -4,6 +4,7 @@ export { Button, type ButtonProps } from "./components/ui/button";
 export { Input, Label, Field, type InputProps } from "./components/ui/input";
 export { Textarea, type TextareaProps } from "./components/ui/textarea";
 export { Select, type SelectOption, type SelectProps } from "./components/ui/select";
+export { Combobox, type ComboboxOption, type ComboboxProps } from "./components/ui/combobox";
 export { Checkbox, CheckboxGroup } from "./components/ui/checkbox";
 export { Switch } from "./components/ui/switch";
 export { Badge } from "./components/ui/badge";

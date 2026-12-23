@@ -102,7 +102,6 @@ interface EffectiveApp {
 
 interface NetPlusUser {
   id: string;
-  email: string;
   username: string;
   displayName: string;
   windowsSid: string | null;
@@ -165,12 +164,11 @@ export function AdminMultiUserPage() {
   const [linkMode, setLinkMode] = React.useState<"new" | "existing">("new");
   const [linkExistingId, setLinkExistingId] = React.useState("");
   const [linkDisplayName, setLinkDisplayName] = React.useState("");
-  const [linkEmail, setLinkEmail] = React.useState("");
   const [linkRoleId, setLinkRoleId] = React.useState("");
   const [linkGrantApps, setLinkGrantApps] = React.useState<string[]>([]);
   const [linkBusy, setLinkBusy] = React.useState(false);
   const [linkError, setLinkError] = React.useState<string | null>(null);
-  const [credentials, setCredentials] = React.useState<{ email: string; password: string } | null>(null);
+  const [credentials, setCredentials] = React.useState<{ username: string; password: string } | null>(null);
   const [assigningId, setAssigningId] = React.useState<string | null>(null);
 
   const loadHosts = React.useCallback(async () => {
@@ -317,12 +315,10 @@ export function AdminMultiUserPage() {
 
   const openLink = (user: WindowsUser) => {
     if (!user.sid) return;
-    const localPart = user.username.replace(/[^a-zA-Z0-9._-]/g, "").slice(0, 48) || "user";
     setLinkTarget(user);
     setLinkMode("new");
     setLinkExistingId("");
     setLinkDisplayName(user.displayName || user.username);
-    setLinkEmail(`${localPart}@netplus.local`);
     setLinkRoleId((current) => current || roles.find((role) => role.key === "user")?.id || roles[0]?.id || "");
     setLinkGrantApps(desktopApps.map((app) => app.id));
     setLinkError(null);
@@ -339,13 +335,11 @@ export function AdminMultiUserPage() {
     setLinkError(null);
     try {
       let userId = linkExistingId;
-      const emailForCredentials = linkEmail;
       let generatedPassword: string | undefined;
       if (linkMode === "new") {
         const roleId = linkRoleId || roles.find((role) => role.key === "user")?.id || roles[0]?.id;
         if (!roleId) throw new Error("نقش کاربر انتخاب نشده است.");
         const created = await post<{ id: string; temporaryPassword?: string }>("/admin/users", {
-          email: linkEmail,
           username: linkTarget.username,
           displayName: linkDisplayName,
           roleId,
@@ -377,7 +371,7 @@ export function AdminMultiUserPage() {
       await loadApps(sid, updatedUsers);
       setLinkTarget(null);
       if (linkMode === "new" && generatedPassword) {
-        setCredentials({ email: emailForCredentials, password: generatedPassword });
+        setCredentials({ username: linkTarget.username, password: generatedPassword });
       } else {
         toast({ title: "هویت ویندوزی متصل شد", variant: "success" });
       }
@@ -611,8 +605,8 @@ export function AdminMultiUserPage() {
                       <td className="p-3" onClick={(event) => event.stopPropagation()}>
                         {linked ? (
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <Badge variant="success" title={linked.email}>{linked.displayName}</Badge>
-                            <span className="text-[11px] text-muted-foreground" dir="ltr">{linked.email}</span>
+                            <Badge variant="success" title={linked.username}>{linked.displayName}</Badge>
+                            <span className="text-xs text-muted-foreground" dir="ltr">@{linked.username}</span>
                             {canManageUsers && (
                               <Button
                                 size="sm"
@@ -704,7 +698,7 @@ export function AdminMultiUserPage() {
             ))}
           </div>
         )}
-        <p className="border-t border-border p-3 text-[11px] text-muted-foreground">
+        <p className="border-t border-border p-3 text-xs text-muted-foreground">
           مدیریت نشست فقط برای مالک همان نشست مجاز است؛ نشست کاربران دیگر از این صفحه قابل کنترل نیست.
         </p>
       </section>
@@ -779,7 +773,7 @@ export function AdminMultiUserPage() {
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
             {selectedUser ? `SID: ${selectedUser}` : "برای مشاهده، یک کاربر را از جدول بالا انتخاب کنید."}
-            {selectedNetplusUser ? ` · کاربر NetPlus: ${selectedNetplusUser.displayName} (${selectedNetplusUser.email})` : ""}
+            {selectedNetplusUser ? ` · کاربر NetPlus: ${selectedNetplusUser.displayName} (@${selectedNetplusUser.username})` : ""}
           </p>
         </div>
         {appsError ? (
@@ -826,9 +820,9 @@ export function AdminMultiUserPage() {
           </div>
         ) : null}
         {selectedNetplusUser ? (
-          <p className="border-t border-border p-3 text-[11px] leading-6 text-muted-foreground">
+          <p className="border-t border-border p-3 text-xs leading-6 text-muted-foreground">
             برای تست نشست اختصاصی، ابتدا با حساب ویندوزی از طریق RDP وارد شوید و پنجرهٔ RDP را باز نگه دارید؛ سپس در
-            پنجرهٔ ناشناس با <span dir="ltr">{selectedNetplusUser.email}</span> وارد پرتال شوید و «باز کردن دسکتاپ» را بزنید.
+            پنجرهٔ ناشناس با نام کاربری <span dir="ltr">{selectedNetplusUser.username}</span> وارد پرتال شوید و «باز کردن دسکتاپ» را بزنید.
           </p>
         ) : null}
       </section>
@@ -893,17 +887,6 @@ export function AdminMultiUserPage() {
                   data-testid="multi-user-link-display-name"
                 />
               </Field>
-              <Field label="ایمیل ورود به NetPlus" htmlFor="multi-user-link-email">
-                <Input
-                  id="multi-user-link-email"
-                  type="email"
-                  dir="ltr"
-                  value={linkEmail}
-                  onChange={(event) => setLinkEmail(event.target.value)}
-                  required
-                  data-testid="multi-user-link-email"
-                />
-              </Field>
               <Field label="نقش" htmlFor="multi-user-link-role">
                 <Select
                   id="multi-user-link-role"
@@ -913,7 +896,7 @@ export function AdminMultiUserPage() {
                   required
                 />
               </Field>
-              <p className="text-[11px] leading-6 text-muted-foreground sm:col-span-2">
+              <p className="text-xs leading-6 text-muted-foreground sm:col-span-2">
                 رمز عبور به‌صورت خودکار ساخته و پس از اتصال فقط همین یک‌بار نمایش داده می‌شود.
               </p>
             </div>
@@ -929,7 +912,7 @@ export function AdminMultiUserPage() {
                   .filter((user) => !user.windowsSid || user.windowsSid === linkTarget?.sid)
                   .map((user) => ({
                     value: user.id,
-                    label: `${user.displayName} (${user.email})`,
+                    label: `${user.displayName} (@${user.username})`,
                   }))}
               />
             </Field>
@@ -975,10 +958,10 @@ export function AdminMultiUserPage() {
         {credentials ? (
           <dl className="space-y-3 text-sm">
             <div>
-              <dt className="text-xs text-muted-foreground">ایمیل</dt>
+              <dt className="text-xs text-muted-foreground">نام کاربری</dt>
               <dd className="mt-1 flex items-center justify-between gap-2 rounded-control border border-border bg-muted/30 px-3 py-2" dir="ltr">
-                <span className="font-mono text-xs">{credentials.email}</span>
-                <CopyButton value={credentials.email} label="کپی" />
+                <span className="font-mono text-xs">{credentials.username}</span>
+                <CopyButton value={credentials.username} label="کپی" />
               </dd>
             </div>
             <div>
@@ -990,7 +973,7 @@ export function AdminMultiUserPage() {
                 <CopyButton value={credentials.password} label="کپی" />
               </dd>
             </div>
-            <p className="text-[11px] leading-6 text-muted-foreground">
+            <p className="text-xs leading-6 text-muted-foreground">
               برای تست، پنجرهٔ ناشناس (Incognito) باز کنید، با این حساب وارد پرتال شوید و «باز کردن دسکتاپ» را بزنید.
               پنجرهٔ RDP حساب ویندوزی متصل باید باز و متصل بماند.
             </p>

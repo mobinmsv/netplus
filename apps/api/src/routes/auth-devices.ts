@@ -102,7 +102,7 @@ export async function registerAuthDeviceRoutes(
           severity: "warning",
           actorType: "user",
           actorId: auth.user.id,
-          actorLabel: auth.user.email,
+          actorLabel: auth.user.username,
           action: "security.trusted_device_registration_failed",
           ip: clientIp(req),
           userAgent: userAgent(req),
@@ -157,7 +157,7 @@ export async function registerAuthDeviceRoutes(
       orgId: auth.user.orgId,
       userId: auth.user.id,
       deviceId,
-      actor: { id: auth.user.id, label: auth.user.email },
+      actor: { id: auth.user.id, label: auth.user.username },
       reason: "self_removed",
       currentDeviceToken: currentToken,
     });

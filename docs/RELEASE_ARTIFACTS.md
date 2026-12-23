@@ -3,6 +3,8 @@
 ## Current: Phase 7 unsigned release candidate (2026-12-09)
 
 > **STATUS: UNSIGNED RELEASE CANDIDATE / INTERNAL EVALUATION / NOT STABLE / NO GA.** This is a real local packaging run, not a production release, security approval, or proof of absence of vulnerabilities.
+>
+> **Historical note (2026-12-23):** The Electron desktop client was retired; Electron binaries listed in this dated snapshot are no longer built or packaged. The browser portal/PWA is the sole client path.
 
 | Item | Value |
 |---|---|

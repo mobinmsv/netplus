@@ -1,20 +1,57 @@
 import * as React from "react";
-import { Copy, Download, HardDrive, Loader2, Plus, RefreshCw, Server, ShieldCheck, Trash2, Wrench } from "lucide-react";
-import { Badge, Button, Dialog, Field, Input, Select, useToast } from "@netplus/ui";
+import { Link } from "react-router-dom";
+import {
+  Check,
+  Clock,
+  HardDrive,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Server,
+  ShieldCheck,
+  Trash2,
+  Users,
+  Wrench,
+  X,
+} from "lucide-react";
+import { Badge, Button, Card, Dialog, useToast } from "@netplus/ui";
 import { del, get, patch, post } from "../../lib/api";
 import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../lib/auth";
 import { useStepUp, withStepUp } from "../../lib/step-up";
 import { useI18n } from "../../lib/i18n";
 import { formatDate } from "../../lib/format";
-import type { HostIsolationHealth, HostRow } from "../../lib/types";
-import { CopyButton, EmptyPanel, ErrorPanel, LoadingPanel, PageHeader, StatusBadge } from "../../components/common";
+import type { HostIsolationHealth, HostRow, InventoryApp } from "../../lib/types";
+import {
+  EmptyPanel,
+  ErrorPanel,
+  ListFooter,
+  ListToolbar,
+  LoadingPanel,
+  PageHeader,
+  SearchField,
+  StatusBadge,
+} from "../../components/common";
+import { AddComputerDialog, RdpReadinessBadges } from "../../components/HostUi";
+import { HostInventoryDialog } from "../../components/HostInventoryDialog";
 
-interface InventoryApp {
+const PAGE_SIZE = 12;
+
+interface HostsResponse {
+  hosts: HostRow[];
+  meta: { page: number; pageSize: number; total: number };
+}
+
+interface PendingPairing {
+  id: string;
   name: string;
-  executablePath: string;
+  hostname: string;
+  os: string;
   version: string;
-  publisher: string;
+  status: string;
+  createdAt: string;
+  expiresAt: string;
+  hostId: string | null;
 }
 
 export function HostsPage() {
@@ -22,15 +59,43 @@ export function HostsPage() {
   const { can } = useAuth();
   const { stepUp } = useStepUp();
   const { toast } = useToast();
-  const { data, loading, error, reload } = useApi<{ hosts: HostRow[] }>("/admin/hosts?pageSize=100");
-  const [tokenDialog, setTokenDialog] = React.useState<{ token: string; expiresAt: string } | null>(null);
-  const [tokenBusy, setTokenBusy] = React.useState(false);
-  const [scanBusy, setScanBusy] = React.useState<string | null>(null);
+  const [page, setPage] = React.useState(1);
+  const [search, setSearch] = React.useState("");
+  const [query, setQuery] = React.useState("");
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setQuery(search);
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+  const path = `/admin/hosts?page=${page}&pageSize=${PAGE_SIZE}${query ? `&q=${encodeURIComponent(query)}` : ""}`;
+  const { data, loading, error, reload } = useApi<HostsResponse>(path);
+  const pairings = useApi<{ pairings: PendingPairing[] }>("/admin/host-pairings");
+  const [addOpen, setAddOpen] = React.useState(false);
   const [inventoryHost, setInventoryHost] = React.useState<HostRow | null>(null);
-  const [inventory, setInventory] = React.useState<InventoryApp[] | null>(null);
+  const [inventoryApps, setInventoryApps] = React.useState<InventoryApp[] | null>(null);
+  const [inventoryScannedAt, setInventoryScannedAt] = React.useState<string | null>(null);
   const [inventoryBusy, setInventoryBusy] = React.useState(false);
+  const [inventoryRefreshBusy, setInventoryRefreshBusy] = React.useState(false);
   const [deleteHost, setDeleteHost] = React.useState<HostRow | null>(null);
+  const [deleteBusy, setDeleteBusy] = React.useState(false);
   const [refreshBusy, setRefreshBusy] = React.useState<string | null>(null);
+  const [pairBusy, setPairBusy] = React.useState<string | null>(null);
+
+  const reloadPairings = pairings.reload;
+  React.useEffect(() => {
+    const timer = window.setInterval(() => reloadPairings(), 12_000);
+    return () => window.clearInterval(timer);
+  }, [reloadPairings]);
+
+  const pendingPairings = (pairings.data?.pairings ?? []).filter(
+    (pairing) => pairing.status === "pending" && new Date(pairing.expiresAt).getTime() > Date.now(),
+  );
+  const hostTotalPages = Math.max(1, Math.ceil((data?.meta.total ?? 0) / PAGE_SIZE));
+  React.useEffect(() => {
+    if (page > hostTotalPages) setPage(hostTotalPages);
+  }, [page, hostTotalPages]);
 
   const refreshRdpReadiness = async (host: HostRow) => {
     setRefreshBusy(host.id);
@@ -45,51 +110,48 @@ export function HostsPage() {
     }
   };
 
-  const createToken = async () => {
-    setTokenBusy(true);
+  const openInventory = async (host: HostRow) => {
+    setInventoryHost(host);
+    setInventoryApps(null);
+    setInventoryScannedAt(host.inventoryScannedAt ?? null);
+    setInventoryBusy(true);
     try {
-      const result = await withStepUp(stepUp, () => post<{ token: string; expiresAt: string }>("/admin/hosts/enrollment-tokens", { expiresMinutes: 15 }));
-      setTokenDialog(result);
+      const result = await get<{ inventory: { apps: InventoryApp[]; scannedAt?: string } | null }>(
+        `/admin/hosts/${host.id}/inventory`,
+      );
+      setInventoryApps(result.inventory?.apps ?? []);
+      setInventoryScannedAt(result.inventory?.scannedAt ?? host.inventoryScannedAt ?? null);
     } catch (err) {
-      toast({ title: err instanceof Error ? err.message : "ساخت نشانه‌ی ثبت ناموفق بود", variant: "error" });
+      toast({ title: err instanceof Error ? err.message : "دریافت فهرست ناموفق بود", variant: "error" });
+      setInventoryApps([]);
     } finally {
-      setTokenBusy(false);
+      setInventoryBusy(false);
     }
   };
 
-  const scan = async (host: HostRow) => {
-    setScanBusy(host.id);
+  const refreshInventory = async () => {
+    if (!inventoryHost) return;
+    setInventoryRefreshBusy(true);
     try {
-      const result = await post<{ apps: InventoryApp[]; scannedAt: string }>(`/admin/hosts/${host.id}/inventory/scan`);
+      const result = await post<{ apps: InventoryApp[]; scannedAt: string }>(`/admin/hosts/${inventoryHost.id}/inventory/scan`);
+      setInventoryApps(result.apps);
+      setInventoryScannedAt(result.scannedAt);
       toast({ title: `فهرست ${result.apps.length} برنامه دریافت شد`, variant: "success" });
-      setInventoryHost(host);
-      setInventory(result.apps);
       reload();
     } catch (err) {
       toast({ title: err instanceof Error ? err.message : "اسکن ناموفق بود", variant: "error" });
     } finally {
-      setScanBusy(null);
-    }
-  };
-
-  const openInventory = async (host: HostRow) => {
-    setInventoryHost(host);
-    setInventory(null);
-    setInventoryBusy(true);
-    try {
-      const result = await get<{ inventory: { apps: InventoryApp[] } }>(`/admin/hosts/${host.id}/inventory`);
-      setInventory(result.inventory?.apps ?? []);
-    } catch (err) {
-      toast({ title: err instanceof Error ? err.message : "دریافت فهرست ناموفق بود", variant: "error" });
-    } finally {
-      setInventoryBusy(false);
+      setInventoryRefreshBusy(false);
     }
   };
 
   const toggleMaintenance = async (host: HostRow) => {
     try {
       await patch(`/admin/hosts/${host.id}`, { maintenance: !host.maintenance });
-      toast({ title: host.maintenance ? "میزبان از حالت تعمیرات خارج شد" : "میزبان در حالت تعمیرات قرار گرفت", variant: "success" });
+      toast({
+        title: host.maintenance ? "میزبان از حالت تعمیرات خارج شد" : "میزبان در حالت تعمیرات قرار گرفت",
+        variant: "success",
+      });
       reload();
     } catch (err) {
       toast({ title: err instanceof Error ? err.message : "تغییر وضعیت ناموفق بود", variant: "error" });
@@ -98,6 +160,7 @@ export function HostsPage() {
 
   const remove = async () => {
     if (!deleteHost) return;
+    setDeleteBusy(true);
     try {
       await del(`/admin/hosts/${deleteHost.id}`);
       toast({ title: "میزبان حذف شد", variant: "success" });
@@ -105,197 +168,296 @@ export function HostsPage() {
       reload();
     } catch (err) {
       toast({ title: err instanceof Error ? err.message : "حذف ناموفق بود", variant: "error" });
+    } finally {
+      setDeleteBusy(false);
     }
   };
 
-  const baseUrl = window.location.origin;
+  const approvePairingOrganization = async (pairing: PendingPairing) => {
+    setPairBusy(pairing.id);
+    try {
+      await withStepUp(stepUp, () => post(`/admin/host-pairings/${pairing.id}/approve`, {}));
+      toast({
+        title: "میزبان سازمانی تأیید شد",
+        description: "عامل در چند ثانیه متصل می‌شود و فهرست برنامه‌ها خودکار کشف می‌شود.",
+        variant: "success",
+      });
+      pairings.reload();
+      reload();
+    } catch (err) {
+      toast({ title: err instanceof Error ? err.message : "تأیید ناموفق بود", variant: "error" });
+    } finally {
+      setPairBusy(null);
+    }
+  };
+
+  const denyPairing = async (pairing: PendingPairing) => {
+    if (!window.confirm(`درخواست «${pairing.name}» رد شود؟`)) return;
+    setPairBusy(pairing.id);
+    try {
+      await post(`/admin/host-pairings/${pairing.id}/deny`, {});
+      toast({ title: "درخواست رد شد", variant: "default" });
+      pairings.reload();
+    } catch (err) {
+      toast({ title: err instanceof Error ? err.message : "رد درخواست ناموفق بود", variant: "error" });
+    } finally {
+      setPairBusy(null);
+    }
+  };
+
+  const hasSearch = Boolean(query || search);
 
   return (
     <div className="np-enter">
       <PageHeader
         title={t("admin.hosts")}
-        description="میزبان‌های ویندوزی که عامل اجرا روی آن‌ها نصب و با کلید Ed25519 ثبت شده است. اجرای واقعی برنامه فقط روی میزبان آنلاین انجام می‌شود."
+        description={t("hosts.description")}
         actions={
           <>
-            <Button variant="outline" size="sm" onClick={reload}>
+            {can("hosts.read") && (
+              <Link
+                to="/admin/windows-accounts"
+                className="inline-flex h-8 items-center gap-1.5 rounded-control px-2.5 text-sm font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              >
+                <Users className="size-4" /> حساب‌های ویندوز
+              </Link>
+            )}
+            <Button variant="outline" size="sm" onClick={() => { reload(); pairings.reload(); }}>
               <RefreshCw /> به‌روزرسانی
             </Button>
             {can("hosts.enroll") && (
-              <Button size="sm" onClick={() => void createToken()} disabled={tokenBusy}>
-                {tokenBusy ? <Loader2 className="animate-spin" /> : <Plus />} {t("admin.enrollHost")}
+              <Button size="sm" onClick={() => setAddOpen(true)} data-testid="hosts-add">
+                <Plus /> {t("admin.enrollHost")}
               </Button>
             )}
           </>
         }
       />
+
+      {pendingPairings.length > 0 && (
+        <Card className="mb-4 border-brand/30 bg-brand/5 p-4" data-testid="pending-pairings">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-sm font-semibold">
+                <ShieldCheck className="size-4 text-brand" aria-hidden="true" />
+                درخواست‌های اتصال در انتظار تأیید
+                <Badge variant="brand" className="rounded-full border border-brand/30 bg-brand/10 px-2">{digits(pendingPairings.length)}</Badge>
+              </h2>
+              <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+                عامل میزبان روی این رایانه‌ها درخواست جفت‌سازی داده است. تأیید سازمانی (با تأیید هویت تازه) میزبان را برای کاربران تخصیص‌یافته فعال می‌کند.
+              </p>
+            </div>
+            <Button variant="ghost" size="sm" onClick={() => pairings.reload()} aria-label="تازه‌سازی درخواست‌ها">
+              <RefreshCw className="size-4" />
+            </Button>
+          </div>
+          <div className="space-y-2">
+            {pendingPairings.map((pairing) => (
+              <div
+                key={pairing.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-control border-line border-border bg-card p-3"
+                data-testid={`pending-pairing-${pairing.id}`}
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-semibold">{pairing.name}</p>
+                    <Badge variant="warning" className="rounded-full border border-warning/30 bg-warning/10 px-2">در انتظار تأیید</Badge>
+                  </div>
+                  <p className="mono mt-0.5 truncate text-xs text-muted-foreground" dir="ltr">
+                    {pairing.hostname} · {pairing.os} · v{pairing.version}
+                  </p>
+                  <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+                    <Clock className="size-3" aria-hidden="true" /> انقضا: {formatDate(pairing.expiresAt, locale)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    size="sm"
+                    disabled={pairBusy === pairing.id}
+                    onClick={() => void approvePairingOrganization(pairing)}
+                  >
+                    {pairBusy === pairing.id ? <Loader2 className="animate-spin" /> : <Check />} تأیید سازمانی
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={pairBusy === pairing.id}
+                    onClick={() => void denyPairing(pairing)}
+                  >
+                    <X /> رد
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      <ListToolbar>
+        <SearchField
+          value={search}
+          onChange={setSearch}
+          placeholder="جست‌وجوی نام، میزبان، سیستم‌عامل یا مالک…"
+          ariaLabel="جست‌وجوی میزبان‌ها"
+        />
+        <Badge variant="secondary" className="w-fit rounded-full border border-border px-2.5">
+          {digits(data?.meta.total ?? 0)} میزبان
+        </Badge>
+      </ListToolbar>
+
       {loading ? (
         <LoadingPanel />
       ) : error ? (
         <ErrorPanel error={error} onRetry={reload} />
       ) : !data?.hosts.length ? (
-        <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
+        hasSearch ? (
           <EmptyPanel
-            title="هنوز میزبانی ثبت نشده است"
-            description="یک نشانه‌ی ثبت بسازید و عامل نت پلاس را روی ویندوز مقصد با آن اجرا کنید. پس از اتصال، وضعیت آنلاین و فهرست برنامه‌ها اینجا نمایش داده می‌شود."
-            action={can("hosts.enroll") ? <Button size="sm" onClick={() => void createToken()}><Plus /> ساخت نشانه‌ی ثبت</Button> : undefined}
+            title="میزبانی با این جست‌وجو یافت نشد"
+            description="عبارت دیگری را امتحان کنید یا جست‌وجو را پاک کنید."
+            action={
+              <Button variant="outline" size="sm" onClick={() => setSearch("")}>
+                پاک‌کردن جست‌وجو
+              </Button>
+            }
           />
-          <div className="rounded-surface border-line border-border bg-card p-4 text-xs leading-7 text-muted-foreground">
-            <p className="mb-2 flex items-center gap-2 font-semibold text-foreground"><ShieldCheck className="size-4 text-brand" /> الزامات میزبان</p>
-            <ul className="list-inside list-disc space-y-1">
-              <li>Windows 10/11 یا Windows Server 2019/2022/2025 با دسترسی کاربر تعاملی</li>
-              <li>Node.js 22 و نصب وابستگی‌های عامل، یا بسته‌ی نصب‌شده</li>
-              <li>دسترسی خروجی به سرویس کنترل روی HTTPS/WSS</li>
-              <li>برای چند کاربر مستقل، RDS یا جداسازی VM با مجوز مایکروسافت لازم است</li>
-            </ul>
+        ) : (
+          <div className="grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
+            <EmptyPanel
+              title="هنوز میزبانی ثبت نشده است"
+              description="NetPlus Host Agent را روی رایانه‌ی ویندوزی نصب و باز کنید؛ صفحه‌ی تأیید در مرورگر باز می‌شود. پس از تأیید، میزبان آنلاین می‌شود و فهرست برنامه‌ها خودکار کشف می‌شود."
+              action={
+                can("hosts.enroll") ? (
+                  <Button size="sm" onClick={() => setAddOpen(true)}>
+                    <Plus /> {t("admin.enrollHost")}
+                  </Button>
+                ) : undefined
+              }
+            />
+            <Card className="p-4 text-xs leading-7 text-muted-foreground">
+              <p className="mb-2 flex items-center gap-2 font-semibold text-foreground">
+                <ShieldCheck className="size-4 text-brand" aria-hidden="true" /> الزامات میزبان
+              </p>
+              <ul className="list-inside list-disc space-y-1">
+                <li>Windows 10/11 یا Windows Server 2019/2022/2025 با دسترسی کاربر تعاملی</li>
+                <li>نصب NetPlus Host Agent (بسته‌ی نصب بتا یا Host Agent MSI)</li>
+                <li>اجرای عامل با دسترسی Administrator برای مدیریت حساب‌ها و RemoteApp</li>
+                <li>دسترسی خروجی به سرویس کنترل روی HTTPS/WSS</li>
+                <li>برای چند کاربر مستقل، RDS یا جداسازی VM با مجوز مایکروسافت لازم است</li>
+              </ul>
+            </Card>
           </div>
-        </div>
+        )
       ) : (
-        <div className="grid gap-3 lg:grid-cols-2">
-          {data.hosts.map((host) => (
-            <div key={host.id} className="rounded-surface border-line border-border bg-card p-4">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="flex items-start gap-3">
-                  <span className="grid size-10 place-items-center rounded-control bg-secondary text-primary">
-                    <Server className="size-5" />
-                  </span>
-                  <div>
-                    <h2 className="font-semibold">{host.name}</h2>
-                    <p className="mono text-[10px] text-muted-foreground">{host.hostname} · {host.os} · v{host.version}</p>
+        <>
+          <div className="grid gap-3 lg:grid-cols-2">
+            {data.hosts.map((host) => (
+              <Card key={host.id} className="flex flex-col p-4" data-testid={`host-${host.id}`}>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-surface bg-secondary text-primary">
+                      <Server className="size-5" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <h2 className="truncate text-sm font-semibold">{host.name}</h2>
+                      <p className="mono mt-0.5 break-all text-xs text-muted-foreground" dir="ltr">
+                        {host.hostname} · {host.os} · v{host.version}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${
+                        host.owner_user_id
+                          ? "border-brand/30 bg-brand/10 text-brand"
+                          : "border-border text-muted-foreground"
+                      }`}
+                      title={host.owner_username ?? undefined}
+                    >
+                      {host.owner_user_id ? `شخصی · ${host.owner_name ?? host.owner_username ?? "کاربر"}` : "سازمانی"}
+                    </span>
+                    {host.maintenance && <Badge variant="warning" className="rounded-full border border-warning/30 bg-warning/10 px-2">تعمیرات</Badge>}
+                    <StatusBadge status={host.online ? "online" : "offline"} />
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  {host.maintenance && <Badge variant="warning">تعمیرات</Badge>}
-                  <StatusBadge status={host.online ? "online" : "offline"} />
-                </div>
-              </div>
-              <div className="mt-3 grid grid-cols-3 gap-2 text-center text-[11px]">
-                <div className="rounded-control border-line border-border p-2">
-                  <p className="text-muted-foreground">نشست فعال</p>
-                  <p className="mt-0.5 text-sm font-semibold">{digits(host.active_sessions)}</p>
-                </div>
-                <div className="rounded-control border-line border-border p-2">
-                  <p className="text-muted-foreground">برنامه‌های کشف‌شده</p>
-                  <p className="mt-0.5 text-sm font-semibold">{digits(host.inventoryCount)}</p>
-                </div>
-                <div className="rounded-control border-line border-border p-2">
-                  <p className="text-muted-foreground">وزن</p>
-                  <p className="mt-0.5 text-sm font-semibold">{digits(host.weight)}</p>
-                </div>
-              </div>
-              <p className="mt-2 text-[10px] text-muted-foreground">
-                آخرین اتصال: {formatDate(host.connected_at, locale)} · آخرین سیگنال: {formatDate(host.last_seen_at, locale)}
-              </p>
-              <RdpReadinessBadges readiness={host.rdpReadiness ?? null} digits={digits} />
-              {host.isolation?.health && <IsolationBadges health={host.isolation.health} digits={digits} />}
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                <Button variant="outline" size="sm" onClick={() => void scan(host)} disabled={!host.online || scanBusy === host.id}>
-                  {scanBusy === host.id ? <Loader2 className="animate-spin" /> : <Download />} اسکن برنامه‌ها
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => void openInventory(host)}>
-                  <HardDrive /> فهرست
-                </Button>
-                <Button variant="ghost" size="sm" onClick={() => void refreshRdpReadiness(host)} disabled={!host.online || refreshBusy === host.id || !can("hosts.discover")}>
-                  {refreshBusy === host.id ? <Loader2 className="animate-spin" /> : <ShieldCheck />} وضعیت RDP
-                </Button>
-                {can("hosts.enroll") && (
-                  <>
-                    <Button variant="ghost" size="sm" onClick={() => void toggleMaintenance(host)}>
-                      <Wrench /> {host.maintenance ? "پایان تعمیرات" : "تعمیرات"}
-                    </Button>
-                    <Button variant="ghost" size="sm" onClick={() => setDeleteHost(host)} aria-label="حذف میزبان">
-                      <Trash2 className="size-4 text-destructive" />
-                    </Button>
-                  </>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
 
-      <Dialog
-        open={Boolean(tokenDialog)}
-        onOpenChange={(open) => !open && setTokenDialog(null)}
-        title="ثبت میزبان جدید"
-        description="نشانه فقط یک‌بار نمایش داده می‌شود و ۱۵ دقیقه اعتبار دارد. کلید خصوصی عامل هرگز به سرور فرستاده نمی‌شود."
-        className="max-w-2xl"
-        footer={<Button onClick={() => setTokenDialog(null)}>بستن</Button>}
-      >
-        {tokenDialog && (
-          <div className="space-y-3">
-            <div>
-              <p className="mb-1 text-xs text-muted-foreground">نشانه‌ی ثبت</p>
-              <div className="flex items-center gap-2">
-                <code className="mono min-w-0 flex-1 break-all rounded-control border border-border bg-background p-2 text-xs">{tokenDialog.token}</code>
-                <CopyButton value={tokenDialog.token} />
-              </div>
-            </div>
-            <div>
-              <div className="mb-1 flex items-center justify-between gap-2">
-                <p className="text-xs text-muted-foreground">فعال‌سازی روی ویندوز (یک‌بار)</p>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    const script = `# NetPlus Host Agent activation
-$ErrorActionPreference = 'Stop'
-$server = '${baseUrl}'
-$token = '${tokenDialog.token}'
-$agent = 'C:\Program Files\NetPlus\scripts\start-host-agent.ps1'
-if (-not (Test-Path -LiteralPath $agent)) { throw 'NetPlus Host Agent is not installed on this machine. Install the beta setup or the Host Agent MSI first.' }
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $agent -ServerUrl $server -Token $token -Name $env:COMPUTERNAME -AllowHttp -IsolationOff
-`;
-                    const url = URL.createObjectURL(new Blob([script], { type: 'text/plain;charset=utf-8' }));
-                    const link = document.createElement('a');
-                    link.href = url;
-                    link.download = 'activate-netplus-agent.ps1';
-                    document.body.appendChild(link);
-                    link.click();
-                    link.remove();
-                    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-                  }}
-                >
-                  <Download /> دانلود فایل فعال‌سازی
-                </Button>
-              </div>
-              <pre dir="ltr" className="mono whitespace-pre-wrap break-all rounded-control border border-border bg-background p-3 text-[11px] leading-6">{`powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Program Files\NetPlus\scripts\start-host-agent.ps1" -ServerUrl "${baseUrl}" -Token "${tokenDialog.token}" -Name "HOST-01" -AllowHttp -IsolationOff`}</pre>
-              <p className="mt-2 text-[10px] leading-5 text-muted-foreground">
-                پس از یک‌بار فعال‌سازی، عامل در ورود بعدی به‌صورت خودکار اجرا می‌شود. برای میزبان جداگانه، ابتدا بسته‌ی Host Agent را نصب کنید.
-              </p>
-            </div>
-            <p className="text-[11px] leading-6 text-muted-foreground">
-              پس از اتصال، وضعیت میزبان به «آنلاین» تغییر می‌کند. اگر از HTTPS استفاده می‌کنید، گواهی معتبر نصب کنید؛ عامل تأیید گواهی را رد نمی‌کند.
-            </p>
-          </div>
-        )}
-      </Dialog>
-
-      <Dialog
-        open={Boolean(inventoryHost)}
-        onOpenChange={(open) => !open && setInventoryHost(null)}
-        title={`فهرست برنامه‌های ${inventoryHost?.name ?? ""}`}
-        description="این فهرست از رجیستری Uninstall ویندوز خوانده شده و صرفاً پیشنهاد است؛ انتشار نهایی نیازمند بازبینی مدیر است."
-        className="max-w-2xl"
-        footer={<Button variant="ghost" onClick={() => setInventoryHost(null)}>بستن</Button>}
-      >
-        {inventoryBusy ? (
-          <LoadingPanel />
-        ) : !inventory || inventory.length === 0 ? (
-          <EmptyPanel title="برنامه‌ای کشف نشد" description="روی میزبان آنلاین اسکن اجرا کنید یا مسیر را دستی وارد کنید." />
-        ) : (
-          <div className="scrollbar-thin max-h-96 divide-y divide-border overflow-y-auto">
-            {inventory.map((app) => (
-              <div key={`${app.executablePath}-${app.name}`} className="flex items-center justify-between gap-3 py-2">
-                <div className="min-w-0">
-                  <p className="truncate text-sm">{app.name}</p>
-                  <p className="mono truncate text-[10px] text-muted-foreground" dir="ltr">{app.executablePath}</p>
+                <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
+                  <div className="rounded-control border-line border-border p-2">
+                    <p className="text-muted-foreground">نشست فعال</p>
+                    <p className="mt-0.5 text-sm font-semibold">{digits(host.active_sessions)}</p>
+                  </div>
+                  <div className="rounded-control border-line border-border p-2">
+                    <p className="text-muted-foreground">برنامه‌های کشف‌شده</p>
+                    <p className="mt-0.5 text-sm font-semibold">{digits(host.inventoryCount)}</p>
+                  </div>
+                  <div className="rounded-control border-line border-border p-2">
+                    <p className="text-muted-foreground">وزن</p>
+                    <p className="mt-0.5 text-sm font-semibold">{digits(host.weight)}</p>
+                  </div>
                 </div>
-                <Badge variant="outline">{app.version || "—"}</Badge>
-              </div>
+
+                <p className="mt-2 text-xs text-muted-foreground">
+                  کشف خودکار برنامه‌ها: {host.inventoryScannedAt ? formatDate(host.inventoryScannedAt, locale) : "در انتظار اتصال"} · آخرین اتصال:{" "}
+                  {formatDate(host.connected_at, locale)}
+                </p>
+                <div className="mt-2">
+                  <RdpReadinessBadges readiness={host.rdpReadiness ?? null} digits={digits} />
+                </div>
+                {host.isolation?.health && <IsolationBadges health={host.isolation.health} digits={digits} />}
+
+                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                  <Button variant="outline" size="sm" onClick={() => void openInventory(host)}>
+                    <HardDrive /> فهرست برنامه‌ها
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void refreshRdpReadiness(host)}
+                    disabled={!host.online || refreshBusy === host.id || !can("hosts.discover")}
+                  >
+                    {refreshBusy === host.id ? <Loader2 className="animate-spin" /> : <ShieldCheck />} بررسی وضعیت
+                  </Button>
+                  {can("hosts.enroll") && (
+                    <>
+                      <Button variant="ghost" size="sm" onClick={() => void toggleMaintenance(host)}>
+                        <Wrench /> {host.maintenance ? "پایان تعمیرات" : "تعمیرات"}
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setDeleteHost(host)}
+                        aria-label={`حذف ${host.name}`}
+                        className="ms-auto text-muted-foreground hover:text-destructive"
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </Card>
             ))}
           </div>
-        )}
-      </Dialog>
+          <ListFooter
+            page={data.meta.page}
+            pageSize={data.meta.pageSize}
+            total={data.meta.total}
+            onPageChange={setPage}
+            unitLabel="میزبان"
+          />
+        </>
+      )}
+
+      <AddComputerDialog open={addOpen} onOpenChange={setAddOpen} />
+
+      <HostInventoryDialog
+        open={Boolean(inventoryHost)}
+        onOpenChange={(open) => !open && setInventoryHost(null)}
+        hostName={inventoryHost?.name ?? ""}
+        apps={inventoryApps}
+        scannedAt={inventoryScannedAt}
+        loading={inventoryBusy}
+        onRefresh={inventoryHost?.online ? () => void refreshInventory() : undefined}
+        refreshBusy={inventoryRefreshBusy}
+      />
 
       <Dialog
         open={Boolean(deleteHost)}
@@ -305,69 +467,17 @@ if (-not (Test-Path -LiteralPath $agent)) { throw 'NetPlus Host Agent is not ins
         role="alertdialog"
         footer={
           <>
-            <Button variant="ghost" onClick={() => setDeleteHost(null)}>انصراف</Button>
-            <Button variant="destructive" onClick={() => void remove()}>حذف</Button>
+            <Button variant="ghost" onClick={() => setDeleteHost(null)} disabled={deleteBusy}>انصراف</Button>
+            <Button variant="destructive" onClick={() => void remove()} disabled={deleteBusy}>
+              {deleteBusy ? <Loader2 className="animate-spin" /> : <Trash2 />} حذف
+            </Button>
           </>
         }
       >
-        <p className="text-sm text-muted-foreground">میزبان «{deleteHost?.name}» از فهرست حذف می‌شود. عامل نصب‌شده دیگر نمی‌تواند متصل شود.</p>
+        <p className="text-sm leading-6 text-muted-foreground">
+          میزبان «{deleteHost?.name}» از فهرست حذف می‌شود. عامل نصب‌شده دیگر نمی‌تواند متصل شود.
+        </p>
       </Dialog>
-    </div>
-  );
-}
-
-/** Read-only automatic RDP readiness reported by the authenticated host agent. */
-function RdpReadinessBadges({
-  readiness,
-  digits,
-}: {
-  readiness: HostRow["rdpReadiness"] | null;
-  digits: (value: string | number) => string;
-}) {
-  if (!readiness) {
-    return (
-      <div className="mt-2 flex flex-wrap items-center gap-1.5" data-testid="host-rdp-readiness">
-        <Badge variant="outline">RDP: هنوز گزارش نشده</Badge>
-        <span className="text-[10px] text-muted-foreground">
-          عامل میزبان باید آنلاین و با دسترسی Administrator اجرا شود تا RDP، حساب‌ها و RemoteApp همگام شوند.
-        </span>
-      </div>
-    );
-  }
-  const address = readiness.address ? `${readiness.address}:${readiness.port}` : "—";
-  const guidance = readiness.rdpError
-    ? `خطای RDP: ${readiness.rdpError}`
-    : !readiness.managementElevated
-      ? "عامل میزبان را با دسترسی Administrator اجرا کنید تا ساخت حساب ویندوزی و همگام‌سازی RemoteApp ممکن شود."
-      : readiness.remoteAppSyncError
-        ? `خطای RemoteApp: ${readiness.remoteAppSyncError}`
-        : !readiness.remoteAppSyncOk
-          ? "فهرست RemoteApp هنوز با میزبان همگام نشده است."
-          : null;
-  return (
-    <div className="mt-2 space-y-1" data-testid="host-rdp-readiness">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Badge variant={readiness.rdpReady ? "success" : "warning"}>
-          RDP: {readiness.rdpReady ? "آماده" : "ناآماده"}
-        </Badge>
-        {readiness.rdpReady && (
-          <span className="mono text-[10px] text-muted-foreground" dir="ltr">
-            {address}
-          </span>
-        )}
-        <Badge variant={readiness.managementElevated ? "success" : "warning"}>
-          عامل: {readiness.managementElevated ? "Elevated" : "غیر Elevated"}
-        </Badge>
-        <Badge variant={readiness.remoteAppSyncOk ? "success" : "outline"}>
-          RemoteApp: {readiness.remoteAppSyncOk ? `همگام (${digits(readiness.remoteAppSyncedPaths.length)})` : "همگام‌نشده"}
-        </Badge>
-        {readiness.certificateSha256 && (
-          <Badge variant="outline" title={readiness.certificateSha256}>
-            <span className="mono" dir="ltr">گواهی: {readiness.certificateSha256.slice(0, 12)}…</span>
-          </Badge>
-        )}
-      </div>
-      {guidance && <p className="text-[10px] leading-5 text-muted-foreground">{guidance}</p>}
     </div>
   );
 }
@@ -393,12 +503,12 @@ function IsolationBadges({ health, digits }: { health: HostIsolationHealth; digi
   const failed = health.checks.filter((check) => !check.ok).length;
   return (
     <div className="mt-2 flex flex-wrap items-center gap-1.5">
-      <Badge variant={variant}>جداسازی: {ISOLATION_STATUS_LABEL[health.status] ?? health.status}</Badge>
-      <Badge variant="outline" title="کنترل فرایند فرزند AppLocker؛ فقط خوانده‌شده از ماشین">
+      <Badge variant={variant} className="rounded-full border border-current/20 px-2">جداسازی: {ISOLATION_STATUS_LABEL[health.status] ?? health.status}</Badge>
+      <Badge variant="outline" className="rounded-full border border-border px-2" title="کنترل فرایند فرزند AppLocker؛ فقط خوانده‌شده از ماشین">
         AppLocker: {APP_LOCKER_LABEL[health.appLockerPolicy] ?? health.appLockerPolicy}
       </Badge>
-      <Badge variant="outline">مرز فایل: {health.fileBoundary}</Badge>
-      {failed > 0 && <span className="text-[10px] text-muted-foreground">{digits(failed)} بررسی ناموفق</span>}
+      <Badge variant="outline" className="rounded-full border border-border px-2">مرز فایل: {health.fileBoundary}</Badge>
+      {failed > 0 && <span className="text-xs text-muted-foreground">{digits(failed)} بررسی ناموفق</span>}
     </div>
   );
 }

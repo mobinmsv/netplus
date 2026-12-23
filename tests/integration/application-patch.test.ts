@@ -9,7 +9,7 @@ describe("application PATCH preserves unspecified security fields", () => {
   beforeAll(async () => {
     server = await createTestServer();
     admin = new TestClient(server.baseUrl);
-    expect((await admin.login(server.adminEmail, server.adminPassword)).status).toBe(200);
+    expect((await admin.login(server.adminUsername, server.adminPassword)).status).toBe(200);
   });
 
   afterAll(async () => {

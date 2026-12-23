@@ -23,7 +23,7 @@ The agent still runs in one interactive user session; per-user session workers, 
 **Target Platform:** Windows 11 host (verified), Windows 10 assumed, Windows Server/RDS untested.  
 **Project Type:** Windows host agent plus control-plane integration.  
 **Performance Goals:** 13–17 FPS app-only JPEG frames on the recorded test host; no WebRTC/hardware encoder.  
-**Constraints:** Single interactive user; no service install in this phase; no machine-wide policy changes.  
+**Constraints:** Single interactive user; no service install in this phase; no machine-wide policy changes; no licensing bypass.  
 **Scale/Scope:** Single control-plane instance; one host verified.
 
 ## Constitution Check
@@ -34,6 +34,7 @@ The agent still runs in one interactive user session; per-user session workers, 
 - **Evidence-based parity:** real-host evidence is manual/scripted; packaging is build-only.
 - **Least privilege:** admin SIDs disabled for restricted launch; child env allow-list; private key protected.
 - **No fake production functionality:** MSI/service and file transfer are labelled partial.
+- **Windows licensing:** no session-limit bypass.
 
 **Result:** PASS for the verified slice; B-05/B-07 remain open.
 

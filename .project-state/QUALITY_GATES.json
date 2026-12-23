@@ -6,7 +6,7 @@
   },
   "gate2Specifications": {
     "status": "PASS",
-    "evidence": "25 feature spec directories with spec/plan/tasks generated under specs/; constitution ratified."
+    "evidence": "24 feature spec directories with spec/plan/tasks generated under specs/ (011-electron-client retired 2026-12-23); constitution ratified."
   },
   "gate3ImplementationTasks": {
     "status": "PARTIAL",
@@ -20,7 +20,7 @@
       "agent typecheck/build green",
       "801 Vitest tests pass + 3 skipped (103 files), 0 failed, 539.08 s",
       "Playwright generic browser suite 20 passed + 4 skipped; dedicated device-key 1 passed",
-      "Electron source checks; packaged EXEs are 2026-12-02 and stale vs HEAD; unsigned"
+      "Electron client retired 2026-12-23; browser portal/PWA is the sole client path"
     ]
   },
   "gate5RealBrowserRemoteAccess": {
@@ -51,7 +51,7 @@
     "evidence": [
       "801 Vitest tests pass; 98 targeted identity/security tests passed",
       "explicit pre-attach shadowing consent implemented (12 integration tests)",
-      "scrypt N=32768/keylen=64; recovery codes 80-bit; TOTP-race fix; Electron security hardening; API/agent source maps disabled; .env ACL restricted; agent key DPAPI-protected",
+      "scrypt N=32768/keylen=64; recovery codes 80-bit; TOTP-race fix; API/agent source maps disabled; .env ACL restricted; agent key DPAPI-protected",
       "pnpm audit --prod: 0 advisories / 260 production entries; SBOM 192; OSV 0",
       "F-001 Critical remains open/release-blocking; F-020 and F-019 are mitigated by the 2026-12-09 step-up and session-epoch guards; independent penetration test absent",
       "independent read-only internal audit exists; external pentest remains outstanding"
@@ -83,7 +83,7 @@
     "status": "PARTIAL",
     "evidence": [
       "encrypted backup + restore into throwaway DB verified with matching row counts (2026-12-09)",
-      "current Electron NSIS/portable EXEs are unsigned and dated 2026-12-02; stale vs HEAD",
+      "Electron client retired 2026-12-23 (browser portal/PWA is the sole client path)",
       "delivery MSI/EXE remain NotSigned; clean-VM install/upgrade/rollback and trusted-signing acceptance still missing"
     ],
     "blocker": "B-07"
@@ -102,10 +102,10 @@
       "READMEs, final reports FA/EN, architecture, security, performance, API, install/admin/user guides, feature matrix, SBOM, known limitations"
     ]
   },
-  "updatedAt": "2026-12-09T03:45:00+03:30",
+  "updatedAt": "2026-12-23T03:15:00+03:30",
   "currentSnapshot": {
-    "tests": "818 passed + 3 skipped / 103 files",
-    "matrix": "20/48/25/24/10/1/1; 52.7% evidence coverage",
+    "tests": "2026-12-23 full run on disposable PG: 980 passed + 12 skipped / 132 files; 3 late integration files hit PG timeouts and passed 9/9 on fresh retry (no single all-green run yet); targeted monitoring 2/2, mocked E2E 16/16, axe 6 passed + 1 skipped",
+    "matrix": "20/48/25/23/10/1/2; 52.7% evidence coverage (REF-017 retired/N/A)",
     "dependencies": "260 production entries; SBOM 192; 0 advisories",
     "signing": "delivery NotSigned; lab pipeline untrusted test cert only",
     "ga": "NOT_APPROVED"

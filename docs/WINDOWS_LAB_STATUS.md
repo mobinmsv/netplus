@@ -28,8 +28,8 @@ Related: `.project-state/BLOCKERS.md` (B-01, B-05, B-06), `docs/PHASE4_COMPATIBI
   restore `clean-os` again.** See §4.
 - Lawful media present: only the official **Server 2022 Evaluation** ISO.
   Server 2025 evaluation is not downloaded; licensed Server editions are absent.
-
-
+- No activation bypass, `termsrv.dll` patch, session-limit bypass, CAL bypass,
+  clock rollback or **deliberate** grace reset/extension is used or permitted.
   The single inadvertent snapshot restore above is disclosed, not hidden.
 
 ## 1. Host facts (verified)
@@ -81,9 +81,9 @@ Related: `.project-state/BLOCKERS.md` (B-01, B-05, B-06), `docs/PHASE4_COMPATIBI
    online within 10 days, convert to retail at the end. Do not extend it.
 2. RDS grace is a **one-time 120-day** allowance. Production use requires a
    Windows Server licence and RDS CALs per user/device.
-3
+3. **Never rearm, reset, reinstall-to-reset or snapshot-reset** the Windows or
    RDS evaluation; no clock rollback; no `GracePeriod` deletion; no
-
+   `termsrv.dll` patch; no KMS/AVMA/CAL bypass.
 4. **`clean-os` must not be restored again.** It was created at 03:35, before the
    first RDP logon at 03:44. The 03:44 evidence had `graceKeyPresent=True`; the
    current boot has it absent, consistent with the post-Phase-2 restore reverting
@@ -140,7 +140,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\lab\preflight.ps1 `
 - The API is loopback-only. Either run the control plane inside the guest or bind
   it to the Default Switch address with an elevated firewall rule restricted to
   `172.27.32.0/20`. Never expose 8080 to Wi-Fi/public.
-- Cleanup: stop the VM cleanly
+- Cleanup: stop the VM cleanly. **Do not restore `clean-os`.** Record the dirty
   state and clean in place.
 - Exit the lab by shutting the VM down, not by snapshot rollback.
 

@@ -1,0 +1,32 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const scriptsDir = resolve("installer/windows/scripts");
+const installerScript = resolve(scriptsDir, "install-rdpwrap.ps1");
+
+describe("RDP Wrapper host integration", () => {
+  it("ships an installer script wired into host-agent configuration and launch", () => {
+    const script = readFileSync(installerScript, "utf8");
+    expect(script).toContain("rdpwrap.dll");
+    expect(script).toContain("EnableConcurrentSessions");
+    expect(script).toContain("AllowMultipleTSSessions");
+    expect(script).toContain("Wait-WrapperModuleLoaded");
+    expect(script).toContain("Add-MpPreference");
+    expect(script).toContain("RDPWrap-with-Autoupdate-v1.4.zip");
+    expect(readFileSync(resolve(scriptsDir, "configure-host-agent.ps1"), "utf8")).toContain("install-rdpwrap.ps1");
+    expect(readFileSync(resolve(scriptsDir, "start-host-agent.ps1"), "utf8")).toContain("install-rdpwrap.ps1");
+  });
+
+  it("parses cleanly under Windows PowerShell", () => {
+    if (process.platform !== "win32") return;
+    const quoted = installerScript.replace(/'/g, "''");
+    const command =
+      `$e=$null;$t=$null;[void][System.Management.Automation.Language.Parser]::ParseFile('${quoted}',[ref]$t,[ref]$e);` +
+      "if($e -and $e.Count){$e|ForEach-Object{Write-Output $_.Message};exit 1}";
+    expect(() =>
+      execFileSync("powershell.exe", ["-NoProfile", "-Command", command], { stdio: "pipe" }),
+    ).not.toThrow();
+  });
+});

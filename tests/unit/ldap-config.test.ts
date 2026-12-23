@@ -19,7 +19,7 @@ describe("LDAP settings schema", () => {
   it("applies safe defaults", () => {
     expect(BASE.groupAttribute).toBe("memberOf");
     expect(BASE.uniqueIdAttribute).toBe("objectGUID");
-    expect(BASE.emailAttribute).toBe("mail");
+    expect("emailAttribute" in BASE).toBe(false);
     expect(BASE.displayNameAttribute).toBe("displayName");
     expect(BASE.jitProvisioning).toBe(false);
     expect(BASE.startTls).toBe(false);

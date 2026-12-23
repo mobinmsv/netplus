@@ -9,6 +9,20 @@ export type HostFolderAccess = "read" | "write";
 
 /** A listing returns at most this many entries and flags truncation. */
 export const HOST_FOLDER_MAX_ENTRIES = 500;
+export const HOST_FOLDER_PICKER_MAX_ENTRIES = 300;
+
+export interface HostFolderDirectoryEntry {
+  readonly name: string;
+  readonly path: string;
+}
+
+export interface HostFolderListing {
+  /** Queried absolute directory, or "" for the drive list. */
+  readonly path: string;
+  readonly parent: string | null;
+  readonly entries: HostFolderDirectoryEntry[];
+  readonly truncated: boolean;
+}
 /** Files larger than this are refused instead of buffered into the portal. */
 export const HOST_FOLDER_READ_MAX_BYTES = 10 * 1024 * 1024;
 export const HOST_FOLDER_RELATIVE_PATH_MAX = 2048;

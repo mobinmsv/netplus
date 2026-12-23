@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>NetPlus Manager</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">نت</div>
+          <div class="brand-text">
+            <strong>NetPlus</strong>
+            <span>مدیریت سامانه</span>
+          </div>
+        </div>
+
+        <nav class="nav" aria-label="بخش‌های مدیر نت‌پلاس">
+          <button type="button" class="nav-item active" data-tab="services">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="7"/><rect x="3" y="13" width="18" height="7"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>
+            </span>
+            <span>سرویس‌ها</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="settings">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+            </span>
+            <span>تنظیمات سرور</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="admin">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l7 3v5c0 4.5-2.8 8-7 10-4.2-2-7-5.5-7-10V6z"/><path d="M9.5 12l1.8 1.8 3.4-3.6"/></svg>
+            </span>
+            <span>سوپرادمین</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="agent">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="12"/><path d="M8 20h8M12 16v4"/></svg>
+            </span>
+            <span>عامل میزبان</span>
+          </button>
+          <button type="button" class="nav-item" data-tab="about">
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+            </span>
+            <span>درباره</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-foot">
+          <div class="status-line">
+            <span class="status-dot" id="global-dot"></span>
+            <span id="global-status">در حال بررسی…</span>
+          </div>
+          <small id="version-label">NetPlus Manager</small>
+        </div>
+      </aside>
+
+      <main class="main">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow">کنسول مدیریت محلی</p>
+            <h1 id="page-title">سرویس‌ها</h1>
+            <p id="page-subtitle">وضعیت و کنترل سرویس‌های NetPlus روی این رایانه</p>
+          </div>
+          <button type="button" class="btn ghost" id="refresh-btn">به‌روزرسانی</button>
+        </header>
+
+        <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+        <section class="panel active" id="tab-services" aria-labelledby="page-title">
+          <div class="notice">
+            <p>برای Start، Stop یا Restart و تغییر تنظیمات، ویندوز پنجره‌ی تأیید UAC را نشان می‌دهد. وضعیت سرویس‌ها بدون دسترسی Administrator خوانده می‌شود.</p>
+          </div>
+          <div class="section-head">
+            <h2>سرویس‌های NetPlus</h2>
+            <button type="button" class="btn secondary small" id="services-refresh">بازخوانی</button>
+          </div>
+          <div class="service-grid" id="service-list" aria-live="polite"></div>
+          <p class="form-message" id="services-message" role="status"></p>
+        </section>
+
+        <section class="panel" id="tab-settings" hidden>
+          <div class="notice">
+            <p>تغییر پورت یا حالت HTTPS با همان مسیر Repair نصب اعمال می‌شود؛ تنظیمات پایگاه‌داده و مدیر حفظ می‌شوند و سرویس‌ها راه‌اندازی مجدد می‌شوند.</p>
+          </div>
+          <form id="settings-form" class="card form-grid">
+            <div class="field">
+              <label for="setting-public-host">نشانی میزبان عمومی</label>
+              <input id="setting-public-host" name="publicHost" dir="ltr" autocomplete="off" maxlength="120" placeholder="مثلاً 192.168.1.14 یا netplus.example" />
+              <small>نام میزبان یا IP که کاربران در مرورگر وارد می‌کنند (بدون http://).</small>
+            </div>
+            <div class="field">
+              <label for="setting-http-port">پورت API (HTTP)</label>
+              <input id="setting-http-port" name="httpPort" type="number" min="1" max="65535" dir="ltr" />
+              <small>پورت داخلی NetPlusAPI؛ در حالت HTTP همان پورت دسترسی پرتال است.</small>
+            </div>
+            <div class="field">
+              <label for="setting-tls-port">پورت HTTPS</label>
+              <input id="setting-tls-port" name="tlsPort" type="number" min="1" max="65535" dir="ltr" />
+              <small>در حالت HTTPS، Caddy روی این پورت به کاربران سرویس می‌دهد.</small>
+            </div>
+            <div class="field check-field">
+              <label class="check"><input id="setting-use-https" name="useHttps" type="checkbox" /> <span>فعال‌سازی HTTPS با Caddy</span></label>
+              <small>برای WebCodecs، میکروفون و ورود امن مرورگر، HTTPS یا localhost لازم است.</small>
+            </div>
+            <div class="field check-field">
+              <label class="check"><input id="setting-lan-http" name="lanHttp" type="checkbox" /> <span>دسترسی LAN با HTTP (حالت آزمایشی)</span></label>
+              <small>با HTTPS هم‌زمان نیست؛ فقط برای شبکه‌ی داخلی مطمئن استفاده شود.</small>
+            </div>
+            <div class="form-actions full">
+              <button type="submit" class="btn primary" id="settings-save">اعمال و راه‌اندازی مجدد سرویس‌ها</button>
+              <span class="form-message" id="settings-message" role="status"></span>
+            </div>
+          </form>
+          <div class="card info-card" id="settings-info"></div>
+        </section>
+
+        <section class="panel" id="tab-admin" hidden>
+          <div class="notice">
+            <p>ریست سوپرادمین نشست‌ها، ورود دومرحله‌ای (TOTP)، کدهای بازیابی، پاسکی‌ها و دستگاه‌های مورد اعتماد آن حساب را پاک می‌کند و فقط با تأیید UAC انجام می‌شود. رمز عبور جایی ذخیره یا لاگ نمی‌شود.</p>
+          </div>
+          <form id="admin-form" class="card form-grid">
+            <div class="field full">
+              <label for="admin-user">حساب سوپرادمین</label>
+              <select id="admin-user"></select>
+              <small>حساب موجود را برای تغییر انتخاب کنید یا حساب سوپرادمین جدید بسازید.</small>
+            </div>
+            <div class="field">
+            </div>
+            <div class="field">
+              <label for="admin-username">نام کاربری</label>
+              <input id="admin-username" dir="ltr" autocomplete="off" maxlength="40" pattern="[A-Za-z0-9._\-]{3,40}" required />
+            </div>
+            <div class="field">
+              <label for="admin-password">رمز عبور جدید</label>
+              <input id="admin-password" type="password" dir="ltr" autocomplete="new-password" minlength="12" maxlength="256" required />
+              <small>حداقل ۱۲ نویسه شامل حرف بزرگ، حرف کوچک و رقم.</small>
+            </div>
+            <div class="field">
+              <label for="admin-password-confirm">تکرار رمز عبور</label>
+              <input id="admin-password-confirm" type="password" dir="ltr" autocomplete="new-password" minlength="12" maxlength="256" required />
+            </div>
+            <div class="form-actions full">
+              <button type="submit" class="btn primary" id="admin-save">ثبت تغییرات سوپرادمین</button>
+              <span class="form-message" id="admin-message" role="status"></span>
+            </div>
+          </form>
+        </section>
+
+        <section class="panel" id="tab-agent" hidden>
+          <div class="card agent-status-card">
+            <div class="agent-head">
+              <div>
+                <h2>عامل میزبان این رایانه</h2>
+                <p class="muted" id="agent-summary">در حال بررسی وضعیت…</p>
+              </div>
+              <span class="pill" id="agent-pill">—</span>
+            </div>
+            <dl class="kv" id="agent-details"></dl>
+            <div class="row-actions" id="agent-actions">
+              <button type="button" class="btn secondary" id="agent-start-btn">شروع عامل</button>
+              <button type="button" class="btn danger" id="agent-stop-btn">توقف عامل</button>
+              <button type="button" class="btn ghost" id="agent-logs-btn">باز کردن پوشه‌ی گزارش‌ها</button>
+            </div>
+            <label class="check autostart-line">
+              <input type="checkbox" id="agent-autostart" />
+              <span>اجرای خودکار هنگام ورود به ویندوز با دسترسی Administrator (Scheduled Task)</span>
+            </label>
+            <p class="form-message" id="agent-message" role="status"></p>
+          </div>
+
+          <form id="agent-enroll-form" class="card form-grid" hidden>
+            <h2 class="full">اتصال این رایانه به NetPlus</h2>
+            <div class="field">
+              <label for="agent-server">نشانی سرور NetPlus</label>
+              <input id="agent-server" dir="ltr" placeholder="http://192.168.1.14:8080" required maxlength="500" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="agent-name">نام نمایشی این رایانه</label>
+              <input id="agent-name" maxlength="120" placeholder="HOST-LAN" autocomplete="off" />
+            </div>
+            <div class="form-actions full">
+              <button type="submit" class="btn primary" id="agent-pair-btn">شروع اتصال و دریافت لینک تأیید</button>
+              <span class="form-message" id="agent-enroll-message" role="status"></span>
+            </div>
+          </form>
+
+          <div class="card pairing-card" id="agent-pairing" hidden>
+            <h2>تأیید اتصال در مرورگر</h2>
+            <p class="muted">این رایانه درخواست اتصال فرستاده است. لینک زیر را در مرورگر باز کنید و اتصال را تأیید کنید؛ پس از تأیید، این بخش به‌صورت خودکار به‌روزرسانی می‌شود.</p>
+            <div class="row-actions">
+              <button type="button" class="btn primary" id="agent-open-pairing">باز کردن صفحه‌ی تأیید</button>
+              <span class="mono-url" id="agent-pairing-url" dir="ltr"></span>
+            </div>
+          </div>
+
+          <div class="card logs-card">
+            <div class="section-head">
+              <h2>آخرین گزارش عامل</h2>
+              <span class="muted" id="agent-log-file" dir="ltr"></span>
+            </div>
+            <pre id="agent-log" class="log-pre" dir="ltr" tabindex="0" aria-label="آخرین خطوط گزارش عامل">گزارشی موجود نیست.</pre>
+          </div>
+        </section>
+
+        <section class="panel" id="tab-about" hidden>
+          <div class="card info-card" id="about-info"></div>
+        </section>
+      </main>
+    </div>
+    <script src="app.js"></script>
+  </body>
+</html>

@@ -403,7 +403,7 @@ records the transfer without content.
   RDS CALs (per user or per device), and an RD Licensing server in production.
 - The 120-day RDS grace period is for evaluation only. Record the state; never
   reset it to extend testing.
-
+- Do not patch `termsrv.dll`, bypass session limits/activation or use unlicensed
   concurrent sessions. NetPlus does not implement or endorse this.
 - The current agent runs in one interactive session and does not create Windows
   user sessions.

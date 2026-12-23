@@ -150,7 +150,7 @@ export function TrustedBrowsersCard(): React.ReactElement {
             <li key={device.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
               <div>
                 <p className="font-medium">{device.label || "مرورگر"}</p>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                <p className="mt-0.5 text-xs text-muted-foreground">
                   افزوده‌شده: {formatDate(device.createdAt, locale)}
                   {device.lastUsedAt ? ` · آخرین استفاده: ${formatDate(device.lastUsedAt, locale)}` : ""}
                 </p>
@@ -170,7 +170,7 @@ export function TrustedBrowsersCard(): React.ReactElement {
         </p>
       )}
 
-      <p className="mt-3 text-[10px] leading-5 text-muted-foreground">
+      <p className="mt-3 text-xs leading-5 text-muted-foreground">
         محدودیت‌ها: کلید نرم‌افزاری است و attestation سخت‌افزاری ندارد؛ بدافزار/XSS در همین مبدأ می‌تواند امضا کند و کلون پروفایل مرورگر قابل تشخیص نیست. لغو در همین کنترل‌پلین فوری است؛ حذف کوکی مرورگر کلید را از بین نمی‌برد.
       </p>
     </Card>

@@ -5,7 +5,6 @@ import {
   NotificationSettingsSchema,
   classifySessionFailure,
   isExpectedEndReason,
-  loadSmtpConfig,
   redactWebhookUrl,
   renderNotification,
   sanitizeDetail,
@@ -24,7 +23,7 @@ function event(overrides: Partial<NotificationEvent> = {}): NotificationEvent {
     summary: "هیچ ضربان تازه‌ای در ۵ دقیقه دریافت نشد.",
     host: { id: "host-1", name: "HOST-01", hostname: "host-01.example" },
     application: { id: "app-1", name: "حساب‌دار" },
-    user: { id: "user-1", email: "user@example.test" },
+    user: { id: "user-1", username: "user1" },
     session: { id: "session-1", status: "failed", reason: "no_visible_window" },
     detail: { thresholdMinutes: 5, lastSeenAt: "2026-12-05T09:55:00.000Z" },
     dedupeKey: "host:host-1",
@@ -42,7 +41,7 @@ describe("notification templates", () => {
     expect(rendered.text).toContain("HOST-01");
     expect(rendered.text).toContain("host-01.example");
     expect(rendered.text).toContain("حساب‌دار");
-    expect(rendered.text).toContain("user@example.test");
+    expect(rendered.text).toContain("user1");
     expect(rendered.text).toContain("session-1");
     expect(rendered.payload).toMatchObject({
       source: "netplus",
@@ -68,7 +67,7 @@ describe("notification templates", () => {
     expect(rendered.html).toContain("&lt;img");
   });
 
-  it("does not let a secret in audit detail reach email or webhook output", () => {
+  it("does not let a secret in audit detail reach webhook output", () => {
     const rendered = renderNotification(
       event({
         detail: {
@@ -181,8 +180,6 @@ describe("notification settings schema", () => {
   it("accepts the stored defaults shape", () => {
     const parsed = NotificationSettingsSchema.parse({
       enabled: false,
-      emailEnabled: false,
-      emailRecipients: [],
       webhookEnabled: false,
       webhookUrl: "",
       offlineThresholdMinutes: 5,
@@ -192,7 +189,7 @@ describe("notification settings schema", () => {
   });
 
   it("rejects invalid recipients, thresholds, cooldown and unknown fields", () => {
-    expect(NotificationSettingsUpdateSchema.safeParse({ emailRecipients: ["not-an-email"] }).success).toBe(false);
+    expect(NotificationSettingsUpdateSchema.safeParse({ emailEnabled: true }).success).toBe(false);
     expect(NotificationSettingsUpdateSchema.safeParse({ offlineThresholdMinutes: 0 }).success).toBe(false);
     expect(NotificationSettingsUpdateSchema.safeParse({ offlineThresholdMinutes: 1441 }).success).toBe(false);
     expect(NotificationSettingsUpdateSchema.safeParse({ cooldownMinutes: -1 }).success).toBe(false);
@@ -207,40 +204,5 @@ describe("notification settings schema", () => {
       "session.launch_failed",
       "session.ended_unexpectedly",
     ]);
-  });
-});
-
-describe("SMTP configuration", () => {
-  it("is disabled when host or sender is missing", () => {
-    expect(loadSmtpConfig({})).toBeNull();
-    expect(loadSmtpConfig({ NOTIFICATION_SMTP_HOST: "smtp.example.test" })).toBeNull();
-    expect(loadSmtpConfig({ NOTIFICATION_SMTP_FROM: "alerts@example.test" })).toBeNull();
-  });
-
-  it("reads SMTP settings only from the environment and never invents credentials", () => {
-    const config = loadSmtpConfig({
-      NOTIFICATION_SMTP_HOST: "smtp.example.test",
-      NOTIFICATION_SMTP_PORT: "465",
-      NOTIFICATION_SMTP_SECURE: "true",
-      NOTIFICATION_SMTP_FROM: "alerts@example.test",
-      NOTIFICATION_SMTP_USER: "alerts",
-      NOTIFICATION_SMTP_PASSWORD: "env-password",
-    });
-    expect(config).toMatchObject({
-      host: "smtp.example.test",
-      port: 465,
-      secure: true,
-      from: "alerts@example.test",
-      user: "alerts",
-    });
-    expect(config?.password).toBe("env-password");
-  });
-
-  it("rejects a username without a password instead of failing at delivery time", () => {
-    expect(loadSmtpConfig({
-      NOTIFICATION_SMTP_HOST: "smtp.example.test",
-      NOTIFICATION_SMTP_FROM: "alerts@example.test",
-      NOTIFICATION_SMTP_USER: "alerts",
-    })).toBeNull();
   });
 });

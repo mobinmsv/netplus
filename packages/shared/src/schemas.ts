@@ -126,7 +126,6 @@ export const PasswordSchema = z
 
 export const UserCreateSchema = z
   .object({
-    email: z.string().trim().email().max(254),
     username: z
       .string()
       .trim()
@@ -140,13 +139,13 @@ export const UserCreateSchema = z
     groupIds: z.array(uuid).max(100).default([]),
     status: z.enum(["active", "suspended"]).default("active"),
     mustChangePassword: z.boolean().default(true),
+    linkExistingWindowsAccount: z.boolean().default(false),
   })
   .strict();
 
 export const UserUpdateSchema = z
   .object({
     displayName: z.string().trim().min(1).max(120).optional(),
-    email: z.string().trim().email().max(254).optional(),
     roleId: uuid.optional(),
     status: z.enum(["active", "suspended"]).optional(),
     groupIds: z.array(uuid).max(100).optional(),
@@ -181,9 +180,11 @@ const ApplicationFieldsSchema = z
     arguments: z.string().max(2000),
     workingDirectory: z.string().trim().max(1024),
     environment: z.record(z.string().max(80), z.string().max(256)),
-    icon: z.string().max(2048),
+    // Uploaded application icons are inert raster data URLs (or an HTTPS URL).
+    icon: z.string().trim().max(1_600_000),
     category: z.string().trim().max(80),
     hostId: uuid.nullable(),
+    desktopUserId: uuid.nullable(),
     enabled: z.boolean(),
     instanceLimit: z.number().int().min(1).max(100),
     sessionTimeoutSeconds: z.number().int().min(60).max(86400),
@@ -203,6 +204,7 @@ export const ApplicationCreateSchema = ApplicationFieldsSchema.extend({
   icon: ApplicationFieldsSchema.shape.icon.default(""),
   category: ApplicationFieldsSchema.shape.category.default("عمومی"),
   hostId: ApplicationFieldsSchema.shape.hostId.optional(),
+  desktopUserId: ApplicationFieldsSchema.shape.desktopUserId.default(null),
   enabled: ApplicationFieldsSchema.shape.enabled.default(true),
   instanceLimit: ApplicationFieldsSchema.shape.instanceLimit.default(1),
   sessionTimeoutSeconds: ApplicationFieldsSchema.shape.sessionTimeoutSeconds.default(28800),
@@ -215,6 +217,9 @@ export const ApplicationCreateSchema = ApplicationFieldsSchema.extend({
   .superRefine((value, ctx) => {
     if (value.kind === "application" && !/^[a-zA-Z]:[\\/]|^\\\\/.test(value.executablePath)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["executablePath"], message: "مسیر اجرایی باید یک مسیر مطلق ویندوز باشد" });
+    }
+    if (value.kind !== "desktop" && value.desktopUserId !== null && value.desktopUserId !== undefined) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["desktopUserId"], message: "تخصیص حساب ویندوزی فقط برای دسکتاپ ویندوزی مجاز است" });
     }
   });
 
@@ -306,14 +311,15 @@ export const SettingsUpdateSchema = z
   .object({
     organizationName: z.string().trim().min(1).max(120).optional(),
     primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
-    logoUrl: z.string().max(2048).optional(),
+    // Uploaded logos are stored as inert raster data URLs (or an HTTPS logo URL).
+    logoUrl: z.string().trim().max(1_600_000).optional(),
     theme: z.enum(["lapis", "light"]).optional(),
     defaultLocale: z.enum(["fa", "en"]).optional(),
     announcement: z.string().max(2000).optional(),
     maintenanceMode: z.boolean().optional(),
     footerText: z.string().trim().max(500).optional(),
     footerUrl: optionalHttpsUrl.optional(),
-    footerLogoUrl: z.string().trim().max(2048).optional(),
+    footerLogoUrl: z.string().trim().max(1_600_000).optional(),
     loginTitle: z.string().trim().max(120).optional(),
     loginSubtitle: z.string().trim().max(300).optional(),
     bootTitle: z.string().trim().max(160).optional(),

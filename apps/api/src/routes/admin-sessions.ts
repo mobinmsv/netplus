@@ -8,7 +8,7 @@ import { assertCsrf, clientIp, requirePermission, userAgent } from "../auth/cont
 import { conflict, notFound, parseBody } from "../lib/errors.js";
 import { recordAudit, recordSessionEvent } from "../lib/audit.js";
 import { getSession, terminateSession } from "../services/sessions.js";
-import { listRecordings, openRecordingFrame } from "../services/recording.js";
+import { listRecordingVideo, listRecordings, openRecordingFrame, openRecordingVideo } from "../services/recording.js";
 import { createObserverSession, endObserversForAdmin } from "../services/session-observer.js";
 import { z } from "zod";
 
@@ -33,8 +33,9 @@ export async function registerAdminSessionRoutes(
     const rows = await db.query(
       `SELECT s.id, s.status, s.transport, s.created_at, s.connected_at, s.ended_at, s.last_heartbeat_at, s.end_reason, s.pid,
               s.client_ip, s.metadata,
-              u.display_name AS user_name, u.email AS user_email,
+              u.display_name AS user_name, u.username AS user_username,
               a.name AS application_name, a.kind AS application_kind,
+              a.icon AS application_icon, a.category AS application_category,
               h.name AS host_name
          FROM sessions s
          JOIN users u ON u.id=s.user_id
@@ -42,14 +43,14 @@ export async function registerAdminSessionRoutes(
          JOIN hosts h ON h.id=s.host_id
         WHERE s.org_id=$1
           AND ($2::text IS NULL OR s.status=$2)
-          AND ($3::text IS NULL OR u.display_name ILIKE $3 OR u.email ILIKE $3 OR a.name ILIKE $3 OR h.name ILIKE $3)
+          AND ($3::text IS NULL OR u.display_name ILIKE $3 OR u.username ILIKE $3 OR a.name ILIKE $3 OR h.name ILIKE $3)
         ORDER BY s.created_at DESC LIMIT $4 OFFSET $5`,
       [auth.user.orgId, status ?? null, search, query.pageSize, (query.page - 1) * query.pageSize],
     );
     const total = await db.query<{ count: string }>(
       `SELECT count(*)::text AS count FROM sessions s JOIN users u ON u.id=s.user_id JOIN applications a ON a.id=s.application_id JOIN hosts h ON h.id=s.host_id
         WHERE s.org_id=$1 AND ($2::text IS NULL OR s.status=$2)
-          AND ($3::text IS NULL OR u.display_name ILIKE $3 OR u.email ILIKE $3 OR a.name ILIKE $3 OR h.name ILIKE $3)`,
+          AND ($3::text IS NULL OR u.display_name ILIKE $3 OR u.username ILIKE $3 OR a.name ILIKE $3 OR h.name ILIKE $3)`,
       [auth.user.orgId, status ?? null, search],
     );
     return reply.send({ sessions: rows.rows, meta: { page: query.page, pageSize: query.pageSize, total: Number(total.rows[0]?.count ?? 0) } });
@@ -59,7 +60,7 @@ export async function registerAdminSessionRoutes(
     const auth = requirePermission(req, "sessions.read");
     const params = req.params as { id: string };
     const row = await db.query(
-      `SELECT s.*, u.display_name AS user_name, u.email AS user_email, a.name AS application_name, h.name AS host_name
+      `SELECT s.*, u.display_name AS user_name, u.username AS user_username, a.name AS application_name, h.name AS host_name
          FROM sessions s JOIN users u ON u.id=s.user_id JOIN applications a ON a.id=s.application_id JOIN hosts h ON h.id=s.host_id
         WHERE s.id=$1 AND s.org_id=$2`,
       [params.id, auth.user.orgId],
@@ -124,7 +125,7 @@ export async function registerAdminSessionRoutes(
     const result = await terminateSession(db, hub, params.id, body.reason, {
       type: "admin",
       id: auth.user.id,
-      label: auth.user.email,
+      label: auth.user.username,
     });
     await recordAudit(db, {
       orgId: auth.user.orgId,
@@ -132,7 +133,7 @@ export async function registerAdminSessionRoutes(
       severity: "warning",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "session.admin_terminated",
       objectType: "session",
       objectId: params.id,
@@ -150,13 +151,13 @@ export async function registerAdminSessionRoutes(
     const session = await getSession(db, params.id);
     if (!session || session.org_id !== auth.user.orgId) throw notFound("نشست یافت نشد");
     hub.sendToSessionClients(params.id, { type: "notice", message: body.text });
-    await recordSessionEvent(db, params.id, "message", { text: body.text, actor: auth.user.email });
+    await recordSessionEvent(db, params.id, "message", { text: body.text, actor: auth.user.username });
     await recordAudit(db, {
       orgId: auth.user.orgId,
       category: "session",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "session.message_sent",
       objectType: "session",
       objectId: params.id,
@@ -182,7 +183,7 @@ export async function registerAdminSessionRoutes(
       observer: {
         id: auth.user.id,
         orgId: auth.user.orgId,
-        email: auth.user.email,
+        username: auth.user.username,
         displayName: auth.user.displayName,
       },
       permissions: auth.user.permissions,
@@ -210,7 +211,7 @@ export async function registerAdminSessionRoutes(
     const ended = await endObserversForAdmin(db, params.id, auth.user.id, "admin_ended", {
       type: "user",
       id: auth.user.id,
-      label: auth.user.email,
+      label: auth.user.username,
     });
     return reply.send({ ok: true, ended });
   });
@@ -221,19 +222,39 @@ export async function registerAdminSessionRoutes(
     const session = await getSession(db, params.id);
     if (!session || session.org_id !== auth.user.orgId) throw notFound("نشست یافت نشد");
     const frames = await listRecordings(config, params.id);
+    const video = await listRecordingVideo(config, params.id);
     await recordAudit(db, {
       orgId: auth.user.orgId,
       category: "security",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "session.recording_viewed",
       objectType: "session",
       objectId: params.id,
       ip: clientIp(req),
-      detail: { frames: frames.length },
+      detail: { frames: frames.length, videoChunks: video?.chunks ?? 0 },
     });
-    return reply.send({ frames });
+    return reply.send({ frames, video });
+  });
+
+  app.get("/api/v1/admin/sessions/:id/recording.webm", async (req, reply) => {
+    const auth = requirePermission(req, "sessions.read");
+    const params = req.params as { id: string };
+    const session = await getSession(db, params.id);
+    if (!session || session.org_id !== auth.user.orgId) throw notFound("نشست یافت نشد");
+    const rangeHeader = typeof req.headers.range === "string" ? req.headers.range : undefined;
+    const result = await openRecordingVideo(config, params.id, rangeHeader);
+    if (result === "invalid-range") {
+      return reply.code(416).send();
+    }
+    if (!result) throw notFound("ضبط ویدئویی یافت نشد");
+    reply.header("content-type", result.contentType);
+    reply.header("accept-ranges", "bytes");
+    reply.header("cache-control", "private, max-age=60");
+    reply.header("content-length", String(result.end - result.start + 1));
+    if (result.partial) reply.code(206).header("content-range", `bytes ${result.start}-${result.end}/${result.total}`);
+    return reply.send(result.stream);
   });
 
   app.get("/api/v1/admin/sessions/:id/recordings/:seq", async (req, reply) => {

@@ -86,7 +86,7 @@ export async function registerPortalWindowsRoutes(
     const result = await createBrokerSession(db, config, hub, {
       orgId: auth.user.orgId,
       userId: auth.user.id,
-      userLabel: auth.user.email,
+      userLabel: auth.user.username,
       authSessionId: auth.sessionId,
       applicationId: body.applicationId,
       ip: clientIp(req),
@@ -286,7 +286,7 @@ export async function registerPortalWindowsRoutes(
     await logoffBrokerSession(db, hub, {
       orgId: auth.user.orgId,
       userId: auth.user.id,
-      userLabel: auth.user.email,
+      userLabel: auth.user.username,
       sessionId: params.id,
       ip: clientIp(req),
       userAgent: userAgent(req),

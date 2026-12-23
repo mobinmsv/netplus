@@ -18,7 +18,7 @@ separate later mission.
 - Mocks, probes and design documents do not establish runtime acceptance.
 - TSplus runtime behavior is unobserved; only documentation and static installer
   metadata are currently available.
-- No protected-code extraction or credential access.
+- No paid resources, licence bypass, protected-code extraction or credential access.
 - Preserve RC2, previous cycles and all evidence.
 
 ## Verification levels

@@ -2,9 +2,7 @@ import { Client, InvalidCredentialsError } from "ldapts";
 import type { PoolClient } from "pg";
 import {
   buildLdapUserFilter,
-  isEmailLike,
   LDAP_DEFAULT_DISPLAY_NAME_ATTRIBUTE,
-  LDAP_DEFAULT_EMAIL_ATTRIBUTE,
   LDAP_DEFAULT_GROUP_ATTRIBUTE,
   LDAP_DEFAULT_UNIQUE_ID_ATTRIBUTE,
   LDAP_DEFAULT_USER_FILTER,
@@ -126,7 +124,7 @@ function normalizeKey(value: string): string {
 }
 
 function usernameFromUser(user: DirectoryUser): string {
-  const source = user.username || user.email.split("@")[0] || "user";
+  const source = user.username || "user";
   const cleaned = source
     .toLowerCase()
     .replace(/[^a-z0-9._-]/g, "")
@@ -140,15 +138,12 @@ function toDirectoryUser(entry: LdapEntryLike, settings: LdapRuntimeSettings): D
     throw new DirectoryAuthError("DIRECTORY_ENTRY_INVALID", "Directory entry has no DN");
   }
   const uniqueId = attributeValues(entry, settings.uniqueIdAttribute, true)[0] ?? "";
-  const emailRaw =
-    firstAttribute(entry, settings.emailAttribute) || firstAttribute(entry, "userPrincipalName");
-  const email = isEmailLike(emailRaw) ? emailRaw.toLowerCase() : "";
   const sam = firstAttribute(entry, "sAMAccountName");
   const displayName = (
     firstAttribute(entry, settings.displayNameAttribute) ||
     firstAttribute(entry, "cn") ||
     sam ||
-    email.split("@")[0] ||
+    firstAttribute(entry, "uid") ||
     "کاربر دایرکتوری"
   )
     .replace(/[\u0000-\u001f\u007f]/g, " ")
@@ -160,8 +155,7 @@ function toDirectoryUser(entry: LdapEntryLike, settings: LdapRuntimeSettings): D
   return {
     directoryKey: normalizeKey(uniqueId || entry.dn),
     dn: entry.dn.trim(),
-    username: (sam || email.split("@")[0] || firstAttribute(entry, "cn") || "user").toLowerCase(),
-    email,
+    username: (sam || firstAttribute(entry, "uid") || firstAttribute(entry, "cn") || "user").toLowerCase(),
     displayName,
     groups,
   };
@@ -271,12 +265,11 @@ export function createLdapDirectoryAdapter(options: {
             filter,
             attributes: [
               settings.uniqueIdAttribute,
-              settings.emailAttribute,
               settings.displayNameAttribute,
               settings.groupAttribute,
               "sAMAccountName",
+              "uid",
               "cn",
-              "userPrincipalName",
             ].filter((value, index, all) => value.length > 0 && all.indexOf(value) === index),
             sizeLimit: 2,
             timeLimit: searchTimeLimitSeconds,
@@ -313,7 +306,7 @@ const defaultAdapterFactory: DirectoryAdapterFactory = (settings, bindPassword) 
 
 const PROVIDER_COLUMNS = `id, org_id, provider_type, name, enabled, url, base_dn, bind_dn,
   bind_password_encrypted, user_filter, group_attribute, unique_id_attribute,
-  email_attribute, display_name_attribute, group_role_map, jit_provisioning,
+  display_name_attribute, group_role_map, jit_provisioning,
   start_tls, tls_verify, connect_timeout_ms, operation_timeout_ms, last_test_at,
   last_test_ok, last_error_code, created_at, updated_at`;
 
@@ -352,7 +345,6 @@ export function providerRuntimeSettings(row: LdapProviderRow): LdapRuntimeSettin
     userFilter: row.user_filter,
     groupAttribute: row.group_attribute,
     uniqueIdAttribute: row.unique_id_attribute,
-    emailAttribute: row.email_attribute,
     displayNameAttribute: row.display_name_attribute,
     groupRoleMap: parseGroupRoleMap(row.group_role_map),
     jitProvisioning: row.jit_provisioning,
@@ -373,7 +365,6 @@ function toPolicyInput(settings: LdapRuntimeSettings): LdapSettingsInput {
     userFilter: settings.userFilter,
     groupAttribute: settings.groupAttribute,
     uniqueIdAttribute: settings.uniqueIdAttribute,
-    emailAttribute: settings.emailAttribute,
     displayNameAttribute: settings.displayNameAttribute,
     groupRoleMap: settings.groupRoleMap,
     jitProvisioning: settings.jitProvisioning,
@@ -402,7 +393,6 @@ export function toAdminLdapSettings(row: LdapProviderRow | null): AdminLdapSetti
       userFilter: LDAP_DEFAULT_USER_FILTER,
       groupAttribute: LDAP_DEFAULT_GROUP_ATTRIBUTE,
       uniqueIdAttribute: LDAP_DEFAULT_UNIQUE_ID_ATTRIBUTE,
-      emailAttribute: LDAP_DEFAULT_EMAIL_ATTRIBUTE,
       displayNameAttribute: LDAP_DEFAULT_DISPLAY_NAME_ATTRIBUTE,
       groupRoleMap: [],
       jitProvisioning: false,
@@ -428,7 +418,6 @@ export function toAdminLdapSettings(row: LdapProviderRow | null): AdminLdapSetti
     userFilter: row.user_filter,
     groupAttribute: row.group_attribute,
     uniqueIdAttribute: row.unique_id_attribute,
-    emailAttribute: row.email_attribute,
     displayNameAttribute: row.display_name_attribute,
     groupRoleMap: mappings.success ? mappings.data : [],
     jitProvisioning: row.jit_provisioning,
@@ -529,9 +518,9 @@ export async function saveLdapSettings(
       `INSERT INTO directory_providers
          (org_id, provider_type, name, enabled, url, base_dn, bind_dn,
           bind_password_encrypted, user_filter, group_attribute, unique_id_attribute,
-          email_attribute, display_name_attribute, group_role_map, jit_provisioning,
+          display_name_attribute, group_role_map, jit_provisioning,
           start_tls, tls_verify, connect_timeout_ms, operation_timeout_ms)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15,$16,$17,$18,$19)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16,$17,$18)
        ON CONFLICT (org_id, provider_type) DO UPDATE SET
          name=EXCLUDED.name,
          enabled=EXCLUDED.enabled,
@@ -542,7 +531,6 @@ export async function saveLdapSettings(
          user_filter=EXCLUDED.user_filter,
          group_attribute=EXCLUDED.group_attribute,
          unique_id_attribute=EXCLUDED.unique_id_attribute,
-         email_attribute=EXCLUDED.email_attribute,
          display_name_attribute=EXCLUDED.display_name_attribute,
          group_role_map=EXCLUDED.group_role_map,
          jit_provisioning=EXCLUDED.jit_provisioning,
@@ -567,7 +555,6 @@ export async function saveLdapSettings(
         input.userFilter,
         input.groupAttribute,
         input.uniqueIdAttribute,
-        input.emailAttribute,
         input.displayNameAttribute,
         JSON.stringify(input.groupRoleMap),
         input.jitProvisioning,
@@ -838,38 +825,13 @@ async function provisionDirectoryUser(input: {
     ).rows[0];
     if (raced) return { userId: raced.user_id, provisioned: false };
 
-    if (directoryUser.email) {
-      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-        `directory-email:${orgId}:${directoryUser.email}`,
-      ]);
-      const conflict = (
-        await client.query<{ id: string }>(
-          "SELECT id FROM users WHERE org_id=$1 AND lower(email)=lower($2) LIMIT 1",
-          [orgId, directoryUser.email],
-        )
-      ).rows[0];
-      if (conflict) {
-        throw new ApiError(
-          403,
-          "DIRECTORY_ACCOUNT_NOT_LINKED",
-          "حساب محلی با این ایمیل وجود دارد اما به دایرکتوری متصل نشده است؛ با مدیر سامانه تماس بگیرید",
-        );
-      }
-    }
-
     const username = await chooseUsername(client, orgId, usernameFromUser(directoryUser));
     const inserted = (
       await client.query<{ id: string }>(
-        `INSERT INTO users (org_id, email, username, display_name, password_hash, status, must_change_password)
-         VALUES ($1,$2,$3,$4,$5,'active',false)
+        `INSERT INTO users (org_id, username, display_name, password_hash, status, must_change_password)
+         VALUES ($1,$2,$3,$4,'active',false)
          RETURNING id`,
-        [
-          orgId,
-          directoryUser.email,
-          username,
-          directoryUser.displayName,
-          DIRECTORY_NO_PASSWORD_HASH,
-        ],
+        [orgId, username, directoryUser.displayName, DIRECTORY_NO_PASSWORD_HASH],
       )
     ).rows[0]!;
     const userId = inserted.id;
@@ -884,8 +846,8 @@ async function provisionDirectoryUser(input: {
     ]);
     await client.query(
       `INSERT INTO directory_identities
-         (org_id, provider_id, user_id, directory_key, directory_dn, username, email)
-       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+         (org_id, provider_id, user_id, directory_key, directory_dn, username)
+       VALUES ($1,$2,$3,$4,$5,$6)`,
       [
         orgId,
         provider.id,
@@ -893,7 +855,6 @@ async function provisionDirectoryUser(input: {
         directoryUser.directoryKey,
         directoryUser.dn.slice(0, 1024),
         username,
-        directoryUser.email.slice(0, 320),
       ],
     );
     await recordAudit(client as unknown as Db, {
@@ -902,7 +863,7 @@ async function provisionDirectoryUser(input: {
       severity: "warning",
       actorType: "system",
       actorId: userId,
-      actorLabel: directoryUser.email || directoryUser.username,
+      actorLabel: directoryUser.username,
       action: "auth.directory_account_provisioned",
       ip: meta.ip,
       userAgent: meta.userAgent,
@@ -1018,27 +979,6 @@ export async function authenticateDirectoryLogin(
     const roleIds = await resolveLoginRoles(db, orgId, roleKeys, meta, input.identifier);
     await reconcileDirectoryRoles(db, userId, roleIds);
   } else {
-    if (directoryUser.email) {
-      const conflict = (
-        await db.query<{ id: string }>(
-          "SELECT id FROM users WHERE org_id=$1 AND lower(email)=lower($2) LIMIT 1",
-          [orgId, directoryUser.email],
-        )
-      ).rows[0];
-      if (conflict) {
-        return failLogin(
-          db,
-          orgId,
-          "account_not_linked",
-          meta,
-          input.identifier,
-          forbidden(
-            "حساب محلی با این ایمیل وجود دارد اما به دایرکتوری متصل نشده است؛ با مدیر سامانه تماس بگیرید",
-            "DIRECTORY_ACCOUNT_NOT_LINKED",
-          ),
-        );
-      }
-    }
     if (!settings.jitProvisioning) {
       return failLogin(
         db,
@@ -1049,19 +989,6 @@ export async function authenticateDirectoryLogin(
         forbidden(
           "حساب محلی برای این هویت وجود ندارد و ایجاد خودکار حساب غیرفعال است؛ با مدیر سامانه تماس بگیرید",
           "DIRECTORY_PROVISIONING_DISABLED",
-        ),
-      );
-    }
-    if (!directoryUser.email || !isEmailLike(directoryUser.email)) {
-      return failLogin(
-        db,
-        orgId,
-        "email_required",
-        meta,
-        input.identifier,
-        forbidden(
-          "برای ایجاد خودکار حساب، ایمیل معتبر از دایرکتوری لازم است",
-          "DIRECTORY_EMAIL_REQUIRED",
         ),
       );
     }
@@ -1096,14 +1023,13 @@ export async function authenticateDirectoryLogin(
 
   await db.query(
     `UPDATE directory_identities
-        SET last_login_at=now(), directory_dn=$3, username=$4, email=$5
+        SET last_login_at=now(), directory_dn=$3, username=$4
       WHERE provider_id=$1 AND directory_key=$2`,
     [
       provider.id,
       directoryUser.directoryKey,
       directoryUser.dn.slice(0, 1024),
       directoryUser.username.slice(0, 64),
-      directoryUser.email.slice(0, 320),
     ],
   );
   await db.query(
@@ -1118,7 +1044,7 @@ export async function authenticateDirectoryLogin(
     category: "security",
     actorType: "user",
     actorId: userId,
-    actorLabel: directoryUser.email || directoryUser.username,
+    actorLabel: directoryUser.username,
     action: "auth.directory_login",
     ip: meta.ip,
     userAgent: meta.userAgent,

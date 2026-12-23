@@ -1,9 +1,10 @@
 import * as React from "react";
-import { AlertTriangle, Loader2, RefreshCw, ShieldAlert, Trash2, UserPlus, Users } from "lucide-react";
-import { Badge, Button, Checkbox, Dialog, Input, useToast } from "@netplus/ui";
+import { Link } from "react-router-dom";
+import { AlertTriangle, ArrowLeft, Loader2, RefreshCw, ShieldAlert, Trash2, UserPlus, Users } from "lucide-react";
+import { Badge, Button, Checkbox, Combobox, Dialog, Input, useToast } from "@netplus/ui";
 import { del, get, patch, post, ApiError } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
-import { PageHeader } from "../../components/common";
+import { PageHeader, SearchField } from "../../components/common";
 
 interface HostRow {
   id: string;
@@ -73,6 +74,7 @@ export function AdminWindowsAccountsPage() {
   const [formError, setFormError] = React.useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = React.useState<WindowsAccount | null>(null);
   const [deleteConfirm, setDeleteConfirm] = React.useState("");
+  const [accountSearch, setAccountSearch] = React.useState("");
 
   const loadHosts = React.useCallback(async () => {
     setLoading(true);
@@ -193,7 +195,15 @@ export function AdminWindowsAccountsPage() {
     <div className="space-y-5">
       <PageHeader
         title="حساب‌های ویندوز"
-        description="ساخت، فعال/غیرفعال‌سازی و عضویت Remote Desktop Users برای حساب‌های محلی میزبان. عضویت Administrators هرگز از این صفحه اعمال نمی‌شود."
+        description="ساخت، فعال/غیرفعال‌سازی و عضویت Remote Desktop Users برای حساب‌های محلی میزبان. عضویت Administrators هرگز از این صفحه اعمال نمی‌شود. برای اتصال یک حساب محلی موجود به کاربر پورتال، از بخش «کاربران» (ستون حساب ویندوز) استفاده کنید."
+        actions={
+          <Link
+            to="/admin/hosts"
+            className="inline-flex h-8 items-center gap-1.5 rounded-control px-2.5 text-sm font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <ArrowLeft className="size-4" /> بازگشت به میزبان‌ها
+          </Link>
+        }
       />
 
       {!canManage ? (
@@ -217,21 +227,25 @@ export function AdminWindowsAccountsPage() {
 
       <section className="rounded-surface border border-border bg-card p-4">
         <div className="flex flex-wrap items-end gap-3">
-          <label className="min-w-56 flex-1 text-xs font-medium text-muted-foreground">
-            میزبان
-            <select
-              className="mt-1 w-full rounded-control border border-border bg-background px-3 py-2 text-sm"
+          <div className="min-w-56 flex-1" data-testid="windows-accounts-host-select">
+            <label className="mb-1.5 block text-xs font-medium text-muted-foreground" htmlFor="windows-accounts-host">
+              میزبان
+            </label>
+            <Combobox
+              id="windows-accounts-host"
               value={hostId}
-              onChange={(event) => setHostId(event.target.value)}
-              data-testid="windows-accounts-host-select"
-            >
-              {hosts.map((host) => (
-                <option key={host.id} value={host.id}>
-                  {host.name} ({host.hostname}) — {host.online ? "آنلاین" : "آفلاین"}
-                </option>
-              ))}
-            </select>
-          </label>
+              onChange={setHostId}
+              placeholder="انتخاب میزبان…"
+              searchPlaceholder="جست‌وجوی نام یا hostname میزبان…"
+              emptyLabel="میزبانی یافت نشد"
+              options={hosts.map((host) => ({
+                value: host.id,
+                label: `${host.name} · ${host.online ? "آنلاین" : "آفلاین"}`,
+                description: host.hostname,
+                keywords: host.hostname,
+              }))}
+            />
+          </div>
           <Button variant="outline" onClick={() => void refresh()} disabled={!hostId || busy === "list"} data-testid="windows-accounts-refresh">
             {busy === "list" ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
             تازه‌سازی
@@ -248,14 +262,20 @@ export function AdminWindowsAccountsPage() {
       ) : null}
 
       <section className="rounded-surface border border-border bg-card" data-testid="windows-accounts-list">
-        <div className="flex items-center justify-between border-b border-border p-4">
+        <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <Users className="size-4" /> حساب‌های محلی
+            {accounts ? <Badge variant="secondary" className="rounded-full border border-border px-2">{accounts.length} حساب</Badge> : null}
+            {elevated === true ? <Badge variant="success" className="rounded-full border border-success/30 bg-success/10 px-2">عامل ارتقایافته</Badge> : elevated === false ? <Badge variant="warning" className="rounded-full border border-warning/30 bg-warning/10 px-2">بدون دسترسی Administrator</Badge> : null}
           </h2>
-          <span className="text-xs text-muted-foreground">
-            {accounts ? `${accounts.length} حساب` : "—"}
-            {elevated === true ? " · عامل ارتقایافته" : elevated === false ? " · بدون دسترسی Administrator" : ""}
-          </span>
+          {accounts && accounts.length > 0 ? (
+            <SearchField
+              value={accountSearch}
+              onChange={setAccountSearch}
+              placeholder="جست‌وجوی نام، SID یا گروه…"
+              ariaLabel="جست‌وجوی حساب‌های ویندوز"
+            />
+          ) : null}
         </div>
         {busy === "list" && accounts === null ? (
           <p className="p-4 text-sm text-muted-foreground">در حال خواندن حساب‌ها از میزبان…</p>
@@ -264,6 +284,20 @@ export function AdminWindowsAccountsPage() {
         ) : accounts.length === 0 ? (
           <p className="p-4 text-sm text-muted-foreground">حسابی روی این میزبان یافت نشد.</p>
         ) : (
+          (() => {
+            const needle = accountSearch.trim().toLowerCase();
+            const visibleAccounts = accounts.filter(
+              (account) =>
+                !needle ||
+                account.username.toLowerCase().includes(needle) ||
+                (account.sid ?? "").toLowerCase().includes(needle) ||
+                (account.description ?? "").toLowerCase().includes(needle) ||
+                account.groups.some((group) => group.toLowerCase().includes(needle)),
+            );
+            if (visibleAccounts.length === 0) {
+              return <p className="p-4 text-sm text-muted-foreground">حسابی با این جست‌وجو یافت نشد.</p>;
+            }
+            return (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[880px] text-sm">
               <thead className="text-xs text-muted-foreground">
@@ -277,7 +311,7 @@ export function AdminWindowsAccountsPage() {
                 </tr>
               </thead>
               <tbody>
-                {accounts.map((account) => {
+                {visibleAccounts.map((account) => {
                   const managed = account.local && !account.protectedReason && Boolean(account.sid);
                   return (
                     <tr key={account.sid ?? `${account.domain}-${account.username}`} className="border-b border-border/60" data-testid="windows-account-row">
@@ -350,6 +384,8 @@ export function AdminWindowsAccountsPage() {
               </tbody>
             </table>
           </div>
+            );
+          })()
         )}
       </section>
 

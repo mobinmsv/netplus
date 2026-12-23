@@ -7,7 +7,7 @@ import { useAuth } from "../lib/auth";
 interface HostGrant {
   id: string;
   userId: string;
-  userEmail: string;
+  userUsername: string;
   userDisplayName: string;
   label: string;
   rootPath: string;
@@ -61,7 +61,7 @@ export function HostFoldersPanel(): React.ReactElement {
   };
 
   const revoke = async (grant: HostGrant) => {
-    if (!window.confirm(`دسترسی «${grant.label}» برای ${grant.userEmail} لغو شود؟`)) return;
+    if (!window.confirm(`دسترسی «${grant.label}» برای ${grant.userUsername} لغو شود؟`)) return;
     setBusy(true);
     try {
       await del(`/admin/host-folders/${grant.id}`);
@@ -80,7 +80,7 @@ export function HostFoldersPanel(): React.ReactElement {
           <FolderOpen className="size-4 text-brand" /> فولدرهای میزبان (کنترل‌پلین)
           <Badge variant="outline">{grants.length}</Badge>
         </h2>
-        <span className="text-[10px] text-muted-foreground">فقط مسیر canonical روی همین میزبان؛ symlink/junction مسدود است.</span>
+        <span className="text-xs text-muted-foreground">فقط مسیر canonical روی همین میزبان؛ symlink/junction مسدود است.</span>
       </div>
       {error && <p role="alert" className="border-b border-border p-3 text-xs text-destructive">{error}</p>}
       <div className="grid gap-3 p-4 lg:grid-cols-[1fr_1.4fr_1fr_auto_auto] lg:items-end">
@@ -98,8 +98,8 @@ export function HostFoldersPanel(): React.ReactElement {
           {grants.map((grant) => (
             <li key={grant.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
               <div>
-                <p className="font-medium">{grant.label} · {grant.userEmail}</p>
-                <p className="mono mt-0.5 text-[10px] text-muted-foreground" dir="ltr">{grant.rootPath} · {grant.access}</p>
+                <p className="font-medium">{grant.label} · @{grant.userUsername}</p>
+                <p className="mono mt-0.5 text-xs text-muted-foreground" dir="ltr">{grant.rootPath} · {grant.access}</p>
               </div>
               <Button variant="ghost" size="sm" onClick={() => void revoke(grant)} disabled={!canManage || busy}><Trash2 className="size-4 text-destructive" /> لغو</Button>
             </li>

@@ -1,12 +1,12 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-  Assemble the NetPlus 0.1.0-beta.1 internal-evaluation release directory.
+  Assemble the NetPlus 0.1.0-beta.2 internal-evaluation release directory.
 
 .DESCRIPTION
-  Copies the standalone setup, optional Electron artifacts, docs, SBOM and
-  evidence; writes SHA256SUMS.txt and RELEASE_MANIFEST.json. It does not sign
-  anything and refuses to claim a stable release.
+  Copies the standalone setup, docs, SBOM and evidence; writes SHA256SUMS.txt
+  and RELEASE_MANIFEST.json. It does not sign anything and refuses to claim a
+  stable release.
 #>
 [CmdletBinding()]
 param(
@@ -21,7 +21,7 @@ if ([string]::IsNullOrWhiteSpace($InstallerPath)) {
   $InstallerPath = Join-Path $RepoRoot 'installer\windows\NetPlus-Beta-Setup-x64.exe'
 }
 if ([string]::IsNullOrWhiteSpace($OutputDir)) {
-  $OutputDir = Join-Path $RepoRoot 'release\netplus-0.1.0-beta.1'
+  $OutputDir = Join-Path $RepoRoot 'release\netplus-0.1.0-beta.2'
 }
 if ([string]::IsNullOrWhiteSpace($ReleaseBundle)) {
   $latest = Get-ChildItem -LiteralPath (Join-Path $RepoRoot 'release') -Directory -Filter 'netplus-0.1.0-pre-*' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
@@ -44,10 +44,6 @@ $setupName = 'NetPlus-Beta-Setup-x64.exe'
 Copy-Item -LiteralPath $InstallerPath -Destination (Join-Path $OutputDir $setupName)
 
 if ($ReleaseBundle) {
-  foreach ($name in @('NetPlus-Client-Setup-x64.exe', 'NetPlus-Client-Portable-x64.exe')) {
-    $p = Join-Path $ReleaseBundle ('artifacts\electron\' + $name)
-    if (Test-Path -LiteralPath $p -PathType Leaf) { Copy-Item -LiteralPath $p -Destination $OutputDir }
-  }
   $sbom = Join-Path $ReleaseBundle 'evidence\sbom\SBOM.json'
   if (Test-Path -LiteralPath $sbom -PathType Leaf) { Copy-Item -LiteralPath $sbom -Destination (Join-Path $OutputDir 'SBOM.json') }
 }
@@ -79,7 +75,7 @@ $lines = foreach ($f in $files) { $f.sha256 + '  ' + $f.name }
 $manifest = [ordered]@{
   schemaVersion = 1
   product = 'NetPlus'
-  version = '0.1.0-beta.1'
+  version = '0.1.0-beta.2'
   classification = 'BETA_CANDIDATE - PARTIAL ACCEPTANCE - UNSIGNED - NOT STABLE'
   signing = 'UNSIGNED (no Authenticode certificate; no SmartScreen bypass)'
   source = [ordered]@{

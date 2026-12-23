@@ -19,7 +19,7 @@
 ## 0. Reader contract
 
 - **E0** — implementable on this single Windows 11 host now (code + automated or local real-host evidence; no external service).
-- **E1** — **lab-conditional**, now available. `NP-LAB-BASE` runs Windows Server 2022 Evaluation (Desktop Experience, index 2) with `RDS-RD-Server` installed, WinRM up and a `clean-os` checkpoint taken 2026-12-07. Lab work is limited by the evaluation licence (≈180 days, no CALs), a 1.5 GB startup / 1 GiB currently assigned guest, and a 7.9 GB host, so run one VM at a time. Docker is not running; a real guacd sidecar still needs setup.
+- **E1** — **lab-conditional**, now available. `NP-LAB-BASE` runs Windows Server 2022 Evaluation (Desktop Experience, index 2) with `RDS-RD-Server` installed, WinRM up and a `clean-os` checkpoint taken 2026-12-07. Two concurrent independent RDP sessions were demonstrated (`labuser1`, `labuser2`, both Active) in RDS grace; **do not re-run them or restore `clean-os`** (that restore left the grace key absent; the next RDP logon would start a fresh grace). Lab work is limited by the evaluation licence (≈180 days, no CALs), a 1.5 GB startup / 1 GiB currently assigned guest, and a 7.9 GB host, so run one VM at a time. Docker is not running; a real guacd sidecar still needs setup.
 - **E2** — needs a certificate, signing key, physical device or licensed media/driver. Authenticode needs a **CA-issued** certificate; a self-signed certificate is lab-only and is not a release signature.
 - **E3** — needs an external service, tenant, feed, licence or attribution (IdP/AD, EDR, SMTP credentials or a local sink, DB-IP Lite/MaxMind data, Office, RDS CALs for production).
 - **Effort:** S ≤ 1 day, M ≈ 2–5 days, L ≈ 1–3 weeks, XL > 3 weeks for one focused engineer. These are engineering estimates, not commitments.
@@ -101,7 +101,7 @@ P-001, P-002, P-003, P-004, P-005. The existing `.project-state/PARITY_PROGRAM.m
 |---|---|---|---|---|---|
 | **P-041** | Session 0 service + per-user session worker; service lifecycle; worker crash recovery | `windows-service` implementer | `apps/host-agent/src/service.ts` (new), `apps/host-agent/src/worker.ts` (new), `apps/host-agent/src/index.ts`, `apps/host-agent/src/config.ts`, `installer/windows/NetPlus-HostAgent.wxs`, `installer/windows/scripts/*`, `installer/windows/NetPlus-Beta.iss` | P-040 for restricted worker profile | service install/start/stop/uninstall on this host; worker in the interactive user session; no Session 0 capture; reboot test; clean VM remains P-023 |
 | **P-060** | Multi-instance coordination, host→instance routing, session failover, gateway health; no live migration | `farm` implementer | `apps/api/src/services/coordination.ts` (new), `apps/api/src/services/agent-hub.ts`, `apps/api/src/ws/gateway.ts` (routing section), `apps/api/src/services/sessions.ts`, `apps/api/src/routes/hosts.ts`, migration allocated, `scripts/farm/*` (new), `docs/FARM_SETUP_GUIDE_FA.md` | P-011 merged (shares `ws/gateway.ts`) | two API instances on localhost; agent on A, launch via B; kill A, agent reconnects to B; no split-brain; session reconnect; `SES-010`/`OPS-006`/`REF-009` may move to TESTED only for single-host HA, not full parity |
-| **P-016** | Signed update manifest (Ed25519), verification, staged agent update, rollback, key rotation; no Authenticode claim | `update` implementer | `packages/shared/src/update-manifest.ts` (new), `scripts/release/sign-update.mjs` (new), `apps/api/src/services/updates.ts` (new), `apps/api/src/routes/updates.ts` (new), `apps/host-agent/src/updater.ts` (new), `apps/electron-client/src/updater.mjs` (new), `tests/unit/update-manifest.test.ts` (new), `tests/integration/updates.test.ts` (new) | P-041 for service-safe restart; P-016 can ship verifier before updater | tamper/wrong key/expired/rollback-floor rejected; happy path on this host; previous version restorable; `SEC-012` stays BLOCKED until real update channel acceptance; Authenticode P-022 |
+| **P-016** | Signed update manifest (Ed25519), verification, staged agent update, rollback, key rotation; no Authenticode claim | `update` implementer | `packages/shared/src/update-manifest.ts` (new), `scripts/release/sign-update.mjs` (new), `apps/api/src/services/updates.ts` (new), `apps/api/src/routes/updates.ts` (new), `apps/host-agent/src/updater.ts` (new), `tests/unit/update-manifest.test.ts` (new), `tests/integration/updates.test.ts` (new) | P-041 for service-safe restart; P-016 can ship verifier before updater | tamper/wrong key/expired/rollback-floor rejected; happy path on this host; previous version restorable; `SEC-012` stays BLOCKED until real update channel acceptance; Authenticode P-022 |
 | **P-035** | SAML 2.0 SP: signed assertions, audience/recipient/time checks, replay cache, ACS, metadata | `identity-saml` implementer | `apps/api/src/auth/directory/saml.ts` (new), `apps/api/src/routes/auth-saml.ts` (new), `apps/api/src/routes/admin-directory.ts` (SAML section, after P-034 merges), `packages/shared/src/auth-directory.ts` (SAML section), `tests/unit/saml-*.test.ts`, `tests/integration/saml.test.ts` | P-034 merged (owns `admin-directory.ts` first) | local `saml-idp` mock; signature wrapping/replay rejected; group mapping; no commercial IdP claim |
 | **P-050** | RDP M3: target model, ticket route, WS route with Origin check, vendored Guacamole JS client, capability stays false until real guacd/RDS | `rdp` implementer | `apps/api/src/transport/rdp-gateway/*`, `apps/api/src/routes/rdp.ts` (new), `apps/api/src/ws/rdp.ts` (new), migration allocated, `apps/web/src/pages/RdpSessionPage.tsx` (new), `apps/web/src/vendor/guacamole/*` (new), `tests/transport/rdp-route.test.ts` (new) | P-060 not required; guacd 1.6.x on a Linux/WSL/Docker sidecar (E1) | fake-guacd route/client E2E; one-time ticket; origin checks; no pixel claim without real guacd; `TR-003` stays BLOCKED |
 | **P-013** | Accessibility: all admin routes, keyboard-only, focus, live regions, reduced motion, 200% zoom | `accessibility` implementer | `tests/e2e/accessibility.spec.ts`, `apps/web/src/components/*` (a11y only), `docs/ACCESSIBILITY_AUDIT.md` | P-011 merged (SessionPage token) | axe 0 serious/critical on all routes; keyboard-only script; no screen-reader claim without E2 |
@@ -117,7 +117,7 @@ P-001, P-002, P-003, P-004, P-005. The existing `.project-state/PARITY_PROGRAM.m
 | **P-012** | File transfer hardening: progress, cancel, resume, per-org quota, retention, DLP/AV hook, admin browser | `file-transfer` implementer | `apps/api/src/services/file-transfer.ts`, `apps/api/src/services/file-transfer-tokens.ts`, `apps/api/src/routes/file-transfers.ts`, `apps/host-agent/src/file-transfer.ts`, `packages/shared/src/files.ts`, `apps/web/src/pages/SessionPage.tsx` (dialog, after P-057), migration allocated | P-057 merged (SessionPage token); P-002/P-003 merged | resume/cancel idempotent; quota; retention sweeper; AV hook fails closed when configured; no drive-letter claim; `REF-006` stays IN_PROGRESS until real app file dialog acceptance |
 | **P-036** | Entra/OIDC hardening: tenant allowlist, group/role claims, SLO/back-channel logout, refresh policy | `identity-oidc` implementer | `apps/api/src/auth/oidc.ts`, `apps/api/src/routes/auth-oidc.ts`, `apps/api/src/routes/admin-directory.ts` (OIDC section, after P-035), `packages/shared/src/schemas.ts` (OIDC schemas), `tests/unit/oidc-config.test.ts`, `tests/integration/oidc.test.ts` | P-035 merged (owns `admin-directory.ts` before P-036) | mock IdP: wrong tenant/audience/nonce rejected; group mapping; SLO; commercial tenant remains E3 |
 | **P-064** | Compatibility matrix: .NET/WPF/WinForms, Office, Electron, single-instance, UWP/Store resolver | `compatibility` implementer | `tests/compat/*` (new), `test/fixtures/apps/*` (new), `apps/host-agent/src/inventory.ts`, `apps/host-agent/src/launch-resolver.ts` (new), `docs/COMPATIBILITY_MATRIX.md` | P-041 merged (worker context) | reproducible matrix; UWP Notepad resolver fixes `no_visible_window` or stays honest; Office requires E3 licence; no universal compatibility claim |
-| **P-070** | Electron parity: admin mode, multi-window sessions, print/tray/deep links, auto-update consumer | `electron` implementer | `apps/electron-client/src/*`, `apps/electron-client/package.json`, `apps/electron-client/build/*`, `tests/e2e/electron.spec.ts` | P-016 merged (updater API); P-022 for signing | packaged E2E; admin route; print IPC; tray; unsigned disclosure; `REF-017` stays IN_PROGRESS |
+| **P-070** | ~~Electron parity~~ — retired 2026-12-23; desktop client removed, browser portal/PWA is the sole client path | — | — | retired (REF-017 N/A) |
 | **P-058** | Mobile/QR handoff: QR to session, PWA deep link, mobile viewport/gesture polish | `mobile` implementer | `apps/web/src/pages/PortalPage.tsx`, `apps/web/src/pages/MySessionsPage.tsx`, `apps/web/src/lib/qr.ts` (new), `packages/shared/src/mobile.ts` (new), `tests/e2e/mobile-qr.spec.ts` | P-013 merged (web a11y token) | QR resolves to a one-time session URL; expires; physical-device acceptance E2; `REF-013` stays IN_PROGRESS |
 
 ### Wave 5 — hardening and residual enterprise
@@ -147,7 +147,7 @@ P-001, P-002, P-003, P-004, P-005. The existing `.project-state/PARITY_PROGRAM.m
 | **P-020** | RDS multi-user sessions + CALs (`ENF-009`, `REF-016`, `COMP-004`) | existing Server 2022 Eval VM with RDS in grace; do not re-run RDP proof sessions or restore clean-os; production CALs E3 | use the existing Eval/RDS lab; record grace/CAL state; agent-on-Server console test | 2 concurrent users (historical), agent launch/capture, CAL state |
 | **P-021** | VM isolation for high-risk apps (`ENF-010`) | 8 GB host, ~10.5–12 GB disk, nested disabled; reset-based isolation needs a licensed disposable VM (E3) | design adapter; assess capacity; provision only with a licensed environment | app isolated; network policy; **no snapshot reset on the eval VM** |
 | **P-023** | Clean-VM install/upgrade/uninstall matrix (`HOST-010`, `REF-018`) | existing Server 2022 Eval VM; x64 0.1.0/0.1.1 MSIs; no snapshot reset | install; reboot; upgrade; repair; uninstall; record JSON | Install log, service state, data retention, uninstall residue |
-| **P-024** | TSplus runtime behavioural analysis (`REF-004`) | existing Eval VM; TSplus trial **not authorized** in this pass; a fresh disposable VM is preferred over restoring clean-os | install trial only with written authorization; record workflows/perf | Workflow screenshots; perf baseline |
+| **P-024** | TSplus runtime behavioural analysis (`REF-004`) | existing Eval VM; TSplus trial **not authorized** in this pass; a fresh disposable VM is preferred over restoring clean-os | install trial only with written authorization; record workflows/perf; no activation bypass | Workflow screenshots; perf baseline; no activation bypass |
 
 ### External / certificate / hardware lane — matrix rows stay BLOCKED until evidence
 
@@ -348,9 +348,9 @@ Each block gives: current state, exact missing artifact, approach, dependencies/
 - **Effort:** L. **Environment:** E0 code; E1 acceptance.
 
 #### ENF-009 — Multi-user independent Windows sessions with RDS licensing — BLOCKED
-- **Current:** Server 2022 Eval + `RDS-RD-Server` in grace; two concurrent RDP sessions observed 2026-12-07 03:44. No CALs, no broker/deployment, no per-user session worker; the NetPlus agent has not run on Server. The `clean-os` restore left the RDS grace key absent; the next RDP logon would start a fresh grace
+- **Current:** Server 2022 Eval + `RDS-RD-Server` in grace; two concurrent RDP sessions observed 2026-12-07 03:44. No CALs, no broker/deployment, no per-user session worker; the NetPlus agent has not run on Server. The `clean-os` restore left the RDS grace key absent; the next RDP logon would start a fresh grace. Do not repeat it.
 - **Missing:** production RDS deployment, CALs/licence server, session worker, per-user agent, multi-session capture/input, licence state recording.
-- **Approach:** use the existing `NP-LAB-BASE` (Server 2022 Desktop Experience, RDS installed). Do **not** restore `clean-os` or re-run RDP sessions to re-prove two sessions. Install the agent service + worker (P-041) and test the console/agent path; per-user RDS sessions require the worker and CALs. Production needs a Windows Server licence + RDS CALs. Record grace/CAL state.
+- **Approach:** use the existing `NP-LAB-BASE` (Server 2022 Desktop Experience, RDS installed). Do **not** restore `clean-os` or re-run RDP sessions to re-prove two sessions. Install the agent service + worker (P-041) and test the console/agent path; per-user RDS sessions require the worker and CALs. Production needs a Windows Server licence + RDS CALs. No `termsrv.dll` patch, no activation bypass. Record grace/CAL state.
 - **Deps/licence:** Windows Server 2022 Eval (lab) + production Server licence/RDS CALs (E3); P-041.
 - **Ownership:** P-020: lab scripts, installer, worker integration; no production code bypass.
 - **Acceptance/evidence:** 2 concurrent users, independent sessions, each launches only assigned apps, disconnect/reconnect, CAL state recorded. Matrix stays BLOCKED until the per-user worker and production CAL statement exist; the historical two-session RDP evidence is lab-only.
@@ -375,7 +375,7 @@ Each block gives: current state, exact missing artifact, approach, dependencies/
 - **Effort:** XL. **Environment:** E0 partial; E1 full.
 
 #### HOST-010 — Signed host installer/repair/uninstall — BLOCKED
-- **Current:** unsigned server EXE, host-agent MSI, Electron EXEs; build-only; in-place silent upgrade evidence exists; no clean-VM install/reboot/uninstall matrix; Authenticode `NotSigned`.
+- **Current:** unsigned server EXE and host-agent MSI; Electron client retired 2026-12-23; build-only; in-place silent upgrade evidence exists; no clean-VM install/reboot/uninstall matrix; Authenticode `NotSigned`.
 - **Missing:** code-signing certificate, `signtool` sign + RFC3161 timestamp, signed WGC helper/EXEs/MSI, `Get-AuthenticodeSignature` verification, clean-VM matrix, repair/uninstall evidence.
 - **Approach:** obtain a **CA-issued** OV/EV certificate (none exists in CurrentUser or LocalMachine stores); a self-signed certificate is lab-only and must be labelled as such, never as a release signature. Sign every shipped PE/MSI; timestamp; publish checksums; verify `Status=Valid` and chain; run P-023. Do not bypass SmartScreen or disable security. Keep the unsigned build path documented but not release-approved.
 - **Deps/licence:** CA-issued Authenticode certificate (E2); `signtool` (Windows SDK).
@@ -384,12 +384,12 @@ Each block gives: current state, exact missing artifact, approach, dependencies/
 - **Effort:** M once cert. **Environment:** E2 CA cert + E1 lab.
 
 #### REF-016 — Multi-user concurrent Windows sessions / RDS licensing parity — BLOCKED
-- **Current:** Server 2022 Evaluation + `RDS-RD-Server` in grace; two concurrent RDP sessions observed on 2026-12-07 03:44. No CALs, no broker/deployment, no per-user NetPlus worker. The `clean-os` restore left the RDS grace key absent; the next RDP logon would start a fresh grace
+- **Current:** Server 2022 Evaluation + `RDS-RD-Server` in grace; two concurrent RDP sessions observed on 2026-12-07 03:44. No CALs, no broker/deployment, no per-user NetPlus worker. The `clean-os` restore left the RDS grace key absent; the next RDP logon would start a fresh grace. Do not re-run sessions or restore it again.
 - **Missing:** RDS deployment, CALs, per-user worker, concurrent NetPlus acceptance, licensing documentation.
-- **Approach:** same as P-020; merge the row with ENF-009 evidence to avoid duplicate claims
+- **Approach:** same as P-020; merge the row with ENF-009 evidence to avoid duplicate claims. No licensing bypass. Use the historical two-session evidence; do not open new RDP sessions to re-prove it.
 - **Deps/licence:** E3.
 - **Ownership:** P-020.
-Matrix stays BLOCKED until the per-user worker and production CAL statement exist.
+- **Acceptance/evidence:** 2+ concurrent independent NetPlus users; CAL state; no termsrv patch. Matrix stays BLOCKED until the per-user worker and production CAL statement exist.
 - **Effort:** XL. **Environment:** E1 lab + E3 CALs.
 
 ### 4.4 Transport and media (7 rows)
@@ -519,7 +519,7 @@ Matrix stays BLOCKED until the per-user worker and production CAL statement exis
 - **Approach:** Server 2022 Desktop Experience exists; a fresh disposable VM is preferred over restoring `clean-os` (that left the RDS grace key absent; the next RDP logon would start a fresh grace). Install the trial only with written authorization; capture documented workflows, settings and perf; do not bypass activation/trial limits; remove the VM/artifacts after analysis. One VM at a time on the 8 GB host.
 - **Deps/licence:** Hyper-V, Windows Server eval ISO (already verified), TSplus trial terms.
 - **Ownership:** P-024: `scripts/lab/*`, `research/behavioral-analysis/*`, `research/reports/TSPLUS_RUNTIME_BEHAVIOR.md`.
-Matrix moves to VERIFIED for runtime analysis only after this.
+- **Acceptance/evidence:** workflow screenshots/video; version/settings recorded; perf numbers; no activation bypass. Matrix moves to VERIFIED for runtime analysis only after this.
 - **Effort:** L. **Environment:** E1 lab (RAM/time-constrained) + trial authorization.
 
 #### REF-019 — Full parity audit against reference product — BLOCKED
@@ -560,14 +560,11 @@ Matrix moves to VERIFIED for runtime analysis only after this.
 - **Acceptance/evidence:** QR resolves and expires; mobile layout; physical-device record E2. Matrix stays IN_PROGRESS until device evidence.
 - **Effort:** M. **Environment:** E0 + E2 devices.
 
-#### REF-017 — Electron client/admin equivalents — IN_PROGRESS
-- **Current:** sandboxed Electron shell (`contextIsolation`, `sandbox`, no `nodeIntegration`), preload, tray, setup, print IPC, source E2E; unsigned NSIS/portable; no admin mode parity, native multi-window sessions, auto-update or signing.
-- **Missing:** admin route/mode, multi-window session management, print confirmation/cleanup, tray notifications, deep links, auto-update consumer, signing, packaged E2E matrix.
-- **Approach:** P-070: add admin mode and session windows; harden print IPC; tray; deep links; consume P-016 updater; packaged E2E; signing P-022. Keep the browser as the primary client. No full parity claim.
-- **Deps/licence:** Electron 45 (MIT), electron-builder MIT; existing.
-- **Ownership:** P-070: `apps/electron-client/src/*`, `package.json`, `build/*`, `tests/e2e/electron.spec.ts`.
-- **Acceptance/evidence:** packaged E2E; admin functions; print; tray; unsigned disclosure; signing E2. Matrix stays IN_PROGRESS.
-- **Effort:** L. **Environment:** E0 partial; E2 signing.
+#### REF-017 — Electron client/admin equivalents — NOT_APPLICABLE (retired 2026-12-23)
+- **Retired:** `apps/electron-client`, its tests, specs, installers and release-pipeline references were removed on 2026-12-23.
+- **Replacement:** browser portal/PWA is the sole client path. Native desktop shell, tray, protocol handler and desktop printing are out of scope.
+- **Deps/licence:** none; Electron/electron-builder removed from the workspace and lockfile.
+- **Acceptance/evidence:** out of scope by design; matrix row is N/A.
 
 #### REF-018 — Installers / signed updates / rollback — IN_PROGRESS
 - **Current:** unsigned server EXE, host-agent MSI, Electron EXEs; build-only; in-place upgrade evidence; no clean-VM install/reboot/uninstall, no auto-update/rollback, no Authenticode.
@@ -592,7 +589,7 @@ Matrix moves to VERIFIED for runtime analysis only after this.
 #### COMP-004 — Windows Server/RDS compatibility — IN_PROGRESS
 - **Current:** Windows Server 2022 Evaluation Desktop installed in `NP-LAB-BASE`; `RDS-RD-Server` in evaluation grace; two concurrent RDP sessions observed; x64 0.1.0→0.1.1 MSI clean lifecycle (install, reboot, upgrade, repair, uninstall) passed every step on 2026-12-07; green `ok=true` confirmation passed. **NetPlus agent launch/capture/input on Server is not tested.** Host 8 GB, guest ~1–1.5 GiB dynamic (not test-ready for a live session); production CALs/broker absent.
 - **Missing:** agent-on-Server launch/capture/input, reconnect, service lifecycle, resource/stability, Datacenter/2025 editions, production RDS/CALs.
-Production CALs are E3.
+- **Approach:** when guest memory is raised to 2 GB and the API is reachable on the lab switch (or run the control plane in-guest), run the same launch/capture/input matrix on Server Desktop Experience via the console session (not RDP, to avoid starting a new RDS grace); record OS build, GPU, session type; no licensing bypass. Production CALs are E3.
 - **Deps/licence:** E1 lab (Server Eval) + E3 production CALs.
 - **Ownership:** P-020.
 - **Acceptance/evidence:** matrix on Server/RDS; 2 concurrent users; capture/input; CAL state. Matrix moves to TESTED only after the agent runs on Server; production CAL parity stays BLOCKED_EXTERNAL_COST.
@@ -637,7 +634,7 @@ Production CALs are E3.
 | R-13 | HA split-brain/duplicate sessions | Stale lease, network partition | Double launch, orphan sessions | Postgres advisory lease/fencing; single writer per host; heartbeat; stale detection; test kill/partition | P-060 |
 | R-14 | LDAP injection / SAML signature wrapping | Unescaped filter, lax XML validation | Auth bypass | Parameterised filters; strict XML signature; audience/recipient/time; replay cache; negative tests | P-034/P-035 |
 | R-15 | Performance regression from encryption/encoding | Extra hops, audio/video, TLS | Poor UX | Benchmark gates; frame budgets; backpressure; fallback; profile before/after | P-052/P-062 |
-| R-16 | Licensing breach | RDS CALs, Ghostscript AGPL, H.264, code-signing, TSplus trial | Legal/commercial risk | Licence register; legal review; no bundling without rights ; record CAL state | All E2/E3 cards |
+| R-16 | Licensing breach | RDS CALs, Ghostscript AGPL, H.264, code-signing, TSplus trial | Legal/commercial risk | Licence register; legal review; no bundling without rights; no termsrv patch; record CAL state | All E2/E3 cards |
 | R-17 | False parity claim | UI label or merged scaffold treated as done | Loss of credibility | Matrix evidence rule; capability flags false until real; this roadmap's "not a parity claim"; independent audit P-065 | Every merge |
 | R-18 | Concurrent integration tests corrupt `netplus_test` | Parallel cards run full suite | Flaky/failed runs | Parent serialises `pnpm test`; cards run targeted tests only; dedicated DB per run if parallelised | Integration gate |
 
@@ -648,7 +645,7 @@ Production CALs are E3.
 1. **Fake RDP.** No canvas that looks like RDP, no "RDP" label on the JPEG WebSocket transport, no capability flag flipped before a real guacd/RDS session is accepted.
 2. **Fake WebRTC.** No label without a real peer connection, ICE/DTLS, and media/input evidence.
 3. **Fake GeoIP.** No hard-coded guessed country ranges, no synthetic production MMDB, no "geo blocking" UI without a real operator-provided database. A clearly isolated test fixture is allowed.
-4
+4. **RDS licensing bypass.** No `termsrv.dll` patching, no activation bypass, no unlicensed multi-user sessions, no RDS grace reset.
 5. **App-only capture called isolation.** It is privacy/presentation only; do not claim an OS security boundary.
 6. **Hidden shadowing.** No silent observer, no input injection without consent, no recording without notice.
 7. **Bundled Ghostscript AGPL** in a proprietary installer or SaaS without legal review. No "print" button before a real pipeline.

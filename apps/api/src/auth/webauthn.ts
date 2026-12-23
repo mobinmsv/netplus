@@ -43,7 +43,7 @@ interface CredentialRow {
 interface AuthenticationUserRow {
   id: string;
   org_id: string;
-  email: string;
+  username: string;
   status: string;
   locked_until: Date | null;
   failed_login_count: number;
@@ -153,7 +153,7 @@ export interface RegistrationOptionsResult {
 export async function createRegistrationOptions(
   db: Db,
   config: RuntimeConfig,
-  user: { id: string; email: string; displayName: string },
+  user: { id: string; username: string; displayName: string },
   bindingHash: string,
 ): Promise<RegistrationOptionsResult> {
   const existing = await db.query<{ credential_id: string; transports: string[] }>(
@@ -163,7 +163,7 @@ export async function createRegistrationOptions(
   const options = await generateRegistrationOptions({
     rpID: config.webauthnRpId,
     rpName: config.webauthnRpName,
-    userName: user.email,
+    userName: user.username,
     userDisplayName: user.displayName,
     userID: new TextEncoder().encode(user.id),
     timeout: 60_000,
@@ -190,7 +190,7 @@ export async function verifyRegistration(
   input: {
     userId: string;
     orgId: string;
-    email: string;
+    username: string;
     challengeId: string;
     bindingHash: string;
     response: RegistrationResponseJSON;
@@ -223,7 +223,7 @@ export async function verifyRegistration(
       severity: "warning",
       actorType: "user",
       actorId: input.userId,
-      actorLabel: input.email,
+      actorLabel: input.username,
       action: "auth.passkey_registration_failed",
       ip: input.ip,
       userAgent: input.userAgent,
@@ -262,7 +262,7 @@ export async function verifyRegistration(
     category: "security",
     actorType: "user",
     actorId: input.userId,
-    actorLabel: input.email,
+    actorLabel: input.username,
     action: "auth.passkey_registered",
     objectType: "webauthn_credential",
     objectId: row.id,
@@ -289,7 +289,7 @@ export async function createAuthenticationOptions(
   if (identifier) {
     user = (
       await db.query<{ id: string; org_id: string }>(
-        "SELECT id, org_id FROM users WHERE lower(email) = lower($1) OR lower(username) = lower($1) ORDER BY created_at ASC LIMIT 1",
+        "SELECT id, org_id FROM users WHERE lower(username) = lower($1) ORDER BY created_at ASC LIMIT 1",
         [identifier],
       )
     ).rows[0];
@@ -340,7 +340,7 @@ async function passwordAttemptFailed(db: Db, user: AuthenticationUserRow, reason
     severity: failed >= MAX_FAILED ? "critical" : "warning",
     actorType: "user",
     actorId: user.id,
-    actorLabel: user.email,
+    actorLabel: user.username,
     action: "auth.passkey_login_failed",
     ip: meta.ip,
     userAgent: meta.userAgent,
@@ -386,7 +386,7 @@ export async function verifyAuthentication(
 
   const user = (
     await db.query<AuthenticationUserRow>(
-      "SELECT id, org_id, email, status, locked_until, failed_login_count FROM users WHERE id = $1",
+      "SELECT id, org_id, username, status, locked_until, failed_login_count FROM users WHERE id = $1",
       [credential.user_id],
     )
   ).rows[0];
@@ -448,7 +448,7 @@ export async function verifyAuthentication(
     category: "security",
     actorType: "user",
     actorId: user.id,
-    actorLabel: user.email,
+    actorLabel: user.username,
     action: "auth.passkey_login",
     objectType: "webauthn_credential",
     objectId: credential.id,

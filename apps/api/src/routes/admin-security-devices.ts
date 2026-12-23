@@ -51,7 +51,7 @@ export async function registerAdminSecurityDeviceRoutes(
       severity: "warning",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "security.trusted_device_policy_updated",
       ip: clientIp(req),
       userAgent: userAgent(req),
@@ -77,7 +77,7 @@ export async function registerAdminSecurityDeviceRoutes(
     const revoked = await revokeTrustedDevice(db, {
       orgId: auth.user.orgId,
       deviceId,
-      actor: { id: auth.user.id, label: auth.user.email },
+      actor: { id: auth.user.id, label: auth.user.username },
       reason: "admin_revoked",
     });
     if (!revoked.found) throw notFound("دستگاه یافت نشد");
@@ -91,7 +91,7 @@ export async function registerAdminSecurityDeviceRoutes(
     const revoked = await revokeAllTrustedDevices(db, {
       orgId: auth.user.orgId,
       userId,
-      actor: { id: auth.user.id, label: auth.user.email },
+      actor: { id: auth.user.id, label: auth.user.username },
       reason: "admin_revoked_all",
     });
     if (!revoked.found) throw notFound("کاربر یافت نشد");

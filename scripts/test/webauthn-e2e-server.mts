@@ -68,7 +68,7 @@ const env = {
   RECORDING_MAX_MB: "256",
   RECORDING_FPS: "2",
   TRUST_PROXY: "false",
-  SEED_ADMIN_EMAIL: "admin@netplus.test",
+  SEED_ADMIN_USERNAME: "admin",
   SEED_ADMIN_PASSWORD: "E2E!Admin2026",
   LOG_LEVEL: "warn",
   WEBAUTHN_RP_ID: "localhost",
@@ -79,11 +79,11 @@ const env = {
 
 const { app } = await buildApp({ db, env, runMigrations: true, withStatic: true, logger: false });
 await seedDatabase(db, {
-  adminEmail: env.SEED_ADMIN_EMAIL,
+  adminUsername: "admin",
   adminPassword: env.SEED_ADMIN_PASSWORD,
   orgName: "NetPlus WebAuthn E2E",
 });
-await db.query("UPDATE users SET must_change_password=false WHERE email=$1", [env.SEED_ADMIN_EMAIL]);
+await db.query("UPDATE users SET must_change_password=false WHERE username=$1", ["admin"]);
 await app.listen({ port, host: "127.0.0.1" });
 
 console.log(`[webauthn-e2e] ready at http://localhost:${port} (database ${databaseName})`);

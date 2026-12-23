@@ -10,11 +10,7 @@
  * credentials.
  */
 import { randomUUID } from "node:crypto";
-import {
-  RDP_CLEANPATH_WS_PATH,
-  type RdpExecutionMode,
-  type RdpLaunchResponse,
-} from "@netplus/shared";
+import { RDP_CLEANPATH_WS_PATH, type RdpExecutionMode, type RdpLaunchPolicy, type RdpLaunchResponse } from "@netplus/shared";
 import type { Db } from "../db/index.js";
 import { withTransaction } from "../db/index.js";
 import type { RuntimeConfig } from "../config.js";
@@ -25,6 +21,7 @@ import { requireApplicationLaunchAccess } from "./authorization.js";
 import { selectHost, type HostCandidate } from "./broker.js";
 import { recordAudit, recordSessionEvent } from "../lib/audit.js";
 import { conflict, serviceUnavailable, ApiError } from "../lib/errors.js";
+import { issueSessionToken } from "./sessions.js";
 import {
   evaluateHostReadiness,
   loadHostRdpState,
@@ -44,6 +41,7 @@ interface HostRow {
   name: string;
   maintenance: boolean;
   weight: number;
+  owner_user_id: string | null;
 }
 
 export interface CreateRdpLaunchInput {
@@ -105,11 +103,24 @@ function remoteAppFailure(state: HostRdpStateRow, applicationPath: string): stri
     : "مجوز RemoteApp میزبان برای این برنامه هنوز همگام نشده است؛ وضعیت میزبان را در بخش میزبان‌ها بررسی کنید.";
 }
 
+function accountMissingError(assignedDesktop: boolean): ApiError {
+  return assignedDesktop
+    ? conflict(
+        "حساب ویندوزی تخصیص‌یافته برای این دسکتاپ روی میزبان آماده یا همگام نیست؛ مدیر باید حساب کاربر انتخاب‌شده را همگام کند.",
+        "WINDOWS_DESKTOP_ACCOUNT_NOT_SYNCED",
+      )
+    : conflict(
+        "حساب ویندوزی کاربر روی میزبان آماده همگام نیست؛ رمز عبور پرتال را به‌روزرسانی کنید یا دوباره وارد شوید تا همگام‌سازی انجام شود.",
+        "WINDOWS_ACCOUNT_NOT_SYNCED",
+      );
+}
+
 function hostFailure(
   state: HostRdpStateRow | null,
   account: LaunchReadyWindowsAccount | undefined,
   mode: RdpExecutionMode,
   applicationPath: string,
+  assignedDesktop: boolean,
 ): ApiError | null {
   if (!state || !evaluateHostReadiness(state, true).rdpReady) {
     return serviceUnavailable(
@@ -120,18 +131,13 @@ function hostFailure(
   if (mode === "remoteapp" && !evaluateHostReadiness(state, true, applicationPath).remoteAppReady) {
     return conflict(remoteAppFailure(state, applicationPath), "REMOTEAPP_NOT_READY");
   }
-  if (!account) {
-    return conflict(
-      "حساب ویندوزی کاربر روی این میزبان آماده یا همگام نیست؛ رمز عبور پرتال را به‌روزرسانی کنید یا دوباره وارد شوید تا همگام‌سازی انجام شود.",
-      "WINDOWS_ACCOUNT_NOT_SYNCED",
-    );
-  }
+  if (!account) return accountMissingError(assignedDesktop);
   return null;
 }
 
 export async function createRdpLaunch(
   db: Db,
-  config: Pick<RuntimeConfig, "rdpGateway">,
+  config: Pick<RuntimeConfig, "rdpGateway"> & { readonly controlKeys?: RuntimeConfig["controlKeys"] },
   hub: AgentHub,
   runtime: RdpGatewayRuntime,
   input: CreateRdpLaunchInput,
@@ -178,13 +184,35 @@ export async function createRdpLaunch(
     throw error;
   };
 
+  const assignedDesktopUserId = mode === "desktop" ? application.desktop_user_id ?? null : null;
+  const runAsUserId = assignedDesktopUserId ?? input.userId;
+  const isOwnAccount = runAsUserId === input.userId;
+  const isAssignedDesktop = assignedDesktopUserId !== null && !isOwnAccount;
+  if (assignedDesktopUserId) {
+    const assignedUser = (
+      await db.query<{ status: string }>("SELECT status FROM users WHERE id=$1 AND org_id=$2", [
+        assignedDesktopUserId,
+        input.orgId,
+      ])
+    ).rows[0];
+    if (!assignedUser || assignedUser.status !== "active") {
+      return deny(
+        "desktop_assigned_user_unavailable",
+        conflict(
+          "کاربر تخصیص‌یافته برای این دسکتاپ ویندوزی در دسترس یا فعال نیست؛ مدیر باید حساب اجراکننده را دوباره انتخاب کند.",
+          "DESKTOP_ASSIGNED_USER_UNAVAILABLE",
+        ),
+      );
+    }
+  }
+
   const hosts = (
     await db.query<HostRow>(
-      "SELECT id, name, maintenance, weight FROM hosts WHERE org_id=$1 ORDER BY name",
+      "SELECT id, name, maintenance, weight, owner_user_id FROM hosts WHERE org_id=$1 ORDER BY name",
       [input.orgId],
     )
   ).rows;
-  const readyAccounts = await listLaunchReadyWindowsAccounts(db, input.userId);
+  const readyAccounts = await listLaunchReadyWindowsAccounts(db, runAsUserId);
   const activeSessionCounts = new Map(
     (
       await db.query<{ host_id: string; count: string }>(
@@ -211,19 +239,30 @@ export async function createRdpLaunch(
         serviceUnavailable("میزبان اختصاصی این برنامه آفلاین یا در حال تعمیر است", "NO_HOST_AVAILABLE"),
       );
     }
-    const failure = hostFailure(pinned.state, pinned.account, mode, remoteAppProgram);
+    if (pinned.host.owner_user_id && pinned.host.owner_user_id !== input.userId) {
+      return deny(
+        "pinned_host_not_owned",
+        serviceUnavailable("میزبان اختصاصی این برنامه برای حساب شما در دسترس نیست", "NO_HOST_AVAILABLE"),
+      );
+    }
+    const failure = hostFailure(pinned.state, pinned.account, mode, remoteAppProgram, isAssignedDesktop);
     if (failure) {
       const reason =
         failure.code === "REMOTEAPP_NOT_READY"
           ? "remoteapp_not_ready"
-          : failure.code === "WINDOWS_ACCOUNT_NOT_SYNCED"
+          : failure.code === "WINDOWS_ACCOUNT_NOT_SYNCED" || failure.code === "WINDOWS_DESKTOP_ACCOUNT_NOT_SYNCED"
             ? "windows_account_not_ready"
             : "rdp_host_not_ready";
       return deny(reason, failure);
     }
   }
 
-  const online = evaluated.filter((entry) => entry.online && !entry.host.maintenance);
+  // Personal hosts are only launchable by their owner; organization hosts
+  // (owner NULL) remain shared through normal assignment/load balancing.
+  const ownedByRequester = (ownerUserId: string | null) =>
+    ownerUserId === null || ownerUserId === input.userId;
+  const eligibleEvaluated = evaluated.filter((entry) => ownedByRequester(entry.host.owner_user_id));
+  const online = eligibleEvaluated.filter((entry) => entry.online && !entry.host.maintenance);
   if (online.length === 0) {
     return deny(
       "no_online_host",
@@ -259,16 +298,22 @@ export async function createRdpLaunch(
   }
   const withAccount = allowListReady.filter((entry) => entry.account !== undefined);
   if (withAccount.length === 0) {
-    return deny(
-      "windows_account_not_ready",
-      conflict(
-        "حساب ویندوزی کاربر روی میزبان آماده همگام نیست؛ رمز عبور پرتال را به‌روزرسانی کنید یا دوباره وارد شوید تا همگام‌سازی انجام شود.",
-        "WINDOWS_ACCOUNT_NOT_SYNCED",
-      ),
-    );
+    return deny("windows_account_not_ready", accountMissingError(isAssignedDesktop));
   }
 
-  const candidates: HostCandidate[] = withAccount.map((entry) => ({
+  const eligibleForUser = withAccount.filter(
+    (entry) => entry.host.owner_user_id === null || entry.host.owner_user_id === input.userId,
+  );
+  if (eligibleForUser.length === 0) {
+    return deny("windows_account_not_ready", accountMissingError(isAssignedDesktop));
+  }
+  // A user's own ready personal host is preferred over shared organization
+  // hosts ("run on my computer"); otherwise shared hosts are load-balanced.
+  const preferredOwned = application.host_id
+    ? []
+    : eligibleForUser.filter((entry) => entry.host.owner_user_id === input.userId);
+  const pool = preferredOwned.length > 0 ? preferredOwned : eligibleForUser;
+  const candidates: HostCandidate[] = pool.map((entry) => ({
     id: entry.host.id,
     status: "online",
     maintenance: false,
@@ -276,7 +321,7 @@ export async function createRdpLaunch(
     activeSessions: activeSessionCounts.get(entry.host.id) ?? 0,
   }));
   const selected = selectHost(candidates, application.host_id);
-  const chosen = selected ? withAccount.find((entry) => entry.host.id === selected.id) : undefined;
+  const chosen = selected ? pool.find((entry) => entry.host.id === selected.id) : undefined;
   if (!selected || !chosen || !chosen.state || !chosen.account) {
     return deny(
       "pinned_host_not_ready",
@@ -323,6 +368,24 @@ export async function createRdpLaunch(
     if (Number(activeTotal.rows[0]?.count ?? 0) >= runtime.maxConnectionsPerUser) {
       throw conflict("حداکثر تعداد اتصال‌های هم‌زمان RDP برای شما باز است", "RDP_SESSION_LIMIT");
     }
+    if (isAssignedDesktop) {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+        `${host.id}:${account.sid}:desktop`,
+      ]);
+      const activeDesktop = await client.query(
+        `SELECT 1 FROM sessions
+          WHERE host_id=$1 AND windows_sid=$2
+            AND status IN ('requested','launching','running','disconnected')
+          LIMIT 1`,
+        [host.id, account.sid],
+      );
+      if (activeDesktop.rows[0]) {
+        throw conflict(
+          "دسکتاپ این حساب ویندوزی هم‌اکنون در حال استفاده است؛ ابتدا نشست فعال آن را ببندید.",
+          "WINDOWS_DESKTOP_IN_USE",
+        );
+      }
+    }
     await client.query(
       `INSERT INTO sessions
          (id, org_id, user_id, application_id, host_id, status, jti, client_ip, user_agent,
@@ -341,6 +404,8 @@ export async function createRdpLaunch(
           policy,
           mode,
           applicationKind: application.kind,
+          windowsUserId: runAsUserId,
+          assignedDesktop: isAssignedDesktop,
           rdp: {
             launchId,
             hostId: host.id,
@@ -355,8 +420,8 @@ export async function createRdpLaunch(
       `INSERT INTO rdp_launches
          (id, org_id, user_id, auth_session_id, application_id, host_id, session_id, jti, mode,
           rdp_host, rdp_port, certificate_sha256, remote_app_program, remote_app_arguments,
-          remote_app_working_directory, windows_username, domain, expires_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+          remote_app_working_directory, windows_username, domain, expires_at, windows_user_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
       [
         launchId,
         input.orgId,
@@ -376,6 +441,7 @@ export async function createRdpLaunch(
         account.username,
         account.domain,
         expiresAt,
+        runAsUserId,
       ],
     );
   });
@@ -385,6 +451,8 @@ export async function createRdpLaunch(
     applicationId: application.id,
     hostId: host.id,
     mode,
+    runAsUserId,
+    assignedDesktop: isAssignedDesktop,
   });
   await recordAudit(db, {
     orgId: input.orgId,
@@ -407,16 +475,36 @@ export async function createRdpLaunch(
   });
 
   const destination = formatRdpDestination(state.address, state.rdp_port);
+  const sessionToken = config.controlKeys
+    ? issueSessionToken({ controlKeys: config.controlKeys }, sessionId, input.userId, input.authSessionId)
+    : { token: "", expiresAt: new Date(nowMs + 900_000) };
+  const launchPolicy: RdpLaunchPolicy = {
+    audio: Boolean(policy.audio),
+    microphone: Boolean(policy.microphone),
+    webcam: Boolean(policy.webcam),
+    printing: Boolean(policy.printing),
+    fileTransfer: policy.fileTransfer,
+    clipboard: policy.clipboard,
+  };
   const response: RdpLaunchResponse = {
     launchId,
+    sessionId,
+    wsToken: sessionToken.token,
     ticket,
     expiresAt: expiresAt.toISOString(),
     ticketTtlSeconds: runtime.signer.ttlSeconds,
     protocol: "ironrdp",
     wsPath: RDP_CLEANPATH_WS_PATH,
     destination,
+    hostName: host.name,
     mode,
-    credentialHint: { username: account.username, domain: account.domain },
+    policy: launchPolicy,
+    recording: Boolean(policy.sessionRecording),
+    credentialHint: {
+      username: account.username,
+      domain: account.domain,
+      isOwnAccount,
+    },
     ...(mode === "remoteapp"
       ? {
           remoteApp: {

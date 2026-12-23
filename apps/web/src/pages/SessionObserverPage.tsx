@@ -293,7 +293,7 @@ export function SessionObserverPage() {
           </span>
           <div>
             <p className="text-sm font-semibold leading-tight">مشاهده‌ی فقط‌خواندنی نشست</p>
-            <p className="text-[10px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {dimensions ? `${dimensions.width}×${dimensions.height}` : "در انتظار تصویر"}
               {metrics ? ` · ${metrics.fps} FPS` : ""}
               {remainingLabel ? ` · پایان خودکار ${remainingLabel}` : ""}

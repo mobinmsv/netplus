@@ -40,7 +40,7 @@ try {
   const login = await fetch(server.baseUrl + "/api/v1/auth/login", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ identifier: server.adminEmail, password: server.adminPassword }),
+    body: JSON.stringify({ identifier: server.adminUsername, password: server.adminPassword }),
   });
   if (login.status !== 200) throw new Error(`disposable admin login failed (${login.status})`);
   const cookies = (login.headers.getSetCookie?.() ?? []).map((value) => value.split(";")[0]!);
@@ -60,7 +60,7 @@ try {
       ...process.env,
       NETPLUS_REAL_AGENT_TEST: "1",
       NETPLUS_REAL_API_URL: server.baseUrl,
-      NETPLUS_REAL_ADMIN_EMAIL: server.adminEmail,
+      NETPLUS_REAL_ADMIN_USERNAME: "admin",
       NETPLUS_REAL_ADMIN_PASSWORD: server.adminPassword,
       NETPLUS_REAL_HOST_TOKEN: token.token,
       NETPLUS_REAL_AGENT_CONFIG: configPath,

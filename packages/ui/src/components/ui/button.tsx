@@ -14,8 +14,8 @@ const variants: Record<Variant, string> = {
 };
 
 const sizes: Record<Size, string> = {
-  sm: "h-8 px-3 text-[13px] gap-1.5",
-  md: "h-10 px-4 text-sm gap-2",
+  sm: "h-9 px-3.5 text-sm gap-1.5",
+  md: "h-11 px-4 text-sm gap-2",
   lg: "h-12 px-6 text-base gap-2.5",
   icon: "size-10",
 };
@@ -32,9 +32,9 @@ export function Button({ className, variant = "default", size = "md", type = "bu
       type={type}
       className={cn(
         // Shape, depth, press and motion come from the design-system tokens.
-        "inline-flex items-center justify-center whitespace-nowrap rounded-control font-semibold transition-all duration-(--motion) ease-motion",
+        "inline-flex cursor-pointer items-center justify-center whitespace-nowrap rounded-control font-semibold transition-all duration-(--motion) ease-motion",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-        "disabled:pointer-events-none disabled:opacity-50 active:[transform:var(--press)]",
+        "disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 active:[transform:var(--press)]",
         "[&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
         variants[variant],
         sizes[size],

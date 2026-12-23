@@ -12,7 +12,6 @@ Phase 4 (2026-12-03) retrofitted the following groups with Spec Kit-shaped secti
 - `004-application-publishing` — server-mediated session file transfer.
 - `005-application-isolation` — measured Windows primitives + fail-closed gate (full isolation still blocked).
 - `006-windows-host-agent` — isolation gate, file transfer and unsigned service packaging.
-- `011-electron-client` — sandboxed shell + unsigned installers.
 - `013-file-redirection` — cross-reference to the transfer slice, drive redirection still blocked.
 - `015-advanced-security` — WebAuthn and opt-in session recording.
 - `021-installers` — unsigned server EXE and host-agent MSI.

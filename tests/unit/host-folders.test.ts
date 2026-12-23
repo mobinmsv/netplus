@@ -16,6 +16,7 @@ import {
   resolveHostFolderTarget,
   type HostFolderGrantRow,
 } from "../../apps/api/src/services/host-folders.js";
+import { listHostDirectories } from "../../apps/host-agent/src/host-folders.js";
 
 function grantFor(rootPath: string): HostFolderGrantRow {
   return {
@@ -163,5 +164,28 @@ describe("host folder filesystem guard", () => {
     await expect(canonicalizeHostFolderRoot("\\\\server\\share")).rejects.toMatchObject({
       code: "HOST_ROOT_NOT_ABSOLUTE",
     });
+  });
+});
+
+describe("host folder picker listing", () => {
+  it("lists only real directories with parent navigation and no traversal", async () => {
+    const base = await mkdtemp(join(tmpdir(), "netplus-host-picker-"));
+    const root = join(base, "picker-root");
+    await mkdir(join(root, "beta"), { recursive: true });
+    await mkdir(join(root, "Alpha"), { recursive: true });
+    await writeFile(join(root, "note.txt"), "file\n");
+    await symlink(base, join(root, "escape"), process.platform === "win32" ? "junction" : "dir");
+    try {
+      const listing = await listHostDirectories(root);
+      expect(listing.path).toBe(await realpath(root));
+      expect(listing.parent).toBe(await realpath(base));
+      expect(listing.entries.map((entry) => entry.name).sort()).toEqual(["Alpha", "beta"]);
+      expect(listing.truncated).toBe(false);
+      await expect(listHostDirectories(join(root, "missing"))).rejects.toThrow("HOST_FOLDER_MISSING");
+      await expect(listHostDirectories("relative")).rejects.toThrow("HOST_FOLDER_PATH_INVALID");
+      await expect(listHostDirectories(join(root, "note.txt"))).rejects.toThrow("HOST_FOLDER_NOT_DIRECTORY");
+    } finally {
+      await rm(base, { recursive: true, force: true }).catch(() => undefined);
+    }
   });
 });

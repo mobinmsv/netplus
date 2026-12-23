@@ -117,6 +117,7 @@ A restricted user cannot reach Explorer, PowerShell, Task Manager, other users' 
 - **Restricted token without a restricting SID/AppContainer is not a sandbox:** the same user can still access their own files outside the session directory.
 - **Policy generation is not deployment:** generated AppLocker/WDAC documents are review artifacts.
 - **Fail closed:** an unproven host cannot launch a restricted session.
+- **No licensing bypass:** multi-user Windows still requires RDS licensing or per-VM isolation.
 
 ## Acceptance evidence
 

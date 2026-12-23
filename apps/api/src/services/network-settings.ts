@@ -59,7 +59,7 @@ interface NetworkSettingsRow {
   public_origin: string;
   firewall_opt_in: boolean;
   updated_at: Date | string;
-  updated_by_email: string | null;
+  updated_by_username: string | null;
 }
 
 export async function loadNetworkSettings(
@@ -70,7 +70,7 @@ export async function loadNetworkSettings(
   const row = (
     await db.query<NetworkSettingsRow>(
       `SELECT n.bind_mode, n.http_port, n.tls_port, n.public_origin, n.firewall_opt_in,
-              n.updated_at, u.email AS updated_by_email
+              n.updated_at, u.username AS updated_by_username
          FROM network_settings n
          LEFT JOIN users u ON u.id = n.updated_by
         WHERE n.org_id = $1`,
@@ -103,7 +103,7 @@ export async function loadNetworkSettings(
     settings: {
       ...settings,
       updatedAt: new Date(row.updated_at).toISOString(),
-      updatedBy: row.updated_by_email,
+      updatedBy: row.updated_by_username,
     },
   };
 }

@@ -53,7 +53,7 @@ export async function registerPortalHostFolderRoutes(app: FastifyInstance, deps:
         category: "file",
         actorType: "user",
         actorId: auth.user.id,
-        actorLabel: auth.user.email,
+        actorLabel: auth.user.username,
         action: "host_folder.file_read",
         objectType: "host_folder_grant",
         objectId: grant.id,

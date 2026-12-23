@@ -19,7 +19,7 @@ describe("one-click host pairing", () => {
   beforeAll(async () => {
     server = await createTestServer();
     admin = new TestClient(server.baseUrl);
-    expect((await admin.login(server.adminEmail, server.adminPassword)).status).toBe(200);
+    expect((await admin.login(server.adminUsername, server.adminPassword)).status).toBe(200);
   });
 
   afterAll(async () => {
@@ -42,7 +42,7 @@ describe("one-click host pairing", () => {
       capabilities: CAPABILITIES,
     }, false);
     expect(started.status, JSON.stringify(started.data)).toBe(201);
-    expect(started.data.approveUrl).toContain(`/admin/host-pairings/${started.data.pairingId}`);
+    expect(started.data.approveUrl).toContain(`/pair/${started.data.pairingId}`);
 
     const pending = await new TestClient(server.baseUrl).get(
       `/api/v1/hosts/pair/status?id=${started.data.pairingId}&secret=${encodeURIComponent(started.data.secret)}`,

@@ -63,7 +63,7 @@ export interface ObservableSession {
 export interface ObserverUser {
   id: string;
   orgId: string;
-  email: string;
+  username: string;
   displayName: string;
 }
 
@@ -247,7 +247,7 @@ export async function createObserverSession(
     category: "session",
     actorType: "user",
     actorId: args.observer.id,
-    actorLabel: args.observer.email,
+    actorLabel: args.observer.username,
     action: "session.shadow_requested",
     objectType: "session",
     objectId: created.session_id,

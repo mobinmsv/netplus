@@ -375,3 +375,78 @@ export async function downloadHostFolderFile(grantId: string, path: string, fall
     fallbackName,
   );
 }
+
+/** Upload one recorded MediaRecorder WebM chunk for an RDP launch. */
+export async function uploadRdpRecordingChunk(launchId: string, seq: number, chunk: Blob): Promise<void> {
+  const csrf = readCsrfCookie();
+  const response = await fetch(
+    `/api/v1/portal/rdp/launches/${encodeURIComponent(launchId)}/recording-chunks`,
+    {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "content-type": "application/octet-stream",
+        "x-chunk-seq": String(seq),
+        ...(csrf ? { "x-csrf-token": csrf } : {}),
+      },
+      body: chunk,
+    },
+  );
+  if (!response.ok) {
+    let message = "ذخیره‌ی قطعه‌ی ضبط ناموفق بود";
+    let code = "RECORDING_UPLOAD_FAILED";
+    try {
+      const body = (await response.json()) as { error?: { code?: string; message?: string } };
+      if (body.error?.message) message = body.error.message;
+      if (body.error?.code) code = body.error.code;
+    } catch {
+      /* non-JSON error */
+    }
+    throw new ApiError(response.status, code, message);
+  }
+}
+
+/** Finalize uploaded RDP recording chunks into one seekable WebM with finite duration. */
+export async function finalizeRdpRecording(launchId: string, durationMs: number): Promise<void> {
+  const csrf = readCsrfCookie();
+  const response = await fetch(
+    `/api/v1/portal/rdp/launches/${encodeURIComponent(launchId)}/recording-finalize`,
+    {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "content-type": "application/json",
+        ...(csrf ? { "x-csrf-token": csrf } : {}),
+      },
+      body: JSON.stringify({ durationMs: Math.max(100, Math.round(durationMs)) }),
+    },
+  );
+  if (!response.ok) {
+    let message = "نهایی‌سازی ویدئوی ضبط ناموفق بود";
+    try {
+      const body = (await response.json()) as { error?: { message?: string } };
+      if (body.error?.message) message = body.error.message;
+    } catch {
+      /* non-JSON error */
+    }
+    throw new ApiError(response.status, "RECORDING_FINALIZE_FAILED", message);
+  }
+}
+
+/** Fetch protected binary content with cookie auth (no CSRF needed for GET). */
+export async function fetchBinary(path: string): Promise<{ bytes: Uint8Array; contentType: string | null }> {
+  const response = await fetch(`/api/v1${path}`, { credentials: "include" });
+  if (!response.ok) {
+    let message = "دریافت فایل ناموفق بود";
+    let code = "BINARY_FETCH_FAILED";
+    try {
+      const body = (await response.json()) as { error?: { code?: string; message?: string } };
+      if (body.error?.message) message = body.error.message;
+      if (body.error?.code) code = body.error.code;
+    } catch {
+      /* non-JSON */
+    }
+    throw new ApiError(response.status, code, message);
+  }
+  return { bytes: new Uint8Array(await response.arrayBuffer()), contentType: response.headers.get("content-type") };
+}

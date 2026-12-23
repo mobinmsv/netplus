@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Bell, Loader2, Link2, Mail, Palette, RefreshCw, Save, Send, ShieldCheck, Webhook } from "lucide-react";
+import { Bell, Loader2, Link2, Palette, RefreshCw, Save, Send, ShieldCheck, Webhook } from "lucide-react";
 import { Badge, Button, Card, Field, Input, Select, Switch, Textarea, useToast } from "@netplus/ui";
 import { get, patch, post } from "../../lib/api";
 import { useApi } from "../../lib/useApi";
@@ -8,7 +8,7 @@ import { useI18n } from "../../lib/i18n";
 import { ErrorPanel, LoadingPanel, PageHeader } from "../../components/common";
 import { invalidateBranding } from "../../components/BrandingFooter";
 import { NetworkSettingsPanel } from "../../components/NetworkSettingsPanel";
-import { HostFoldersPanel } from "../../components/HostFoldersPanel";
+import { ImageUploadField } from "../../components/ImageUploadField";
 import { formatDate } from "../../lib/format";
 import type { AdminOidcSettings, Branding } from "../../lib/types";
 
@@ -18,8 +18,6 @@ interface SettingsResponse {
 
 interface NotificationSettingsView {
   enabled: boolean;
-  emailEnabled: boolean;
-  emailRecipients: string[];
   webhookEnabled: boolean;
   webhookUrlConfigured: boolean;
   webhookUrlPreview: string;
@@ -31,7 +29,7 @@ interface NotificationDelivery {
   id: string;
   event_code: string;
   severity: "info" | "warning" | "critical";
-  channel: "email" | "webhook";
+  channel: "webhook";
   recipient: string;
   status: "queued" | "sent" | "failed" | "disabled";
   is_test: boolean;
@@ -43,17 +41,13 @@ interface NotificationDelivery {
 interface NotificationsResponse {
   settings: NotificationSettingsView;
   channels: {
-    email: { enabled: boolean; configured: boolean; recipients: string[] };
     webhook: { enabled: boolean; configured: boolean; urlPreview: string };
   };
-  smtp: { configured: boolean };
   deliveries: NotificationDelivery[];
 }
 
 interface NotificationForm {
   enabled: boolean;
-  emailEnabled: boolean;
-  emailRecipients: string;
   webhookEnabled: boolean;
   webhookUrl: string;
   offlineThresholdMinutes: number;
@@ -67,9 +61,6 @@ const DELIVERY_STATUS: Record<NotificationDelivery["status"], { label: string; v
   disabled: { label: "غیرفعال", variant: "secondary" },
 };
 
-function splitRecipients(value: string): string[] {
-  return [...new Set(value.split(/[\n,;]+/).map((part) => part.trim()).filter(Boolean))];
-}
 
 export function SettingsPage() {
   const { t, locale } = useI18n();
@@ -86,7 +77,7 @@ export function SettingsPage() {
   const [saving, setSaving] = React.useState(false);
   const [savingOidc, setSavingOidc] = React.useState(false);
   const [savingNotify, setSavingNotify] = React.useState(false);
-  const [testing, setTesting] = React.useState<"email" | "webhook" | null>(null);
+  const [testing, setTesting] = React.useState<"webhook" | null>(null);
   const canWrite = can("settings.write");
 
   React.useEffect(() => {
@@ -103,8 +94,6 @@ export function SettingsPage() {
     setWebhookUrlTouched(false);
     setNotifyForm({
       enabled: settings.enabled,
-      emailEnabled: settings.emailEnabled,
-      emailRecipients: settings.emailRecipients.join("\n"),
       webhookEnabled: settings.webhookEnabled,
       webhookUrl: "",
       offlineThresholdMinutes: settings.offlineThresholdMinutes,
@@ -118,8 +107,6 @@ export function SettingsPage() {
     try {
       const payload: Record<string, unknown> = {
         enabled: notifyForm.enabled,
-        emailEnabled: notifyForm.emailEnabled,
-        emailRecipients: splitRecipients(notifyForm.emailRecipients),
         webhookEnabled: notifyForm.webhookEnabled,
         offlineThresholdMinutes: notifyForm.offlineThresholdMinutes,
         cooldownMinutes: notifyForm.cooldownMinutes,
@@ -139,7 +126,7 @@ export function SettingsPage() {
     }
   };
 
-  const testNotification = async (channel: "email" | "webhook") => {
+  const testNotification = async (channel: "webhook") => {
     setTesting(channel);
     try {
       const result = await post<{ ok: boolean; status: string; error?: string }>("/admin/notifications/test", { channel });
@@ -166,7 +153,6 @@ export function SettingsPage() {
     try {
       await patch("/admin/identity/oidc", {
         autoProvision: oidcForm.autoProvision,
-        autoLinkByEmail: oidcForm.autoLinkByEmail,
       });
       toast({ title: "تنظیمات ورود یکپارچه ذخیره شد", variant: "success" });
       oidc.reload();
@@ -241,9 +227,15 @@ export function SettingsPage() {
                 <Field label="نام سازمان" htmlFor="settings-org">
                   <Input id="settings-org" value={form.organizationName} onChange={(e) => setForm({ ...form, organizationName: e.target.value })} />
                 </Field>
-                <Field label="نشانی لوگو" htmlFor="settings-logo" hint="https یا data:image/png|jpeg|webp">
-                  <Input id="settings-logo" dir="ltr" value={form.logoUrl} onChange={(e) => setForm({ ...form, logoUrl: e.target.value })} />
-                </Field>
+                <ImageUploadField
+                  id="settings-logo"
+                  label="لوگوی اصلی"
+                  hint="PNG، JPEG یا WebP تا ۱ مگابایت. لوگو در صفحه ورود، پرتال، مرکز مدیریت و پاورقی استفاده می‌شود."
+                  value={form.logoUrl}
+                  onChange={(value) => setForm({ ...form, logoUrl: value })}
+                  disabled={!canWrite}
+                  previewAlt="پیش‌نمایش لوگوی سازمان"
+                />
                 <Field
                   label="متن پاورقی"
                   htmlFor="settings-footer-text"
@@ -267,14 +259,15 @@ export function SettingsPage() {
                       onChange={(e) => setForm({ ...form, footerUrl: e.target.value })}
                     />
                   </Field>
-                  <Field label="لوگوی پاورقی" htmlFor="settings-footer-logo" hint="https یا data:image/png|jpeg|webp">
-                    <Input
-                      id="settings-footer-logo"
-                      dir="ltr"
-                      value={form.footerLogoUrl}
-                      onChange={(e) => setForm({ ...form, footerLogoUrl: e.target.value })}
-                    />
-                  </Field>
+                  <ImageUploadField
+                    id="settings-footer-logo"
+                    label="لوگوی پاورقی"
+                    hint="PNG، JPEG یا WebP تا ۱ مگابایت."
+                    value={form.footerLogoUrl}
+                    onChange={(value) => setForm({ ...form, footerLogoUrl: value })}
+                    disabled={!canWrite}
+                    previewAlt="پیش‌نمایش لوگوی پاورقی"
+                  />
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Field label="عنوان ورود" htmlFor="settings-login-title" hint="خالی یعنی متن پیش‌فرض زبان جاری.">
@@ -355,7 +348,7 @@ export function SettingsPage() {
                 <div className="flex items-center justify-between rounded-control border-line border-border p-3">
                   <div>
                     <p className="text-sm font-medium">حالت تعمیرات</p>
-                    <p className="text-[11px] leading-5 text-muted-foreground">اعلان سراسری نمایش داده می‌شود؛ اجرای برنامه‌ها باید در نسخه‌ی بعدی به این پرچم متصل شود.</p>
+                    <p className="text-xs leading-5 text-muted-foreground">اعلان سراسری نمایش داده می‌شود؛ اجرای برنامه‌ها باید در نسخه‌ی بعدی به این پرچم متصل شود.</p>
                   </div>
                   <Switch checked={form.maintenanceMode} onCheckedChange={(checked) => setForm({ ...form, maintenanceMode: checked })} label="حالت تعمیرات" />
                 </div>
@@ -368,12 +361,12 @@ export function SettingsPage() {
               <div className="space-y-2">
                 {Object.entries(capabilities.data?.capabilities ?? {}).map(([key, enabled]) => (
                   <div key={key} className="flex items-center justify-between gap-2 text-xs">
-                    <span className="mono text-[10px]" dir="ltr">{key}</span>
+                    <span className="mono text-xs" dir="ltr">{key}</span>
                     <Badge variant={enabled ? "success" : "outline"}>{enabled ? "فعال" : "غیرفعال"}</Badge>
                   </div>
                 ))}
               </div>
-              <p className="mt-3 text-[10px] leading-5 text-muted-foreground">
+              <p className="mt-3 text-xs leading-5 text-muted-foreground">
                 قابلیت‌های غیرفعال عمداً پنهان نمی‌شوند. برای هر مورد، مسیر پیاده‌سازی در اسناد معماری و بلاکرها ثبت شده است.
               </p>
             </Card>
@@ -403,7 +396,7 @@ export function SettingsPage() {
                 </p>
               ) : (
                 <div className="space-y-3">
-                  <dl className="grid gap-2 text-[11px]">
+                  <dl className="grid gap-2 text-xs">
                     <div>
                       <dt className="text-muted-foreground">Issuer</dt>
                       <dd className="mono break-all" dir="ltr">{oidc.data.oidc.issuer}</dd>
@@ -426,29 +419,14 @@ export function SettingsPage() {
                       <div className="flex items-center justify-between gap-3 rounded-control border-line border-border p-3">
                         <div>
                           <p className="text-xs font-medium">ایجاد خودکار حساب</p>
-                          <p className="mt-1 text-[10px] leading-5 text-muted-foreground">
-                            برای ایمیل تأییدشده‌ای که حساب محلی ندارد، حساب با نقش پیش‌فرض ساخته شود.
+                          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                            برای نام کاربری‌ای که حساب محلی ندارد، حساب با نقش پیش‌فرض ساخته شود.
                           </p>
                         </div>
                         <Switch
                           checked={oidcForm.autoProvision}
                           onCheckedChange={(checked) => setOidcForm({ ...oidcForm, autoProvision: checked })}
                           label="ایجاد خودکار حساب"
-                          disabled={!canWrite}
-                        />
-                      </div>
-                      <div className="flex items-center justify-between gap-3 rounded-control border-line border-border p-3">
-                        <div>
-                          <p className="text-xs font-medium">اتصال خودکار با ایمیل تأییدشده</p>
-                          <p className="mt-1 text-[10px] leading-5 text-muted-foreground">
-                            فقط زمانی که IdP صریحاً <code className="mono">email_verified=true</code> بدهد. پیش‌فرض
-                            امن: غیرفعال.
-                          </p>
-                        </div>
-                        <Switch
-                          checked={oidcForm.autoLinkByEmail}
-                          onCheckedChange={(checked) => setOidcForm({ ...oidcForm, autoLinkByEmail: checked })}
-                          label="اتصال خودکار با ایمیل تأییدشده"
                           disabled={!canWrite}
                         />
                       </div>
@@ -459,7 +437,7 @@ export function SettingsPage() {
                       )}
                     </div>
                   )}
-                  <p className="text-[10px] leading-5 text-muted-foreground">
+                  <p className="text-xs leading-5 text-muted-foreground">
                     Client secret هرگز از API بازگردانده یا در پایگاه‌داده ذخیره نمی‌شود. توکن‌های IdP نیز ذخیره
                     نمی‌شوند؛ فقط ادعاهای تأییدشده برای ساخت نشست استفاده می‌شوند.
                   </p>
@@ -474,7 +452,6 @@ export function SettingsPage() {
         </div>
 
         <NetworkSettingsPanel canWrite={canWrite} />
-        <HostFoldersPanel />
 
         <Card className="mt-4 p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -503,7 +480,7 @@ export function SettingsPage() {
                 <div className="flex items-center justify-between gap-3 rounded-control border-line border-border p-3 md:col-span-1">
                   <div>
                     <p className="text-xs font-medium">اعلان‌های خودکار</p>
-                    <p className="mt-1 text-[10px] leading-5 text-muted-foreground">کلید اصلی ارسال برای همه‌ی رخدادها.</p>
+                    <p className="mt-1 text-xs leading-5 text-muted-foreground">کلید اصلی ارسال برای همه‌ی رخدادها.</p>
                   </div>
                   <Switch
                     checked={notifyForm.enabled}
@@ -541,52 +518,13 @@ export function SettingsPage() {
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className="space-y-3 rounded-control border-line border-border p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="flex items-center gap-2 text-sm font-medium"><Mail className="size-4 text-brand" /> ایمیل (SMTP)</p>
-                    <Badge variant={notifications.data?.smtp.configured ? "success" : "outline"}>
-                      {notifications.data?.smtp.configured ? "SMTP پیکربندی‌شده" : "SMTP پیکربندی‌نشده"}
-                    </Badge>
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="text-[11px] leading-5 text-muted-foreground">فعال‌سازی کانال ایمیل برای گیرندگان زیر.</p>
-                    <Switch
-                      checked={notifyForm.emailEnabled}
-                      onCheckedChange={(checked) => setNotifyForm({ ...notifyForm, emailEnabled: checked })}
-                      label="کانال ایمیل"
-                      disabled={!canWrite}
-                    />
-                  </div>
-                  <Field label="گیرندگان" htmlFor="notify-recipients" hint="هر ایمیل در یک خط؛ حداکثر ۲۰ گیرنده. ایمیل‌ها فقط برای مدیران نمایش داده می‌شوند.">
-                    <Textarea
-                      id="notify-recipients"
-                      dir="ltr"
-                      rows={3}
-                      value={notifyForm.emailRecipients}
-                      onChange={(event) => setNotifyForm({ ...notifyForm, emailRecipients: event.target.value })}
-                      disabled={!canWrite}
-                    />
-                  </Field>
-                  <p className="text-[10px] leading-5 text-muted-foreground">
-                    میزبان، کاربر و رمز SMTP فقط از متغیرهای محیطی سرور خوانده می‌شوند و هرگز از API بازگردانده نمی‌شوند.
-                  </p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void testNotification("email")}
-                    disabled={!canWrite || testing !== null}
-                  >
-                    {testing === "email" ? <Loader2 className="animate-spin" /> : <Send />} ارسال آزمایشی
-                  </Button>
-                </div>
-
-                <div className="space-y-3 rounded-control border-line border-border p-3">
-                  <div className="flex items-center justify-between gap-2">
                     <p className="flex items-center gap-2 text-sm font-medium"><Webhook className="size-4 text-brand" /> وبهوک JSON</p>
                     <Badge variant={notifications.data?.channels.webhook.configured ? "success" : "outline"}>
                       {notifications.data?.channels.webhook.configured ? "نشانی ثبت شده" : "بدون نشانی"}
                     </Badge>
                   </div>
                   <div className="flex items-center justify-between gap-3">
-                    <p className="text-[11px] leading-5 text-muted-foreground">ارسال POST با امضای رخداد پایدار به یک نقطه‌ی HTTPS.</p>
+                    <p className="text-xs leading-5 text-muted-foreground">ارسال POST با امضای رخداد پایدار به یک نقطه‌ی HTTPS.</p>
                     <Switch
                       checked={notifyForm.webhookEnabled}
                       onCheckedChange={(checked) => setNotifyForm({ ...notifyForm, webhookEnabled: checked })}
@@ -628,7 +566,7 @@ export function SettingsPage() {
                       پاک کردن نشانی ذخیره‌شده
                     </Button>
                   )}
-                  <p className="text-[10px] leading-5 text-muted-foreground">
+                  <p className="text-xs leading-5 text-muted-foreground">
                     نشانی وبهوک می‌تواند توکن دسترسی داشته باشد؛ بنابراین کامل آن در پاسخ API و لاگ‌ها نمایش داده نمی‌شود.
                   </p>
                   <Button
@@ -652,7 +590,7 @@ export function SettingsPage() {
                 <h3 className="mb-2 text-xs font-semibold text-foreground">آخرین تلاش‌های تحویل</h3>
                 {notifications.data?.deliveries.length ? (
                   <div className="overflow-x-auto rounded-control border-line border-border">
-                    <table className="w-full min-w-[40rem] text-[11px]">
+                    <table className="w-full min-w-[40rem] text-xs">
                       <thead className="bg-muted/40 text-muted-foreground">
                         <tr>
                           <th className="px-2 py-1.5 text-start font-medium">رخداد</th>
@@ -667,7 +605,7 @@ export function SettingsPage() {
                         {notifications.data.deliveries.slice(0, 8).map((delivery) => (
                           <tr key={delivery.id} className="border-t border-line">
                             <td className="mono px-2 py-1.5" dir="ltr">{delivery.event_code}</td>
-                            <td className="px-2 py-1.5">{delivery.channel === "email" ? "ایمیل" : "وبهوک"}</td>
+                            <td className="px-2 py-1.5">وبهوک</td>
                             <td className="mono max-w-[12rem] truncate px-2 py-1.5" dir="ltr" title={delivery.recipient}>{delivery.recipient}</td>
                             <td className="px-2 py-1.5">
                               <Badge variant={DELIVERY_STATUS[delivery.status].variant}>{DELIVERY_STATUS[delivery.status].label}</Badge>
@@ -680,9 +618,9 @@ export function SettingsPage() {
                     </table>
                   </div>
                 ) : (
-                  <p className="text-[11px] leading-6 text-muted-foreground">هنوز تلاش تحویلی ثبت نشده است. با دکمه‌ی «ارسال آزمایشی» وضعیت کانال را بررسی کنید.</p>
+                  <p className="text-xs leading-6 text-muted-foreground">هنوز تلاش تحویلی ثبت نشده است. با دکمه‌ی «ارسال آزمایشی» وضعیت کانال را بررسی کنید.</p>
                 )}
-                <p className="mt-2 text-[10px] leading-5 text-muted-foreground">
+                <p className="mt-2 text-xs leading-5 text-muted-foreground">
                   وضعیت <span className="mono" dir="ltr">queued</span> یعنی تلاش شروع شده و هنوز نتیجه‌ای ثبت نشده است؛
                   <span className="mono" dir="ltr">sent</span> فقط بعد از پذیرش واقعی انتقال ثبت می‌شود و
                   <span className="mono" dir="ltr">failed</span> هرگز به‌عنوان تحویل موفق نمایش داده نمی‌شود.

@@ -38,7 +38,6 @@ interface LdapForm {
   userFilter: string;
   groupAttribute: string;
   uniqueIdAttribute: string;
-  emailAttribute: string;
   displayNameAttribute: string;
   groupRoleMap: LdapGroupRoleMapping[];
   jitProvisioning: boolean;
@@ -59,7 +58,6 @@ function emptyForm(): LdapForm {
     userFilter: "(&(objectClass=user)(sAMAccountName={{login}}))",
     groupAttribute: "memberOf",
     uniqueIdAttribute: "objectGUID",
-    emailAttribute: "mail",
     displayNameAttribute: "displayName",
     groupRoleMap: [],
     jitProvisioning: false,
@@ -81,7 +79,6 @@ function fromView(view: AdminLdapSettings): LdapForm {
     userFilter: view.userFilter,
     groupAttribute: view.groupAttribute,
     uniqueIdAttribute: view.uniqueIdAttribute,
-    emailAttribute: view.emailAttribute,
     displayNameAttribute: view.displayNameAttribute,
     groupRoleMap: view.groupRoleMap.map((mapping) => ({ ...mapping })),
     jitProvisioning: view.jitProvisioning,
@@ -172,7 +169,6 @@ export function IdentityProvidersPage() {
       userFilter: form.userFilter.trim(),
       groupAttribute: form.groupAttribute.trim(),
       uniqueIdAttribute: form.uniqueIdAttribute.trim(),
-      emailAttribute: form.emailAttribute.trim(),
       displayNameAttribute: form.displayNameAttribute.trim(),
       groupRoleMap: mappings,
       jitProvisioning: form.jitProvisioning,
@@ -278,7 +274,7 @@ export function IdentityProvidersPage() {
                 <div className="flex items-end justify-between gap-3 rounded-control border-line border-border px-3 py-2">
                   <div>
                     <p className="text-sm font-medium">ورود دایرکتوری فعال باشد</p>
-                    <p className="text-[11px] text-muted-foreground">با خاموش بودن، مسیر ورود به‌صورت بسته پاسخ می‌دهد.</p>
+                    <p className="text-xs text-muted-foreground">با خاموش بودن، مسیر ورود به‌صورت بسته پاسخ می‌دهد.</p>
                   </div>
                   <Switch
                     checked={form.enabled}
@@ -321,9 +317,6 @@ export function IdentityProvidersPage() {
                 <Field label="ویژگی شناسه‌ی پایدار" htmlFor="ldap-unique-id" hint="برای AD: objectGUID (هگز)؛ در نبود آن DN استفاده می‌شود.">
                   <Input id="ldap-unique-id" dir="ltr" value={form.uniqueIdAttribute} onChange={(event) => update("uniqueIdAttribute", event.target.value)} disabled={!writable} />
                 </Field>
-                <Field label="ویژگی ایمیل" htmlFor="ldap-email-attribute">
-                  <Input id="ldap-email-attribute" dir="ltr" value={form.emailAttribute} onChange={(event) => update("emailAttribute", event.target.value)} disabled={!writable} />
-                </Field>
                 <Field label="ویژگی نام نمایشی" htmlFor="ldap-display-attribute">
                   <Input id="ldap-display-attribute" dir="ltr" value={form.displayNameAttribute} onChange={(event) => update("displayNameAttribute", event.target.value)} disabled={!writable} />
                 </Field>
@@ -336,22 +329,22 @@ export function IdentityProvidersPage() {
                 <div className="flex items-center justify-between gap-3 rounded-control border-line border-border px-3 py-2">
                   <div>
                     <p className="text-sm font-medium">StartTLS</p>
-                    <p className="text-[11px] text-muted-foreground">برای ldap://؛ با ldaps:// باید خاموش باشد.</p>
+                    <p className="text-xs text-muted-foreground">برای ldap://؛ با ldaps:// باید خاموش باشد.</p>
                   </div>
                   <Switch checked={form.startTls} onCheckedChange={(checked) => update("startTls", checked)} label="StartTLS" disabled={!writable} />
                 </div>
                 <div className="flex items-center justify-between gap-3 rounded-control border-line border-border px-3 py-2">
                   <div>
                     <p className="text-sm font-medium">بررسی گواهی TLS</p>
-                    <p className="text-[11px] text-muted-foreground">در production خاموش‌کردن مجاز نیست.</p>
+                    <p className="text-xs text-muted-foreground">در production خاموش‌کردن مجاز نیست.</p>
                   </div>
                   <Switch checked={form.tlsVerify} onCheckedChange={(checked) => update("tlsVerify", checked)} label="بررسی گواهی TLS" disabled={!writable} />
                 </div>
                 <div className="flex items-center justify-between gap-3 rounded-control border-line border-border px-3 py-2 sm:col-span-2">
                   <div>
                     <p className="text-sm font-medium">ایجاد خودکار حساب (JIT)</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      فقط وقتی هیچ حساب محلی با ایمیل دایرکتوری وجود ندارد. اتصال خودکار به حساب موجود انجام نمی‌شود.
+                    <p className="text-xs text-muted-foreground">
+                      فقط وقتی هیچ حساب محلی با نام کاربری دایرکتوری وجود ندارد. اتصال خودکار به حساب موجود انجام نمی‌شود.
                     </p>
                   </div>
                   <Switch checked={form.jitProvisioning} onCheckedChange={(checked) => update("jitProvisioning", checked)} label="ایجاد خودکار حساب" disabled={!writable} />
@@ -482,7 +475,7 @@ export function IdentityProvidersPage() {
                 <li>گروه‌های تودرتوی AD (nested groups) و گروه اصلی حساب (primary group) در memberOf دیده نمی‌شوند؛ این برش فقط عضویت مستقیم را نگاشت می‌کند.</li>
                 <li>اتصال به AD واقعی/Entra هنوز پذیرش نشده است؛ این بخش با دایرکتوری آزمایشی محلی آزموده می‌شود.</li>
                 <li>فقط simple bind روی TLS پیاده شده است؛ Kerberos / Windows Integrated Authentication در این برش وجود ندارد.</li>
-                <li>حساب محلی موجود با ایمیل یکسان به‌صورت خودکار متصل نمی‌شود تا ارتقای سطح دسترسی رخ ندهد.</li>
+                <li>حساب محلی موجود با نام کاربری یکسان به‌صورت خودکار متصل نمی‌شود تا ارتقای سطح دسترسی رخ ندهد.</li>
               </ul>
             </Card>
 

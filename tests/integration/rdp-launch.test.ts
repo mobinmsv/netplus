@@ -13,6 +13,7 @@ import {
   encodeRdcCleanPathRequest,
 } from "../../apps/api/src/transport/rdp/rdcleanpath.js";
 import type { RdpLaunchResponse } from "../../packages/shared/src/rdp.js";
+import { patchWebmDuration, readWebmDurationMs } from "../../apps/api/src/lib/webm-duration.js";
 
 const CERT = readFileSync(new URL("../transport/fixtures/rdp-test-cert.pem", import.meta.url));
 const KEY = readFileSync(new URL("../transport/fixtures/rdp-test-key.pem", import.meta.url));
@@ -132,6 +133,41 @@ function firstMessage(socket: WebSocket): Promise<Buffer> {
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
+function messageFeed(socket: WebSocket) {
+  const messages: Record<string, unknown>[] = [];
+  const waiters = new Set<() => void>();
+  socket.on("message", (data) => {
+    try {
+      const parsed = JSON.parse(data.toString()) as Record<string, unknown>;
+      if (parsed && typeof parsed === "object") messages.push(parsed);
+    } catch {
+      return;
+    }
+    for (const wake of [...waiters]) wake();
+  });
+  return (
+    type: string,
+    predicate: (message: Record<string, unknown>) => boolean = () => true,
+    timeoutMs = 5_000,
+  ): Promise<Record<string, unknown>> =>
+    new Promise((resolve, reject) => {
+      const check = () => {
+        const index = messages.findIndex((message) => message.type === type && predicate(message));
+        if (index < 0) return;
+        const [found] = messages.splice(index, 1);
+        clearTimeout(timer);
+        waiters.delete(check);
+        resolve(found!);
+      };
+      const timer = setTimeout(() => {
+        waiters.delete(check);
+        reject(new Error(`timeout waiting for ${type}; received ${JSON.stringify(messages)}`));
+      }, timeoutMs);
+      waiters.add(check);
+      check();
+    });
+}
+
 describe("application-driven RDP launch, wallpaper and relay", () => {
   let server: TestServer;
   let admin: TestClient;
@@ -217,7 +253,7 @@ describe("application-driven RDP launch, wallpaper and relay", () => {
   beforeAll(async () => {
     server = await createTestServer();
     admin = new TestClient(server.baseUrl);
-    expect((await admin.login(server.adminEmail, server.adminPassword)).status).toBe(200);
+    expect((await admin.login(server.adminUsername, server.adminPassword)).status).toBe(200);
     const roles = await admin.get<{ roles: { id: string; key: string }[] }>("/api/v1/admin/roles");
     userRoleId = roles.data.roles.find((role) => role.key === "user")!.id;
   });
@@ -258,6 +294,7 @@ describe("application-driven RDP launch, wallpaper and relay", () => {
     expect(payload.protocol).toBe("ironrdp");
     expect(payload.wsPath).toBe("/ws/rdp/cleanpath");
     expect(payload.mode).toBe("remoteapp");
+    expect(payload.hostName).toBe("RDP-APP-HOST");
     expect(payload.destination).toBe(`127.0.0.1:${target.port}`);
     expect(payload.launchId).toMatch(/^[0-9a-f-]{36}$/);
     expect(payload.ticket.length).toBeGreaterThan(20);
@@ -351,6 +388,55 @@ describe("application-driven RDP launch, wallpaper and relay", () => {
     expect((desktopWallpaper.data as { error?: { code?: string } }).error?.code).toBe("WALLPAPER_UNAVAILABLE");
   });
 
+  it("selects only hosts where the application is installed (per-host RemoteApp presence)", async () => {
+    const target = await startFakeTarget();
+    cleanupFns.push(() => target.close());
+    const hostA = await enroll("RDP-APP-ONLY-A", target);
+    const hostB = await enroll("RDP-APP-ONLY-B", target);
+    const { id: userId, client: user } = await createUser("rdppresence1");
+    const appId = await setupApp("Installed On One Host", "application", userId, {
+      executablePath: "C:\\Windows\\System32\\charmap.exe",
+    });
+    // Host B does not have Character Map installed: its allow-list reports only
+    // Notepad as present, so the server must never route this app to host B.
+    hostB.remoteAppSyncHandler = (message) => ({
+      type: "host.remoteapp.sync.result",
+      requestId: message.requestId,
+      result: {
+        ok: true,
+        syncedPaths: message.entries
+          .filter((entry) => entry.executablePath.toLowerCase().endsWith("\\notepad.exe"))
+          .map((entry) => entry.executablePath),
+      },
+    });
+    await refreshHost(hostA);
+    await refreshHost(hostB);
+
+    const launch = await user.post<RdpLaunchResponse>(`/api/v1/portal/applications/${appId}/launch`, {});
+    expect(launch.status, JSON.stringify(launch.data)).toBe(201);
+    expect(launch.data.hostName).toBe("RDP-APP-ONLY-A");
+    const launchRow = await server.db.query<{ host_id: string }>(
+      "SELECT host_id FROM rdp_launches WHERE id=$1",
+      [launch.data.launchId],
+    );
+    expect(launchRow.rows[0]?.host_id).toBe(hostA.hostId);
+
+    // Once no ready host has the executable, launch fails closed instead of
+    // trying a host that would hit fileNotFound.
+    hostA.remoteAppSyncHandler = (message) => ({
+      type: "host.remoteapp.sync.result",
+      requestId: message.requestId,
+      result: { ok: true, syncedPaths: [] },
+    });
+    await refreshHost(hostA);
+    const missing = await user.post<{ error?: { code?: string } }>(
+      `/api/v1/portal/applications/${appId}/launch`,
+      {},
+    );
+    expect(missing.status).toBe(409);
+    expect(missing.data.error?.code).toBe("REMOTEAPP_NOT_READY");
+  });
+
   it("relays a launch once, updates RDP session lifecycle and closes on termination", async () => {
     const target = await startFakeTarget();
     cleanupFns.push(() => target.close());
@@ -421,6 +507,185 @@ describe("application-driven RDP launch, wallpaper and relay", () => {
     );
     expect(audits.rows.some((row) => row.action === "rdp.session_opened")).toBe(true);
     expect(audits.rows.some((row) => row.action === "rdp.session_closed")).toBe(true);
+  });
+
+  it("records an RDP session as WebM chunks and streams a finalized seekable video with ranges", async () => {
+    const target = await startFakeTarget();
+    cleanupFns.push(() => target.close());
+    const agent = await enroll("RDP-RECORD-HOST", target);
+    const { id: userId, client: user } = await createUser("rdprecord1");
+    const appId = await createApplication(admin, {
+      name: "RDP Recorded Desktop",
+      kind: "desktop",
+      executablePath: "",
+      policy: { sessionRecording: true },
+    });
+    await assign(admin, appId, "user", userId);
+    await refreshHost(agent);
+
+    const launch = await user.post<RdpLaunchResponse>(`/api/v1/portal/applications/${appId}/launch`, {});
+    expect(launch.status, JSON.stringify(launch.data)).toBe(201);
+    expect(launch.data.recording).toBe(true);
+    expect(launch.data.sessionId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(launch.data.policy).toMatchObject({ audio: false, printing: false, microphone: false });
+
+    const fixture = new Uint8Array(readFileSync(new URL("../fixtures/media/recorder-no-duration.webm", import.meta.url)));
+    const first = Buffer.from(fixture.subarray(0, 400));
+    const second = Buffer.from(fixture.subarray(400));
+    const url = `/api/v1/portal/rdp/launches/${launch.data.launchId}/recording-chunks`;
+    const upload1 = await user.postRaw<{ chunks: number; bytes: number }>(url, new Uint8Array(first), {
+      "x-chunk-seq": "0",
+    });
+    expect(upload1.status, JSON.stringify(upload1.data)).toBe(201);
+    expect(upload1.data).toMatchObject({ chunks: 1, bytes: first.byteLength });
+    const upload2 = await user.postRaw<{ chunks: number; bytes: number }>(url, new Uint8Array(second), {
+      "x-chunk-seq": "1",
+    });
+    expect(upload2.status, JSON.stringify(upload2.data)).toBe(201);
+    expect(upload2.data).toMatchObject({ chunks: 2, bytes: first.byteLength + second.byteLength });
+
+    const before = await admin.get<{
+      frames: unknown[];
+      video: { url: string; bytes: number; chunks: number; finalized?: boolean } | null;
+    }>(`/api/v1/admin/sessions/${launch.data.sessionId}/recordings`);
+    expect(before.status, JSON.stringify(before.data)).toBe(200);
+    expect(before.data.video).toMatchObject({
+      chunks: 2,
+      bytes: fixture.byteLength,
+      finalized: false,
+    });
+
+    const finalized = await user.post<{ video: { finalized: boolean; durationMs: number; bytes: number } }>(
+      `/api/v1/portal/rdp/launches/${launch.data.launchId}/recording-finalize`,
+      { durationMs: 2500 },
+    );
+    expect(finalized.status, JSON.stringify(finalized.data)).toBe(200);
+    expect(finalized.data.video).toMatchObject({ finalized: true, durationMs: 2500 });
+
+    const listed = await admin.get<{
+      frames: unknown[];
+      video: { url: string; bytes: number; chunks: number; contentType: string; durationMs?: number; finalized?: boolean } | null;
+    }>(`/api/v1/admin/sessions/${launch.data.sessionId}/recordings`);
+    expect(listed.status, JSON.stringify(listed.data)).toBe(200);
+    expect(listed.data.frames).toEqual([]);
+    const expected = Buffer.from(patchWebmDuration(fixture, 2500));
+    expect(listed.data.video).toMatchObject({
+      chunks: 2,
+      bytes: expected.byteLength,
+      contentType: "video/webm",
+      durationMs: 2500,
+      finalized: true,
+      url: `/api/v1/admin/sessions/${launch.data.sessionId}/recording.webm`,
+    });
+
+    const full = await admin.getBytes(listed.data.video!.url);
+    expect(full.status).toBe(200);
+    expect(full.headers.get("content-type")).toContain("video/webm");
+    expect(full.headers.get("accept-ranges")).toBe("bytes");
+    expect(full.bytes.equals(expected)).toBe(true);
+    expect(readWebmDurationMs(new Uint8Array(full.bytes))).toBeCloseTo(2500, 3);
+
+    const ranged = await fetch(`${server.baseUrl}${listed.data.video!.url}`, {
+      headers: { cookie: admin.cookie, range: "bytes=2-6" },
+    });
+    expect(ranged.status).toBe(206);
+    expect(ranged.headers.get("content-range")).toBe(`bytes 2-6/${expected.length}`);
+    expect(Buffer.from(await ranged.arrayBuffer()).equals(expected.subarray(2, 7))).toBe(true);
+  });
+
+  it("relays portal and admin chat messages for an RDP session", async () => {
+    const target = await startFakeTarget();
+    cleanupFns.push(() => target.close());
+    const agent = await enroll("RDP-CHAT-HOST", target);
+    const { id: userId, client: user } = await createUser("rdpchat1");
+    const appId = await createApplication(admin, {
+      name: "RDP Chat Desktop",
+      kind: "desktop",
+      executablePath: "",
+    });
+    await assign(admin, appId, "user", userId);
+    await refreshHost(agent);
+
+    const launch = await user.post<RdpLaunchResponse>(`/api/v1/portal/applications/${appId}/launch`, {});
+    expect(launch.status, JSON.stringify(launch.data)).toBe(201);
+    const sessionId = launch.data.sessionId;
+
+    const userSend = await user.post<{ message: { from: string; text: string } }>(
+      `/api/v1/portal/sessions/${sessionId}/chat`,
+      { text: "سلام از پرتال" },
+    );
+    expect(userSend.status, JSON.stringify(userSend.data)).toBe(201);
+    expect(userSend.data.message).toMatchObject({ from: "user", text: "سلام از پرتال" });
+
+    const adminSend = await admin.post<{ message: { from: string; text: string } }>(
+      `/api/v1/admin/sessions/${sessionId}/chat`,
+      { text: "پاسخ مدیر" },
+    );
+    expect(adminSend.status, JSON.stringify(adminSend.data)).toBe(201);
+    expect(adminSend.data.message).toMatchObject({ from: "admin", text: "پاسخ مدیر" });
+
+    const portalList = await user.get<{ messages: { from: string; text: string }[] }>(
+      `/api/v1/portal/sessions/${sessionId}/chat`,
+    );
+    expect(portalList.status).toBe(200);
+    expect(portalList.data.messages.map((message) => [message.from, message.text])).toEqual([
+      ["user", "سلام از پرتال"],
+      ["admin", "پاسخ مدیر"],
+    ]);
+    const adminList = await admin.get<{ messages: { from: string; text: string }[] }>(
+      `/api/v1/admin/sessions/${sessionId}/chat`,
+    );
+    expect(adminList.data.messages).toHaveLength(2);
+
+    const empty = await user.post(`/api/v1/portal/sessions/${sessionId}/chat`, { text: "   " });
+    expect(empty.status).toBe(400);
+  });
+
+  it("signals a WebRTC support call between the portal user and an admin", async () => {
+    const target = await startFakeTarget();
+    cleanupFns.push(() => target.close());
+    const agent = await enroll("RDP-CALL-HOST", target);
+    const { id: userId, client: user } = await createUser("rdpcall1");
+    const appId = await createApplication(admin, {
+      name: "RDP Call Desktop",
+      kind: "desktop",
+      executablePath: "",
+    });
+    await assign(admin, appId, "user", userId);
+    await refreshHost(agent);
+
+    const launch = await user.post<RdpLaunchResponse>(`/api/v1/portal/applications/${appId}/launch`, {});
+    expect(launch.status, JSON.stringify(launch.data)).toBe(201);
+    const wsBase = server.baseUrl.replace(/^http/, "ws");
+    const origin = new URL(server.config.PUBLIC_ORIGIN).origin;
+    const callUrl = `${wsBase}/ws/call?session=${launch.data.sessionId}`;
+
+    const userSocket = new WebSocket(callUrl, { headers: { Cookie: user.cookie }, origin });
+    const userFeed = messageFeed(userSocket);
+    await opened(userSocket);
+    await expect(userFeed("call.joined")).resolves.toMatchObject({ role: "user", peer: false });
+
+    const adminSocket = new WebSocket(callUrl, { headers: { Cookie: admin.cookie }, origin });
+    const adminFeed = messageFeed(adminSocket);
+    await opened(adminSocket);
+    await expect(adminFeed("call.joined")).resolves.toMatchObject({ role: "admin", peer: true });
+    await expect(userFeed("call.peer")).resolves.toMatchObject({ joined: true });
+
+    const offer = { kind: "offer", sdp: { type: "offer", sdp: "v=0\r\n" } };
+    adminSocket.send(JSON.stringify({ type: "call.signal", signal: offer }));
+    await expect(userFeed("call.signal")).resolves.toMatchObject({ signal: offer });
+
+    const answer = { kind: "answer", sdp: { type: "answer", sdp: "v=0\r\n" } };
+    userSocket.send(JSON.stringify({ type: "call.signal", signal: answer }));
+    await expect(adminFeed("call.signal")).resolves.toMatchObject({ signal: answer });
+
+    adminSocket.close(1000, "call_ended");
+    await expect(userFeed("call.peer")).resolves.toMatchObject({ joined: false });
+    userSocket.close(1000, "call_ended");
+
+    const nonOwner = await createUser("rdpcall2");
+    const outsider = new WebSocket(callUrl, { headers: { Cookie: nonOwner.client.cookie }, origin });
+    expect(await closeInfo(outsider)).toMatchObject({ code: 4003, reason: "forbidden" });
   });
 
   it("fails closed for unassigned apps, unsynced accounts, missing allow-list, unready hosts and pinned offline hosts", async () => {

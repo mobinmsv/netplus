@@ -37,7 +37,6 @@ export interface LoginOptions {
 interface UserRow {
   id: string;
   org_id: string;
-  email: string;
   username: string;
   display_name: string;
   password_hash: string;
@@ -64,10 +63,10 @@ export async function login(
 ): Promise<LoginOutcome> {
   const user = (
     await db.query<UserRow>(
-      `SELECT id, org_id, email, username, display_name, password_hash, status, must_change_password,
+      `SELECT id, org_id, username, display_name, password_hash, status, must_change_password,
               totp_secret, totp_enabled, totp_last_step::text, failed_login_count, locked_until, session_epoch
          FROM users
-        WHERE lower(email) = lower($1) OR lower(username) = lower($1)
+        WHERE lower(username) = lower($1)
         ORDER BY created_at ASC
         LIMIT 1`,
       [input.identifier],
@@ -88,7 +87,7 @@ export async function login(
       severity: "warning",
       actorType: "user",
       actorId: user.id,
-      actorLabel: user.email,
+      actorLabel: user.username,
       action: "auth.login_locked",
       ip: meta.ip,
       userAgent: meta.userAgent,
@@ -107,7 +106,7 @@ export async function login(
       severity: failed >= MAX_FAILED ? "critical" : "warning",
       actorType: "anonymous",
       actorId: user.id,
-      actorLabel: user.email,
+      actorLabel: user.username,
       action: "auth.login_failed",
       ip: meta.ip,
       userAgent: meta.userAgent,
@@ -192,7 +191,7 @@ export async function login(
         severity: failed >= MAX_FAILED ? "critical" : "warning",
         actorType: "user",
         actorId: user.id,
-        actorLabel: user.email,
+        actorLabel: user.username,
         action: "auth.mfa_failed",
         ip: meta.ip,
         userAgent: meta.userAgent,
@@ -207,7 +206,7 @@ export async function login(
         severity: "warning",
         actorType: "user",
         actorId: user.id,
-        actorLabel: user.email,
+        actorLabel: user.username,
         action: "auth.recovery_code_used",
         ip: meta.ip,
       });
@@ -238,7 +237,7 @@ export async function issueSessionForUser(
 ): Promise<LoginResult> {
   const user = (
     await db.query<UserRow>(
-      `SELECT id, org_id, email, username, display_name, password_hash, status, must_change_password,
+      `SELECT id, org_id, username, display_name, password_hash, status, must_change_password,
               totp_secret, totp_enabled, totp_last_step::text, failed_login_count, locked_until, session_epoch
          FROM users
         WHERE id = $1`,
@@ -288,7 +287,7 @@ export async function issueSessionForUser(
     category: "security",
     actorType: "user",
     actorId: user.id,
-    actorLabel: user.email,
+    actorLabel: user.username,
     action: "auth.login_success",
     ip: meta.ip,
     userAgent: meta.userAgent,
@@ -301,7 +300,6 @@ export async function issueSessionForUser(
     user: {
       id: user.id,
       orgId: user.org_id,
-      email: user.email,
       username: user.username,
       displayName: user.display_name,
       status: user.status,

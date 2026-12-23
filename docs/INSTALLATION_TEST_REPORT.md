@@ -1,4 +1,4 @@
-> **Current status (2026-12-09): clean-VM install/upgrade/rollback is BLOCKED and not claimed.** The delivery EXE/MSI are unsigned; `installer/windows/SHA256SUMS` now matches the current bytes but is not a clean-VM acceptance. The x64 MSI lifecycle was accepted on the Server 2022 Evaluation VM (not a clean production image) and Electron artifacts are stale. See `docs/RELEASE_AUDIT_2026-12-09.md` and `docs/KNOWN_LIMITATIONS.md`.
+> **Current status (2026-12-23): clean-VM install/upgrade/rollback is BLOCKED and not claimed.** The delivery EXE/MSI are unsigned; `installer/windows/SHA256SUMS` matches all three current installer bytes (rebuilt 2026-12-23 with the firewall-order fix; `docs/evidence/installer-rebuild-2026-12-23.md`). The in-place global 0.1.0-beta.2 upgrade passed on the build host (`docs/evidence/install-upgrade-2026-12-21.md`); the x64 MSI lifecycle passed on the Server 2022 Evaluation VM (not a clean production image). The Electron client was retired on 2026-12-23. See `docs/RELEASE_AUDIT_2026-12-09.md` and `docs/KNOWN_LIMITATIONS.md`.
 
 # Phase 6.1 — LAN HTTP, installer repair and UI acceptance (2026-12-05)
 

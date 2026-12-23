@@ -93,7 +93,7 @@ export function SecurityPosturePanel(): React.ReactElement {
                   <Badge variant="outline">NP: {endpoint.defender?.networkProtection}</Badge>
                   <Badge variant="outline">ASR: {endpoint.defender?.asrRules.length ?? 0}</Badge>
                 </div>
-                <p className="text-[10px] text-muted-foreground">وضعیت گزارش‌شده توسط همین میزبان است، نه ادغام EDR، تشخیص/پاسخ یا تضمین ضدباج‌گیری. حالت: {endpoint.state} · exclusions: {endpoint.defender?.exclusions}</p>
+                <p className="text-xs text-muted-foreground">وضعیت گزارش‌شده توسط همین میزبان است، نه ادغام EDR، تشخیص/پاسخ یا تضمین ضدباج‌گیری. حالت: {endpoint.state} · exclusions: {endpoint.defender?.exclusions}</p>
               </>
             )}
           </div>
@@ -110,14 +110,14 @@ export function SecurityPosturePanel(): React.ReactElement {
                   <Badge variant="outline">قوانین NetPlus: {firewall.netplusRules.length}</Badge>
                   <Badge variant={firewall.drift.length ? "warning" : "success"}>Drift: {firewall.drift.length}</Badge>
                 </div>
-                <p className="text-[10px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   خواندن Effective Store و drift به‌صورت on-demand؛ این پنل هیچ پورتی را باز نمی‌کند و سیاست را اعمال نمی‌کند. پورت انتظار: {firewall.expectedPort}. تغییر فقط با اسکریپت installer/lab و rollback.
                 </p>
-                {firewall.drift.length > 0 && <p className="text-[10px] text-warning">{firewall.drift.join(" · ")}</p>}
+                {firewall.drift.length > 0 && <p className="text-xs text-warning">{firewall.drift.join(" · ")}</p>}
               </>
             )}
           </div>
-          <div className="lg:col-span-2 text-[10px] text-muted-foreground">
+          <div className="lg:col-span-2 text-xs text-muted-foreground">
             {endpoint?.limitations[0]} {firewall?.limitations[0]}
           </div>
         </div>

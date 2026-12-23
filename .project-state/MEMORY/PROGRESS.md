@@ -1,3 +1,11 @@
+## Email removal + custom Electron installer (2026-12-23)
+
+- Removed email fields/SMTP notifications across app/API/UI/Manager/installer; username-only login and admin bootstrap; migration 031.
+- Replaced Inno Setup with custom frameless Electron HTML installer + browse buttons + native C# bootstrapper;
+  final `NetPlus-Setup-x64.exe` 362,647,040 B SHA-256 `873b1a49c023116bbcbe10ef20aaf706ffb46ec79096601aa558e0ba1f684ee9` (NotSigned).
+- Verified typecheck/builds, unit 64 + integration 57 targeted tests, installer UI and host-only install/uninstall smoke.
+- Open: clean-VM full installer acceptance, full suite/E2E, signing, RDS/CAL/TURN, live deploy recheck. See `docs/evidence/recording-desktop-manager-2026-12-23.md`.
+
 # Current progress
 
 **Updated:** 2026-12-05
@@ -526,3 +534,220 @@ Do not treat the installer/authorization matrix as production-ready.
   BLOCKED_PRIVILEGE (agent non-elevated) and skipped mutations. Full suite
   933 passed + 3 skipped.
 - Elevated create/disable/delete on a disposable lab remains pending.
+
+## RDP-first foundation, automatic Windows accounts and RAIL wallpaper (2026-12-21)
+
+- Product flow is now application-driven: `/app/:applicationId` launches IronRDP/RDCleanPath
+  `desktop` (full RDP) or `remoteapp` (RAIL) from `applications.kind`, without manual RDP targets.
+  Manual target CRUD/API, legacy guacd `/ws/rdp` route, `/rdp/:targetId`, `/session/:id`, `/sessions`
+  and `/handoff` are retired from product routes/UI. `RDP_GATEWAY_ENABLED` defaults on as a
+  kill-switch; `RDP_ALLOWED_TARGETS` is no longer required.
+- Host agent reports RDP port + pinned leaf certificate SHA-256 (local X.224+TLS probe), elevation
+  and RemoteApp sync state; API stores `host_rdp_state`, derives address from the authenticated
+  agent peer and syncs deterministic `NetPlus_<appId>` allow-list entries.
+- Automatic Windows local accounts (`user_windows_accounts`, `users.windows_password_version`):
+  creation provisions every online eligible host (rollback + fail closed if none/failure), login
+  reconciles missing/pending accounts, password change/admin reset push `set-password`, suspend/
+  delete disable and reactivate enables (`set-enabled`). Passwords remain in memory only. New
+  portal usernames are Windows-valid 3–20 chars. Launch guard requires synced/enabled account
+  and RemoteApp path.
+- RDP launches create `sessions.transport='rdp'` + `rdp_launches` records, use one-time gateway
+  tickets bound to launch/JTI, atomic DB consume and pinned certificate; relay sockets close on
+  session termination/revocation; sweeper/admin/portal session lifecycle works on RDP rows.
+- RAIL wallpaper: rebuilt pinned IronRDP WASM (commit `afe191d7...`) with transparent RAIL
+  background, opaque window pixels, alpha-preserving RAIL canvas draws; authorized wallpaper proxy
+  reads profile `TranscodedWallpaper` or default `img0.jpg` (8 MiB cap, cache + ETag/304).
+- Verified on the Windows 11 lab host with an elevated agent: automatic report (port 3389, leaf
+  SHA-256 `26bb81b4...b1d4`, Elevated), automatic RemoteApp registry sync, auto-created `labuser`
+  in Remote Desktop Users, real `LogonUser` password change/reset and suspend/reactivate,
+  remoteapp/desktop launches, Notepad over the real Windows wallpaper (transparent canvas corners
+  `[0,0,0,0]`), typing/minimize/restore/maximize/relaunch, desktop RDP mode, and admin UI status.
+  Evidence: `docs/evidence/rdp-ironrdp-remoteapp/09`…`18` + `2026-12-21-acceptance.md`;
+  docs: `docs/RDP_IRONRDP.md`, `docs/RDP_FOUNDATION_AUTOMATIC_ACCOUNTS.md`.
+- Mocked Playwright `rdp-ironrdp-page.spec.ts` + `portal-multi-session.spec.ts`: 8 passed. Retired
+  legacy agent/WGC/handoff E2E specs are skipped with explicit reasons. Still open: RDS/CAL
+  multi-user isolation, signed/elevated agent deployment, full clean-VM acceptance,
+  `productAvailable=false`.
+
+## 2026-12-21 — Personal hosts, automatic discovery and UX simplification
+
+- Research `docs/UX_RESEARCH_2026-12-21.md`; design
+  `docs/superpowers/specs/2026-12-21-personal-hosts-ux-redesign-design.md`; implementation/limits
+  `docs/PERSONAL_HOSTS_AND_UX_REDESIGN.md`; evidence `docs/evidence/ux-redesign-2026-12-21.md`.
+- Migration 029 adds `hosts.owner_user_id`. `/pair/:id` one-click pairing is open to any active
+  portal account (fresh step-up, CSRF, audit) as a personal host; admins approve organization hosts
+  inline on `/admin/hosts` or on `/pair/:id`. Hostname hijacking/cross-owner re-pairing rejected.
+- Host `hello` auto-reconciles RDP, Windows accounts and inventory discovery (`host_connected`
+  audit); manual scan stays recovery-only. Personal hosts provision only the owner's Windows
+  account (login + personal-only reauth sync), are launchable only by the owner, and are preferred
+  when ready. Portal `/computers` lists owned hosts, inventory and Windows-account preparation.
+- Web: PowerShell/token onboarding removed; guided installer + browser approval; server
+  search/pagination on hosts/applications/sessions (users/audit aligned); searchable `Combobox`
+  in the app editor; recognizable `AppIcon` glyphs; simplified admin nav (pairing + Windows
+  accounts removed from primary nav; Windows accounts reachable from Hosts); visual polish.
+- Installer sources now compile a native WinForms `NetPlusHostAgent.exe` launcher for Start
+  Menu/uninstall (no PowerShell); tracked installer binaries were not rebuilt.
+- Verified: `pnpm -r typecheck`; `pnpm --filter @netplus/web build`; 8 targeted unit/integration
+  files / 28 tests passed (3 new personal-host integration tests); 5 new mocked Playwright tests
+  + 8 existing mocked E2E tests; disposable real-server axe sweep 17 routes with 0 serious/critical
+  WCAG 2.2 A/AA violations (6 passed + 1 skipped); launcher compiled with csc.exe and `--stop`
+  smoke exit 0. Full single suite not re-run; installer rebuild/clean-VM/signing remain open.
+
+## 2026-12-23 — Design/UX review, monitoring fix, test runs
+
+- Fixed monitoring page errors: `/api/v1/health` alias + authenticated
+  `GET /api/v1/admin/monitoring/metrics` (`users.read`); public `/metrics` unchanged
+  protection. Added `tests/integration/monitoring.test.ts` (2 passed, RED→GREEN).
+- Redesigned UI direction "calm, legible workspace" per
+  `docs/DESIGN_REVIEW_2026-12-23.md` / `docs/UI_DESIGN_SYSTEM.md`: readable type scale
+  and 4px spacing, token-only background, sign-in with password toggle and plain copy,
+  portal quick help/tiles/sessions, computers onboarding/readiness, skeleton/error/
+  empty/stat components, monitoring plain labels/focusable metrics, profile MFA dialog,
+  404, codemod removal of all `text-[9..13px]` uses in TSX (29 files).
+- Verification: typecheck/web build pass; `tests/e2e/ux-design.spec.ts` + existing
+  mocked specs 16 passed; disposable API/PG axe WCAG suite 6 passed + 1 gated skip
+  (0 serious/critical on 17 routes); full `pnpm test` on disposable PG 980 passed +
+  12 skipped, 3 late integration files timed out and passed 9/9 on fresh retry. Logs:
+  `.data/e2e-design3.log`, `.data/e2e-a11y-design5.log`, `.data/integration-3-retry.log`.
+- Deployed updated Beta Setup on host after rebuilding artifacts: exit 0, services
+  running, hashes/secret preserved, migrations 0/29 skipped, `/api/v1/health` 200 and
+  admin metrics 401; portal health warning due PowerShell probe persists.
+- Not yet: single all-green full suite, clean-VM acceptance, signing, RDS isolation,
+  independent pentest.
+
+## 2026-12-23 — Firewall-order fix + all three installer rebuilds
+
+- `installer/windows/scripts/install-server.ps1`: moved the firewall rule block before
+  health checks so the portal health probe sees the LocalSubnet rule. Added
+  `tests/unit/install-server-script.test.ts` (watched fail, then pass).
+- Rebuilt from `.data/release-20261221` with `-ReuseDeps`: Beta Setup 213,804,595 B
+  `34af791e…`, Server Setup 90,396,481 B `a7581f57…`, Host Agent MSI 88,920,364 B
+  `5c3963f3…`; merged 3-line `SHA256SUMS` (`sha256sum -c` 3/3 OK) and
+  `installer-manifest.json`; all `NotSigned` BUILD ONLY.
+- Verification: 1 new unit test passed, `pnpm -r typecheck` pass, `pnpm verify:matrix`
+  pass (129 rows, 20/48/25/23/10/1/2, 52.7%); PowerShell parser OK. Evidence:
+  `docs/evidence/installer-rebuild-2026-12-23.md`.
+- Full `pnpm test` attempted after the fix did not complete within 1800 s: integration
+  tests hit PostgreSQL `ECONNRESET`/60 s timeouts (`updates`, `trusted-devices`,
+  `shared-folders`); not green. Targeted unit suite 43 passed.
+- Not performed: clean-VM install/upgrade/rollback (VM `NP-LAB-BASE` off; host only
+  ~1.3 GB free RAM), installing new binaries on host, launcher GUI acceptance, signing.
+
+## 2026-12-23 — Electron desktop client retired
+
+- Removed `apps/electron-client` (source, build assets, release output, node_modules),
+  `specs/011-electron-client`, `tests/e2e/electron.spec.ts`,
+  `tests/unit/electron-updater.test.ts`, `scripts/dev/electron-packaged-smoke.ps1`,
+  Electron copy rules from `scripts/release/build-release.ps1`,
+  `scripts/release/build-beta-release.ps1`, `installer/windows/build-installers.ps1`,
+  the Docker build reference and `tsconfig.json` exclusion.
+- Updated `pnpm-lock.yaml` via `pnpm install --lockfile-only` (Electron/electron-builder removed).
+- Matrix generator now marks REF-017 NOT_APPLICABLE (Electron retired); regenerated
+  `docs/FEATURE_MATRIX.*`, `docs/REQUIREMENTS_TRACEABILITY.csv` and status docs
+  (129 rows: 20 VERIFIED / 48 TESTED / 25 IMPLEMENTED / 23 IN_PROGRESS / 10 BLOCKED /
+  1 DISCOVERED / 2 N/A; 52.7% evidence coverage, not parity).
+- Browser portal/PWA is the sole client path; no native desktop shell is planned or claimed.
+  Historical evidence/audit reports remain dated and may mention the former shell.
+- Verification: `pnpm -r typecheck` pass; `pnpm verify:matrix` pass (129 rows,
+  20/48/25/23/10/1/2, 52.7%); PowerShell parser pass for release/installer scripts;
+  `python -m py_compile` pass; targeted update tests: 3 unit files 42 passed +
+  `tests/integration/updates.test.ts` 17 passed (fresh rerun after a transient
+  Postgres connection failure; 283 s); full suite/E2E not re-run after retirement.
+  Lockfile regenerated (47 insertions / 2141 deletions; no `apps/electron-client`
+  importer or electron/electron-builder packages).
+
+## 2026-12-21 (later) — global clean upgrade to 0.1.0-beta.2 + per-host app presence
+
+- Built fresh 0.1.0-beta.2 installers (Beta Setup 213,800,360 bytes sha256 `c8c202cb…` with
+  zip/1; Host Agent MSI 88,924,460 bytes sha256 `a3142225…`; unsigned) after fixing stale
+  `-ReuseDeps` hoisted node_modules that missed `ldapts`, raising API health timeout 90→240 s
+  (cold first start ~104 s), and suppressing silent-mode failure MsgBox. Server Setup not
+  rebuilt. Evidence: `docs/evidence/install-upgrade-2026-12-21.md`.
+- Installed globally to `C:\Program Files\NetPlus` for all users; All Users Start Menu has
+  `NetPlus Host Agent` → native `NetPlusHostAgent.exe` launcher (old PowerShell host-agent
+  shortcuts gone). Services `NetPlusPostgres`/`NetPlusAPI` Running/Automatic from Program Files;
+  NetPlusTLS/NetPlusHostAgent absent. Old `D:\Apps\NetPlus Server`, stale services and
+  `C:\ProgramData\NetPlusHostAgent` removed. API bound 0.0.0.0:8080 behind LocalSubnet firewall
+  rule; LAN health/computers verified on `192.168.1.14:8080` and `MOBIN:8080`; installed files
+  hash-match release artifacts.
+- Preserved existing installation DB: migrations 9 → 29 (`029_personal_hosts.sql`), counts
+  unchanged (users=1, applications=13, hosts=1, sessions=37, audit_events=1564), active
+  SESSION_SECRET hash preserved, pre-upgrade `pg_dump` backup at
+  `C:\ProgramData\NetPlus\backup-pre-upgrade-20261221.dump`, temporary env backups removed,
+  `install-result.json` ok. Old manual `:8080` demo process was stopped; `/computers` 200 and
+  `/api/v1/portal/computers` 401 (no longer 404).
+- Per-host app presence: host agent RemoteApp sync now registers/reports only existing
+  executables (`filterInstalledRemoteAppEntries` + `statSync().isFile`), so launch only selects
+  hosts where the app is installed and returns 409 `REMOTEAPP_NOT_READY` if none. RDP launch
+  response adds `hostName`; RDP credential page shows read-only account/host and only asks for
+  the Windows password (username/domain inputs removed). Tests: 4 targeted files / 16 passed;
+  13 mocked Playwright passed against installed frontend.
+- Follow-ups: move firewall rule before portal health probe (benign warning in install log),
+  rebuild Server Setup, clean-VM upgrade/rollback + signing, launcher GUI E2E; prior RDS/TURN/
+  device/pentest blockers unchanged.
+
+## 2026-12-23 — explicit existing Windows account link/adopt
+
+- Added `POST/DELETE /api/v1/admin/users/:id/windows-accounts` and Users → Windows account
+  manage dialog to link/unlink an existing local Windows account (`demouser`) to a portal user,
+  plus `UserCreateSchema.linkExistingWindowsAccount` explicit opt-in to adopt a same-named
+  existing local account during creation. Link is agent-verified (host scope, local,
+  unprotected, unclaimed), RDP/enabled enforced, starts password-pending until login/admin
+  reset, and unlink removes only the mapping. Audits `user.windows_account_linked` /
+  `user.windows_account_unlinked` without secrets.
+- Verification: typecheck pass; `tests/integration/windows-provisioning.test.ts` 9 passed;
+  8 related unit/integration files 32 passed; mocked Playwright Users tests 3 passed;
+  API/web builds pass. Host hot-patched with backup (API hash `0b513964…`, web
+  `index-QYt4hI0_.js`), service/health OK. Full suite and installer rebuild not re-run.
+  Evidence: `docs/evidence/windows-account-link-2026-12-23.md`.
+- Follow-up after user feedback on the misleading "no unlinked local account" message:
+  `GET /admin/hosts/:id/windows-accounts` now includes `linkedUser`, the dialog disables accounts
+  linked to other portal users with the owner's name, and empty-state copy distinguishes
+  already-linked from genuinely accountless hosts. Integration (2 files, 16 passed) and mocked
+  Playwright (4 passed) re-verified; second hot-patch deployed (API `8c47a1b0…`, web
+  `index-BqAVXr1S.js`). Live portal `demouser` is created and linked/synced to local `demouser`.
+
+## 2026-12-23 — recording, media/chat/call, shared files, rail WASM, autostart
+
+- RDP recording: browser MediaRecorder WebM chunks -> `/api/v1/portal/rdp/launches/:id/recording-chunks`
+  (CSRF, session/launch bound, `sessionRecording` policy), server storage + Range streaming at
+  `/api/v1/admin/sessions/:id/recording.webm`, admin `<video>` playback and legacy-frame WebM
+  conversion. Integration test covers upload + 206 range.
+- RDP media/chat/call: policy-gated audio playback (`RdpPcmAudioPlayer`), printers + job stream
+  callbacks (NetPlus PDF -> downloadable bytes), mic PCM side-channel fallback to host speakers,
+  bidirectional `chat.message` in `session_events` with portal/admin APIs, and cookie-auth `/ws/call`
+  SDP/ICE relay between owner and `sessions.manage` admin. Integration tests cover chat and call
+  signaling + outsider denial; real hardware/running-session audio/print/mic unverified.
+- Shared files: dedicated `/files` portal page and `/admin/shared-files` admin page; host folder
+  picker protocol (`host.folders.request/result`), agent `listHostDirectories`, AgentHub waiter and
+  `GET /api/v1/admin/hosts/:id/folders`; `HostFolderPickerDialog`; read-only virtual RDP drive
+  "NetPlus Shared" backed by per-user shared-folder/host-grant APIs. Live picker against real agent
+  returned drive roots and directory entries; unit/integration/E2E tests pass.
+- RAIL transparency fix: patched vendored IronRDP (`rail/desktop.rs`, `canvas.rs`, `session.rs`) and
+  rebuilt WASM (`wasm-bindgen 0.2.129`); E2E smoke confirms load + extensions; real moved-window
+  visual check still pending.
+- Autostart: launcher migrates to logon Scheduled Task `NetPlusHostAgent` with `Highest` /
+  `Interactive` privileges; live task created, legacy HKCU Run/Startup shortcut removed, agent
+  restarted via task and connected (`HOST-LAN` online, 51 apps scanned). Installers not rebuilt.
+- Live hot-patch: API `4fbff196…`, web `assets/index-1KxCXaWv.js`, host-agent `d16a3dbf…`,
+  launcher `d79df299…`; health 200. Evidence: `docs/evidence/rdp-features-2026-12-23.md`.
+- Still open: live RAIL visuals/recording/audio/print/mic/drive; WebRTC real media + TURN/WAN;
+  branding upload live save; full `pnpm test`/E2E; clean-VM, signing, RDS/CAL, pentest, F-001;
+  temp super-admin `tempadmin` cleanup after user confirms.
+
+## 2026-12-23 — recording fix, MFA QR, shared desktops/auto-login, Manager, single installer
+
+- Recording ghosting fixed by clearing capture canvas black before draw (`capture-canvas.ts`);
+  WebM chunks finalized with EBML Duration (tested against real Chrome MediaRecorder fixture) and
+  sealed/Range-streamed; MFA QR rendered from otpauth URI.
+- Shared desktop account assignment via migration 030 (`applications.desktop_user_id`,
+  `rdp_launches.windows_user_id`, fail closed, host+SID conflict guard); RAIL unchanged.
+  Memory-only per-tab credential cache provides auto-login for own RAIL/desktop accounts and
+  once-per-tab shared-desktop Windows account; cleared on logout/401/password change/failure.
+- Electron NetPlus Manager (`apps/desktop-manager`, 45.8.2) with services/settings/super-admin/
+  host-agent tabs; helper + bootstrap list/reset/create super-admin; scheduled task migrated to
+  Manager `--autostart` (detached spawn keeps agent alive); live helper/service/Electron smoke passed.
+- Unified `NetPlus-Setup-x64.exe` (Inno, 386,157,898 B, sha256 `d6d221d3…`, NotSigned) built from
+  working tree with server/hostagent components; old Beta/Server/MSI artifacts removed; legacy
+  cleanup script added. Live hot-patch applied (API `1f610ecf…`, web `index-DNqBH8aY.js`, agent
+  online, picker 200). Not clean-VM tested; real RDP session flows still unverified.

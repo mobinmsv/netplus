@@ -115,9 +115,22 @@ export interface RdpLaunchApplicationSummary {
   readonly icon?: string;
 }
 
+export interface RdpLaunchPolicy {
+  readonly audio: boolean;
+  readonly microphone: boolean;
+  readonly webcam: boolean;
+  readonly printing: boolean;
+  readonly fileTransfer: "disabled" | "upload" | "download" | "both";
+  readonly clipboard: "disabled" | "read" | "write" | "readwrite";
+}
+
 export interface RdpLaunchResponse {
   /** Server-side launch record; the RDCleanPath WebSocket and wallpaper are bound to it. */
   readonly launchId: string;
+  /** Session row created for this launch (chat, recording and portal events). */
+  readonly sessionId: string;
+  /** One-time browser session token for the optional RDP side-channel WS. */
+  readonly wsToken: string;
   readonly ticket: string;
   /** ISO-8601; the ticket is one-time and short-lived. */
   readonly expiresAt: string;
@@ -126,9 +139,20 @@ export interface RdpLaunchResponse {
   readonly wsPath: string;
   /** Server-pinned RDP destination reported by the authenticated host agent. */
   readonly destination: string;
+  /** Display name of the host selected for this launch. */
+  readonly hostName: string;
   readonly mode: RdpExecutionMode;
+  /** Effective policy snapshot used by browser media, printing, chat and recording. */
+  readonly policy: RdpLaunchPolicy;
+  /** True when session recording was enabled in the effective policy at launch. */
+  readonly recording: boolean;
   /** Linked Windows account created for the portal user on the target host. */
-  readonly credentialHint: { readonly username: string; readonly domain: string };
+  readonly credentialHint: {
+    readonly username: string;
+    readonly domain: string;
+    /** False when a shared desktop runs under an assigned Windows account. */
+    readonly isOwnAccount: boolean;
+  };
   /** Server-configured RemoteApp program; present only for remoteapp mode. */
   readonly remoteApp?: {
     readonly program: string;

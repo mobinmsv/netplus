@@ -65,7 +65,7 @@ remains blocked.
   production RDS.
 - **BLOCKED_EXTERNAL_COST:** production RDS requires Windows Server licensing,
   RDS CALs and a deployment/connection broker where needed. No CAL/activation or
-
+  `termsrv.dll` bypass is used. No **deliberate** grace reset is used; one
   snapshot restore inadvertently removed the RDS grace key once (below).
 - VM capacity: 2 vCPU, dynamic memory. On 2026-12-07 a 1.5 GB start succeeded
   after earlier `0x8007000E` failures; the guest was assigned ~1–1.5 GiB with

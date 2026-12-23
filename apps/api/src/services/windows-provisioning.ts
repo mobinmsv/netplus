@@ -8,6 +8,7 @@
  */
 import type { Db } from "../db/index.js";
 import type { AgentHub } from "./agent-hub.js";
+import type { WindowsAccountActionPayload, WindowsAccountSummary } from "@netplus/shared";
 import { ApiError } from "../lib/errors.js";
 import { recordAudit } from "../lib/audit.js";
 import {
@@ -51,6 +52,7 @@ interface HostRecord {
   id: string;
   name: string;
   org_id: string;
+  owner_user_id: string | null;
 }
 
 interface UserRecord {
@@ -76,7 +78,24 @@ function agentFailure(error: { code?: string; message?: string }, hostName: stri
     return new ApiError(
       409,
       "WINDOWS_ACCOUNT_EXISTS",
-      `حساب ویندوزی با نام کاربری موردنظر روی میزبان «${hostName}» از قبل وجود دارد؛ نام کاربری دیگری انتخاب کنید.`,
+      `حساب ویندوزی با نام کاربری موردنظر روی میزبان «${hostName}» از قبل وجود دارد؛ نام کاربری دیگری انتخاب کنید یا آن حساب را از بخش کاربران به یک کاربر متصل کنید.`,
+    );
+  }
+  if (code === "PROTECTED_ACCOUNT") {
+    return new ApiError(
+      409,
+      "WINDOWS_ACCOUNT_PROTECTED",
+      `حساب ویندوزی انتخاب‌شده روی میزبان «${hostName}» محافظت‌شده است و قابل اتصال یا تغییر نیست.`,
+    );
+  }
+  if (code === "ACCOUNT_NOT_FOUND") {
+    return new ApiError(404, "NOT_FOUND", `حساب ویندوزی روی میزبان «${hostName}» یافت نشد.`);
+  }
+  if (code === "RDP_GROUP_FAILED") {
+    return new ApiError(
+      502,
+      "WINDOWS_ACCOUNT_RDP_FAILED",
+      `افزودن حساب به گروه Remote Desktop Users روی میزبان «${hostName}» ناموفق بود.`,
     );
   }
   if (code === "BLOCKED_PRIVILEGE") {
@@ -105,7 +124,7 @@ function agentFailure(error: { code?: string; message?: string }, hostName: stri
 
 async function orgHosts(db: Db, orgId: string): Promise<HostRecord[]> {
   const rows = await db.query<HostRecord>(
-    "SELECT id, name, org_id FROM hosts WHERE org_id=$1 ORDER BY name",
+    "SELECT id, name, org_id, owner_user_id FROM hosts WHERE org_id=$1 ORDER BY name",
     [orgId],
   );
   return rows.rows;
@@ -115,13 +134,24 @@ async function orgHosts(db: Db, orgId: string): Promise<HostRecord[]> {
  * Online hosts with a fresh RDP/management report. Missing or stale reports
  * are requested from the agent so user creation does not race the hello
  * reconciliation and never relies on a browser-supplied host state.
+ *
+ * `forUserId` scopes provisioning to organization hosts plus that user's own
+ * personal hosts. Without it (admin creating a new user) only organization
+ * hosts are eligible: another user's personal computer never receives their
+ * Windows account.
  */
 async function eligibleProvisioningHosts(
   db: Db,
   hub: AgentHub,
   orgId: string,
+  forUserId?: string,
+  personalOnly = false,
 ): Promise<{ hosts: HostRecord[]; onlineCount: number }> {
-  const hosts = await orgHosts(db, orgId);
+  const hosts = (await orgHosts(db, orgId)).filter((host) =>
+    personalOnly
+      ? forUserId !== undefined && host.owner_user_id === forUserId
+      : host.owner_user_id === null || (forUserId !== undefined && host.owner_user_id === forUserId),
+  );
   const eligible: HostRecord[] = [];
   let onlineCount = 0;
   for (const host of hosts) {
@@ -200,6 +230,8 @@ export async function provisionNewPortalUser(
     password: string;
     passwordVersion: number;
     status?: string;
+    /** Explicit admin opt-in to adopt a pre-existing local account with the same username. */
+    linkExistingWindowsAccount?: boolean;
   },
 ): Promise<ProvisionedWindowsAccount[]> {
   const { hosts, onlineCount } = await eligibleProvisioningHosts(db, hub, input.orgId);
@@ -208,14 +240,60 @@ export async function provisionNewPortalUser(
       409,
       "WINDOWS_HOST_UNAVAILABLE",
       onlineCount === 0
-        ? "هیچ میزبان ویندوزی آنلاینی برای ساخت خودکار حساب ویندوز در دسترس نیست؛ ابتدا عامل میزبان را متصل کنید."
-        : "میزبان آنلاین آماده‌ی مدیریت حساب ویندوز نیست؛ عامل میزبان باید Elevated باشد و RDP listener معتبر گزارش دهد.",
+        ? "هیچ میزبان ویندوزی سازمانی آنلاینی برای ساخت خودکار حساب ویندوز در دسترس نیست؛ ابتدا یک میزبان سازمانی متصل کنید."
+        : "میزبان سازمانی آنلاین آماده‌ی مدیریت حساب ویندوز نیست؛ عامل میزبان باید Elevated باشد و RDP listener معتبر گزارش دهد.",
     );
   }
   const disabledDesired = input.status !== undefined && input.status !== "active";
-  const created: ProvisionedWindowsAccount[] = [];
+  const provisioned: ProvisionedWindowsAccount[] = [];
+  const createdForRollback: ProvisionedWindowsAccount[] = [];
+  const adoptions: Array<{ host: HostRecord; account: WindowsAccountSummary }> = [];
   try {
     for (const host of hosts) {
+      if (input.linkExistingWindowsAccount) {
+        const listed = await hub.requestWindowsAccounts(host.id, { action: "list", payload: {} }, 20_000);
+        if (!listed.ok) throw agentFailure(listed.error, host.name);
+        const match = listed.data.accounts?.find(
+          (account) => account.username.toLowerCase() === input.username.toLowerCase(),
+        );
+        if (match) {
+          if (!match.sid) {
+            throw new ApiError(
+              502,
+              "WINDOWS_ACCOUNT_PROVISION_FAILED",
+              `حساب «${match.username}» روی میزبان «${host.name}» SID معتبر ندارد و قابل اتصال نیست.`,
+            );
+          }
+          if (!match.local) {
+            throw new ApiError(
+              400,
+              "WINDOWS_ACCOUNT_NOT_LOCAL",
+              `حساب «${match.username}» روی میزبان «${host.name}» محلی نیست؛ فقط حساب محلی قابل اتصال است.`,
+            );
+          }
+          if (match.protectedReason) {
+            throw new ApiError(
+              409,
+              "WINDOWS_ACCOUNT_PROTECTED",
+              `حساب «${match.username}» روی میزبان «${host.name}» محافظت‌شده است (${match.protectedReason}) و قابل اتصال نیست.`,
+            );
+          }
+          const claimed = await db.query<{ username: string }>(
+            `SELECT u.username FROM user_windows_accounts a JOIN users u ON u.id=a.user_id
+              WHERE a.org_id=$1 AND a.host_id=$2 AND (a.sid=$3 OR lower(a.windows_username)=lower($4)) LIMIT 1`,
+            [input.orgId, host.id, match.sid, match.username],
+          );
+          if (claimed.rows[0]) {
+            throw new ApiError(
+              409,
+              "WINDOWS_ACCOUNT_ALREADY_LINKED",
+              `حساب «${match.username}» روی میزبان «${host.name}» از قبل به کاربر «${claimed.rows[0].username}» متصل است.`,
+            );
+          }
+          adoptions.push({ host, account: match });
+          continue;
+        }
+      }
       const result = await hub.requestWindowsAccounts(
         host.id,
         {
@@ -234,13 +312,15 @@ export async function provisionNewPortalUser(
       if (!account?.sid) {
         throw new ApiError(502, "WINDOWS_ACCOUNT_PROVISION_FAILED", "حساب ساخته شد اما SID آن خوانده نشد.");
       }
-      created.push({
+      const provisionedAccount: ProvisionedWindowsAccount = {
         hostId: host.id,
         hostName: host.name,
         username: account.username,
         sid: account.sid,
         domain: account.domain,
-      });
+      };
+      provisioned.push(provisionedAccount);
+      createdForRollback.push(provisionedAccount);
       if (disabledDesired) {
         const disabled = await hub.requestWindowsAccounts(
           host.id,
@@ -250,7 +330,45 @@ export async function provisionNewPortalUser(
         if (!disabled.ok) throw agentFailure(disabled.error, host.name);
       }
     }
-    for (const account of created) {
+    for (const adoption of adoptions) {
+      const { host, account } = adoption;
+      if (account.enabled !== !disabledDesired) {
+        const enabled = await hub.requestWindowsAccounts(
+          host.id,
+          { action: "set-enabled", payload: { sid: account.sid!, enabled: !disabledDesired } },
+          15_000,
+        );
+        if (!enabled.ok) throw agentFailure(enabled.error, host.name);
+      }
+      if (!account.remoteDesktopUsers) {
+        const rdp = await hub.requestWindowsAccounts(
+          host.id,
+          { action: "set-rdp", payload: { sid: account.sid!, rdp: true } },
+          15_000,
+        );
+        if (!rdp.ok) throw agentFailure(rdp.error, host.name);
+      }
+    }
+    // Passwords are pushed last. A multi-host failure after an adopted account's
+    // password was pushed cannot restore its old password; the portal user is
+    // rolled back and the admin must reset that local account.
+    for (const adoption of adoptions) {
+      const { host, account } = adoption;
+      const password = await hub.requestWindowsAccounts(
+        host.id,
+        { action: "set-password", payload: { sid: account.sid!, password: input.password } },
+        20_000,
+      );
+      if (!password.ok) throw agentFailure(password.error, host.name);
+      provisioned.push({
+        hostId: host.id,
+        hostName: host.name,
+        username: account.username,
+        sid: account.sid!,
+        domain: account.domain,
+      });
+    }
+    for (const account of provisioned) {
       await upsertUserWindowsAccount(db, {
         orgId: input.orgId,
         userId: input.userId,
@@ -262,9 +380,9 @@ export async function provisionNewPortalUser(
         disabledDesired,
       });
     }
-    return created;
+    return provisioned;
   } catch (error) {
-    for (const account of created) {
+    for (const account of createdForRollback) {
       await hub
         .requestWindowsAccounts(
           account.hostId,
@@ -332,6 +450,7 @@ export async function syncWindowsAccountsOnLogin(
   db: Db,
   hub: AgentHub,
   input: { userId: string; password: string; orgId?: string },
+  options: { personalOnly?: boolean } = {},
 ): Promise<WindowsSyncSummary> {
   const user = (
     await db.query<UserRecord>(
@@ -341,7 +460,7 @@ export async function syncWindowsAccountsOnLogin(
     )
   ).rows[0];
   if (!user || user.status !== "active") return { synced: 0, failed: [] };
-  const { hosts } = await eligibleProvisioningHosts(db, hub, user.org_id);
+  const { hosts } = await eligibleProvisioningHosts(db, hub, user.org_id, input.userId, options.personalOnly ?? false);
   if (hosts.length === 0) return { synced: 0, failed: [] };
   const accounts = await loadUserWindowsAccounts(db, user.org_id, input.userId);
   const byHost = new Map(accounts.map((account) => [account.host_id, account]));
@@ -536,6 +655,229 @@ export async function applyWindowsAccountDisabledState(
     }
   }
   return { synced, failed };
+}
+
+export interface LinkedWindowsAccount {
+  readonly hostId: string;
+  readonly hostName: string;
+  readonly username: string;
+  readonly sid: string;
+  readonly domain: string | null;
+  readonly disabledDesired: boolean;
+  readonly syncedPasswordVersion: number;
+  readonly synced: boolean;
+  readonly lastSyncedAt: Date | null;
+}
+
+export interface UnlinkedWindowsAccount {
+  readonly hostId: string;
+  readonly hostName: string;
+  readonly username: string;
+  readonly sid: string;
+}
+
+const PENDING_PASSWORD_VERSION = 0;
+
+async function requestLinkAccounts(
+  hub: AgentHub,
+  host: HostRecord,
+  request: WindowsAccountActionPayload,
+  timeoutMs: number,
+): Promise<void> {
+  let result;
+  try {
+    result = await hub.requestWindowsAccounts(host.id, request, timeoutMs);
+  } catch {
+    throw new ApiError(409, "WINDOWS_ACCOUNTS_UNAVAILABLE", `ارتباط با عامل میزبان «${host.name}» برقرار نشد.`);
+  }
+  if (!result.ok) throw agentFailure(result.error, host.name);
+}
+
+/**
+ * Explicit admin action: link a pre-existing, unprotected local Windows account
+ * to a portal user. The portal password is never known here, so the link starts
+ * with a pending password version and launch stays closed until the next
+ * password-bearing login or admin reset synchronizes it.
+ */
+export async function linkExistingWindowsAccount(
+  db: Db,
+  hub: AgentHub,
+  input: { orgId: string; userId: string; hostId: string; sid: string },
+): Promise<LinkedWindowsAccount> {
+  const user = (
+    await db.query<UserRecord>(
+      "SELECT id, org_id, username, status, windows_password_version FROM users WHERE id=$1 AND org_id=$2",
+      [input.userId, input.orgId],
+    )
+  ).rows[0];
+  if (!user) throw new ApiError(404, "NOT_FOUND", "کاربر یافت نشد");
+  const host = (
+    await db.query<HostRecord>(
+      "SELECT id, name, org_id, owner_user_id FROM hosts WHERE id=$1 AND org_id=$2",
+      [input.hostId, input.orgId],
+    )
+  ).rows[0];
+  // Another user's personal computer is invisible to this action, same as provisioning.
+  if (!host || (host.owner_user_id !== null && host.owner_user_id !== user.id)) {
+    throw new ApiError(404, "HOST_NOT_FOUND", "میزبان یافت نشد");
+  }
+  if (!hub.isOnline(host.id)) throw new ApiError(409, "HOST_OFFLINE", "میزبان آفلاین است");
+  let state = await loadHostRdpState(db, host.id);
+  const reportedAt = state?.reported_at ? new Date(state.reported_at).getTime() : 0;
+  if (!state || !reportedAt || Date.now() - reportedAt > REPORT_MAX_AGE_MS) {
+    state = await refreshHostRdpState(db, hub, host.id);
+  }
+  if (!isProvisioningHostReady(state, true)) {
+    throw new ApiError(
+      409,
+      "HOST_MANAGEMENT_BLOCKED",
+      `عامل میزبان «${host.name}» برای مدیریت حساب ویندوز آماده نیست؛ عامل باید با دسترسی Administrator اجرا شود و RDP میزبان فعال باشد.`,
+    );
+  }
+  const existing = (
+    await db.query<{
+      sid: string;
+      windows_username: string;
+      domain: string | null;
+      disabled_desired: boolean;
+      synced_password_version: number;
+      last_synced_at: Date | null;
+    }>(
+      `SELECT sid, windows_username, domain, disabled_desired, synced_password_version, last_synced_at
+         FROM user_windows_accounts WHERE user_id=$1 AND host_id=$2`,
+      [user.id, host.id],
+    )
+  ).rows[0];
+  if (existing) {
+    if (existing.sid.toUpperCase() !== input.sid.toUpperCase()) {
+      throw new ApiError(
+        409,
+        "WINDOWS_ACCOUNT_ALREADY_LINKED",
+        `کاربر روی میزبان «${host.name}» از قبل به حساب «${existing.windows_username}» متصل است؛ ابتدا اتصال فعلی را بردارید.`,
+      );
+    }
+    return {
+      hostId: host.id,
+      hostName: host.name,
+      username: existing.windows_username,
+      sid: existing.sid,
+      domain: existing.domain,
+      disabledDesired: existing.disabled_desired,
+      syncedPasswordVersion: Number(existing.synced_password_version),
+      synced: Number(existing.synced_password_version) === Number(user.windows_password_version),
+      lastSyncedAt: existing.last_synced_at,
+    };
+  }
+  let listed;
+  try {
+    listed = await hub.requestWindowsAccounts(host.id, { action: "list", payload: {} }, 20_000);
+  } catch {
+    throw new ApiError(409, "WINDOWS_ACCOUNTS_UNAVAILABLE", `ارتباط با عامل میزبان «${host.name}» برقرار نشد.`);
+  }
+  if (!listed.ok) throw agentFailure(listed.error, host.name);
+  const account = listed.data.accounts?.find(
+    (candidate) => candidate.sid?.toUpperCase() === input.sid.toUpperCase(),
+  );
+  if (!account?.sid) {
+    throw new ApiError(404, "NOT_FOUND", `حساب ویندوزی با این SID روی میزبان «${host.name}» یافت نشد.`);
+  }
+  if (!account.local) {
+    throw new ApiError(400, "WINDOWS_ACCOUNT_NOT_LOCAL", "فقط حساب‌های محلی ویندوز قابل اتصال به کاربر پورتال هستند.");
+  }
+  if (account.protectedReason) {
+    throw new ApiError(
+      409,
+      "WINDOWS_ACCOUNT_PROTECTED",
+      `حساب «${account.username}» محافظت‌شده است (${account.protectedReason}) و قابل اتصال نیست.`,
+    );
+  }
+  const claimed = (
+    await db.query<{ username: string }>(
+      `SELECT u.username FROM user_windows_accounts a JOIN users u ON u.id=a.user_id
+        WHERE a.org_id=$1 AND a.host_id=$2 AND (a.sid=$3 OR lower(a.windows_username)=lower($4)) LIMIT 1`,
+      [input.orgId, host.id, account.sid, account.username],
+    )
+  ).rows[0];
+  if (claimed) {
+    throw new ApiError(
+      409,
+      "WINDOWS_ACCOUNT_ALREADY_LINKED",
+      `حساب «${account.username}» روی میزبان «${host.name}» از قبل به کاربر «${claimed.username}» متصل است.`,
+    );
+  }
+  const disabledDesired = user.status !== "active";
+  if (account.enabled !== !disabledDesired) {
+    await requestLinkAccounts(
+      hub,
+      host,
+      { action: "set-enabled", payload: { sid: account.sid, enabled: !disabledDesired } },
+      15_000,
+    );
+  }
+  if (!account.remoteDesktopUsers) {
+    await requestLinkAccounts(
+      hub,
+      host,
+      { action: "set-rdp", payload: { sid: account.sid, rdp: true } },
+      15_000,
+    );
+  }
+  try {
+    await db.query(
+      `INSERT INTO user_windows_accounts
+         (org_id, user_id, host_id, windows_username, sid, domain, disabled_desired,
+          synced_password_version, last_synced_at, last_error)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULL,NULL)`,
+      [
+        input.orgId,
+        user.id,
+        host.id,
+        account.username,
+        account.sid,
+        account.domain,
+        disabledDesired,
+        PENDING_PASSWORD_VERSION,
+      ],
+    );
+  } catch (error) {
+    if ((error as { code?: string }).code === "23505") {
+      throw new ApiError(409, "WINDOWS_ACCOUNT_ALREADY_LINKED", "این حساب ویندوزی یا این کاربر روی میزبان از قبل متصل شده است.");
+    }
+    throw error;
+  }
+  return {
+    hostId: host.id,
+    hostName: host.name,
+    username: account.username,
+    sid: account.sid,
+    domain: account.domain,
+    disabledDesired,
+    syncedPasswordVersion: PENDING_PASSWORD_VERSION,
+    synced: false,
+    lastSyncedAt: null,
+  };
+}
+
+/** Removes only the NetPlus mapping; the local Windows account is left untouched. */
+export async function unlinkUserWindowsAccount(
+  db: Db,
+  input: { orgId: string; userId: string; hostId: string },
+): Promise<UnlinkedWindowsAccount> {
+  const row = await db.query<{ id: string; windows_username: string; sid: string; host_name: string }>(
+    `SELECT a.id, a.windows_username, a.sid, h.name AS host_name
+       FROM user_windows_accounts a JOIN hosts h ON h.id=a.host_id
+      WHERE a.org_id=$1 AND a.user_id=$2 AND a.host_id=$3`,
+    [input.orgId, input.userId, input.hostId],
+  );
+  const account = row.rows[0];
+  if (!account) throw new ApiError(404, "NOT_FOUND", "حساب ویندوزی متصلی برای این کاربر روی این میزبان یافت نشد.");
+  await db.query("DELETE FROM user_windows_accounts WHERE id=$1", [account.id]);
+  return {
+    hostId: input.hostId,
+    hostName: account.host_name,
+    username: account.windows_username,
+    sid: account.sid,
+  };
 }
 
 export async function reconcileWindowsAccountsForHost(

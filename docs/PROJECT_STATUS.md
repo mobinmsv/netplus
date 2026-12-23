@@ -1,5 +1,5 @@
 
-> **Current authoritative numbers (2026-12-09):** 818 passed + 3 skipped / 103 files; 129 matrix rows: 20 VERIFIED / 48 TESTED / 25 IMPLEMENTED / 24 IN_PROGRESS / 10 BLOCKED / 1 DISCOVERED / 1 N/A (52.7% evidence coverage, not parity). The body below is the 2026-12-02 snapshot. Gate B/C remain NOT PASSED; see `AGENTS.md`.
+> **Current authoritative numbers (2026-12-11):** 933 passed + 3 skipped / 115 files (before the 2026-12-23 Electron retirement removed 5 unit tests); 129 matrix rows: 20 VERIFIED / 48 TESTED / 25 IMPLEMENTED / 23 IN_PROGRESS / 10 BLOCKED / 1 DISCOVERED / 2 N/A (52.7% evidence coverage, not parity). The body below is the 2026-12-02 snapshot. Gate B/C remain NOT PASSED; see `AGENTS.md`.
 # Project status
 
 **Status: INCOMPLETE — core vertical slice works, enterprise scope is not complete.**
@@ -42,7 +42,7 @@ A real control plane, portal, admin center, Windows host agent and sandboxed Ele
 - Browser E2E: portal **1 passed at 19:36**; accessibility/mobile **5 passed, 1 skipped at 19:40** with 0 serious/critical axe violations; Electron source shell **1 passed at 20:06** after the dependency upgrade. The packaged `win-unpacked` Electron app passed the smoke with the current unsigned EXEs; the final Phase 4 bundle includes them.
 - Real Windows host: manual/scripted evidence, not CI. Mode B smoke after the DPAPI migration passed (474×381 frame, 43,431 B, post-input hash changed, root PID reaped); see `docs/WINDOWS_ACCEPTANCE_EVIDENCE.md` and `docs/WINDOWS_REAL_AGENT_TEST.md`.
 - Reference runtime parity: **not measured**; no isolated VM/trial execution.
-- Current feature matrix (2026-12-09): 129 tracked rows — 20 VERIFIED, 48 TESTED, 25 IMPLEMENTED, 24 IN_PROGRESS, 10 BLOCKED, 1 DISCOVERED, 1 NOT_APPLICABLE. Verified/tested = 52.7% of tracked scope. This is **not** a TSplus parity percentage.
+- Current feature matrix (2026-12-23): 129 tracked rows — 20 VERIFIED, 48 TESTED, 25 IMPLEMENTED, 23 IN_PROGRESS, 10 BLOCKED, 1 DISCOVERED, 2 NOT_APPLICABLE. Verified/tested = 52.7% of tracked scope. This is **not** a TSplus parity percentage. REF-017 (Electron client) is retired/N/A; the browser portal/PWA is the sole client path.
 
 ## What is not complete
 

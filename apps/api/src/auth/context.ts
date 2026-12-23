@@ -7,7 +7,6 @@ import { ApiError, forbidden } from "../lib/errors.js";
 export interface AuthUser {
   id: string;
   orgId: string;
-  email: string;
   username: string;
   displayName: string;
   status: string;
@@ -53,7 +52,6 @@ interface SessionRow {
   device_id: string | null;
   user_id: string;
   org_id: string;
-  email: string;
   username: string;
   display_name: string;
   status: string;
@@ -90,7 +88,7 @@ export async function getAuthContext(req: FastifyRequest, db: Queryable, config:
     await db.query<SessionRow>(
       `SELECT s.id AS session_id, s.csrf_hash, s.expires_at, s.revoked_at, s.last_seen_at,
               s.created_at, s.reauth_at, s.session_epoch, s.assurance, s.device_id,
-              u.id AS user_id, u.org_id, u.email, u.username, u.display_name, u.status,
+              u.id AS user_id, u.org_id, u.username, u.display_name, u.status,
               u.must_change_password, u.totp_enabled, u.session_epoch AS user_epoch
          FROM auth_sessions s
          JOIN users u ON u.id = s.user_id
@@ -122,7 +120,6 @@ export async function getAuthContext(req: FastifyRequest, db: Queryable, config:
     user: {
       id: row.user_id,
       orgId: row.org_id,
-      email: row.email,
       username: row.username,
       displayName: row.display_name,
       status: row.status,

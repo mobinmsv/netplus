@@ -339,19 +339,19 @@ export function SecurityPage() {
                       {resolver ? RESOLVER_STATE_LABELS[resolver.state] : "—"}
                     </Badge>
                   </h3>
-                  <dl className="mt-2 space-y-1 text-[11px] text-muted-foreground">
+                  <dl className="mt-2 space-y-1 text-xs text-muted-foreground">
                     <div className="flex justify-between gap-2"><dt>وضعیت</dt><dd className="mono" dir="ltr">{resolver?.state ?? "not_configured"}</dd></div>
                     <div className="flex justify-between gap-2"><dt>نوع</dt><dd className="mono" dir="ltr">{resolver?.kind ?? "unavailable"}</dd></div>
                     <div className="flex justify-between gap-2"><dt>مسیر پیکربندی‌شده</dt><dd className="mono max-w-[70%] truncate" dir="ltr">{resolver?.databasePath ?? "—"}</dd></div>
                     <div className="flex justify-between gap-2"><dt>نوع پایگاه</dt><dd className="mono" dir="ltr">{resolver?.databaseType ?? "—"}</dd></div>
                   </dl>
-                  <p className="mt-2 text-[11px] leading-6 text-muted-foreground">
+                  <p className="mt-2 text-xs leading-6 text-muted-foreground">
                     {resolver?.available
                       ? "کشورها فقط از فایل محلی خوانده می‌شوند؛ هیچ درخواست شبکه‌ای برای GeoIP انجام نمی‌شود."
                       : resolver?.error ?? "GEOIP_MMDB_PATH پیکربندی نشده است. اگر سیاست جغرافیایی فعال باشد، درخواست‌ها به‌صورت بسته رد می‌شوند."}
                   </p>
                   {resolver?.available && resolver.databaseType?.toLowerCase().includes("dbip") && (
-                    <p className="mt-1 text-[10px] leading-5 text-muted-foreground">
+                    <p className="mt-1 text-xs leading-5 text-muted-foreground">
                       <a href="https://db-ip.com" target="_blank" rel="noreferrer" className="underline hover:text-foreground">
                         IP Geolocation by DB-IP
                       </a>{" "}
@@ -359,13 +359,13 @@ export function SecurityPage() {
                     </p>
                   )}
                   {resolver?.available && resolver.databaseType?.toLowerCase().includes("geolite2") && (
-                    <p className="mt-1 text-[10px] leading-5 text-muted-foreground">
+                    <p className="mt-1 text-xs leading-5 text-muted-foreground">
                       This product includes GeoLite2 data created by MaxMind, available from{" "}
                       <a href="https://www.maxmind.com" target="_blank" rel="noreferrer" className="underline hover:text-foreground">maxmind.com</a>.
                     </p>
                   )}
                   {!resolver?.available && (
-                    <p className="mt-1 text-[10px] leading-5 text-muted-foreground">
+                    <p className="mt-1 text-xs leading-5 text-muted-foreground">
                       برای داده‌ی واقعی: <span className="mono" dir="ltr">npx tsx scripts/geoip/update-geoip.ts --provider dbip --accept-license</span> سپس مسیر چاپ‌شده را در{" "}
                       <span className="mono" dir="ltr">GEOIP_MMDB_PATH</span> قرار دهید. داده‌ی ساختگی همراه محصول نیست.
                     </p>
@@ -377,7 +377,7 @@ export function SecurityPage() {
                     <h3 className="flex items-center gap-2 text-xs font-semibold text-warning">
                       <AlertTriangle className="size-4" aria-hidden="true" /> هشدارهای سیاست
                     </h3>
-                    <ul className="mt-2 list-disc space-y-1 ps-5 text-[11px] leading-6 text-muted-foreground">
+                    <ul className="mt-2 list-disc space-y-1 ps-5 text-xs leading-6 text-muted-foreground">
                       {warnings.map((warning) => <li key={warning}>{warning}</li>)}
                     </ul>
                   </div>
@@ -385,7 +385,7 @@ export function SecurityPage() {
 
                 <div className="rounded-control border-line border-border bg-background/40 p-3">
                   <h3 className="text-xs font-semibold">وضعیت درخواست فعلی</h3>
-                  <dl className="mt-2 space-y-1 text-[11px] text-muted-foreground">
+                  <dl className="mt-2 space-y-1 text-xs text-muted-foreground">
                     <div className="flex justify-between gap-2"><dt>نشانی مؤثر</dt><dd className="mono" dir="ltr">{enforcement?.requestIp ?? "—"}</dd></div>
                     <div className="flex justify-between gap-2"><dt>منبع</dt><dd className="mono" dir="ltr">{enforcement?.requestSource ?? "—"}</dd></div>
                     <div className="flex justify-between gap-2"><dt>تصمیم فعلی</dt><dd><Badge variant={enforcement?.allowed ? "success" : "destructive"}>{enforcement?.allowed ? "مجاز" : "مسدود"}</Badge></dd></div>
@@ -414,7 +414,7 @@ export function SecurityPage() {
                     </Button>
                   </div>
                   {testResult && (
-                    <div className="mt-3 rounded-control border-line border-border p-2 text-[11px]" aria-live="polite">
+                    <div className="mt-3 rounded-control border-line border-border p-2 text-xs" aria-live="polite">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Badge variant={testResult.allowed ? "success" : "destructive"}>{testResult.allowed ? "مجاز" : "مسدود"}</Badge>
                         <span className="mono text-muted-foreground" dir="ltr">{testResult.reason}</span>
@@ -436,9 +436,9 @@ export function SecurityPage() {
                 <h3 className="flex items-center gap-2 text-xs font-semibold text-destructive">
                   <ShieldAlert className="size-4" aria-hidden="true" /> قطع دسترسی تأییدنشده
                 </h3>
-                <p className="mt-1 text-[11px] leading-6 text-muted-foreground">{lockout.message}</p>
+                <p className="mt-1 text-xs leading-6 text-muted-foreground">{lockout.message}</p>
                 {typeof lockout.details === "object" && lockout.details !== null && (
-                  <p className="mt-1 text-[10px] text-muted-foreground">
+                  <p className="mt-1 text-xs text-muted-foreground">
                     تصمیم: <span className="mono" dir="ltr">{String((lockout.details as Record<string, unknown>).reason ?? "—")}</span> · IP:{" "}
                     <span className="mono" dir="ltr">{String((lockout.details as Record<string, unknown>).ip ?? "—")}</span>
                   </p>
@@ -449,7 +449,7 @@ export function SecurityPage() {
                   </Button>
                   <Button variant="ghost" size="sm" onClick={() => setLockout(null)}>انصراف</Button>
                 </div>
-                <p className="mt-2 text-[10px] leading-5 text-muted-foreground">
+                <p className="mt-2 text-xs leading-5 text-muted-foreground">
                   فقط در صورتی تأیید کنید که از کنسول محلی یا مسیر بازیابی پایگاه داده مطمئن هستید. عبور لوپ‌بک (در صورت فعال بودن) دسترسی محلی را حفظ می‌کند.
                 </p>
               </div>
@@ -458,13 +458,13 @@ export function SecurityPage() {
             {formError && (
               <div className="mx-4 mb-4 rounded-control border-line border-destructive/40 bg-destructive/5 p-3" role="alert">
                 <p className="text-xs font-medium text-destructive">ذخیره یا آزمایش انجام نشد</p>
-                <p className="mt-1 text-[11px] text-muted-foreground">{formError.message}</p>
-                {invalid && <p className="mt-1 mono text-[10px] text-muted-foreground" dir="ltr">{invalid}</p>}
+                <p className="mt-1 text-xs text-muted-foreground">{formError.message}</p>
+                {invalid && <p className="mt-1 mono text-xs text-muted-foreground" dir="ltr">{invalid}</p>}
               </div>
             )}
 
             <div className="flex flex-col gap-3 border-t border-border p-4 sm:flex-row sm:items-center sm:justify-between">
-              <p className="max-w-2xl text-[10px] leading-5 text-muted-foreground">
+              <p className="max-w-2xl text-xs leading-5 text-muted-foreground">
                 سیاست در هر درخواست API و در اجرا/اتصال مجدد نشست اعمال می‌شود. هر رد شدن با IP، دلیل و وضعیت resolver در رویدادهای امنیتی ثبت می‌شود.
                 ذخیره‌ی سیاستی که نشانی فعلی شما را مسدود کند، بدون تأیید صریح رد می‌شود.
               </p>
@@ -472,7 +472,7 @@ export function SecurityPage() {
                 {saving ? <Loader2 className="animate-spin" /> : <Save />} ذخیره سیاست
               </Button>
             </div>
-            {!canWrite && <p className="px-4 pb-4 text-[10px] text-muted-foreground">برای تغییر سیاست، مجوز security.write لازم است.</p>}
+            {!canWrite && <p className="px-4 pb-4 text-xs text-muted-foreground">برای تغییر سیاست، مجوز security.write لازم است.</p>}
           </>
         )}
       </section>
@@ -506,10 +506,10 @@ export function SecurityPage() {
                   {events.data.events.map((event) => (
                     <tr key={event.id} className="border-b border-border/60 last:border-0">
                       <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{formatDate(event.created_at, locale)}</td>
-                      <td className="px-3 py-2"><span className="mono text-[11px]" dir="ltr">{event.action}</span></td>
+                      <td className="px-3 py-2"><span className="mono text-xs" dir="ltr">{event.action}</span></td>
                       <td className="px-3 py-2">{event.actor_label || "—"}</td>
                       <td className="px-3 py-2"><StatusBadge status={event.severity} /></td>
-                      <td className="mono px-3 py-2 text-[10px]" dir="ltr">{event.ip || "—"}</td>
+                      <td className="mono px-3 py-2 text-xs" dir="ltr">{event.ip || "—"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -530,18 +530,18 @@ export function SecurityPage() {
               <li className="flex items-center justify-between"><span>محدودیت جغرافیایی</span><Badge variant={countryPolicy === "disabled" ? "outline" : "success"}>{countryLabel}</Badge></li>
               <li className="flex items-center justify-between"><span>محدودیت IP</span><Badge variant={mode === "disabled" ? "outline" : "success"}>{modeLabel}</Badge></li>
             </ul>
-            <p className="mt-3 text-[10px] leading-5 text-muted-foreground">
+            <p className="mt-3 text-xs leading-5 text-muted-foreground">
               پاسکی اختیاری است و به پشتیبانی مرورگر و دامنه‌ی معتبر (HTTPS) وابسته است؛ ورود با رمز و TOTP همچنان فعال می‌ماند.
             </p>
             {resolver && !resolver.available && (
-              <p className="mt-1 text-[10px] leading-5 text-warning">
+              <p className="mt-1 text-xs leading-5 text-warning">
                 GeoIP در دسترس نیست؛ سیاست جغرافیایی تا نصب یک MMDB واقعی به‌صورت بسته عمل می‌کند.
               </p>
             )}
           </div>
           <div className="rounded-surface border-line border-warning/30 bg-warning/5 p-4">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-warning"><AlertTriangle className="size-4" /> مرزهای امنیتی</h2>
-            <p className="mt-2 text-[11px] leading-6 text-muted-foreground">
+            <p className="mt-2 text-xs leading-6 text-muted-foreground">
               سیاست‌های دسترسی در کنترل‌پلین و عامل اجرا اعمال می‌شوند. جداسازی سیستم‌عامل‌محور برنامه‌ها نیازمند سرویس ویندوز، توکن محدود و Job Object است و تا تکمیل آن، به‌عنوان کنترل کامل تبلیغ نمی‌شود.
             </p>
           </div>
@@ -561,7 +561,7 @@ export function SecurityPage() {
           </div>
         </div>
       </div>
-      <p className="mt-3 text-[10px] text-muted-foreground">تعداد اقدامات امنیتی برتر ۷ روز: {summary.data?.topSecurityActions?.map((item) => `${item.action} (${item.count})`).join(" · ") || "—"}</p>
+      <p className="mt-3 text-xs text-muted-foreground">تعداد اقدامات امنیتی برتر ۷ روز: {summary.data?.topSecurityActions?.map((item) => `${item.action} (${item.count})`).join(" · ") || "—"}</p>
     </div>
   );
 }

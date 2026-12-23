@@ -85,13 +85,13 @@ export async function registerUpdateRoutes(
     const auth = requirePermission(req, "settings.write");
     assertCsrf(req);
     const body = parseBody(UpdateReleasePublishSchema, req.body ?? {});
-    const release = await service.publish(auth.user.orgId, { id: auth.user.id, label: auth.user.email }, body);
+    const release = await service.publish(auth.user.orgId, { id: auth.user.id, label: auth.user.username }, body);
     await recordAudit(deps.db, {
       orgId: auth.user.orgId,
       category: "admin",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "update.release_published",
       objectType: "update_release",
       objectId: release.id,
@@ -118,7 +118,7 @@ export async function registerUpdateRoutes(
     const params = req.params as { id?: string };
     if (!params.id || !UUID_PATTERN.test(params.id)) throw badRequest("شناسه‌ی نسخه معتبر نیست");
     const body = parseBody(UpdateRevokeSchema, req.body ?? {});
-    const result = await service.revoke(auth.user.orgId, params.id, { id: auth.user.id, label: auth.user.email }, body.reason);
+    const result = await service.revoke(auth.user.orgId, params.id, { id: auth.user.id, label: auth.user.username }, body.reason);
     if (result.changed) {
       await recordAudit(deps.db, {
         orgId: auth.user.orgId,
@@ -126,7 +126,7 @@ export async function registerUpdateRoutes(
         severity: "warning",
         actorType: "user",
         actorId: auth.user.id,
-        actorLabel: auth.user.email,
+        actorLabel: auth.user.username,
         action: "update.release_revoked",
         objectType: "update_release",
         objectId: result.release.id,

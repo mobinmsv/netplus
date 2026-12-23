@@ -29,6 +29,7 @@ import {
   type HostRdpStateRow,
 } from "../services/host-rdp.js";
 import { reconcileWindowsAccountsForHost } from "../services/windows-provisioning.js";
+import { scanHostInventory } from "../services/host-inventory.js";
 
 const TokenCreateSchema = z.object({ expiresMinutes: z.number().int().min(5).max(1440).default(15) }).strict();
 
@@ -206,7 +207,7 @@ export async function registerHostRoutes(
       category: "audit",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "host.enrollment_token_created",
       ip: clientIp(req),
       detail: { expiresAt: expiresAt.toISOString() },
@@ -217,14 +218,24 @@ export async function registerHostRoutes(
   app.get("/api/v1/admin/hosts", async (req, reply) => {
     const auth = requirePermission(req, "hosts.read");
     const query = PaginationSchema.parse(req.query ?? {});
+    const search = query.q ? `%${query.q}%` : null;
     const rows = await db.query(
       `SELECT h.id, h.name, h.hostname, h.os, h.version, h.status, h.maintenance, h.weight, h.last_seen_at, h.connected_at, h.created_at,
-              h.capabilities, h.inventory,
+              h.capabilities, h.inventory, h.owner_user_id, u.display_name AS owner_name, u.username AS owner_username,
               (SELECT count(*)::int FROM sessions s WHERE s.host_id=h.id AND s.status IN ('requested','launching','running','disconnected')) AS active_sessions
-         FROM hosts h WHERE h.org_id=$1 ORDER BY h.name LIMIT $2 OFFSET $3`,
-      [auth.user.orgId, query.pageSize, (query.page - 1) * query.pageSize],
+         FROM hosts h LEFT JOIN users u ON u.id=h.owner_user_id
+        WHERE h.org_id=$1
+          AND ($4::text IS NULL OR h.name ILIKE $4 OR h.hostname ILIKE $4 OR h.os ILIKE $4 OR u.display_name ILIKE $4 OR u.username ILIKE $4)
+        ORDER BY h.name LIMIT $2 OFFSET $3`,
+      [auth.user.orgId, query.pageSize, (query.page - 1) * query.pageSize, search],
     );
-    const total = await db.query<{ count: string }>("SELECT count(*)::text AS count FROM hosts WHERE org_id=$1", [auth.user.orgId]);
+    const total = await db.query<{ count: string }>(
+      `SELECT count(*)::text AS count
+         FROM hosts h LEFT JOIN users u ON u.id=h.owner_user_id
+        WHERE h.org_id=$1
+          AND ($2::text IS NULL OR h.name ILIKE $2 OR h.hostname ILIKE $2 OR h.os ILIKE $2 OR u.display_name ILIKE $2 OR u.username ILIKE $2)`,
+      [auth.user.orgId, search],
+    );
     const rdpStates = await db.query<HostRdpStateRow>(
       `SELECT host_id, org_id, address, rdp_port, certificate_sha256, management_elevated,
               remoteapp_sync_ok, remoteapp_synced_paths, remoteapp_sync_error, rdp_error,
@@ -237,10 +248,12 @@ export async function registerHostRoutes(
       hosts: rows.rows.map((h) => {
         const online = hub.isOnline(String(h.id));
         const rdpState = rdpStateByHost.get(String(h.id));
+        const inventory = h.inventory as { scannedAt?: unknown } | null;
         return {
           ...h,
           online,
           inventoryCount: Array.isArray((h.inventory as { apps?: unknown[] })?.apps) ? (h.inventory as { apps: unknown[] }).apps.length : 0,
+          inventoryScannedAt: typeof inventory?.scannedAt === "string" ? inventory.scannedAt : null,
           isolation: hostIsolationSummary(h.capabilities as HostCapabilities | null),
           rdpReadiness: rdpState ? evaluateHostReadiness(rdpState, online) : null,
           capabilities: undefined,
@@ -278,7 +291,7 @@ export async function registerHostRoutes(
       category: "admin",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "host.updated",
       objectType: "host",
       objectId: params.id,
@@ -305,7 +318,7 @@ export async function registerHostRoutes(
       severity: "warning",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "host.deleted",
       objectType: "host",
       objectId: params.id,
@@ -331,24 +344,13 @@ export async function registerHostRoutes(
     const host = await db.query("SELECT 1 FROM hosts WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
     if (!host.rows[0]) throw notFound("میزبان یافت نشد");
     if (!hub.isOnline(params.id)) throw conflict("میزبان آفلاین است", "HOST_OFFLINE");
-    let result;
-    try {
-      result = await hub.requestInventory(params.id, 20_000);
-    } catch (error) {
-      throw conflict((error as Error).message, "SCAN_FAILED");
-    }
-    await db.query("UPDATE hosts SET inventory=$2 WHERE id=$1", [params.id, JSON.stringify({ apps: result.apps, scannedAt: result.scannedAt })]);
-    await recordAudit(db, {
+    const result = await scanHostInventory(db, hub, {
+      hostId: params.id,
       orgId: auth.user.orgId,
-      category: "admin",
-      actorType: "user",
-      actorId: auth.user.id,
-      actorLabel: auth.user.email,
-      action: "host.inventory_scanned",
-      objectType: "host",
-      objectId: params.id,
+      trigger: "manual_refresh",
+      actor: { type: "user", id: auth.user.id, label: auth.user.username },
       ip: clientIp(req),
-      detail: { appCount: result.apps.length },
+      userAgent: userAgent(req),
     });
     return reply.send({ apps: result.apps, scannedAt: result.scannedAt });
   });
@@ -394,7 +396,7 @@ export async function registerHostRoutes(
       category: "admin",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "host.capability_refreshed",
       objectType: "host",
       objectId: params.id,
@@ -437,7 +439,7 @@ export async function registerHostRoutes(
       category: "admin",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "host.users_discovered",
       objectType: "host",
       objectId: params.id,
@@ -510,6 +512,42 @@ export async function registerHostRoutes(
     return reply.send({ readiness });
   });
 
+  app.get("/api/v1/admin/hosts/:id/folders", {
+    config: { rateLimit: { max: 120, timeWindow: "1 minute" } },
+  }, async (req, reply) => {
+    const auth = requirePermission(req, "files.manage");
+    const params = req.params as { id: string };
+    const host = await db.query("SELECT id, name FROM hosts WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
+    if (!host.rows[0]) throw notFound("میزبان یافت نشد");
+    if (!hub.isOnline(params.id)) throw conflict("میزبان آفلاین است", "HOST_OFFLINE");
+    const rawPath = (req.query as { path?: unknown } | null)?.path;
+    if (rawPath !== undefined && (typeof rawPath !== "string" || rawPath.length > 4096)) {
+      throw badRequest("مسیر پوشه معتبر نیست");
+    }
+    let result;
+    try {
+      result = await hub.requestHostFolders(
+        params.id,
+        typeof rawPath === "string" && rawPath.trim() ? rawPath : undefined,
+        12_000,
+      );
+    } catch (error) {
+      throw conflict((error as Error).message || "ارتباط با عامل میزبان برقرار نشد", "HOST_FOLDERS_UNAVAILABLE");
+    }
+    if (!result.ok) {
+      throw new ApiError(
+        400,
+        result.error,
+        result.error === "HOST_FOLDER_MISSING"
+          ? "پوشه روی میزبان وجود ندارد"
+          : result.error === "HOST_FOLDER_NOT_DIRECTORY"
+            ? "مسیر انتخاب‌شده پوشه نیست"
+            : "مسیر پوشه معتبر نیست",
+      );
+    }
+    return reply.send({ listing: result.listing });
+  });
+
   app.get("/api/v1/admin/hosts/:id/windows-accounts", {
     config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
   }, async (req, reply) => {
@@ -518,7 +556,25 @@ export async function registerHostRoutes(
     const auth = requirePermission(req, "hosts.read");
     const params = req.params as { id: string };
     const data = await requestWindowsAccounts(params.id, auth.user.orgId, { action: "list", payload: {} });
-    return reply.send({ elevated: data.elevated, accounts: data.accounts ?? [] });
+    const links = await db.query<{ sid: string; user_id: string; username: string; display_name: string }>(
+      `SELECT a.sid, a.user_id, u.username, u.display_name
+         FROM user_windows_accounts a JOIN users u ON u.id=a.user_id
+        WHERE a.org_id=$1 AND a.host_id=$2`,
+      [auth.user.orgId, params.id],
+    );
+    const bySid = new Map(links.rows.map((row) => [row.sid.toUpperCase(), row]));
+    return reply.send({
+      elevated: data.elevated,
+      accounts: (data.accounts ?? []).map((account) => {
+        const linked = account.sid ? bySid.get(account.sid.toUpperCase()) : undefined;
+        return {
+          ...account,
+          linkedUser: linked
+            ? { id: linked.user_id, username: linked.username, displayName: linked.display_name }
+            : null,
+        };
+      }),
+    });
   });
 
   app.post("/api/v1/admin/hosts/:id/windows-accounts", {
@@ -536,7 +592,7 @@ export async function registerHostRoutes(
       severity: "warning",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "host.windows_account_created",
       objectType: "host",
       objectId: params.id,
@@ -562,7 +618,7 @@ export async function registerHostRoutes(
       severity: "warning",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "host.windows_account_deleted",
       objectType: "host",
       objectId: params.id,
@@ -595,7 +651,7 @@ export async function registerHostRoutes(
       severity: "warning",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: enabledChange ? "host.windows_account_enabled" : "host.windows_account_rdp_changed",
       objectType: "host",
       objectId: params.id,

@@ -68,6 +68,13 @@ interface AccountsWaiter {
   hostId: string;
 }
 
+interface HostFoldersWaiter {
+  resolve: (message: Extract<AgentToServer, { type: "host.folders.result" }>) => void;
+  reject: (error: Error) => void;
+  timer: NodeJS.Timeout;
+  hostId: string;
+}
+
 /**
  * In-memory live connection registry. The database is the durable source of
  * truth; this hub only routes messages for currently connected agents and
@@ -85,6 +92,7 @@ export class AgentHub {
   private readonly rdpInfoWaiters = new Map<string, HostRdpInfoWaiter>();
   private readonly remoteAppSyncWaiters = new Map<string, HostRemoteAppSyncWaiter>();
   private readonly wallpaperWaiters = new Map<string, HostWallpaperWaiter>();
+  private readonly foldersWaiters = new Map<string, HostFoldersWaiter>();
   /** Frame delivery counters per session, consumed by the adaptive ladder. */
   private readonly deliveryStats = new Map<string, { sent: number; dropped: number }>();
   private readonly nonceCache = new Map<string, number>();
@@ -400,6 +408,40 @@ export class AgentHub {
     if (!waiter || waiter.hostId !== hostId) return;
     clearTimeout(waiter.timer);
     this.rdpInfoWaiters.delete(message.requestId);
+    waiter.resolve(message);
+  }
+
+  requestHostFolders(
+    hostId: string,
+    path: string | undefined,
+    timeoutMs = 12_000,
+  ): Promise<Extract<AgentToServer, { type: "host.folders.result" }>> {
+    if (!this.isOnline(hostId)) return Promise.reject(new Error("Host is offline"));
+    const requestId = randomUUID();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.foldersWaiters.delete(requestId);
+        reject(new Error("Host folder listing timed out"));
+      }, timeoutMs);
+      this.foldersWaiters.set(requestId, { resolve, reject, timer, hostId });
+      const sent = this.sendToAgent(hostId, {
+        type: "host.folders.request",
+        requestId,
+        ...(path ? { path } : {}),
+      });
+      if (!sent) {
+        clearTimeout(timer);
+        this.foldersWaiters.delete(requestId);
+        reject(new Error("Host is offline"));
+      }
+    });
+  }
+
+  resolveHostFolders(hostId: string, message: Extract<AgentToServer, { type: "host.folders.result" }>): void {
+    const waiter = this.foldersWaiters.get(message.requestId);
+    if (!waiter || waiter.hostId !== hostId) return;
+    clearTimeout(waiter.timer);
+    this.foldersWaiters.delete(message.requestId);
     waiter.resolve(message);
   }
 

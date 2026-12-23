@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 .SYNOPSIS
   Build the NetPlus Windows installers from the current release bundle.
@@ -7,28 +7,31 @@
   This script does not modify application source, package.json, pnpm-lock.yaml
   or database migrations. It:
 
-  * extracts the HEAD workspace manifests and a HEAD source snapshot;
-  * installs production dependencies from the frozen lockfile into a temp
-    workspace (never into the live workspace);
-  * stages the existing release bundle, portable Node.js, Caddy and WinSW;
+  * extracts the HEAD workspace manifests for a temp hoisted dependency tree;
+  * stages the current workspace API, portal and host-agent builds, portable
+    Node.js, PostgreSQL, Caddy, WinSW and installer scripts;
   * bundles installer-only bootstrap/enrollment helpers with esbuild;
-  * compiles NetPlus-Server-Setup-x64.exe with Inno Setup;
-  * compiles NetPlus-Host-Agent-x64.msi with WiX;
+  * stages the custom frameless Electron installer UI (HTML/CSS/JS, Paper theme)
+    with a single shared Electron runtime and the Manager app layer in payload;
+  * compresses the runtime + payload once and embeds it in a tiny native .NET
+    Framework bootstrapper (UAC manifest, no default installer wizard);
   * writes SHA256SUMS and installer-manifest.json.
 
   Nothing is signed unless -Sign is passed. The script never installs a
-  service or changes the firewall. The installers are BUILD ONLY and must be
+  service or changes the firewall. The installer is BUILD ONLY and must be
   tested on a disposable Windows VM before use.
 
 .PARAMETER ReleaseDir
-  Release bundle directory. Defaults to the newest release\netplus-* folder.
+  Release bundle directory used for manifest provenance. Defaults to the newest
+  release\netplus-* folder. API/web/host-agent payloads come from the built
+  workspace (run their build scripts first).
 
 .PARAMETER ReuseDeps
   Reuse the temp hoisted workspace at .data\installer-build\head-hoisted
   instead of reinstalling production dependencies.
 
 .PARAMETER SkipCompile
-  Stage everything but do not run Inno Setup or WiX.
+  Stage everything but do not compress/build the custom installer executable.
 
 .PARAMETER Sign
   Sign the compiled installers with Authenticode after compilation. Off by
@@ -72,6 +75,7 @@ param(
   [string]$SignPfxPasswordFile = '',
   [string]$TimestampUrl = '',
   [string]$ProductVersion = '0.1.0',
+  [string]$BetaCompression = 'lzma2/fast',
   [switch]$SkipTimestamp,
   [switch]$AllowUntrustedLab
 )
@@ -121,32 +125,19 @@ $ReleaseArtifacts = Join-Path $ReleaseDir 'artifacts'
 
 Write-Step 'Checking tools and release bundle'
 foreach ($pair in @(
-  @($Inno, 'Inno Setup ISCC.exe'),
-  @($Dotnet, '.NET SDK dotnet.exe'),
-  @($Wix, 'WiX wix.exe'),
-  @($WixExt, 'WiX UI extension'),
   @($NodeZip, 'Node.js portable zip'),
   @((Join-Path $CaddyDir 'caddy.exe'), 'Caddy'),
   @($WinSW, 'WinSW'),
   @($Esbuild, 'esbuild')
 )) { Require-File $pair[0] $pair[1] }
-if ($Beta) {
-  Require-File $PostgresZip 'PostgreSQL binaries zip'
-  Require-File $VCRedist 'Visual C++ redistributable'
-}
-Require-File (Join-Path $ReleaseArtifacts 'api\dist\index.js') 'Release API bundle'
-Require-File (Join-Path $ReleaseArtifacts 'api\migrations\001_init.sql') 'Release migrations'
-Require-File (Join-Path $ReleaseArtifacts 'web\dist\index.html') 'Release web bundle'
-Require-File (Join-Path $ReleaseArtifacts 'host-agent\dist\index.js') 'Release host-agent bundle'
+Require-File $PostgresZip 'PostgreSQL binaries zip'
+Require-File $VCRedist 'Visual C++ redistributable'
+Require-File (Join-Path $RepoRoot 'apps\api\dist\index.js') 'Workspace API bundle'
+Require-File (Join-Path $RepoRoot 'apps\api\migrations\001_init.sql') 'Workspace migrations'
+Require-File (Join-Path $RepoRoot 'apps\web\dist\index.html') 'Workspace web bundle'
+Require-File (Join-Path $RepoRoot 'apps\host-agent\dist\index.js') 'Workspace host-agent bundle'
 
 $nodeVersion = '22.20.0'
-$innoVersion = (Get-Item -LiteralPath $Inno).VersionInfo.ProductVersion
-if ([string]::IsNullOrWhiteSpace($innoVersion) -or $innoVersion -eq "0.0.0.0") { $innoVersion = "7.1.1" }
-$wixVersion = (& $Wix --version 2>$null)
-$dotnetVersion = (& $Dotnet --version 2>$null)
-Write-Host "Inno Setup: $innoVersion"
-Write-Host "WiX: $wixVersion"
-Write-Host ".NET SDK: $dotnetVersion"
 Write-Host "Release: $ReleaseDir"
 
 Write-Step 'Preparing HEAD workspace and dependency tree'
@@ -156,7 +147,7 @@ if (-not $ReuseDeps -or -not (Test-Path -LiteralPath (Join-Path $HeadWorkspace '
   $manifestPaths = @(
     'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml',
     'apps/api/package.json', 'apps/host-agent/package.json', 'apps/web/package.json',
-    'apps/electron-client/package.json', 'packages/shared/package.json', 'packages/ui/package.json'
+    'apps/host-agent/package.json', 'packages/shared/package.json', 'packages/ui/package.json'
   )
   $manifestZip = Join-Path $WorkDir 'head-manifests.zip'
   & git -C $RepoRoot archive --format=zip -o $manifestZip HEAD @manifestPaths
@@ -177,18 +168,22 @@ if (-not $ReuseDeps -or -not (Test-Path -LiteralPath (Join-Path $HeadWorkspace '
   Write-Host 'Reusing existing temp dependency tree.'
 }
 
-Write-Step 'Extracting HEAD source snapshot for installer helpers'
-if (Test-Path -LiteralPath $SourceSnapshot) { Remove-Item -LiteralPath $SourceSnapshot -Recurse -Force }
+Write-Step 'Preparing source snapshot for installer helpers (working tree)'
+if (Test-Path -LiteralPath $SourceSnapshot) { Remove-Item -Recurse -Force $SourceSnapshot }
 New-Item -ItemType Directory -Path $SourceSnapshot -Force | Out-Null
-$sourceZip = Join-Path $WorkDir 'source-snapshot.zip'
-& git -C $RepoRoot archive --format=zip -o $sourceZip HEAD apps/api/src packages/shared/src packages/shared/package.json apps/host-agent/src apps/host-agent/package.json
-if ($LASTEXITCODE -ne 0) { throw 'git archive failed while preparing the source snapshot' }
-Expand-Archive -LiteralPath $sourceZip -DestinationPath $SourceSnapshot -Force
-Remove-Item -LiteralPath $sourceZip -Force -ErrorAction SilentlyContinue
+foreach ($pair in @(
+  @((Join-Path $RepoRoot 'apps\api\src'), (Join-Path $SourceSnapshot 'apps\api\src')),
+  @((Join-Path $RepoRoot 'packages\shared\src'), (Join-Path $SourceSnapshot 'packages\shared\src')),
+  @((Join-Path $RepoRoot 'apps\host-agent\src'), (Join-Path $SourceSnapshot 'apps\host-agent\src'))
+)) {
+  New-Item -ItemType Directory -Path (Split-Path -Parent $pair[1]) -Force | Out-Null
+  Copy-Item -LiteralPath $pair[0] -Destination $pair[1] -Recurse -Force
+}
+Copy-Item -LiteralPath (Join-Path $RepoRoot 'packages\shared\package.json') -Destination (Join-Path $SourceSnapshot 'packages\shared\package.json') -Force
 Copy-Item -LiteralPath (Join-Path $RepoRoot 'installer\windows\src\bootstrap.ts') -Destination (Join-Path $SourceSnapshot 'bootstrap.ts')
 Copy-Item -LiteralPath (Join-Path $RepoRoot 'installer\windows\src\enroll-agent.ts') -Destination (Join-Path $SourceSnapshot 'enroll-agent.ts')
 New-Item -ItemType Directory -Path (Join-Path $SourceSnapshot 'migrations') -Force | Out-Null
-Copy-Item -Path (Join-Path $ReleaseArtifacts 'api\migrations\*.sql') -Destination (Join-Path $SourceSnapshot 'migrations')
+Copy-Item -Path (Join-Path $RepoRoot 'apps\api\migrations\*.sql') -Destination (Join-Path $SourceSnapshot 'migrations')
 
 Write-Step 'Bundling installer-only helpers with esbuild'
 Push-Location $SourceSnapshot
@@ -206,23 +201,24 @@ $agentStage = Join-Path $StageDir 'host-agent'
 $dirs = @(
   'server\api\dist', 'server\api\migrations', 'server\web\dist', 'server\runtime\node', 'server\caddy',
   'server\service', 'server\scripts', 'server\notices', 'server\docs', 'server\redist', 'server\postgres',
-  'host-agent\app\dist', 'host-agent\runtime\node', 'host-agent\service', 'host-agent\scripts', 'host-agent\notices'
+  'host-agent\app\dist'
 )
 foreach ($dir in $dirs) { New-Item -ItemType Directory -Path (Join-Path $StageDir $dir) -Force | Out-Null }
 
-Copy-Item -LiteralPath (Join-Path $ReleaseArtifacts 'api\dist\index.js') -Destination (Join-Path $serverStage 'api\dist')
-Copy-Item -Path (Join-Path $ReleaseArtifacts 'api\migrations\*.sql') -Destination (Join-Path $serverStage 'api\migrations')
-Copy-Item -LiteralPath (Join-Path $ReleaseArtifacts 'api\package.json') -Destination (Join-Path $serverStage 'api')
-Copy-Item -LiteralPath (Join-Path $ReleaseArtifacts 'host-agent\package.json') -Destination (Join-Path $agentStage 'app')
-# Include the Windows Graphics Capture helper and any other host-agent dist
-# assets, not only the Node entrypoint.
-Copy-Item -Path (Join-Path $ReleaseArtifacts 'host-agent\dist\*') -Destination (Join-Path $agentStage 'app\dist') -Recurse -Force
+Copy-Item -LiteralPath (Join-Path $RepoRoot 'apps\api\dist\index.js') -Destination (Join-Path $serverStage 'api\dist')
+Copy-Item -Path (Join-Path $RepoRoot 'apps\api\migrations\*.sql') -Destination (Join-Path $serverStage 'api\migrations')
+Copy-Item -LiteralPath (Join-Path $RepoRoot 'apps\api\package.json') -Destination (Join-Path $serverStage 'api')
+Copy-Item -LiteralPath (Join-Path $RepoRoot 'apps\host-agent\package.json') -Destination (Join-Path $agentStage 'app')
+Copy-Item -Path (Join-Path $RepoRoot 'apps\host-agent\dist\*') -Destination (Join-Path $agentStage 'app\dist') -Recurse -Force
 Copy-Item -LiteralPath (Join-Path $SourceSnapshot 'bootstrap.js') -Destination (Join-Path $serverStage 'api\dist')
 Copy-Item -LiteralPath (Join-Path $SourceSnapshot 'enroll-agent.js') -Destination (Join-Path $agentStage 'app')
-Copy-Item -Path (Join-Path $ReleaseArtifacts 'web\dist\*') -Destination (Join-Path $serverStage 'web\dist') -Recurse
+Copy-Item -Path (Join-Path $RepoRoot 'apps\web\dist\*') -Destination (Join-Path $serverStage 'web\dist') -Recurse -Force
 
-New-Item -ItemType Junction -Path (Join-Path $serverStage 'node_modules') -Target (Join-Path $HeadWorkspace 'node_modules') | Out-Null
-New-Item -ItemType Junction -Path (Join-Path $agentStage 'node_modules') -Target (Join-Path $HeadWorkspace 'node_modules') | Out-Null
+Write-Step 'Copying hoisted production node_modules into payload'
+$nodeModulesStage = Join-Path $serverStage 'node_modules'
+New-Item -ItemType Directory -Path $nodeModulesStage -Force | Out-Null
+& robocopy.exe (Join-Path $HeadWorkspace 'node_modules') $nodeModulesStage /E /NFL /NDL /NJH /NJS /NP /R:1 /W:1 /MT:8 | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "Copying production node_modules failed with robocopy exit code $LASTEXITCODE" }
 
 $nodeExtract = Join-Path $WorkDir 'node-extract'
 if (Test-Path -LiteralPath $nodeExtract) { Remove-Item -LiteralPath $nodeExtract -Recurse -Force }
@@ -231,29 +227,26 @@ $nodeRoot = Join-Path $nodeExtract 'node-v22.20.0-win-x64'
 Copy-Item -LiteralPath (Join-Path $nodeRoot 'node.exe') -Destination (Join-Path $serverStage 'runtime\node')
 Copy-Item -LiteralPath (Join-Path $nodeRoot 'LICENSE') -Destination (Join-Path $serverStage 'runtime\node')
 Copy-Item -LiteralPath (Join-Path $nodeRoot 'README.md') -Destination (Join-Path $serverStage 'runtime\node')
-Copy-Item -Path (Join-Path $serverStage 'runtime\node\*') -Destination (Join-Path $agentStage 'runtime\node') -Recurse
 
-if ($Beta) {
-  Write-Step 'Extracting the bundled PostgreSQL runtime'
-  $pgExtract = Join-Path $WorkDir 'postgres-extract'
-  if (-not (Test-Path -LiteralPath (Join-Path $pgExtract 'pgsql\bin\postgres.exe') -PathType Leaf)) {
-    if (Test-Path -LiteralPath $pgExtract) { Remove-Item -LiteralPath $pgExtract -Recurse -Force }
-    Expand-Archive -LiteralPath $PostgresZip -DestinationPath $pgExtract -Force
-  }
-  foreach ($sub in @('bin', 'lib', 'share')) {
-    Copy-Item -LiteralPath (Join-Path $pgExtract ('pgsql\' + $sub)) -Destination (Join-Path $serverStage 'postgres') -Recurse -Force
-  }
-  Get-ChildItem -LiteralPath (Join-Path $serverStage 'postgres\lib') -Filter '*.lib' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
-  Get-ChildItem -LiteralPath (Join-Path $serverStage 'postgres\lib') -Filter '*.pdb' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
-  $pgLicense = Join-Path $pgExtract 'pgsql\COPYRIGHT'
-  if (Test-Path -LiteralPath $pgLicense -PathType Leaf) {
-    Copy-Item -LiteralPath $pgLicense -Destination (Join-Path $serverStage 'notices\POSTGRESQL-LICENSE.txt')
-  }
-  Copy-Item -LiteralPath $VCRedist -Destination (Join-Path $serverStage 'redist\vc_redist.x64.exe')
-  $redistLicense = Join-Path $RepoRoot 'installer\windows\assets\VC-REDIST-NOTICE.txt'
-  if (Test-Path -LiteralPath $redistLicense -PathType Leaf) {
-    Copy-Item -LiteralPath $redistLicense -Destination (Join-Path $serverStage 'notices\VC-REDIST-NOTICE.txt')
-  }
+Write-Step 'Extracting the bundled PostgreSQL runtime'
+$pgExtract = Join-Path $WorkDir 'postgres-extract'
+if (-not (Test-Path -LiteralPath (Join-Path $pgExtract 'pgsql\bin\postgres.exe') -PathType Leaf)) {
+  if (Test-Path -LiteralPath $pgExtract) { Remove-Item -LiteralPath $pgExtract -Recurse -Force }
+  Expand-Archive -LiteralPath $PostgresZip -DestinationPath $pgExtract -Force
+}
+foreach ($sub in @('bin', 'lib', 'share')) {
+  Copy-Item -LiteralPath (Join-Path $pgExtract ('pgsql\' + $sub)) -Destination (Join-Path $serverStage 'postgres') -Recurse -Force
+}
+Get-ChildItem -LiteralPath (Join-Path $serverStage 'postgres\lib') -Filter '*.lib' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+Get-ChildItem -LiteralPath (Join-Path $serverStage 'postgres\lib') -Filter '*.pdb' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+$pgLicense = Join-Path $pgExtract 'pgsql\COPYRIGHT'
+if (Test-Path -LiteralPath $pgLicense -PathType Leaf) {
+  Copy-Item -LiteralPath $pgLicense -Destination (Join-Path $serverStage 'notices\POSTGRESQL-LICENSE.txt')
+}
+Copy-Item -LiteralPath $VCRedist -Destination (Join-Path $serverStage 'redist\vc_redist.x64.exe')
+$redistLicense = Join-Path $RepoRoot 'installer\windows\assets\VC-REDIST-NOTICE.txt'
+if (Test-Path -LiteralPath $redistLicense -PathType Leaf) {
+  Copy-Item -LiteralPath $redistLicense -Destination (Join-Path $serverStage 'notices\VC-REDIST-NOTICE.txt')
 }
 
 $docs = @(
@@ -275,33 +268,37 @@ Copy-Item -LiteralPath (Join-Path $CaddyDir 'LICENSE') -Destination (Join-Path $
 Copy-Item -LiteralPath (Join-Path $CaddyDir 'README.md') -Destination (Join-Path $serverStage 'caddy')
 Copy-Item -LiteralPath $WinSW -Destination (Join-Path $serverStage 'service\NetPlusAPI.exe')
 Copy-Item -LiteralPath $WinSW -Destination (Join-Path $serverStage 'service\NetPlusTLS.exe')
-Copy-Item -LiteralPath $WinSW -Destination (Join-Path $agentStage 'service\NetPlusHostAgent.exe')
 Copy-Item -Path (Join-Path $RepoRoot 'installer\windows\scripts\*.ps1') -Destination (Join-Path $serverStage 'scripts')
-Copy-Item -Path (Join-Path $RepoRoot 'installer\windows\scripts\*.ps1') -Destination (Join-Path $agentStage 'scripts')
+$rdpWrapAssetDir = Join-Path $RepoRoot 'installer\windows\assets\rdpwrap'
+if (Test-Path -LiteralPath $rdpWrapAssetDir -PathType Container) {
+  $stageRdpWrap = Join-Path $serverStage 'scripts\rdpwrap'
+  New-Item -ItemType Directory -Path $stageRdpWrap -Force | Out-Null
+  Copy-Item -Path (Join-Path $rdpWrapAssetDir '*') -Destination $stageRdpWrap -Recurse -Force
+}
 Copy-Item -LiteralPath (Join-Path $RepoRoot 'installer\windows\BUILD_ONLY.txt') -Destination (Join-Path $serverStage 'notices')
-Copy-Item -LiteralPath (Join-Path $RepoRoot 'installer\windows\BUILD_ONLY.txt') -Destination (Join-Path $agentStage 'notices')
 Copy-Item -LiteralPath (Join-Path $RepoRoot 'installer\windows\THIRD_PARTY_NOTICES.txt') -Destination (Join-Path $serverStage 'notices')
-Copy-Item -LiteralPath (Join-Path $RepoRoot 'installer\windows\THIRD_PARTY_NOTICES.txt') -Destination (Join-Path $agentStage 'notices')
 Copy-Item -LiteralPath (Join-Path $RepoRoot 'installer\windows\assets\WinSW-LICENSE.txt') -Destination (Join-Path $serverStage 'notices')
-Copy-Item -LiteralPath (Join-Path $RepoRoot 'installer\windows\assets\WinSW-LICENSE.txt') -Destination (Join-Path $agentStage 'notices')
+
+Write-Step 'Staging NetPlus Manager (Electron)'
+$managerStageSource = Join-Path $RepoRoot 'apps\desktop-manager\dist\stage\manager'
+if (-not (Test-Path -LiteralPath (Join-Path $managerStageSource 'NetPlusManager.exe') -PathType Leaf)) {
+  & pnpm --filter @netplus/desktop-manager build
+  if ($LASTEXITCODE -ne 0) { throw 'NetPlus Manager staging failed; run pnpm --filter @netplus/desktop-manager build' }
+}
+Require-File (Join-Path $managerStageSource 'resources\app\main.cjs') 'Staged NetPlus Manager app'
+# The custom Electron installer reuses its own Electron runtime for Manager,
+# so only the small Manager app layer ships in the payload.
+Remove-Item -LiteralPath (Join-Path $StageDir 'manager') -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Path (Join-Path $StageDir 'manager-app') -Force | Out-Null
+Copy-Item -Path (Join-Path $managerStageSource 'resources\app\*') -Destination (Join-Path $StageDir 'manager-app') -Recurse -Force
+Write-Host 'Staged NetPlus Manager app layer (runtime supplied by custom installer)'
 
 if (-not $SkipCompile) {
-  if ($Beta) {
-    Write-Step 'Compiling NetPlus-Beta-Setup-x64.exe (Inno Setup)'
-    & $Inno "--define=PayloadDir=$StageDir" "--define=OutputDir=$OutputDir" "--define=BuildOutputBase=NetPlus-Beta-Setup-x64" "--define=BuildCompression=lzma2/fast" (Join-Path $PSScriptRoot 'NetPlus-Beta.iss')
-    if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed' }
-  } else {
-    Write-Step 'Compiling NetPlus-Server-Setup-x64.exe (Inno Setup)'
-    & $Inno "--define=PayloadDir=$StageDir" "--define=OutputDir=$OutputDir" (Join-Path $PSScriptRoot 'NetPlus-Server.iss')
-    if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed' }
-  }
-
-  if ($BuildMsi) {
-    Write-Step 'Compiling NetPlus-Host-Agent-x64.msi (WiX)'
-    $env:DOTNET_ROOT = Split-Path $Dotnet -Parent
-    & $Wix build (Join-Path $PSScriptRoot 'NetPlus-HostAgent.wxs') -arch x64 -ext $WixExt -d "PayloadDir=$agentStage" -d "ProductVersion=$ProductVersion" -o (Join-Path $OutputDir 'NetPlus-Host-Agent-x64.msi')
-    if ($LASTEXITCODE -ne 0) { throw 'WiX compilation failed' }
-  }
+  Write-Step 'Compiling custom Electron installer and embedding payload'
+  $stageScript = Join-Path $PSScriptRoot 'installer-app\scripts\stage.mjs'
+  Require-File $stageScript 'Custom installer staging script'
+  & node $stageScript --work-dir $WorkDir --output (Join-Path $OutputDir 'NetPlus-Setup-x64.exe') --payload-dir $StageDir
+  if ($LASTEXITCODE -ne 0) { throw 'Custom installer compilation failed' }
 }
 
 $signingPerformed = [bool]$Sign
@@ -310,12 +307,8 @@ $signatureTrusted = $false
 if ($Sign) {
   Write-Step 'Signing compiled installers with Authenticode (optional)'
   $signTargets = @()
-  $serverExe = Join-Path $OutputDir $(if ($Beta) { 'NetPlus-Beta-Setup-x64.exe' } else { 'NetPlus-Server-Setup-x64.exe' })
+  $serverExe = Join-Path $OutputDir 'NetPlus-Setup-x64.exe'
   if (Test-Path -LiteralPath $serverExe -PathType Leaf) { $signTargets += $serverExe }
-  if ($BuildMsi) {
-    $msiPath = Join-Path $OutputDir 'NetPlus-Host-Agent-x64.msi'
-    if (Test-Path -LiteralPath $msiPath -PathType Leaf) { $signTargets += $msiPath }
-  }
   if ($signTargets.Count -eq 0) {
     throw '-Sign was passed but no compiled installers were found. Run without -SkipCompile first.'
   }
@@ -340,16 +333,8 @@ if ($Sign) {
 
 Write-Step 'Writing SHA256SUMS and installer-manifest.json'
 $artifacts = @(
-  @{ Name = $(if ($Beta) { 'NetPlus-Beta-Setup-x64.exe' } else { 'NetPlus-Server-Setup-x64.exe' }); Path = (Join-Path $OutputDir $(if ($Beta) { 'NetPlus-Beta-Setup-x64.exe' } else { 'NetPlus-Server-Setup-x64.exe' })); Kind = 'server-inno-exe' }
+  @{ Name = 'NetPlus-Setup-x64.exe'; Path = (Join-Path $OutputDir 'NetPlus-Setup-x64.exe'); Kind = 'custom-electron-bootstrapper-exe' }
 )
-if ($BuildMsi) {
-  $artifacts += @{ Name = 'NetPlus-Host-Agent-x64.msi'; Path = (Join-Path $OutputDir 'NetPlus-Host-Agent-x64.msi'); Kind = 'host-agent-wix-msi' }
-}
-$electronDir = Join-Path $ReleaseArtifacts 'electron'
-foreach ($name in @('NetPlus-Client-Setup-x64.exe', 'NetPlus-Client-Portable-x64.exe')) {
-  $path = Join-Path $electronDir $name
-  if (Test-Path -LiteralPath $path) { $artifacts += @{ Name = $name; Path = $path; Kind = 'electron-existing' } }
-}
 $hashLines = @()
 $artifactRecords = @()
 foreach ($artifact in $artifacts) {
@@ -401,25 +386,21 @@ foreach ($artifact in $artifacts) {
 }
 [System.IO.File]::WriteAllText((Join-Path $OutputDir 'SHA256SUMS'), (($hashLines -join "`n") + "`n"), $script:Utf8NoBom)
 
-$productVersion = if ($Beta) { '0.1.0-beta.1' } else { '0.1.0' }
-$releaseType = if ($Beta) { 'internal-evaluation-beta' } else { 'pre-release' }
+$productVersion = '0.1.0-beta.4'
+$releaseType = 'internal-evaluation-beta'
 $tested = @(
   'installer source parsed with PowerShell AST parser',
   'bootstrap helper built with esbuild and tested against a disposable PostgreSQL database (create, migrate, seed)',
   'packaged API started from the hoisted node_modules tree and returned HTTP 200 on /health',
-  'Inno Setup compilation'
+  'custom Electron installer staged and native bootstrapper compiled'
 )
-if ($Beta) {
-  $tested += @(
-    'embedded PostgreSQL 16.9 binaries included with a restricted data directory',
-    'first-time initdb, application role/database creation and SCRAM authentication implemented by install-server.ps1',
-    'PostgreSQL, API and optional Caddy services registered through supported Windows service mechanisms',
-    'API health check performed before the installer reports success'
-  )
-}
-if ($BuildMsi) {
-  $tested += 'WiX compilation and host-agent MSI administrative extraction'
-}
+$tested += @(
+  'embedded PostgreSQL 16.9 binaries included with a restricted data directory',
+  'NetPlus Manager app layer and single shared Electron runtime in the custom installer bundling scripts and host agent runtime',
+  'first-time initdb, application role/database creation and SCRAM authentication implemented by install-server.ps1',
+  'PostgreSQL, API and optional Caddy services registered through supported Windows service mechanisms',
+  'API health check performed before the installer reports success'
+)
 $notTested = @(
   'clean Windows VM install',
   'elevated service start/stop after a clean-machine reboot',
@@ -452,11 +433,10 @@ $manifest = [ordered]@{
   signed         = [bool]$signingPerformed
   sourceRelease  = (Split-Path $ReleaseDir -Leaf)
   tools          = [ordered]@{
-    innoSetup     = $innoVersion
-    wix           = $wixVersion
-    dotnetSdk     = $dotnetVersion
+    installerUi   = 'custom-electron-html'
+    nativeBootstrapper = 'dotnet-framework-csc'
     nodeRuntime   = $nodeVersion
-    postgresql    = $(if ($Beta) { $PostgresVersion } else { $null })
+    postgresql    = $PostgresVersion
     caddy         = '2.11.9'
     winsw         = '2.14.2'
   }

@@ -188,7 +188,7 @@ export async function registerPortalRoutes(
     const result = await mintSessionHandoff(db, config, {
       orgId: auth.user.orgId,
       userId: auth.user.id,
-      userLabel: auth.user.email,
+      userLabel: auth.user.username,
       sessionId: params.id,
       ip: clientIp(req),
       userAgent: userAgent(req),
@@ -205,7 +205,7 @@ export async function registerPortalRoutes(
     const result = await redeemSessionHandoff(db, config, hub, {
       orgId: auth.user.orgId,
       userId: auth.user.id,
-      userLabel: auth.user.email,
+      userLabel: auth.user.username,
       token: body.token,
       authSessionId: auth.sessionId,
       ip: clientIp(req),
@@ -227,7 +227,7 @@ export async function registerPortalRoutes(
     const result = await terminateSession(db, hub, session.id, "user_requested", {
       type: "user",
       id: auth.user.id,
-      label: auth.user.email,
+      label: auth.user.username,
     });
     return reply.send({ ok: true, ended: !result.alreadyEnded });
   });
@@ -263,7 +263,7 @@ export async function registerPortalRoutes(
       category: "audit",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "portal.preferences_updated",
       ip: clientIp(req),
     });

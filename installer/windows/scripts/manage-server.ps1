@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 .SYNOPSIS
   NetPlus Beta service manager: status, start, stop, restart, health, logs,
@@ -59,7 +59,7 @@ function Show-Status {
     Write-Host ('  Version:           ' + $Manifest.version + ' (' + $Manifest.releaseType + ')')
     Write-Host ('  Database:          ' + $Manifest.databaseMode + ' on port ' + $Manifest.databasePort)
     Write-Host ('  Logs:              ' + $LogDir)
-    Write-Host ('  Admin email:       ' + $Manifest.adminEmail)
+    Write-Host ('  Admin username:    ' + $Manifest.adminUsername)
   }
   Write-Host ''
 }

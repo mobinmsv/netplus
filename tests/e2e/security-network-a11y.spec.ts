@@ -23,7 +23,7 @@ function envValue(key: string): string | undefined {
   }
 }
 
-const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? envValue("SEED_ADMIN_EMAIL") ?? "admin@netplus.local";
+const ADMIN_USERNAME = process.env.E2E_ADMIN_USERNAME ?? envValue("SEED_ADMIN_USERNAME") ?? "admin";
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? envValue("SEED_ADMIN_PASSWORD");
 
 test.skip(!ADMIN_PASSWORD, "Set E2E_ADMIN_PASSWORD (or a local .env SEED_ADMIN_PASSWORD) to run the security-page axe check.");
@@ -53,7 +53,7 @@ test("security network policy panel has no serious/critical WCAG 2.2 A/AA violat
   await requireApi(request);
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "ورود به نت پلاس" })).toBeVisible();
-  await page.getByLabel("ایمیل یا نام کاربری").fill(ADMIN_EMAIL);
+  await page.getByLabel("نام کاربری").fill(ADMIN_USERNAME);
   await page.getByLabel("رمز عبور").fill(ADMIN_PASSWORD!);
   await page.getByRole("button", { name: "ورود امن" }).click();
   await expect(page).toHaveURL(/\/admin/, { timeout: 20_000 });

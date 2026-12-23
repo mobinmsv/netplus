@@ -80,6 +80,7 @@ import { scanInstalledApplications } from "./inventory.js";
 import { collectWindowsDiscovery } from "./windows-discovery.js";
 import { handleWindowsAccountsRequest } from "./windows-accounts.js";
 import { collectRdpInfo } from "./rdp-info.js";
+import { listHostDirectories } from "./host-folders.js";
 import { syncRemoteAppAllowList } from "./remoteapp-sync.js";
 import { readWallpaper } from "./wallpaper.js";
 import { JtiStore } from "./jti-store.js";
@@ -242,6 +243,8 @@ export interface HostAgentOptions {
 export class HostAgent {
   private ws: WebSocket | null = null;
   private readonly sessions = new Map<string, RunningSession>();
+  /** Browser microphone monitor for RDP sessions (no agent-launched process exists). */
+  private readonly rdpMic = new Map<string, AudioRenderSession>();
   private readonly remoteSessions = new Map<string, RemoteWorkerSession>();
   private readonly bridge: SupervisorBridgeClient | null;
   private bridgeReady = false;
@@ -628,9 +631,58 @@ export class HostAgent {
     this.sendBinary(data);
   }
 
+  private micPcm(message: Extract<ServerToAgent, { type: "session.mic.chunk" }>): Buffer | null {
+    if (message.sampleRate !== 48_000 || (message.channels !== 1 && message.channels !== 2)) return null;
+    let pcm: Buffer;
+    try {
+      pcm = Buffer.from(message.data, "base64");
+    } catch {
+      return null;
+    }
+    if (pcm.length === 0 || pcm.length > 64 * 1024 || pcm.length % 2 !== 0) return null;
+    if (message.channels === 1) {
+      const stereo = Buffer.alloc(pcm.length * 2);
+      for (let i = 0; i < pcm.length; i += 2) {
+        stereo[i * 2] = pcm[i]!;
+        stereo[i * 2 + 1] = pcm[i + 1]!;
+        stereo[i * 2 + 2] = pcm[i]!;
+        stereo[i * 2 + 3] = pcm[i + 1]!;
+      }
+      pcm = stereo;
+    }
+    return pcm;
+  }
+
   private async handleMic(message: Extract<ServerToAgent, { type: "session.mic" }>): Promise<void> {
     const session = this.sessions.get(message.sessionId);
-    if (!session || session.stopped) return;
+    if (!session) {
+      // RDP sessions have no RunningSession entry in the agent. The control
+      // plane's /ws/session gateway enforces the effective policy before
+      // forwarding these messages; the agent only renders PCM to host audio.
+      const existing = this.rdpMic.get(message.sessionId);
+      if (message.action === "stop") {
+        existing?.stop();
+        this.rdpMic.delete(message.sessionId);
+        this.send({ type: "session.mic.result", sessionId: message.sessionId, state: "stopped" });
+        return;
+      }
+      existing?.stop();
+      this.rdpMic.delete(message.sessionId);
+      try {
+        const mic = await AudioRenderSession.start();
+        this.rdpMic.set(message.sessionId, mic);
+        this.send({ type: "session.mic.result", sessionId: message.sessionId, state: "active" });
+      } catch (error) {
+        this.send({
+          type: "session.mic.result",
+          sessionId: message.sessionId,
+          state: "failed",
+          code: error instanceof MediaUnavailableError ? error.code : "MIC_FAILED",
+        });
+      }
+      return;
+    }
+    if (session.stopped) return;
     if (message.action === "stop") {
       const current = session.mic;
       session.mic = null;
@@ -656,26 +708,16 @@ export class HostAgent {
 
   private handleMicChunk(message: Extract<ServerToAgent, { type: "session.mic.chunk" }>): void {
     const session = this.sessions.get(message.sessionId);
-    if (!session || session.stopped || !session.mic) return;
-    if (message.sampleRate !== 48_000 || (message.channels !== 1 && message.channels !== 2)) return;
-    let pcm: Buffer;
-    try {
-      pcm = Buffer.from(message.data, "base64");
-    } catch {
+    if (!session) {
+      const mic = this.rdpMic.get(message.sessionId);
+      if (!mic) return;
+      const pcm = this.micPcm(message);
+      if (pcm) mic.write(pcm);
       return;
     }
-    if (pcm.length === 0 || pcm.length > 64 * 1024 || pcm.length % 2 !== 0) return;
-    if (message.channels === 1) {
-      const stereo = Buffer.alloc(pcm.length * 2);
-      for (let i = 0; i < pcm.length; i += 2) {
-        stereo[i * 2] = pcm[i]!;
-        stereo[i * 2 + 1] = pcm[i + 1]!;
-        stereo[i * 2 + 2] = pcm[i]!;
-        stereo[i * 2 + 3] = pcm[i + 1]!;
-      }
-      pcm = stereo;
-    }
-    session.mic.write(pcm);
+    if (session.stopped || !session.mic) return;
+    const pcm = this.micPcm(message);
+    if (pcm) session.mic.write(pcm);
   }
 
   /** Rate-limited, value-free diagnostic for malformed control traffic. */
@@ -768,6 +810,22 @@ export class HostAgent {
           })
           .catch(() => {
             this.send({ type: "host.rdp.result", requestId, ok: false, error: "RDP_INFO_FAILED" });
+          });
+        break;
+      }
+      case "host.folders.request": {
+        const requestId = message.requestId;
+        void listHostDirectories(message.path)
+          .then((listing) => {
+            this.send({ type: "host.folders.result", requestId, ok: true, listing });
+          })
+          .catch((error: unknown) => {
+            this.send({
+              type: "host.folders.result",
+              requestId,
+              ok: false,
+              error: (error instanceof Error ? error.message : "HOST_FOLDERS_FAILED").slice(0, 120),
+            });
           });
         break;
       }

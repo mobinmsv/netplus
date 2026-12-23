@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { HOST_FOLDER_READ_MAX_BYTES } from "@netplus/shared";
 import { createTestServer, createUserViaAdmin, type TestServer } from "../helpers/server.js";
 import { TestClient } from "../helpers/http.js";
+import { FakeAgent } from "../helpers/fake-agent.js";
 
 const PASSWORD = "Host!Folder2026";
 
@@ -16,7 +17,7 @@ interface PortalGrant {
 }
 interface AdminGrant extends PortalGrant {
   userId: string;
-  userEmail: string;
+  userUsername: string;
   rootPath: string;
 }
 interface Entry {
@@ -60,7 +61,7 @@ describe.skipIf(process.platform !== "win32")("host folder grants: admin grant a
 
     server = await createTestServer();
     admin = new TestClient(server.baseUrl);
-    expect((await admin.login(server.adminEmail, server.adminPassword)).status).toBe(200);
+    expect((await admin.login(server.adminUsername, server.adminPassword)).status).toBe(200);
 
     const roles = await admin.get<{ roles: { id: string; key: string }[] }>("/api/v1/admin/roles");
     const userRole = roles.data.roles.find((role) => role.key === "user")!.id;
@@ -92,7 +93,7 @@ describe.skipIf(process.platform !== "win32")("host folder grants: admin grant a
     expect(created.status, JSON.stringify(created.data)).toBe(201);
     grantId = created.data.grant.id;
     expect(created.data.grant.rootPath).toBe(await realpath(root));
-    expect(created.data.grant.userEmail).toBe("host-reader@netplus.test");
+    expect(created.data.grant.userUsername).toBe("host-reader");
 
     // Sparse file just over the read cap; truncate avoids writing 10 MB.
     const handle = await open(join(root, "too-big.bin"), "w");
@@ -175,6 +176,58 @@ describe.skipIf(process.platform !== "win32")("host folder grants: admin grant a
   it("returns 404 for another user's grant", async () => {
     expect((await otherUser.get(entriesPath(grantId))).status).toBe(404);
     expect((await otherUser.get(filePath(grantId, "hello.txt"))).status).toBe(404);
+  });
+
+  it("browses host directories for the admin picker and requires files.manage", async () => {
+    const agent = await FakeAgent.enroll(admin, server.baseUrl, "PICKER-HOST", {
+      foldersHandler: (message) => ({
+        type: "host.folders.result",
+        requestId: message.requestId,
+        ok: true,
+        listing: {
+          path: message.path ?? root,
+          parent: base,
+          entries: [{ name: "sub", path: join(root, "sub") }],
+          truncated: false,
+        },
+      }),
+    });
+    try {
+      const denied = await user.get(`/api/v1/admin/hosts/${agent.hostId}/folders`);
+      expect(denied.status).toBe(403);
+
+      const listed = await admin.get<{ listing: { path: string; parent: string; entries: { name: string; path: string }[]; truncated: boolean } }>(
+        `/api/v1/admin/hosts/${agent.hostId}/folders?path=${encodeURIComponent(root)}`,
+      );
+      expect(listed.status).toBe(200);
+      expect(listed.data.listing).toEqual({
+        path: root,
+        parent: base,
+        entries: [{ name: "sub", path: join(root, "sub") }],
+        truncated: false,
+      });
+      expect(agent.foldersRequests.at(-1)).toMatchObject({ type: "host.folders.request", path: root });
+    } finally {
+      await agent.close();
+    }
+  });
+
+  it("rejects a picker listing when the host agent reports an error", async () => {
+    const agent = await FakeAgent.enroll(admin, server.baseUrl, "PICKER-HOST-ERROR", {
+      foldersHandler: (message) => ({
+        type: "host.folders.result",
+        requestId: message.requestId,
+        ok: false,
+        error: "HOST_FOLDER_MISSING",
+      }),
+    });
+    try {
+      const response = await admin.get(`/api/v1/admin/hosts/${agent.hostId}/folders?path=C%3A%5CMissing`);
+      expect(response.status).toBe(400);
+      expect((response.data as { error?: { code?: string } }).error?.code).toBe("HOST_FOLDER_MISSING");
+    } finally {
+      await agent.close();
+    }
   });
 
   it("rejects grant creation for relative and missing paths", async () => {

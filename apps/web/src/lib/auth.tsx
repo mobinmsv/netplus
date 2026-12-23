@@ -3,6 +3,7 @@ import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, api, type User } from "./api";
 import { loginWithPasskey as beginPasskeyLogin } from "./webauthn";
 import { forgetDeviceKey, signDeviceChallenge } from "./device-key";
+import { clearSessionCredentials, rememberPortalPassword } from "./session-credentials";
 
 interface LoginInput {
   identifier: string;
@@ -50,7 +51,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   React.useEffect(() => {
     void refresh();
-    const onUnauthorized = () => setUser(null);
+    const onUnauthorized = () => {
+      clearSessionCredentials();
+      setUser(null);
+    };
     window.addEventListener("np:unauthorized", onUnauthorized);
     return () => window.removeEventListener("np:unauthorized", onUnauthorized);
   }, [refresh]);
@@ -78,18 +82,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }
     if (!("user" in result)) throw new Error("ورود ناموفق بود");
+    clearSessionCredentials();
+    rememberPortalPassword(result.user.id, input.password);
     setUser(result.user);
     return result.user;
   }, []);
 
   const loginWithDirectory = React.useCallback(async (input: { identifier: string; password: string }) => {
     const result = await api<{ user: User }>("/auth/directory/login", { method: "POST", body: input });
+    clearSessionCredentials();
+    rememberPortalPassword(result.user.id, input.password);
     setUser(result.user);
     return result.user;
   }, []);
 
   const loginWithPasskey = React.useCallback(async (identifier?: string) => {
     const user = await beginPasskeyLogin(identifier);
+    clearSessionCredentials();
     setUser(user);
     return user;
   }, []);
@@ -100,6 +109,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       /* a revoked session is already logged out */
     }
+    clearSessionCredentials();
     setUser(null);
   }, []);
 

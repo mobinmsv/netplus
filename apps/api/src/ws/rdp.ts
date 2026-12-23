@@ -153,7 +153,7 @@ async function safeAudit(
 async function auditDenial(
   deps: RdpWebSocketDeps,
   req: FastifyRequest,
-  auth: { user: { orgId: string; id: string; email: string } },
+  auth: { user: { orgId: string; id: string; username: string } },
   targetId: string,
   reason: string,
 ): Promise<void> {
@@ -163,7 +163,7 @@ async function auditDenial(
     severity: "warning",
     actorType: "user",
     actorId: auth.user.id,
-    actorLabel: auth.user.email,
+    actorLabel: auth.user.username,
     action: "rdp.launch_denied",
     objectType: "rdp_target",
     objectId: targetId,

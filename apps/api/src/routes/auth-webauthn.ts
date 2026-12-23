@@ -133,7 +133,7 @@ export async function registerWebAuthnRoutes(app: FastifyInstance, deps: { db: D
     const credential = await verifyRegistration(db, config, {
       userId: auth.user.id,
       orgId: auth.user.orgId,
-      email: auth.user.email,
+      username: auth.user.username,
       challengeId: body.challengeId,
       bindingHash: challengeBinding(req, reply, config),
       response: body.credential as unknown as RegistrationResponseJSON,
@@ -147,7 +147,7 @@ export async function registerWebAuthnRoutes(app: FastifyInstance, deps: { db: D
     const devices = await revokeAllTrustedDevices(db, {
       orgId: auth.user.orgId,
       userId: auth.user.id,
-      actor: { id: auth.user.id, label: auth.user.email },
+      actor: { id: auth.user.id, label: auth.user.username },
       reason: "passkey_added",
       exceptSessionId: auth.sessionId,
     });
@@ -158,7 +158,7 @@ export async function registerWebAuthnRoutes(app: FastifyInstance, deps: { db: D
       severity: "warning",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "auth.passkey_registered",
       objectType: "webauthn_credential",
       objectId: credential.id,
@@ -181,7 +181,7 @@ export async function registerWebAuthnRoutes(app: FastifyInstance, deps: { db: D
     const devices = await revokeAllTrustedDevices(db, {
       orgId: auth.user.orgId,
       userId: auth.user.id,
-      actor: { id: auth.user.id, label: auth.user.email },
+      actor: { id: auth.user.id, label: auth.user.username },
       reason: "passkey_removed",
       exceptSessionId: auth.sessionId,
     });
@@ -192,7 +192,7 @@ export async function registerWebAuthnRoutes(app: FastifyInstance, deps: { db: D
       severity: "warning",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "auth.passkey_removed",
       objectType: "webauthn_credential",
       objectId: id,

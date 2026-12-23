@@ -18,7 +18,6 @@ export interface LdapRuntimeSettings {
   userFilter: string;
   groupAttribute: string;
   uniqueIdAttribute: string;
-  emailAttribute: string;
   displayNameAttribute: string;
   groupRoleMap: LdapGroupRoleMapping[];
   jitProvisioning: boolean;
@@ -41,7 +40,6 @@ export interface LdapProviderRow {
   user_filter: string;
   group_attribute: string;
   unique_id_attribute: string;
-  email_attribute: string;
   display_name_attribute: string;
   group_role_map: unknown;
   jit_provisioning: boolean;
@@ -62,7 +60,6 @@ export interface DirectoryUser {
   directoryKey: string;
   dn: string;
   username: string;
-  email: string;
   displayName: string;
   groups: string[];
 }

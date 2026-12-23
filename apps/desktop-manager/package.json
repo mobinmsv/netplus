@@ -1,0 +1,15 @@
+{
+  "name": "@netplus/desktop-manager",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NetPlus Manager: host agent, services and server administration",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "typecheck": "node scripts/check.mjs",
+    "build": "node scripts/stage.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.8.2"
+  }
+}

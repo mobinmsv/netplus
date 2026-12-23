@@ -48,7 +48,7 @@ measured security result.
 - Two sessions for two users at the same time, each actively captured and
   controlled, is **not possible on this host** without Server RDS or VMs. Fast
   user switching keeps a disconnected session but only one is interactive.
-- Session-limit modifications are out of
+- `termserv`/`termsrv.dll` patching, CAL bypass or activation tricks are out of
   scope and must never be used.
 
 ## Capture and input consequences

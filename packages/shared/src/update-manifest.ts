@@ -2,8 +2,8 @@
  * Canonical NetPlus update manifest and Ed25519 verification.
  *
  * This module is transport-agnostic and deliberately has no I/O. The control
- * plane stores and serves signed manifests, the host agent verifies them before
- * staging an artifact, and the Electron helper verifies the same shape.
+ * plane stores and serves signed manifests, and the host agent verifies them
+ * before staging an artifact.
  *
  * Signing key separation: an update signing key is NOT the control-plane key
  * (`CONTROL_KEY_DIR`) and NOT a host enrollment key. The key id selects a

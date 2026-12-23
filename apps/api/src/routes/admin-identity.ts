@@ -1,6 +1,15 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { GroupCreateSchema, PaginationSchema, PERMISSIONS, RoleCreateSchema, UserCreateSchema, UserUpdateSchema, WindowsIdentityLinkSchema } from "@netplus/shared";
+import {
+  GroupCreateSchema,
+  PaginationSchema,
+  PERMISSIONS,
+  RoleCreateSchema,
+  UserCreateSchema,
+  UserUpdateSchema,
+  WindowsAccountLinkInputSchema,
+  WindowsIdentityLinkSchema,
+} from "@netplus/shared";
 import type { Db } from "../db/index.js";
 import type { RuntimeConfig } from "../config.js";
 import type { AgentHub } from "../services/agent-hub.js";
@@ -15,14 +24,15 @@ import { terminateSessionsForUser } from "../services/sessions.js";
 import { closeSessionSocketsForUser } from "../ws/session-sockets.js";
 import {
   applyWindowsAccountDisabledState,
+  linkExistingWindowsAccount,
   provisionNewPortalUser,
   syncWindowsPasswordAfterChange,
+  unlinkUserWindowsAccount,
   type WindowsSyncSummary,
 } from "../services/windows-provisioning.js";
 
 interface UserListRow {
   id: string;
-  email: string;
   username: string;
   display_name: string;
   status: string;
@@ -120,7 +130,7 @@ export async function registerAdminIdentityRoutes(
     const search = query.q ? `%${query.q}%` : null;
     const offset = (query.page - 1) * query.pageSize;
     const rows = await db.query<UserListRow>(
-      `SELECT u.id, u.email, u.username, u.display_name, u.status, u.must_change_password, u.totp_enabled,
+      `SELECT u.id, u.username, u.display_name, u.status, u.must_change_password, u.totp_enabled,
               u.created_at, u.last_login_at,
               coalesce((SELECT array_agg(r.id::text) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id), '{}') AS role_ids,
               coalesce((SELECT array_agg(r.key ORDER BY r.key) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id), '{}') AS role_keys,
@@ -146,19 +156,18 @@ export async function registerAdminIdentityRoutes(
                  WHERE a.user_id=u.id
               ), '[]'::jsonb) AS windows_accounts
          FROM users u
-        WHERE u.org_id=$1 AND ($2::text IS NULL OR u.email ILIKE $2 OR u.username ILIKE $2 OR u.display_name ILIKE $2)
+        WHERE u.org_id=$1 AND ($2::text IS NULL OR u.username ILIKE $2 OR u.display_name ILIKE $2)
         ORDER BY u.created_at DESC
         LIMIT $3 OFFSET $4`,
       [auth.user.orgId, search, query.pageSize, offset],
     );
     const total = await db.query<{ count: string }>(
-      `SELECT count(*)::text AS count FROM users u WHERE u.org_id=$1 AND ($2::text IS NULL OR u.email ILIKE $2 OR u.username ILIKE $2 OR u.display_name ILIKE $2)`,
+      `SELECT count(*)::text AS count FROM users u WHERE u.org_id=$1 AND ($2::text IS NULL OR u.username ILIKE $2 OR u.display_name ILIKE $2)`,
       [auth.user.orgId, search],
     );
     return reply.send({
       users: rows.rows.map((r) => ({
         id: r.id,
-        email: r.email,
         username: r.username,
         displayName: r.display_name,
         status: r.status,
@@ -183,7 +192,7 @@ export async function registerAdminIdentityRoutes(
     const auth = requirePermission(req, "users.read");
     const params = req.params as { id: string };
     const row = await db.query<UserListRow>(
-      `SELECT u.id, u.email, u.username, u.display_name, u.status, u.must_change_password, u.totp_enabled,
+      `SELECT u.id, u.username, u.display_name, u.status, u.must_change_password, u.totp_enabled,
               u.created_at, u.last_login_at,
               coalesce((SELECT array_agg(r.id::text) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id), '{}') AS role_ids,
               coalesce((SELECT array_agg(r.key ORDER BY r.key) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id), '{}') AS role_keys,
@@ -238,9 +247,9 @@ export async function registerAdminIdentityRoutes(
     try {
       await client.query("BEGIN");
       const inserted = await client.query<{ id: string }>(
-        `INSERT INTO users (org_id, email, username, display_name, password_hash, status, must_change_password)
-         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-        [auth.user.orgId, body.email.toLowerCase(), body.username, body.displayName, passwordHash, body.status, false],
+        `INSERT INTO users (org_id, username, display_name, password_hash, status, must_change_password)
+         VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+        [auth.user.orgId, body.username, body.displayName, passwordHash, body.status, false],
       );
       userId = inserted.rows[0]!.id;
       await client.query("INSERT INTO user_roles (user_id, role_id) VALUES ($1,$2)", [userId, body.roleId]);
@@ -265,6 +274,7 @@ export async function registerAdminIdentityRoutes(
         password,
         passwordVersion: 1,
         status: body.status,
+        linkExistingWindowsAccount: body.linkExistingWindowsAccount,
       });
     } catch (error) {
       // Compensating rollback: never leave a portal user whose Windows account
@@ -277,18 +287,19 @@ export async function registerAdminIdentityRoutes(
       category: "admin",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "user.created",
       objectType: "user",
       objectId: userId,
       ip: clientIp(req),
       userAgent: userAgent(req),
       detail: {
-        email: body.email,
+        username: body.username,
         roleId: body.roleId,
         generatedPassword: generated,
         windowsAccountsProvisioned: windowsAccounts.length,
         windowsHostIds: windowsAccounts.map((account) => account.hostId),
+        linkExistingWindowsAccount: body.linkExistingWindowsAccount,
       },
     });
     return reply.code(201).send({ id: userId, temporaryPassword: generated ? password : undefined, windowsAccounts });
@@ -332,7 +343,7 @@ export async function registerAdminIdentityRoutes(
       category: "admin",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "user.windows_identity_linked",
       objectType: "user",
       objectId: params.id,
@@ -357,7 +368,7 @@ export async function registerAdminIdentityRoutes(
       category: "admin",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "user.windows_identity_unlinked",
       objectType: "user",
       objectId: params.id,
@@ -365,6 +376,96 @@ export async function registerAdminIdentityRoutes(
       userAgent: userAgent(req),
     });
     return reply.send({ ok: true });
+  });
+
+  app.post("/api/v1/admin/users/:id/windows-accounts", {
+    config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
+  }, async (req, reply) => {
+    const auth = requirePermission(req, "users.write");
+    assertCsrf(req);
+    const params = req.params as { id: string };
+    const body = parseBody(WindowsAccountLinkInputSchema, req.body);
+    const target = await db.query("SELECT 1 FROM users WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
+    if (!target.rows[0]) throw notFound("کاربر یافت نشد");
+    await assertCanManageTarget(db, auth, auth.user.orgId, params.id);
+    const account = await linkExistingWindowsAccount(db, hub, {
+      orgId: auth.user.orgId,
+      userId: params.id,
+      hostId: body.hostId,
+      sid: body.sid,
+    });
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "admin",
+      severity: "warning",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.username,
+      action: "user.windows_account_linked",
+      objectType: "user",
+      objectId: params.id,
+      ip: clientIp(req),
+      userAgent: userAgent(req),
+      detail: {
+        hostId: account.hostId,
+        hostName: account.hostName,
+        windowsUsername: account.username,
+        sid: account.sid,
+        passwordSyncPending: !account.synced,
+      },
+    });
+    return reply.send({
+      ok: true,
+      account: {
+        hostId: account.hostId,
+        hostName: account.hostName,
+        username: account.username,
+        sid: account.sid,
+        domain: account.domain,
+        disabledDesired: account.disabledDesired,
+        syncedPasswordVersion: account.syncedPasswordVersion,
+        synced: account.synced,
+        lastSyncedAt: account.lastSyncedAt,
+        lastError: null,
+      },
+    });
+  });
+
+  app.delete("/api/v1/admin/users/:id/windows-accounts/:hostId", {
+    config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
+  }, async (req, reply) => {
+    const auth = requirePermission(req, "users.write");
+    assertCsrf(req);
+    const params = req.params as { id: string; hostId: string };
+    if (!z.string().uuid().safeParse(params.hostId).success) throw badRequest("شناسه میزبان معتبر نیست");
+    const target = await db.query("SELECT 1 FROM users WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
+    if (!target.rows[0]) throw notFound("کاربر یافت نشد");
+    await assertCanManageTarget(db, auth, auth.user.orgId, params.id);
+    const removed = await unlinkUserWindowsAccount(db, {
+      orgId: auth.user.orgId,
+      userId: params.id,
+      hostId: params.hostId,
+    });
+    await recordAudit(db, {
+      orgId: auth.user.orgId,
+      category: "admin",
+      severity: "warning",
+      actorType: "user",
+      actorId: auth.user.id,
+      actorLabel: auth.user.username,
+      action: "user.windows_account_unlinked",
+      objectType: "user",
+      objectId: params.id,
+      ip: clientIp(req),
+      userAgent: userAgent(req),
+      detail: {
+        hostId: removed.hostId,
+        hostName: removed.hostName,
+        windowsUsername: removed.username,
+        sid: removed.sid,
+      },
+    });
+    return reply.send({ ok: true, removed });
   });
 
   app.patch("/api/v1/admin/users/:id", async (req, reply) => {
@@ -399,7 +500,6 @@ export async function registerAdminIdentityRoutes(
     try {
       await client.query("BEGIN");
       if (body.displayName !== undefined) await client.query("UPDATE users SET display_name=$2, updated_at=now() WHERE id=$1", [params.id, body.displayName]);
-      if (body.email !== undefined) await client.query("UPDATE users SET email=$2, updated_at=now() WHERE id=$1", [params.id, body.email.toLowerCase()]);
       if (body.status !== undefined) {
         await client.query(
           `UPDATE users SET status=$2, updated_at=now()${body.status === "suspended" ? ", session_epoch = session_epoch + 1" : ""} WHERE id=$1`,
@@ -427,7 +527,7 @@ export async function registerAdminIdentityRoutes(
       await revokeAllTrustedDevices(db, {
         orgId: auth.user.orgId,
         userId: params.id,
-        actor: { id: auth.user.id, label: auth.user.email },
+        actor: { id: auth.user.id, label: auth.user.username },
         reason: "user_suspended",
       });
       await revokeAllUserSessions(db, params.id);
@@ -447,7 +547,7 @@ export async function registerAdminIdentityRoutes(
       category: "admin",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "user.updated",
       objectType: "user",
       objectId: params.id,
@@ -467,7 +567,7 @@ export async function registerAdminIdentityRoutes(
     const auth = requirePermission(req, "users.write");
     assertCsrf(req);
     const params = req.params as { id: string };
-    const target = await db.query<{ email: string }>("SELECT email FROM users WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
+    const target = await db.query("SELECT 1 FROM users WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
     if (!target.rows[0]) throw notFound("کاربر یافت نشد");
     if (params.id === auth.user.id) throw badRequest("برای تغییر رمز خودتان از صفحه‌ی پروفایل استفاده کنید");
     await assertCanManageTarget(db, auth, auth.user.orgId, params.id);
@@ -485,7 +585,7 @@ export async function registerAdminIdentityRoutes(
     const devices = await revokeAllTrustedDevices(db, {
       orgId: auth.user.orgId,
       userId: params.id,
-      actor: { id: auth.user.id, label: auth.user.email },
+      actor: { id: auth.user.id, label: auth.user.username },
       reason: "password_reset",
     });
     const revoked = await revokeAllUserSessions(db, params.id);
@@ -504,7 +604,7 @@ export async function registerAdminIdentityRoutes(
       severity: "warning",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "user.password_reset",
       objectType: "user",
       objectId: params.id,
@@ -532,7 +632,7 @@ export async function registerAdminIdentityRoutes(
       category: "security",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "user.unlocked",
       objectType: "user",
       objectId: params.id,
@@ -552,7 +652,7 @@ export async function registerAdminIdentityRoutes(
     const devices = await revokeAllTrustedDevices(db, {
       orgId: auth.user.orgId,
       userId: params.id,
-      actor: { id: auth.user.id, label: auth.user.email },
+      actor: { id: auth.user.id, label: auth.user.username },
       reason: "user_disabled",
     });
     await revokeAllUserSessions(db, params.id);
@@ -566,7 +666,7 @@ export async function registerAdminIdentityRoutes(
       severity: "warning",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "user.suspended",
       objectType: "user",
       objectId: params.id,
@@ -599,7 +699,7 @@ export async function registerAdminIdentityRoutes(
     const group = await db.query("SELECT id, name, description, created_at FROM groups WHERE id=$1 AND org_id=$2", [params.id, auth.user.orgId]);
     if (!group.rows[0]) throw notFound("گروه یافت نشد");
     const members = await db.query(
-      `SELECT u.id, u.email, u.display_name FROM group_members gm JOIN users u ON u.id=gm.user_id WHERE gm.group_id=$1 ORDER BY u.display_name`,
+      `SELECT u.id, u.username, u.display_name FROM group_members gm JOIN users u ON u.id=gm.user_id WHERE gm.group_id=$1 ORDER BY u.display_name`,
       [params.id],
     );
     return reply.send({ group: group.rows[0], members: members.rows });
@@ -618,7 +718,7 @@ export async function registerAdminIdentityRoutes(
       category: "admin",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "group.created",
       objectType: "group",
       objectId: group.rows[0]!.id,
@@ -643,7 +743,7 @@ export async function registerAdminIdentityRoutes(
       category: "admin",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "group.updated",
       objectType: "group",
       objectId: params.id,
@@ -682,7 +782,7 @@ export async function registerAdminIdentityRoutes(
       category: "admin",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "group.members_updated",
       objectType: "group",
       objectId: params.id,
@@ -709,7 +809,7 @@ export async function registerAdminIdentityRoutes(
       severity: "warning",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "group.deleted",
       objectType: "group",
       objectId: params.id,
@@ -753,7 +853,7 @@ export async function registerAdminIdentityRoutes(
       category: "admin",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "role.created",
       objectType: "role",
       objectId: role.rows[0]!.id,
@@ -789,7 +889,7 @@ export async function registerAdminIdentityRoutes(
       category: "admin",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "role.updated",
       objectType: "role",
       objectId: params.id,
@@ -814,7 +914,7 @@ export async function registerAdminIdentityRoutes(
       severity: "warning",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "role.deleted",
       objectType: "role",
       objectId: params.id,

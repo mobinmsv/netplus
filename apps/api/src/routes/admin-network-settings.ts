@@ -70,7 +70,7 @@ export async function registerAdminNetworkSettingsRoutes(
     const before = await loadNetworkSettings(db, config, auth.user.orgId);
     const saved = await saveNetworkSettings(db, auth.user.orgId, body, {
       id: auth.user.id,
-      label: auth.user.email,
+      label: auth.user.username,
     });
     await recordAudit(db, {
       orgId: auth.user.orgId,
@@ -78,7 +78,7 @@ export async function registerAdminNetworkSettingsRoutes(
       severity: "warning",
       actorType: "user",
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       action: "admin.network_settings_updated",
       objectType: "network_settings",
       objectId: auth.user.orgId,
@@ -100,7 +100,7 @@ export async function registerAdminNetworkSettingsRoutes(
       severity: "warning" as const,
       actorType: "user" as const,
       actorId: auth.user.id,
-      actorLabel: auth.user.email,
+      actorLabel: auth.user.username,
       ip: clientIp(req),
       userAgent: userAgent(req),
     };

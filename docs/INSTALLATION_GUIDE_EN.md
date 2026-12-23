@@ -9,7 +9,7 @@ NetPlus is currently a pre-release development build. It is not a signed product
 - PostgreSQL 16+ with permission to create databases.
 - Chrome/Edge/Firefox for the browser client; Chrome was verified.
 - A reverse proxy with TLS for any non-loopback deployment.
-- A dedicated test host/VM for the agent.
+- A dedicated test host/VM for the agent. Do not use an unlicensed multi-user Windows configuration.
 
 ## 2. Get the code and dependencies
 
@@ -32,7 +32,7 @@ Edit `.env`:
 - `SESSION_SECRET` (32+ random bytes; required change in production)
 - `PUBLIC_ORIGIN` (your HTTPS portal origin)
 - `CONTROL_KEY_DIR` (protected directory for the signing key)
-- `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` for the one-time bootstrap (use a strong unique password)
+- `SEED_ADMIN_USERNAME`, `SEED_ADMIN_PASSWORD` for the one-time bootstrap (use a strong unique password)
 
 ```powershell
 pnpm db:setup
@@ -103,4 +103,4 @@ Stop the API/agent, drop the development database if desired, and remove `.data/
 
 ## Not included
 
-RDP/WebRTC transport, virtual printing/printer driver, direct drive redirection, OS-level app isolation, a signed/production service installer, full Electron-client parity, real AD/Entra/SAML acceptance, and signed updates. File transfer and generic OIDC/LDAP are tested vertical slices. See `KNOWN_LIMITATIONS.md`. **`installer/windows/SHA256SUMS` was regenerated on 2026-12-08 and matches the current installer bytes; it is not a clean-VM or signing acceptance.**
+RDP/WebRTC transport, virtual printing/printer driver, direct drive redirection, OS-level app isolation, a signed/production service installer, real AD/Entra/SAML acceptance, and signed updates. File transfer and generic OIDC/LDAP are tested vertical slices. See `KNOWN_LIMITATIONS.md`. **`installer/windows/SHA256SUMS` was regenerated on 2026-12-23 and matches the current Beta/Server/MSI installer bytes; it is not a clean-VM or signing acceptance.**

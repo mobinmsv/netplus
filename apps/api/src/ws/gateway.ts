@@ -24,6 +24,7 @@ import type { RuntimeConfig } from "../config.js";
 import type { AgentHub } from "../services/agent-hub.js";
 import { reconcileHostOnConnect } from "../services/host-rdp.js";
 import { reconcileWindowsAccountsForHost } from "../services/windows-provisioning.js";
+import { scanHostInventory } from "../services/host-inventory.js";
 import { getSession, terminateSession } from "../services/sessions.js";
 import { approveTicketUse } from "../services/session-policy.js";
 import { loadSessionPolicy } from "../services/session-policy.js";
@@ -71,6 +72,7 @@ interface AgentQuery {
 interface HostRow {
   id: string;
   org_id: string;
+  hostname: string;
   public_key_pem: string;
   capabilities: Record<string, unknown>;
   inventory: unknown;
@@ -197,7 +199,7 @@ export async function registerGateway(
         socket.close(4003, "missing_host");
         return;
       }
-      const host = (await db.query<HostRow>("SELECT id, org_id, public_key_pem, capabilities, inventory, maintenance FROM hosts WHERE id=$1", [query.hostId])).rows[0];
+      const host = (await db.query<HostRow>("SELECT id, org_id, hostname, public_key_pem, capabilities, inventory, maintenance FROM hosts WHERE id=$1", [query.hostId])).rows[0];
       if (!host) {
         socket.close(4004, "unknown_host");
         return;
@@ -357,6 +359,14 @@ export async function registerGateway(
                 ]);
                 void reconcileHostOnConnect(db, hub, host.id, host.org_id)
                   .then(() => reconcileWindowsAccountsForHost(db, hub, host.id, host.org_id))
+                  .then(() =>
+                    scanHostInventory(db, hub, {
+                      hostId: host.id,
+                      orgId: host.org_id,
+                      trigger: "host_connected",
+                      actor: { type: "agent", id: host.id, label: host.hostname ?? host.id },
+                    }),
+                  )
                   .catch(() => undefined);
                 break;
               }
@@ -366,6 +376,10 @@ export async function registerGateway(
               }
               case "host.rdp.result": {
                 hub.resolveHostRdpInfo(host.id, message);
+                break;
+              }
+              case "host.folders.result": {
+                hub.resolveHostFolders(host.id, message);
                 break;
               }
               case "host.remoteapp.sync.result": {
@@ -729,7 +743,7 @@ export async function registerGateway(
                 if (message.state !== "active" && message.state !== "stopped" && message.state !== "failed") return;
                 const session = await getSession(db, message.sessionId);
                 if (!session || session.host_id !== host.id) return;
-                if (session.status !== "running" && session.status !== "disconnected") return;
+                if (session.status !== "running" && session.status !== "disconnected" && session.status !== "launching") return;
                 const code = typeof message.code === "string" && /^[A-Za-z0-9_:.-]{1,120}$/.test(message.code) ? message.code : undefined;
                 hub.sendToSessionOwners(session.id, {
                   type: "mic.state",
@@ -888,11 +902,11 @@ export async function registerGateway(
           socket.close(4008, "observer_ticket_used");
           return;
         }
-        const observerUser = await db.query<{ display_name: string; email: string }>(
-          "SELECT display_name, email FROM users WHERE id=$1",
+        const observerUser = await db.query<{ display_name: string; username: string }>(
+          "SELECT display_name, username FROM users WHERE id=$1",
           [claims.sub],
         );
-        const label = (observerUser.rows[0]?.display_name || observerUser.rows[0]?.email || "").slice(0, 120);
+        const label = (observerUser.rows[0]?.display_name || observerUser.rows[0]?.username || "").slice(0, 120);
         registerObserverSocket({
           id: row.id,
           sessionId: observed.id,
@@ -1551,11 +1565,11 @@ export async function registerGateway(
                 expiresAt: approved.expires_at.toISOString(),
               } satisfies ServerToClient);
               sendJson(observerSocket, { type: "status", status: session.status } satisfies ServerToClient);
-              const observerUser = await db.query<{ display_name: string; email: string }>(
-                "SELECT display_name, email FROM users WHERE id=$1",
+              const observerUser = await db.query<{ display_name: string; username: string }>(
+                "SELECT display_name, username FROM users WHERE id=$1",
                 [approved.observer_user_id],
               );
-              const observerLabel = (observerUser.rows[0]?.display_name || observerUser.rows[0]?.email || "").slice(0, 120);
+              const observerLabel = (observerUser.rows[0]?.display_name || observerUser.rows[0]?.username || "").slice(0, 120);
               await recordObserverConnected(db, approved, observerLabel);
               hub.sendToSessionOwners(session.id, {
                 type: "notice",
@@ -1580,6 +1594,9 @@ export async function registerGateway(
         clearInterval(authTimer);
         hub.detachSessionClient(session.id, socket);
         stopWebRtc(session.id);
+        if (session.transport === "rdp" && hub.isOnline(session.host_id)) {
+          hub.sendToAgent(session.host_id, { type: "session.mic", sessionId: session.id, action: "stop" });
+        }
         if (hub.ownerClientCount(session.id) === 0) {
           adaptive.delete(session.id);
           // No hidden monitoring: nobody may keep watching an unattended session.

@@ -411,16 +411,16 @@ export class NetworkAccessService {
     }
   }
 
-  private async userForIdentifier(identifier: string): Promise<{ id: string; orgId: string; email: string } | null> {
+  private async userForIdentifier(identifier: string): Promise<{ id: string; orgId: string; username: string } | null> {
     const row = (
-      await this.db.query<{ id: string; org_id: string; email: string }>(
-        `SELECT id, org_id, email FROM users
-          WHERE lower(email)=lower($1) OR lower(username)=lower($1)
+      await this.db.query<{ id: string; org_id: string; username: string }>(
+        `SELECT id, org_id, username FROM users
+          WHERE lower(username)=lower($1)
           ORDER BY created_at ASC LIMIT 1`,
         [identifier],
       )
     ).rows[0];
-    return row ? { id: row.id, orgId: row.org_id, email: row.email } : null;
+    return row ? { id: row.id, orgId: row.org_id, username: row.username } : null;
   }
 
   /**
@@ -444,20 +444,20 @@ export class NetworkAccessService {
       const user = await this.userForIdentifier(body.identifier.trim());
       if (!user) return;
       orgId = user.orgId;
-      actor = { id: user.id, label: user.email };
+      actor = { id: user.id, label: user.username };
     } else if (req.method === "POST" && path === "/api/v1/auth/webauthn/login/options") {
       const body = req.body as { identifier?: unknown } | null | undefined;
       if (typeof body?.identifier !== "string" || !body.identifier.trim()) return;
       const user = await this.userForIdentifier(body.identifier.trim());
       if (!user) return;
       orgId = user.orgId;
-      actor = { id: user.id, label: user.email };
+      actor = { id: user.id, label: user.username };
     } else if (req.method === "POST" && path === "/api/v1/auth/webauthn/login/verify") {
       const body = req.body as { challengeId?: unknown } | null | undefined;
       if (typeof body?.challengeId !== "string" || !UUID_PATTERN.test(body.challengeId)) return;
       const row = (
-        await this.db.query<{ id: string; org_id: string; email: string }>(
-          `SELECT u.id, u.org_id, u.email
+        await this.db.query<{ id: string; org_id: string; username: string }>(
+          `SELECT u.id, u.org_id, u.username
              FROM webauthn_challenges c
              JOIN users u ON u.id=c.user_id
             WHERE c.id=$1 AND c.purpose='authentication' AND c.consumed_at IS NULL
@@ -467,13 +467,13 @@ export class NetworkAccessService {
       ).rows[0];
       if (!row) return;
       orgId = row.org_id;
-      actor = { id: row.id, label: row.email };
+      actor = { id: row.id, label: row.username };
     } else if (req.method === "POST" && path === "/api/v1/auth/devices/assert") {
       const body = req.body as { challengeId?: unknown } | null | undefined;
       if (typeof body?.challengeId !== "string" || !UUID_PATTERN.test(body.challengeId)) return;
       const row = (
-        await this.db.query<{ id: string; org_id: string; email: string }>(
-          `SELECT u.id, u.org_id, u.email
+        await this.db.query<{ id: string; org_id: string; username: string }>(
+          `SELECT u.id, u.org_id, u.username
              FROM trusted_device_challenges c
              JOIN users u ON u.id=c.user_id
             WHERE c.id=$1 AND c.purpose='assertion' AND c.consumed_at IS NULL
@@ -483,14 +483,14 @@ export class NetworkAccessService {
       ).rows[0];
       if (!row) return;
       orgId = row.org_id;
-      actor = { id: row.id, label: row.email };
+      actor = { id: row.id, label: row.username };
     } else if (req.method === "POST" && path === "/api/v1/auth/directory/login") {
       const body = req.body as { identifier?: unknown } | null | undefined;
       if (typeof body?.identifier !== "string" || !body.identifier.trim()) return;
       const user = await this.userForIdentifier(body.identifier.trim());
       if (user) {
         orgId = user.orgId;
-        actor = { id: user.id, label: user.email };
+        actor = { id: user.id, label: user.username };
       } else {
         const provider = (
           await this.db.query<{ org_id: string }>(
@@ -513,7 +513,7 @@ export class NetworkAccessService {
       orgId = row.org_id;
     } else if (req.auth) {
       orgId = req.auth.user.orgId;
-      actor = { id: req.auth.user.id, label: req.auth.user.email };
+      actor = { id: req.auth.user.id, label: req.auth.user.username };
     } else {
       return;
     }

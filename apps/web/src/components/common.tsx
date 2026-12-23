@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AlertTriangle, Check, Copy, Inbox, Loader2, RefreshCw, ShieldAlert, X } from "lucide-react";
-import { Badge, Button, Card, cn, Dialog, useToast } from "@netplus/ui";
+import { AlertTriangle, Check, Copy, Inbox, Loader2, RefreshCw, Search, ShieldAlert, X } from "lucide-react";
+import { Badge, Button, Card, Skeleton, cn, Dialog, Input, Pagination, useToast } from "@netplus/ui";
 import { useI18n } from "../lib/i18n";
 
 /** Keyboard-first escape from the navigation to the page content. */
@@ -16,21 +16,37 @@ export function SkipLink({ label = "رفتن به محتوای اصلی" }: { la
   );
 }
 
-export function BrandMark({ compact = false }: { compact?: boolean }) {
+export function BrandGlyph({ className, size = "md" }: { className?: string; size?: "sm" | "md" | "lg" }) {
+  const box = size === "sm" ? "size-9" : size === "lg" ? "size-12" : "size-10";
+  const glyph = size === "sm" ? "size-5" : size === "lg" ? "size-7" : "size-6";
   return (
-    <Link to="/" className="flex items-center gap-2.5 text-foreground no-underline">
-      <span className="grid size-9 shrink-0 place-items-center rounded-control border-line border-brand/40 bg-brand/10 text-brand">
-        <svg viewBox="0 0 32 32" className="size-5" aria-hidden="true">
-          <path d="M6 24V8h4l8 10V8h4v16h-4L10 14v10z" fill="currentColor" />
-          <path d="M24 8v16" stroke="currentColor" strokeWidth="2.5" />
-        </svg>
-      </span>
+    <span
+      aria-hidden="true"
+      className={cn(
+        "grid shrink-0 place-items-center rounded-control border-line border-brand/35 bg-brand/10 text-brand shadow-control",
+        box,
+        className,
+      )}
+    >
+      <svg viewBox="0 0 32 32" className={glyph}>
+        <path d="M6 24V8h4l8 10V8h4v16h-4L10 14v10z" fill="currentColor" />
+        <path d="M24 8v16" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+      </svg>
+    </span>
+  );
+}
+
+export function BrandMark({ compact = false }: { compact?: boolean }) {
+  const { t } = useI18n();
+  return (
+    <Link to="/" className="flex items-center gap-3 rounded-control text-foreground no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <BrandGlyph />
       {compact ? (
-        <span className="sr-only">نت پلاس</span>
+        <span className="sr-only">{t("brand.name")}</span>
       ) : (
         <span className="min-w-0">
-          <span className="block font-display text-base font-semibold leading-tight">نت پلاس</span>
-          <span className="block text-[10px] text-muted-foreground">RemoteAccess Enterprise</span>
+          <span className="block truncate font-display text-base font-semibold leading-tight">{t("brand.name")}</span>
+          <span className="mt-0.5 hidden truncate text-xs leading-5 text-muted-foreground sm:block">{t("brand.tagline")}</span>
         </span>
       )}
     </Link>
@@ -82,11 +98,16 @@ export function PageHeader({
   eyebrow?: React.ReactNode;
 }) {
   return (
-    <header className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        {eyebrow && <p className="terminal-label mb-1">{eyebrow}</p>}
-        <h1 className="text-xl font-semibold leading-tight sm:text-2xl">{title}</h1>
-        {description && <p className="mt-1 max-w-3xl text-sm leading-7 text-muted-foreground">{description}</p>}
+        {eyebrow && (
+          <p className="mb-2 flex items-center gap-2 text-xs font-semibold text-brand">
+            <span className="size-1.5 rounded-full bg-brand" aria-hidden="true" />
+            {eyebrow}
+          </p>
+        )}
+        <h1 className="font-display text-2xl font-semibold leading-tight sm:text-3xl">{title}</h1>
+        {description && <p className="mt-2 max-w-3xl text-sm leading-7 text-muted-foreground sm:text-base sm:leading-8">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </header>
@@ -96,9 +117,17 @@ export function PageHeader({
 export function LoadingPanel({ label }: { label?: string }) {
   const { t } = useI18n();
   return (
-    <div className="flex min-h-40 items-center justify-center gap-2 rounded-surface border-line border-border bg-card/50 text-sm text-muted-foreground" role="status">
-      <Loader2 className="size-4 animate-spin text-brand" aria-hidden="true" />
-      {label ?? t("common.loading")}
+    <div role="status" aria-busy="true" className="rounded-surface border-line border-border bg-card/50 p-5">
+      <span className="sr-only">{label ?? t("common.loading")}</span>
+      <div aria-hidden="true" className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-3">
+          {[0, 1, 2].map((item) => (
+            <Skeleton key={item} className="h-20 rounded-control" />
+          ))}
+        </div>
+        <Skeleton className="h-4 w-2/3" />
+        <Skeleton className="h-4 w-1/2" />
+      </div>
     </div>
   );
 }
@@ -107,11 +136,14 @@ export function ErrorPanel({ error, onRetry }: { error: unknown; onRetry?: () =>
   const { t } = useI18n();
   const message = error instanceof Error ? error.message : "خطای نامشخص";
   return (
-    <div role="alert" className="flex min-h-32 flex-col items-center justify-center gap-3 rounded-surface border-line border-destructive/40 bg-destructive/5 p-6 text-center">
-      <ShieldAlert className="size-6 text-destructive" aria-hidden="true" />
+    <div role="alert" className="flex min-h-36 flex-col items-center justify-center gap-4 rounded-surface border-line border-destructive/35 bg-destructive/5 px-6 py-8 text-center">
+      <span className="grid size-12 place-items-center rounded-full bg-destructive/10 text-destructive">
+        <ShieldAlert className="size-6" aria-hidden="true" />
+      </span>
       <div>
-        <p className="text-sm font-medium">درخواست انجام نشد</p>
-        <p className="mt-1 text-xs text-muted-foreground">{message}</p>
+        <p className="text-base font-semibold text-foreground">{t("common.errorTitle")}</p>
+        <p className="mx-auto mt-1 max-w-lg text-sm leading-7 text-muted-foreground">{message}</p>
+        <p className="mt-1 text-xs leading-6 text-muted-foreground/90">{t("common.errorHelp")}</p>
       </div>
       {onRetry && (
         <Button variant="outline" size="sm" onClick={onRetry}>
@@ -122,26 +154,69 @@ export function ErrorPanel({ error, onRetry }: { error: unknown; onRetry?: () =>
   );
 }
 
-export function EmptyPanel({ title, description, action }: { title?: string; description?: string; action?: React.ReactNode }) {
+export function EmptyPanel({
+  title,
+  description,
+  action,
+  icon: Icon = Inbox,
+  className,
+}: {
+  title?: string;
+  description?: string;
+  action?: React.ReactNode;
+  icon?: React.ComponentType<{ className?: string }>;
+  className?: string;
+}) {
   return (
-    <div className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-surface border-line border-dashed border-border bg-card/30 p-6 text-center">
-      <Inbox className="size-6 text-muted-foreground" aria-hidden="true" />
+    <div className={cn("flex min-h-44 flex-col items-center justify-center gap-4 rounded-surface border-line border-dashed border-border bg-card/35 px-6 py-8 text-center", className)}>
+      <span className="grid size-12 place-items-center rounded-full bg-brand/10 text-brand">
+        <Icon className="size-6" aria-hidden="true" />
+      </span>
       <div>
-        <p className="text-sm font-medium">{title ?? "موردی وجود ندارد"}</p>
-        {description && <p className="mt-1 max-w-md text-xs leading-6 text-muted-foreground">{description}</p>}
+        <p className="text-base font-semibold">{title ?? "موردی وجود ندارد"}</p>
+        {description && <p className="mx-auto mt-1.5 max-w-md text-sm leading-7 text-muted-foreground">{description}</p>}
       </div>
       {action}
     </div>
   );
 }
 
-export function StatCard({ label, value, hint, tone = "default" }: { label: React.ReactNode; value: React.ReactNode; hint?: React.ReactNode; tone?: "default" | "success" | "warning" | "danger" }) {
+export function StatCard({
+  label,
+  value,
+  hint,
+  tone = "default",
+  icon: Icon,
+}: {
+  label: React.ReactNode;
+  value: React.ReactNode;
+  hint?: React.ReactNode;
+  tone?: "default" | "success" | "warning" | "danger";
+  icon?: React.ComponentType<{ className?: string }>;
+}) {
   const toneClass = tone === "success" ? "text-success" : tone === "warning" ? "text-warning" : tone === "danger" ? "text-destructive" : "text-foreground";
+  const iconClass =
+    tone === "success"
+      ? "border-success/30 bg-success/10 text-success"
+      : tone === "warning"
+        ? "border-warning/30 bg-warning/10 text-warning"
+        : tone === "danger"
+          ? "border-destructive/30 bg-destructive/10 text-destructive"
+          : "border-border bg-secondary/70 text-muted-foreground";
   return (
-    <Card className="p-4">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className={cn("mt-1 tabular-nums text-2xl font-semibold leading-tight", toneClass)}>{value}</p>
-      {hint && <p className="mt-1 text-[11px] text-muted-foreground">{hint}</p>}
+    <Card className="p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-muted-foreground">{label}</p>
+          <p className={cn("mt-1.5 tabular-nums text-3xl font-semibold leading-none", toneClass)}>{value}</p>
+          {hint && <p className="mt-2 text-xs leading-6 text-muted-foreground">{hint}</p>}
+        </div>
+        {Icon && (
+          <span className={cn("grid size-10 shrink-0 place-items-center rounded-control border-line", iconClass)}>
+            <Icon className="size-5" aria-hidden="true" />
+          </span>
+        )}
+      </div>
     </Card>
   );
 }
@@ -257,4 +332,68 @@ export function useAsyncAction() {
 export function navigateToLogin() {
   const navigate = useNavigate();
   return () => navigate("/login", { replace: true });
+}
+
+/** Shared list search input: icon, accessible label and debounced-friendly value. */
+export function SearchField({
+  value,
+  onChange,
+  placeholder,
+  ariaLabel,
+  className,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  ariaLabel?: string;
+  className?: string;
+}) {
+  return (
+    <div className={cn("relative w-full sm:max-w-sm", className)}>
+      <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+      <Input
+        type="search"
+        aria-label={ariaLabel ?? placeholder}
+        placeholder={placeholder}
+        className="ps-10"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </div>
+  );
+}
+
+/** One row above scalable tables/cards: search, active filters, count and actions. */
+export function ListToolbar({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <div className={cn("mb-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center", className)}>{children}</div>;
+}
+
+/** Consistent result range + page control below a list. Server metadata is the source of truth. */
+export function ListFooter({
+  page,
+  pageSize,
+  total,
+  onPageChange,
+  unitLabel = "مورد",
+}: {
+  page: number;
+  pageSize: number;
+  total: number;
+  onPageChange: (page: number) => void;
+  unitLabel?: string;
+}) {
+  const { digits } = useI18n();
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const to = Math.min(total, page * pageSize);
+  return (
+    <div className="flex flex-col items-center justify-between gap-2 border-t border-border px-4 py-3 sm:flex-row">
+      <span className="text-xs text-muted-foreground">
+        {total === 0 ? `هیچ ${unitLabel}ای وجود ندارد` : `${digits(from)}–${digits(to)} از ${digits(total)} ${unitLabel}`}
+        <span className="mx-2 text-border" aria-hidden="true">|</span>
+        صفحه {digits(page)} از {digits(totalPages)}
+      </span>
+      <Pagination page={page} total={totalPages} onChange={onPageChange} size="sm" />
+    </div>
+  );
 }

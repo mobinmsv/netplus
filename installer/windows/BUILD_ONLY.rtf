@@ -1,0 +1,17 @@
+{\rtf1\ansi\ansicpg1252\deff0\uc1
+{\fonttbl{\f0\fnil\fcharset0 Segoe UI;}{\f1\fnil\fcharset0 Tahoma;}{\f2\fmodern\fcharset0 Consolas;}}
+{\colortbl;\red23\green34\blue59;\red47\green111\blue237;\red31\green157\blue87;\red180\green35\blue24;\red91\green107\blue133;\red255\green196\blue84;\red243\green247\blue255;}
+\paperw9000\paperh12000\margl120\margr120\margt100\margb100
+\pard\keepn\sb0\sa40\cf1\f0\fs30\b NetPlus Server \u8212? Build Only / Unsigned\b0\par
+\pard\keepn\sb0\sa120\cf4\f0\fs18\b PRE-RELEASE BUILD ARTIFACT \u8212? NOT FOR PRODUCTION\b0\par
+\pard\keepn\sb180\sa60\cf2\f0\fs20\b Before you install\b0\par
+\pard\li240\fi-160\sa40\sl240\slmult1\cf1\f0\fs18 \u8226?  It is NOT code-signed. Windows SmartScreen and enterprise policy will warn.\par
+\pard\li240\fi-160\sa40\sl240\slmult1\cf1\f0\fs18 \u8226?  It was compiled on a development workstation and has NOT been tested on a clean Windows machine.\par
+\pard\li240\fi-160\sa40\sl240\slmult1\cf1\f0\fs18 \u8226?  It requires an existing PostgreSQL 14+ server. PostgreSQL is not bundled.\par
+\pard\li240\fi-160\sa40\sl240\slmult1\cf1\f0\fs18 \u8226?  HTTPS mode uses the bundled Caddy reverse proxy. The default certificate is Caddy's internal CA: traffic is encrypted, but browsers will not trust it until its root certificate is installed.\par
+\pard\li240\fi-160\sa40\sl240\slmult1\cf1\f0\fs18 \u8226?  HTTP mode is explicitly insecure and runs the API in development mode because the application refuses to disable secure cookies in production.\par
+\pard\li240\fi-160\sa40\sl240\slmult1\cf1\f0\fs18 \u8226?  The Windows services run as LocalSystem by default. A dedicated low-privilege service account is not configured by this build.\par
+\pard\li240\fi-160\sa40\sl240\slmult1\cf1\f0\fs18 \u8226?  No upgrade, rollback, repair-on-clean-machine, or uninstall-on-clean-machine test has been performed.\par
+\pard\sa60\sl240\slmult1\cf4\f0\fs18\b Use this only in a controlled evaluation environment. Do not present it as a signed or production-ready release.\b0\par
+\pard\sa60\sl240\slmult1\cf5\f0\fs16See notices\\THIRD_PARTY_NOTICES.txt and the main repository documentation.\par
+}

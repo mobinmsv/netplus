@@ -171,9 +171,10 @@ export class TestClient {
     headers: Record<string, string> = {},
   ): Promise<ApiResult> {
     this.lastPassword = password;
+    const normalized = identifier.includes("@") ? identifier.split("@")[0]! : identifier;
     return this.request("/api/v1/auth/login", {
       method: "POST",
-      body: { identifier, password, ...extras },
+      body: { identifier: normalized, password, ...extras },
       headers,
     });
   }
