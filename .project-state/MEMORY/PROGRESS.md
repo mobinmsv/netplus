@@ -1,8 +1,13 @@
+## RDP Wrapper auto-install + Manager host organization scope (2026-12-25)
+
+- Installer payload auto-installs/verifies RDP Wrapper on Windows client hosts with before/after `-Status` checks; fixed registry ACL/idempotency bugs; live inactive->active cycle verified.
+- Admin pairing approvals always create/hold an organization host; live MOBIN converted, API/web/scripts hot-patched, services repaired; final `NetPlus-Setup-x64.exe` 362,648,064 B SHA-256 `3c7b085e7364d64b5df055b24722eb4a07bf20f94d0a40c4ce790ec6fdffdc35` (0.1.0-beta.5, NotSigned).
+
 ## Email removal + custom Electron installer (2026-12-23)
 
 - Removed email fields/SMTP notifications across app/API/UI/Manager/installer; username-only login and admin bootstrap; migration 031.
 - Replaced Inno Setup with custom frameless Electron HTML installer + browse buttons + native C# bootstrapper;
-  final `NetPlus-Setup-x64.exe` 362,647,040 B SHA-256 `873b1a49c023116bbcbe10ef20aaf706ffb46ec79096601aa558e0ba1f684ee9` (NotSigned).
+  final `NetPlus-Setup-x64.exe` 362,648,064 B SHA-256 `3c7b085e7364d64b5df055b24722eb4a07bf20f94d0a40c4ce790ec6fdffdc35` (NotSigned).
 - Verified typecheck/builds, unit 64 + integration 57 targeted tests, installer UI and host-only install/uninstall smoke.
 - Open: clean-VM full installer acceptance, full suite/E2E, signing, RDS/CAL/TURN, live deploy recheck. See `docs/evidence/recording-desktop-manager-2026-12-23.md`.
 

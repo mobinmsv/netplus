@@ -77,6 +77,40 @@ describe("one-click host pairing", () => {
     expect(host.rows[0]).toMatchObject({ name: "PAIRING-TEST", hostname: "pairing-test-host" });
   });
 
+  it("always records an administrator-approved pairing as an organization host", async () => {
+    const { publicKey } = generateKeyPairSync("ed25519");
+    const publicKeyPem = publicKey.export({ type: "spki", format: "pem" }).toString();
+    const started = await new TestClient(server.baseUrl).post<{ pairingId: string }>(
+      "/api/v1/hosts/pair/start",
+      {
+        name: "ADMIN-ORG-PC",
+        hostname: `admin-org-${Date.now()}`,
+        os: "Windows 11 Test",
+        version: "0.1.0",
+        publicKeyPem,
+        capabilities: CAPABILITIES,
+      },
+      false,
+    );
+    expect(started.status, JSON.stringify(started.data)).toBe(201);
+    if ((await admin.stepUp(server.adminPassword)).status !== 200) {
+      // A fresh step-up earlier in this file may already satisfy the window.
+      expect((await admin.post("/api/v1/auth/reauth", { password: server.adminPassword })).status).toBe(200);
+    }
+    const approved = await admin.post<{ scope: string; ownerUserId: string | null; hostId: string }>(
+      `/api/v1/host-pairings/${started.data.pairingId}/approve`,
+      { scope: "personal" },
+    );
+    expect(approved.status, JSON.stringify(approved.data)).toBe(201);
+    expect(approved.data.scope).toBe("organization");
+    expect(approved.data.ownerUserId).toBeNull();
+    const row = await server.db.query<{ owner_user_id: string | null }>(
+      "SELECT owner_user_id FROM hosts WHERE id=$1",
+      [approved.data.hostId],
+    );
+    expect(row.rows[0]?.owner_user_id).toBeNull();
+  });
+
   it("rejects a status poll with a wrong secret", async () => {
     const { publicKey } = generateKeyPairSync("ed25519");
     const publicKeyPem = publicKey.export({ type: "spki", format: "pem" }).toString();

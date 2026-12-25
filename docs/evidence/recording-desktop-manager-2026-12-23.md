@@ -257,8 +257,8 @@ in-session verification and full test suites remain open.
 - Build script now stages current workspace API/web/host-agent/Manager builds, copies
   real hoisted `node_modules` via robocopy, trims unused host-agent duplicate runtime,
   and compiles the custom installer; `NetPlus-Setup.iss` and old BMP/ICO assets removed.
-  Final artifact: `installer/windows/NetPlus-Setup-x64.exe`, 362,647,040 bytes, SHA-256
-  `873b1a49c023116bbcbe10ef20aaf706ffb46ec79096601aa558e0ba1f684ee9`, NotSigned.
+  Final artifact: `installer/windows/NetPlus-Setup-x64.exe`, 362,648,064 bytes, SHA-256
+  `3c7b085e7364d64b5df055b24722eb4a07bf20f94d0a40c4ce790ec6fdffdc35`, NotSigned.
 - Verification this pass:
   - `pnpm -r typecheck` pass; `pnpm --filter @netplus/web build`,
     `@netplus/api build`, `@netplus/host-agent build`, `@netplus/desktop-manager build`
@@ -295,8 +295,43 @@ in-session verification and full test suites remain open.
   second install stopped that process, replaced `node_modules`, and returned ok; uninstall
   removed the temp install. Payload zip was patched in place for the script entry and
   final bootstrapper recompiled. New final artifact:
-  `NetPlus-Setup-x64.exe`, 362,647,040 bytes, SHA-256
-  `873b1a49c023116bbcbe10ef20aaf706ffb46ec79096601aa558e0ba1f684ee9`, NotSigned.
+  `NetPlus-Setup-x64.exe`, 362,648,064 bytes, SHA-256
+  `3c7b085e7364d64b5df055b24722eb4a07bf20f94d0a40c4ce790ec6fdffdc35`, NotSigned.
 - Still not run: clean-VM full server install of the rebuilt exe, real UAC/dialog click,
   full test suite/E2E, live deployment; the previously failed machine's partial install
   was not completed by agent (the fixed exe should be re-run by the user).
+
+
+## Follow-up: automatic RDP Wrapper install and organization-host pairing (2026-12-25)
+
+- **RDP Wrapper auto-install:** `installer-app/scripts/install-payload.ps1` now checks the
+  Windows edition (`ProductType=WinNT`), runs `scripts/install-rdpwrap.ps1 -Status` before
+  install, runs the installer automatically when inactive (full and host-agent modes;
+  server-only and Windows Server skip with explicit log), then re-runs `-Status` and fails
+  the install if `rdpwrap.dll`/TermService verification is not active. The result JSON now
+  carries `rdpWrapper {applicable,beforeActive,afterActive,installed}`.
+- **RDP Wrapper script fixes verified live:** fixed invalid `reg.exe` `HKLM:\...` paths and
+  idempotent registry writes for read-only TrustedInstaller keys (`Clip/DND/Dynamic VC`), and
+  updated the error location log. Live verification on this Windows 11 host: `-Uninstall`
+  -> `-Status` exit 1 inactive; installer payload stage auto-installed RDP Wrapper from
+  inactive state (`beforeActive=false`, `installed=true`, `afterActive=true`); final
+  `-Status` exit 0 (`ServiceDll=C:\Program Files\RDP Wrapper\rdpwrap.dll`, TermService
+  loaded=True, supported build 22000.2538). Direct cycle uninstall -> status fail -> install
+  -> status pass was also exercised.
+- **Host beside Manager always organization:** portal/admin pairing approval now forces
+  `scope="organization"` for any approver with `hosts.enroll` (even if a legacy client sends
+  `scope=personal`), and allows an administrator to convert their own previously-personal
+  host to organization; the PairingApprovalPage shows only the organization action for
+  admins, while non-admin personal pairing remains unchanged. `tests/integration/host-pairing.test.ts`
+  added a case approving with `scope: personal` and asserting `scope=organization`,
+  `ownerUserId=null`, DB `owner_user_id IS NULL` (host-pairing + personal-hosts 7 passed).
+  Live MOBIN host was already converted to organization; live API/web/scripts were
+  hot-patched and services repaired (NetPlusAPI + NetPlusPostgres Running, API health 200,
+  agent online 1, web asset `index-usWDvyGK.js`; Start Menu shortcuts/uninstall entry restored).
+- **Final artifact:** `installer/windows/NetPlus-Setup-x64.exe`, 362,648,064 bytes, SHA-256
+  `3c7b085e7364d64b5df055b24722eb4a07bf20f94d0a40c4ce790ec6fdffdc35`, version
+  `0.1.0-beta.5`, NotSigned. Bootstrapper extraction verified again on final exe (12,514
+  payload files, Electron UI launched). Unit `rdpwrap-install-script` 3 passed; typecheck all
+  workspaces pass; integration host-pairing 4 + personal-hosts 3 passed.
+- Open: clean-VM full server install/upgrade/rollback/uninstall; full suite/E2E; real
+  interactive UAC/dialog click; signing; RDS/CAL; TURN/WAN; independent pentest.

@@ -1,3 +1,22 @@
+# Next executable — RDP Wrapper auto-install + organization-host pairing (2026-12-25)
+
+- Auto-install RDP Wrapper on Windows client hosts during custom installer payload stage
+  (full/host-agent modes) with `-Status` pre-check, install-if-needed, post `-Status`
+  verification and failure on inactive result; server OS/Server-only skip. Fixed
+  install-rdpwrap.ps1 registry path/idempotent ACL handling. Verified live before/after:
+  inactive (exit 1) -> auto install -> active (exit 0, rdpwrap.dll loaded), result
+  `beforeActive=false installed=true afterActive=true`.
+- Manager host always organization: host-pairing approval coerces admin approvers
+  (hosts.enroll) to organization scope even if personal is requested; admins see only the
+  organization action; own personal host can be converted on re-pair. Live MOBIN owner
+  cleared; live API/web/scripts hot-patched and services repaired (health 200, agent online).
+- Built final `NetPlus-Setup-x64.exe` 362,648,064 B SHA-256
+  `3c7b085e7364d64b5df055b24722eb4a07bf20f94d0a40c4ce790ec6fdffdc35` (0.1.0-beta.5,
+  NotSigned); bootstrapper extraction verified. Tests: typecheck; unit 3; integration
+  host-pairing 4 + personal-hosts 3.
+- Open: clean-VM full installer acceptance, full suite/E2E, signing, RDS/CAL, TURN/WAN,
+  independent pentest, clean uptime soak.
+
 # Next executable — email removal + custom HTML/Electron installer (2026-12-23)
 
 - Removed email fields/SMTP notifications across API, web UI, auth, admin, OIDC/LDAP,
@@ -10,8 +29,8 @@
   for install/data/cert/key paths, elevated `install-payload.ps1`, shared Electron
   runtime for Manager, custom uninstall/shortcut registration, and native .NET C#
   bootstrapper embedding compressed payload (Windows tar extraction).
-- Built `installer/windows/NetPlus-Setup-x64.exe`: 362,647,040 B, SHA-256
-  `873b1a49c023116bbcbe10ef20aaf706ffb46ec79096601aa558e0ba1f684ee9`, NotSigned.
+- Built `installer/windows/NetPlus-Setup-x64.exe`: 362,648,064 B, SHA-256
+  `3c7b085e7364d64b5df055b24722eb4a07bf20f94d0a40c4ce790ec6fdffdc35`, NotSigned.
 - Verification: `pnpm -r typecheck`; web/api/host-agent/Manager builds; unit 5 files/64;
   integration 7 files/57 (notifications, directory, host-folders, personal-hosts, OIDC,
   auth-security, WebAuthn); installer UI Playwright smoke with browse IPC; host-only

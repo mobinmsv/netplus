@@ -53,7 +53,7 @@ fs.writeFileSync(
     {
       name: "netplus-installer",
       productName: "NetPlus Setup",
-      version: "0.1.0-beta.4",
+      version: "0.1.0-beta.5",
       private: true,
       main: "main.cjs",
     },

@@ -8,7 +8,7 @@ production-ready.
 
 | Artifact | Size (bytes) | SHA-256 | Signature |
 |---|---:|---|---|
-| `installer/windows/NetPlus-Setup-x64.exe` | `362647040` | `873b1a49c023116bbcbe10ef20aaf706ffb46ec79096601aa558e0ba1f684ee9` | NotSigned |
+| `installer/windows/NetPlus-Setup-x64.exe` | `362648064` | `3c7b085e7364d64b5df055b24722eb4a07bf20f94d0a40c4ce790ec6fdffdc35` | NotSigned |
 
 `NetPlus-Setup-x64.exe` replaces the former Beta Setup, Server Setup and Host Agent MSI.
 The Inno Setup definition and WiX sources were removed; the delivery is now:
@@ -49,6 +49,7 @@ Installation itself is performed by `installer-app/scripts/install-payload.ps1` 
 - copies the shared Electron runtime into `{app}\manager` and swaps in the Manager app;
 - copies common scripts/runtime/notices and `{app}\node_modules`;
 - copies server payload (PostgreSQL, API, portal, Caddy, WinSW, docs) and/or host-agent app;
+- checks/installs RDP Wrapper automatically on Windows client editions (full/host-agent modes) with `-Status` before and after; skips on Server OS (native multi-session) and server-only mode;
 - runs `cleanup-legacy-host-agent.ps1` and, for server modes, the existing
   `install-server.ps1` with a restricted temporary JSON config (no admin email; username
   only), which creates the database, applies migrations (including

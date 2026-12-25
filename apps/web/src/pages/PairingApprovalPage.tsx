@@ -213,19 +213,8 @@ export function PairingApprovalPage() {
                 </p>
               )}
               <div className="flex flex-col gap-2">
-                <Button
-                  size="md"
-                  onClick={() => void approve("personal")}
-                  disabled={busy !== null}
-                  data-testid="pair-approve-personal"
-                  className="w-full sm:w-auto"
-                >
-                  {busy === "personal" ? <Loader2 className="animate-spin" /> : <UserRound />}
-                  {t("pair.approvePersonal")}
-                </Button>
-                {canOrganization && (
+                {canOrganization ? (
                   <Button
-                    variant="outline"
                     size="md"
                     onClick={() => void approve("organization")}
                     disabled={busy !== null}
@@ -234,6 +223,17 @@ export function PairingApprovalPage() {
                   >
                     {busy === "organization" ? <Loader2 className="animate-spin" /> : <Building2 />}
                     {t("pair.approveOrganization")}
+                  </Button>
+                ) : (
+                  <Button
+                    size="md"
+                    onClick={() => void approve("personal")}
+                    disabled={busy !== null}
+                    data-testid="pair-approve-personal"
+                    className="w-full sm:w-auto"
+                  >
+                    {busy === "personal" ? <Loader2 className="animate-spin" /> : <UserRound />}
+                    {t("pair.approvePersonal")}
                   </Button>
                 )}
                 <Button
@@ -249,7 +249,7 @@ export function PairingApprovalPage() {
               <p className="text-xs leading-6 text-muted-foreground">
                 تأیید افزودن رایانه یک عملیات حساس است؛ اگر ورود شما تازه نباشد، رمز عبور (و کد دومرحله‌ای در صورت فعال‌بودن) دوباره پرسیده می‌شود.
                 {canOrganization
-                  ? " به‌عنوان مدیر، می‌توانید رایانه را شخصی (فقط برای خودتان) یا سازمانی (قابل استفاده برای کاربران تخصیص‌یافته) ثبت کنید."
+                  ? " به‌عنوان مدیر، رایانه‌ی متصل به NetPlus Manager همیشه به‌صورت میزبان سازمانی ثبت می‌شود تا برای کاربران تخصیص‌یافته قابل استفاده باشد."
                   : " این رایانه به‌صورت شخصی به حساب شما اضافه می‌شود و فقط برنامه‌های تخصیص‌یافته‌ی شما روی آن اجرا می‌شوند."}
               </p>
             </div>

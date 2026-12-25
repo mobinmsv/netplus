@@ -1,8 +1,8 @@
 {
     "schemaVersion":  1,
-    "generatedAtUtc":  "2026-12-23T11:22:13.6760645Z",
+    "generatedAtUtc":  "2026-12-25T08:47:46.7030699Z",
     "product":  "NetPlus",
-    "version":  "0.1.0-beta.4",
+    "version":  "0.1.0-beta.5",
     "releaseType":  "internal-evaluation-beta",
     "buildOnly":  true,
     "signed":  false,
@@ -20,8 +20,8 @@
                           "file":  "NetPlus-Setup-x64.exe",
                           "location":  "NetPlus-Setup-x64.exe",
                           "kind":  "custom-electron-bootstrapper-exe",
-                          "sizeBytes":  362647040,
-                          "sha256":  "873b1a49c023116bbcbe10ef20aaf706ffb46ec79096601aa558e0ba1f684ee9",
+                          "sizeBytes":  362648064,
+                          "sha256":  "3c7b085e7364d64b5df055b24722eb4a07bf20f94d0a40c4ce790ec6fdffdc35",
                           "signed":  false,
                           "status":  "UNSIGNED/BUILD_ONLY"
                       }
@@ -35,8 +35,7 @@
                    "NetPlus Manager app layer and single shared Electron runtime in the custom installer bundling scripts and host agent runtime",
                    "first-time initdb, application role/database creation and SCRAM authentication implemented by install-server.ps1",
                    "PostgreSQL, API and optional Caddy services registered through supported Windows service mechanisms",
-                   "API health check performed before the installer reports success",
-                   "native bootstrapper verified to extract embedded payload with Windows tar and launch Electron UI"
+                   "API health check performed before the installer reports success"
                ],
     "notTested":  [
                       "clean Windows VM install",

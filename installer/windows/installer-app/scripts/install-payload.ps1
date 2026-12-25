@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 .SYNOPSIS
   Custom NetPlus installer payload stage. Invoked elevated by the Electron installer.
@@ -56,6 +56,52 @@ function Copy-FileChecked {
   if (-not (Test-Path -LiteralPath $Source -PathType Leaf)) { throw "Payload file missing: $Source" }
   New-Item -ItemType Directory -Path $DestinationDir -Force | Out-Null
   Copy-Item -LiteralPath $Source -Destination $DestinationDir -Force
+}
+
+$script:RdpWrapperResult = @{ applicable = $false; reason = 'not-run' }
+
+function Invoke-RdpWrapperInstallCheck {
+  if ($Mode -eq 'server') {
+    Write-Step 'RDP Wrapper skipped: server-only mode does not install the host agent'
+    $script:RdpWrapperResult = @{ applicable = $false; reason = 'server-only-mode' }
+    return
+  }
+  $wrapperScript = Join-Path $InstallDir 'scripts\install-rdpwrap.ps1'
+  if (-not (Test-Path -LiteralPath $wrapperScript -PathType Leaf)) {
+    throw 'RDP Wrapper installer script is missing from the payload.'
+  }
+  $productType = (Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\ProductOptions' -Name ProductType -ErrorAction SilentlyContinue).ProductType
+  if ($productType -ne 'WinNT') {
+    Write-Step 'RDP Wrapper skipped: not a Windows client edition (Windows Server manages sessions natively)'
+    $script:RdpWrapperResult = @{ applicable = $false; reason = 'non-client-windows' }
+    return
+  }
+  Write-Step 'Testing RDP Wrapper state before install (-Status)'
+  & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File $wrapperScript -Status 2>&1 | ForEach-Object { Write-Output $_ }
+  $beforeExit = $LASTEXITCODE
+  $beforeActive = ($beforeExit -eq 0)
+  Write-Step ("RDP Wrapper before install: " + $(if ($beforeActive) { 'active' } else { 'not active' }))
+  $installedNow = $false
+  if (-not $beforeActive) {
+    Write-Step 'Installing RDP Wrapper Library automatically'
+    & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File $wrapperScript 2>&1 | ForEach-Object { Write-Output $_ }
+    $installExit = $LASTEXITCODE
+    if ($installExit -ne 0) {
+      throw ("RDP Wrapper installation failed with exit code " + $installExit)
+    }
+    $installedNow = $true
+  } else {
+    Write-Step 'RDP Wrapper is already active; install step not needed'
+  }
+  Write-Step 'Verifying RDP Wrapper state after install (-Status)'
+  & powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File $wrapperScript -Status 2>&1 | ForEach-Object { Write-Output $_ }
+  $afterExit = $LASTEXITCODE
+  $afterActive = ($afterExit -eq 0)
+  Write-Step ("RDP Wrapper after install: " + $(if ($afterActive) { 'active' } else { 'not active' }))
+  if (-not $afterActive) {
+    throw 'RDP Wrapper verification failed after installation: TermService is not loading rdpwrap.dll for this Windows build.'
+  }
+  $script:RdpWrapperResult = @{ applicable = $true; beforeActive = $beforeActive; afterActive = $afterActive; installed = $installedNow }
 }
 
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
@@ -244,6 +290,11 @@ try {
     [System.IO.File]::WriteAllText((Join-Path $InstallDir 'install-result.json'), ($hostResult | ConvertTo-Json -Depth 5) + [Environment]::NewLine, $script:Utf8NoBom)
   }
 
+  # Enable RDP Wrapper automatically on Windows client hosts and verify the
+  # real TermService state before/after, so multi-session hosts are ready.
+  Invoke-RdpWrapperInstallCheck
+  $rdpWrapper = $script:RdpWrapperResult
+
   # Shortcuts and Windows Apps uninstall registration (custom HTML installer UI; only OS-owned shell surfaces).
   Write-Step 'Creating Start Menu shortcuts and uninstall entry'
   $shell = New-Object -ComObject WScript.Shell
@@ -279,7 +330,7 @@ try {
   }
   $uninstallKey = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\NetPlus'
   New-Item -Path $uninstallKey -Force | Out-Null
-  $version = if ($env:NETPLUS_INSTALLER_APP_VERSION) { [string]$env:NETPLUS_INSTALLER_APP_VERSION } else { '0.1.0-beta.4' }
+  $version = if ($env:NETPLUS_INSTALLER_APP_VERSION) { [string]$env:NETPLUS_INSTALLER_APP_VERSION } else { '0.1.0-beta.5' }
   Set-ItemProperty -Path $uninstallKey -Name 'DisplayName' -Value 'NetPlus'
   Set-ItemProperty -Path $uninstallKey -Name 'DisplayVersion' -Value $version
   Set-ItemProperty -Path $uninstallKey -Name 'Publisher' -Value 'NetPlus'
@@ -290,8 +341,11 @@ try {
   Set-ItemProperty -Path $uninstallKey -Name 'NoRepair' -Value 1 -Type DWord
 
   $summary = if ($Mode -eq 'hostagent') { 'NetPlus host agent and Manager installed.' } else { 'NetPlus installed successfully.' + $(if ($publicOrigin) { ' Portal: ' + $publicOrigin } else { '' }) }
+  if ($rdpWrapper -and $rdpWrapper.applicable) {
+    $summary += $(if ($rdpWrapper.afterActive) { ' RDP Wrapper active.' } else { ' RDP Wrapper not active.' })
+  }
   Write-Step $summary
-  Write-Result @{ ok = $true; mode = $Mode; installDir = $InstallDir; publicOrigin = $publicOrigin; message = $summary }
+  Write-Result @{ ok = $true; mode = $Mode; installDir = $InstallDir; publicOrigin = $publicOrigin; rdpWrapper = $rdpWrapper; message = $summary }
   exit 0
 } catch {
   $message = $_.Exception.Message

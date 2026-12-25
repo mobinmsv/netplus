@@ -19,6 +19,18 @@ describe("RDP Wrapper host integration", () => {
     expect(readFileSync(resolve(scriptsDir, "start-host-agent.ps1"), "utf8")).toContain("install-rdpwrap.ps1");
   });
 
+  it("runs RDP Wrapper automatically during installer payload stage with before/after verification", () => {
+    const payload = readFileSync(resolve("installer/windows/installer-app/scripts/install-payload.ps1"), "utf8");
+    expect(payload).toContain("Invoke-RdpWrapperInstallCheck");
+    expect(payload).toContain("install-rdpwrap.ps1");
+    expect(payload).toContain("Testing RDP Wrapper state before install (-Status)");
+    expect(payload).toContain("Installing RDP Wrapper Library automatically");
+    expect(payload).toContain("Verifying RDP Wrapper state after install (-Status)");
+    expect(payload).toContain("RDP Wrapper verification failed after installation");
+    expect(payload).toContain("ProductType");
+    expect(payload).toContain("rdpWrapper =");
+  });
+
   it("parses cleanly under Windows PowerShell", () => {
     if (process.platform !== "win32") return;
     const quoted = installerScript.replace(/'/g, "''");

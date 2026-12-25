@@ -1,4 +1,4 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 .SYNOPSIS
   Install, verify or remove RDP Wrapper Library on a Windows client host so
@@ -277,19 +277,48 @@ function Wait-WrapperModuleLoaded {
   return $false
 }
 
+function Ensure-RegKey {
+  param([string]$Path)
+  if (-not (Test-Path -LiteralPath $Path)) { New-Item -Path $Path -Force | Out-Null }
+}
+
+function Set-RegValueIfNeeded {
+  param([string]$Path, [string]$Name, $Value, [string]$Type = '')
+  try {
+    $existing = (Get-ItemProperty -LiteralPath $Path -Name $Name -ErrorAction Stop).$Name
+    if ([string]$existing -eq [string]$Value) { return }
+  } catch { }
+  try {
+    if ($Type) { Set-ItemProperty -LiteralPath $Path -Name $Name -Value $Value -Type $Type -ErrorAction Stop }
+    else { Set-ItemProperty -LiteralPath $Path -Name $Name -Value $Value -ErrorAction Stop }
+  } catch {
+    try {
+      $existing = (Get-ItemProperty -LiteralPath $Path -Name $Name -ErrorAction Stop).$Name
+      if ([string]$existing -eq [string]$Value) { return }
+    } catch { }
+    throw
+  }
+}
+
 function Set-RdpWrapperRegistry {
   $dll = Join-Path $InstallDir 'rdpwrap.dll'
-  Set-ItemProperty -LiteralPath $TermServiceParametersKey -Name ServiceDll -Value $dll -Type ExpandString
-  Set-ItemProperty -LiteralPath $TerminalServerKey -Name fDenyTSConnections -Value 0 -Type DWord
-  New-Item -Path $LicensingCoreKey -Force | Out-Null
-  Set-ItemProperty -LiteralPath $LicensingCoreKey -Name EnableConcurrentSessions -Value 1 -Type DWord
-  Set-ItemProperty -LiteralPath $WinlogonKey -Name AllowMultipleTSSessions -Value 1 -Type DWord
-  & reg.exe add $AddInsKey /f | Out-Null
-  & reg.exe add "$AddInsKey\Clip Redirector" /v Name /t REG_SZ /d RDPClip /f | Out-Null
-  & reg.exe add "$AddInsKey\Clip Redirector" /v Type /t REG_DWORD /d 3 /f | Out-Null
-  & reg.exe add "$AddInsKey\DND Redirector" /v Name /t REG_SZ /d RDPDND /f | Out-Null
-  & reg.exe add "$AddInsKey\DND Redirector" /v Type /t REG_DWORD /d 3 /f | Out-Null
-  & reg.exe add "$AddInsKey\Dynamic VC" /v Type /t REG_DWORD /d 4294967295 /f | Out-Null
+  Set-RegValueIfNeeded -Path $TermServiceParametersKey -Name ServiceDll -Value $dll -Type ExpandString
+  Set-RegValueIfNeeded -Path $TerminalServerKey -Name fDenyTSConnections -Value 0 -Type DWord
+  Ensure-RegKey $LicensingCoreKey
+  Set-RegValueIfNeeded -Path $LicensingCoreKey -Name EnableConcurrentSessions -Value 1 -Type DWord
+  Set-RegValueIfNeeded -Path $WinlogonKey -Name AllowMultipleTSSessions -Value 1 -Type DWord
+  Ensure-RegKey $AddInsKey
+  $clipAddIn = Join-Path $AddInsKey 'Clip Redirector'
+  Ensure-RegKey $clipAddIn
+  Set-RegValueIfNeeded -Path $clipAddIn -Name Name -Value 'RDPClip'
+  Set-RegValueIfNeeded -Path $clipAddIn -Name Type -Value 3 -Type DWord
+  $dndAddIn = Join-Path $AddInsKey 'DND Redirector'
+  Ensure-RegKey $dndAddIn
+  Set-RegValueIfNeeded -Path $dndAddIn -Name Name -Value 'RDPDND'
+  Set-RegValueIfNeeded -Path $dndAddIn -Name Type -Value 3 -Type DWord
+  $dynamicAddIn = Join-Path $AddInsKey 'Dynamic VC'
+  Ensure-RegKey $dynamicAddIn
+  Set-RegValueIfNeeded -Path $dynamicAddIn -Name Type -Value 4294967295 -Type DWord
   $rule = & netsh.exe advfirewall firewall show rule name="Remote Desktop" 2>&1
   if ($LASTEXITCODE -ne 0) {
     & netsh.exe advfirewall firewall add rule name="Remote Desktop" dir=in protocol=tcp localport=3389 profile=any action=allow | Out-Null
@@ -386,6 +415,7 @@ try {
 }
 catch {
   Write-Host ('RDP Wrapper error: ' + $_.Exception.Message) -ForegroundColor Red
+  Write-Host ('RDP Wrapper error location: ' + $_.InvocationInfo.PositionMessage) -ForegroundColor Red
   exit 1
 }
 finally {

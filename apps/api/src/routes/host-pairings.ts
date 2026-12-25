@@ -138,7 +138,7 @@ export async function registerHostPairingRoutes(
       ).rows[0];
       ownerUserId = scope === "organization" ? null : auth.user.id;
       if (existing) {
-        if (scope === "organization" && existing.owner_user_id) {
+        if (scope === "organization" && existing.owner_user_id && existing.owner_user_id !== auth.user.id) {
           throw conflict(
             "این رایانه به یک حساب کاربری تعلق دارد و به‌صورت میزبان سازمانی جایگزین نمی‌شود.",
             "HOST_OWNED_BY_USER",
@@ -300,10 +300,15 @@ export async function registerHostPairingRoutes(
       const params = req.params as { id: string };
       if (!/^[0-9a-f-]{36}$/i.test(params.id)) throw notFound("درخواست جفت‌سازی یافت نشد");
       const body = parseBody(PairApproveSchema, req.body ?? {});
-      if (body.scope === "organization" && !auth.user.permissions.includes("hosts.enroll")) {
+      const canEnrollOrganization = auth.user.permissions.includes("hosts.enroll");
+      if (body.scope === "organization" && !canEnrollOrganization) {
         throw forbidden("برای افزودن میزبان سازمانی مجوز hosts.enroll لازم است", "PERMISSION_DENIED");
       }
-      const result = await approvePairing(auth, params.id, body.scope);
+      // The host agent installed alongside NetPlus Manager is always an
+      // organization host when approved by an administrator, even if a client
+      // still submits the legacy default/personal scope.
+      const effectiveScope: PairingScope = canEnrollOrganization ? "organization" : body.scope;
+      const result = await approvePairing(auth, params.id, effectiveScope);
       await recordAudit(db, {
         orgId: auth.user.orgId,
         category: "audit",
@@ -315,13 +320,13 @@ export async function registerHostPairingRoutes(
         objectId: result.hostId,
         ip: clientIp(req),
         userAgent: userAgent(req),
-        detail: { pairingId: params.id, scope: body.scope, ownerUserId: result.ownerUserId, approvalRoute: "portal" },
+        detail: { pairingId: params.id, scope: effectiveScope, ownerUserId: result.ownerUserId, approvalRoute: "portal" },
       });
       return reply.code(201).send({
         ok: true,
         hostId: result.hostId,
         hostName: result.hostName,
-        scope: body.scope,
+        scope: effectiveScope,
         ownerUserId: result.ownerUserId,
       });
     },
