@@ -330,7 +330,7 @@ try {
   }
   $uninstallKey = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\NetPlus'
   New-Item -Path $uninstallKey -Force | Out-Null
-  $version = if ($env:NETPLUS_INSTALLER_APP_VERSION) { [string]$env:NETPLUS_INSTALLER_APP_VERSION } else { '0.1.0-beta.5' }
+  $version = if ($env:NETPLUS_INSTALLER_APP_VERSION) { [string]$env:NETPLUS_INSTALLER_APP_VERSION } else { '0.1.0-beta.6' }
   Set-ItemProperty -Path $uninstallKey -Name 'DisplayName' -Value 'NetPlus'
   Set-ItemProperty -Path $uninstallKey -Name 'DisplayVersion' -Value $version
   Set-ItemProperty -Path $uninstallKey -Name 'Publisher' -Value 'NetPlus'

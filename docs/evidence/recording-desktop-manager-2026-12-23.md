@@ -335,3 +335,30 @@ in-session verification and full test suites remain open.
   workspaces pass; integration host-pairing 4 + personal-hosts 3 passed.
 - Open: clean-VM full server install/upgrade/rollback/uninstall; full suite/E2E; real
   interactive UAC/dialog click; signing; RDS/CAL; TURN/WAN; independent pentest.
+
+
+## Follow-up: installer missing-script failure on another system (2026-12-27)
+
+- **Report:** beta.5 on another system failed with «اسکریپت نصب در بسته پیدا نشد».
+  The released exe/zip did contain `resources/app/scripts/install-payload.ps1`, so the
+  loose extracted `.ps1` was unavailable at runtime (temp cleanup/quarantine race); the
+  old check depended on that single extracted file.
+- **Fix:** `installer-app/scripts/stage.mjs` now also embeds both PowerShell scripts in
+  `resources/app/embedded-scripts.cjs`. `installer-app/main.cjs` caches that bundle at
+  startup, materializes `install-payload.ps1` and `uninstall-netplus.ps1` under
+  `%LOCALAPPDATA%\NetPlus\installer\scripts`, and launches PowerShell from there (only
+  falls back to extracted copies if the embedded bundle is unavailable). Temp cleanup
+  now checks for a running `NetPlusInstaller.exe` before removing the extracted runtime
+  and uses absolute System32 paths. Version bumped to `0.1.0-beta.6` (bootstrapper
+  `0.1.0.6` so the old temp cache is not reused).
+- **Verification:** `pnpm -r typecheck` pass. Unit `installer-embedded-scripts` 3 +
+  `rdpwrap-install-script` 3 passed. Beta.6 bootstrapper extraction produced 12,596
+  extracted files including `resources/app/embedded-scripts.cjs`; a Node harness with
+  the extracted `resources/app/scripts` folder deleted still materialized both scripts
+  under LocalAppData and spawned `powershell.exe -File ...\install-payload.ps1`; the
+  extracted Electron installer UI launched and stayed alive for 4 s. Release artifact:
+  `installer/windows/NetPlus-Setup-x64.exe`, 362,654,720 bytes, SHA-256
+  `3163f6a803877e35f84a3974d87466fda9fe18955c9d2acb3228694604605789`, NotSigned.
+- **Still not verified:** real interactive install on the failed second machine or a clean
+  VM, real UAC/dialog click-through, full suite/E2E, signing; clean-VM acceptance remains
+  open.

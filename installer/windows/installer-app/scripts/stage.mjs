@@ -42,9 +42,17 @@ for (const file of ["main.cjs", "preload.cjs"]) {
 }
 fs.cpSync(path.join(appRoot, "renderer"), path.join(appDir, "renderer"), { recursive: true });
 fs.mkdirSync(path.join(appDir, "scripts"), { recursive: true });
+const embeddedScripts = {};
 for (const file of ["install-payload.ps1", "uninstall-netplus.ps1"]) {
-  fs.copyFileSync(path.join(appRoot, "scripts", file), path.join(appDir, "scripts", file));
+  const text = fs.readFileSync(path.join(appRoot, "scripts", file), "utf8");
+  fs.writeFileSync(path.join(appDir, "scripts", file), text, { encoding: "utf8" });
+  embeddedScripts[file] = text.replace(/^\uFEFF/, "");
 }
+fs.writeFileSync(
+  path.join(appDir, "embedded-scripts.cjs"),
+  "module.exports = " + JSON.stringify(embeddedScripts) + ";\n",
+  { encoding: "utf8" },
+);
 fs.mkdirSync(path.join(appDir, "assets"), { recursive: true });
 fs.copyFileSync(path.join(appRoot, "assets", "netplus-paper.ico"), path.join(appDir, "assets", "netplus-paper.ico"));
 fs.writeFileSync(
@@ -53,7 +61,7 @@ fs.writeFileSync(
     {
       name: "netplus-installer",
       productName: "NetPlus Setup",
-      version: "0.1.0-beta.5",
+      version: "0.1.0-beta.6",
       private: true,
       main: "main.cjs",
     },

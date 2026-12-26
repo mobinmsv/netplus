@@ -5,11 +5,17 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { spawn, spawnSync } = require("node:child_process");
 
-const APP_VERSION = "0.1.0-beta.5";
+const APP_VERSION = "0.1.0-beta.6";
 const DEFAULT_INSTALL_DIR = "C:\\Program Files\\NetPlus";
 const DEFAULT_DATA_DIR = "C:\\ProgramData\\NetPlus";
 let mainWindow = null;
 let installing = false;
+let embeddedScripts = null;
+try {
+  embeddedScripts = require(path.join(process.resourcesPath, "app", "embedded-scripts.cjs"));
+} catch {
+  /* fall back to extracted app/scripts copies */
+}
 
 function isAdmin() {
   try {
@@ -27,11 +33,37 @@ function payloadRoot() {
   return process.env.NETPLUS_INSTALLER_PAYLOAD || path.join(resourcesRoot(), "payload");
 }
 
+function writeEmbeddedScript(name) {
+  const raw =
+    embeddedScripts && typeof embeddedScripts[name] === "string"
+      ? embeddedScripts[name].replace(/^\uFEFF/, "")
+      : "";
+  if (!raw) throw new Error("اسکریپت نصب در بسته پیدا نشد");
+  const dir = path.join(localRoot(), "installer", "scripts");
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, name);
+  const content = "\uFEFF" + raw;
+  if (!fs.existsSync(file) || fs.readFileSync(file, "utf8") !== content) {
+    fs.writeFileSync(file, content, "utf8");
+  }
+  return file;
+}
+
 function installScriptPath() {
-  return (
-    process.env.NETPLUS_INSTALLER_SCRIPT ||
-    path.join(resourcesRoot(), "app", "scripts", "install-payload.ps1")
-  );
+  if (process.env.NETPLUS_INSTALLER_SCRIPT && fs.existsSync(process.env.NETPLUS_INSTALLER_SCRIPT)) {
+    return process.env.NETPLUS_INSTALLER_SCRIPT;
+  }
+  if (embeddedScripts) {
+    try {
+      writeEmbeddedScript("uninstall-netplus.ps1");
+      return writeEmbeddedScript("install-payload.ps1");
+    } catch {
+      /* fall back to extracted copies below */
+    }
+  }
+  const extracted = path.join(resourcesRoot(), "app", "scripts", "install-payload.ps1");
+  if (fs.existsSync(extracted)) return extracted;
+  return writeEmbeddedScript("install-payload.ps1");
 }
 
 function powershellExe() {
@@ -325,7 +357,12 @@ function scheduleTempCleanup() {
   try {
     spawn(
       "cmd.exe",
-      ["/d", "/s", "/c", `ping -n 3 127.0.0.1 >nul & rmdir /s /q "${root}"`],
+      [
+        "/d",
+        "/s",
+        "/c",
+        `%SystemRoot%\\System32\\ping.exe -n 3 127.0.0.1 >nul & %SystemRoot%\\System32\\tasklist.exe /FI "IMAGENAME eq NetPlusInstaller.exe" 2>nul | %SystemRoot%\\System32\\find.exe /I "NetPlusInstaller.exe" >nul & if errorlevel 1 rmdir /s /q "${root}"`,
+      ],
       { detached: true, windowsHide: true, stdio: "ignore" },
     ).unref();
   } catch {

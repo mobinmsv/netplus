@@ -1,3 +1,8 @@
+## Installer missing-script fix (2026-12-27)
+
+- Beta.6 embeds install/uninstall PowerShell scripts in the installer app and materializes them under LocalAppData; temp cleanup checks for running installer; Electron UI and missing-extracted-scripts harness verified.
+- Release artifact `NetPlus-Setup-x64.exe` 362,654,720 B SHA-256 `3163f6a803877e35f84a3974d87466fda9fe18955c9d2acb3228694604605789` (0.1.0-beta.6, NotSigned); GitHub release `v0.1.0-beta.6`.
+
 ## RDP Wrapper auto-install + Manager host organization scope (2026-12-25)
 
 - Installer payload auto-installs/verifies RDP Wrapper on Windows client hosts with before/after `-Status` checks; fixed registry ACL/idempotency bugs; live inactive->active cycle verified.

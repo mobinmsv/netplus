@@ -1,3 +1,17 @@
+# Next executable — GitHub installer missing-script fix (2026-12-27)
+
+- Fixed beta.5 failure «اسکریپت نصب در بسته پیدا نشد»: stage embeds install/uninstall
+  scripts in `resources/app/embedded-scripts.cjs`; main.cjs materializes both under
+  `%LOCALAPPDATA%\NetPlus\installer\scripts` and uses them even if extracted scripts are
+  missing; temp cleanup checks for a running installer first. Version 0.1.0-beta.6.
+- New `NetPlus-Setup-x64.exe`: 362,654,720 B, SHA-256
+  `3163f6a803877e35f84a3974d87466fda9fe18955c9d2acb3228694604605789`, NotSigned.
+  Verified extraction, missing-scripts harness, Electron UI launch, unit 6, typecheck.
+  Published GitHub release `v0.1.0-beta.6`.
+- Next: re-run the downloaded beta.6 exe on the failed second machine (and clean VM),
+  confirm real UAC/install; then continue clean-VM acceptance, full suite/E2E, signing,
+  RDS/CAL, TURN/WAN, independent pentest.
+
 # Next executable — RDP Wrapper auto-install + organization-host pairing (2026-12-25)
 
 - Auto-install RDP Wrapper on Windows client hosts during custom installer payload stage

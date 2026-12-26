@@ -1,12 +1,12 @@
 {
     "schemaVersion":  1,
-    "generatedAtUtc":  "2026-12-25T08:47:46.7030699Z",
+    "generatedAtUtc":  "2026-12-26T20:33:51.5139035Z",
     "product":  "NetPlus",
-    "version":  "0.1.0-beta.5",
+    "version":  "0.1.0-beta.6",
     "releaseType":  "internal-evaluation-beta",
     "buildOnly":  true,
     "signed":  false,
-    "sourceRelease":  "release-20261223",
+    "sourceRelease":  "netplus-0.1.0-pre-243f54e73d54-20261209T090236Z-rc2-2026-12-09",
     "tools":  {
                   "installerUi":  "custom-electron-html",
                   "nativeBootstrapper":  "dotnet-framework-csc",
@@ -20,8 +20,8 @@
                           "file":  "NetPlus-Setup-x64.exe",
                           "location":  "NetPlus-Setup-x64.exe",
                           "kind":  "custom-electron-bootstrapper-exe",
-                          "sizeBytes":  362648064,
-                          "sha256":  "3c7b085e7364d64b5df055b24722eb4a07bf20f94d0a40c4ce790ec6fdffdc35",
+                          "sizeBytes":  362654720,
+                          "sha256":  "3163f6a803877e35f84a3974d87466fda9fe18955c9d2acb3228694604605789",
                           "signed":  false,
                           "status":  "UNSIGNED/BUILD_ONLY"
                       }

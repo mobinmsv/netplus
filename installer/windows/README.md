@@ -8,7 +8,7 @@ production-ready.
 
 | Artifact | Size (bytes) | SHA-256 | Signature |
 |---|---:|---|---|
-| `installer/windows/NetPlus-Setup-x64.exe` | `362648064` | `3c7b085e7364d64b5df055b24722eb4a07bf20f94d0a40c4ce790ec6fdffdc35` | NotSigned |
+| `installer/windows/NetPlus-Setup-x64.exe` | `362654720` | `3163f6a803877e35f84a3974d87466fda9fe18955c9d2acb3228694604605789` | NotSigned |
 
 `NetPlus-Setup-x64.exe` replaces the former Beta Setup, Server Setup and Host Agent MSI.
 The Inno Setup definition and WiX sources were removed; the delivery is now:
@@ -24,7 +24,11 @@ The Inno Setup definition and WiX sources were removed; the delivery is now:
   runtime and swaps in the Manager app layer), keeping the single exe close to
   its previous size while removing all Inno/WiX dependencies;
 - the payload contains the API, portal, portable Node.js, PostgreSQL 16,
-  Caddy, WinSW, host-agent runtime, scripts, notices, docs, and the Manager app.
+  Caddy, WinSW, host-agent runtime, scripts, notices, docs, and the Manager app;
+- the installer app embeds `install-payload.ps1` and `uninstall-netplus.ps1` in
+  `resources/app/embedded-scripts.cjs` and materializes them under
+  `%LOCALAPPDATA%\NetPlus\installer\scripts`, so setup does not depend on loose
+  `.ps1` files surviving in the extracted temp runtime.
 
 No code signing is configured; the artifact is `NotSigned`.
 
