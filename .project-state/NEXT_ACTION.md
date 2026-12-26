@@ -1,3 +1,16 @@
+# Next executable — Windows 10 RDP Wrapper status fix (2026-12-27)
+
+- Beta.6 failed on Windows 10 19045.3693 with RDP Wrapper verification failure even
+  though `rdpwrap.dll` was loaded: status checked INI for build 19045, but Win10 22H2
+  termsrv build is 19041.x. `install-rdpwrap.ps1` now checks both termsrv build and OS
+  build prefixes and prints termsrv version. AST/parse, live `-Status` (Win11), simulated
+  Win10 INI check, unit 6 + typecheck pass.
+- Built `NetPlus-Setup-x64.exe` 362,654,720 B SHA-256
+  `6cd7cdcb5aa0af3f4b9e8796946fece50dc93e205b098b2fcc281530da9ba6cd` (0.1.0-beta.7,
+  NotSigned); published GitHub release `v0.1.0-beta.7`.
+- Next: user retries beta.7 on the Windows 10 machine. Open: real UAC/clean-VM, full
+  suite/E2E, signing, RDS/CAL, TURN/WAN, independent pentest.
+
 # Next executable — GitHub installer missing-script fix (2026-12-27)
 
 - Fixed beta.5 failure «اسکریپت نصب در بسته پیدا نشد»: stage embeds install/uninstall

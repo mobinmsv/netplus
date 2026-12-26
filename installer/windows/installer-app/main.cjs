@@ -5,7 +5,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { spawn, spawnSync } = require("node:child_process");
 
-const APP_VERSION = "0.1.0-beta.6";
+const APP_VERSION = "0.1.0-beta.7";
 const DEFAULT_INSTALL_DIR = "C:\\Program Files\\NetPlus";
 const DEFAULT_DATA_DIR = "C:\\ProgramData\\NetPlus";
 let mainWindow = null;

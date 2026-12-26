@@ -8,7 +8,7 @@ production-ready.
 
 | Artifact | Size (bytes) | SHA-256 | Signature |
 |---|---:|---|---|
-| `installer/windows/NetPlus-Setup-x64.exe` | `362654720` | `3163f6a803877e35f84a3974d87466fda9fe18955c9d2acb3228694604605789` | NotSigned |
+| `installer/windows/NetPlus-Setup-x64.exe` | `362654720` | `6cd7cdcb5aa0af3f4b9e8796946fece50dc93e205b098b2fcc281530da9ba6cd` | NotSigned |
 
 `NetPlus-Setup-x64.exe` replaces the former Beta Setup, Server Setup and Host Agent MSI.
 The Inno Setup definition and WiX sources were removed; the delivery is now:

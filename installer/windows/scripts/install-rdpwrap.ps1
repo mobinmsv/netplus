@@ -84,12 +84,36 @@ function Test-IsClientOs {
   return ($value -eq 'WinNT')
 }
 
+function Get-TermServiceVersion {
+  try {
+    $path = Join-Path $env:SystemRoot 'System32\termsrv.dll'
+    $text = [string]([System.Diagnostics.FileVersionInfo]::GetVersionInfo($path)).FileVersion
+    if ($text -match '(\d+\.\d+\.\d+\.\d+)') { return $Matches[1] }
+  } catch { }
+  return ''
+}
+
 function Get-BuildInfo {
   $cv = Get-ItemProperty -LiteralPath $CurrentVersionKey
+  $build = [string]$cv.CurrentBuild
+  $termsrvVersion = Get-TermServiceVersion
+  $wrapperBuilds = @()
+  if ($termsrvVersion -match '^\d+\.\d+\.(\d+)\.') { $wrapperBuilds += $Matches[1] }
+  if ($build) { $wrapperBuilds += $build }
   return [ordered]@{
-    Build = [string]$cv.CurrentBuild
+    Build = $build
     Ubr = if ($null -ne $cv.UBR) { [int]$cv.UBR } else { 0 }
+    TermServiceVersion = $termsrvVersion
+    WrapperBuilds = @($wrapperBuilds | Select-Object -Unique)
   }
+}
+
+function Test-IniHasBuild {
+  param([string]$Text, [string[]]$Builds)
+  foreach ($build in $Builds) {
+    if ($Text -match ('\[10\.0\.' + [regex]::Escape([string]$build) + '\.')) { return $true }
+  }
+  return $false
 }
 
 function Get-TermServiceDll {
@@ -127,8 +151,7 @@ function Get-RdpWrapState {
   if (Test-Path -LiteralPath $iniPath -PathType Leaf) {
     $iniText = Get-Content -LiteralPath $iniPath -Raw -ErrorAction SilentlyContinue
     if ($iniText) {
-      $buildPattern = '\[10\.0\.' + [regex]::Escape($build.Build) + '\.'
-      $iniHasBuild = ($iniText -match $buildPattern)
+      $iniHasBuild = Test-IniHasBuild -Text $iniText -Builds $build.WrapperBuilds
     }
   }
   return [ordered]@{
@@ -143,6 +166,7 @@ function Get-RdpWrapState {
     moduleLoaded = $moduleLoaded
     build = [string]$build.Build
     ubr = [int]$build.Ubr
+    termServiceVersion = [string]$build.TermServiceVersion
   }
 }
 
@@ -151,7 +175,9 @@ function Show-RdpWrapState {
   Write-Host ('RDP Wrapper ServiceDll : ' + $State.serviceDll)
   Write-Host ('RDP Wrapper wrapperDll: ' + $State.serviceDllIsWrapper)
   Write-Host ('RDP Wrapper DLL        : ' + $State.dllPath + ' (' + $State.dllExists + ')')
-  Write-Host ('RDP Wrapper INI        : ' + $State.iniPath + ' (' + $State.iniExists + ', build ' + $State.build + '.' + $State.ubr + ' supported=' + $State.iniHasBuild + ')')
+  $versionText = 'build ' + $State.build + '.' + $State.ubr
+  if ($State.termServiceVersion) { $versionText += ', termsrv ' + $State.termServiceVersion }
+  Write-Host ('RDP Wrapper INI        : ' + $State.iniPath + ' (' + $State.iniExists + ', ' + $versionText + ' supported=' + $State.iniHasBuild + ')')
   $loadedText = if ($null -eq $State.moduleLoaded) { 'unknown (run elevated)' } else { [string]$State.moduleLoaded }
   Write-Host ('TermService            : ' + $State.serviceStatus + ', rdpwrap.dll loaded=' + $loadedText)
 }
@@ -181,13 +207,12 @@ function Assert-IniForBuild {
   $text = Get-Content -LiteralPath $Path -Raw
   if ([string]::IsNullOrWhiteSpace($text) -or $text.Length -lt 1024) { throw 'RDP Wrapper INI is empty or truncated.' }
   if ($text -notmatch '\[SLPolicy\]') { throw 'RDP Wrapper INI has no [SLPolicy] section.' }
-  $buildPattern = '\[10\.0\.' + [regex]::Escape([string]$Build.Build) + '\.'
-  if ($text -match $buildPattern) { return $true }
+  if (Test-IniHasBuild -Text $text -Builds $Build.WrapperBuilds) { return $true }
   if ($text -match '(?m)^\[10\.0\.[0-9*]+\.autogen\]') {
-    Write-Host ("RDP Wrapper INI has no explicit section for Windows build {0}; using autogen templates." -f $Build.Build) -ForegroundColor Yellow
+    Write-Host ("RDP Wrapper INI has no explicit section for Windows build {0} (termsrv {1}); using autogen templates." -f $Build.Build, $Build.TermServiceVersion) -ForegroundColor Yellow
     return $false
   }
-  throw ("RDP Wrapper INI does not support Windows build {0}.{1}." -f $Build.Build, $Build.Ubr)
+  throw ("RDP Wrapper INI does not support Windows build {0}.{1} (termsrv {2})." -f $Build.Build, $Build.Ubr, $Build.TermServiceVersion)
 }
 
 function Resolve-RdpWrapPackage {

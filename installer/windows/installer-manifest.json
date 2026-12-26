@@ -1,8 +1,8 @@
 {
     "schemaVersion":  1,
-    "generatedAtUtc":  "2026-12-26T20:33:51.5139035Z",
+    "generatedAtUtc":  "2026-12-26T21:17:26.6301839Z",
     "product":  "NetPlus",
-    "version":  "0.1.0-beta.6",
+    "version":  "0.1.0-beta.7",
     "releaseType":  "internal-evaluation-beta",
     "buildOnly":  true,
     "signed":  false,
@@ -21,7 +21,7 @@
                           "location":  "NetPlus-Setup-x64.exe",
                           "kind":  "custom-electron-bootstrapper-exe",
                           "sizeBytes":  362654720,
-                          "sha256":  "3163f6a803877e35f84a3974d87466fda9fe18955c9d2acb3228694604605789",
+                          "sha256":  "6cd7cdcb5aa0af3f4b9e8796946fece50dc93e205b098b2fcc281530da9ba6cd",
                           "signed":  false,
                           "status":  "UNSIGNED/BUILD_ONLY"
                       }

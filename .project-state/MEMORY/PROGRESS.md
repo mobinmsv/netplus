@@ -1,3 +1,7 @@
+## Windows 10 RDP Wrapper status fix (2026-12-27)
+
+- `install-rdpwrap.ps1` now checks `termsrv.dll` file-version build prefix as well as OS `CurrentBuild`, fixing false-negative RDP Wrapper verification on Windows 10 19045 (termsrv 19041.x). Beta.7 artifact `NetPlus-Setup-x64.exe` 362,654,720 B SHA-256 `6cd7cdcb5aa0af3f4b9e8796946fece50dc93e205b098b2fcc281530da9ba6cd` (NotSigned); GitHub release `v0.1.0-beta.7`. Verified AST, live Win11 `-Status`, simulated Win10 INI match, unit 6, typecheck.
+
 ## Installer missing-script fix (2026-12-27)
 
 - Beta.6 embeds install/uninstall PowerShell scripts in the installer app and materializes them under LocalAppData; temp cleanup checks for running installer; Electron UI and missing-extracted-scripts harness verified.

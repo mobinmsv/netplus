@@ -362,3 +362,29 @@ in-session verification and full test suites remain open.
 - **Still not verified:** real interactive install on the failed second machine or a clean
   VM, real UAC/dialog click-through, full suite/E2E, signing; clean-VM acceptance remains
   open.
+
+
+## Follow-up: RDP Wrapper false-negative on Windows 10 19045 (2026-12-27)
+
+- **Report:** beta.6 install on Windows 10 19045.3693 completed the server install but
+  failed at `RDP Wrapper verification failed after installation`; the log showed
+  `ServiceDll=C:\Program Files\RDP Wrapper\rdpwrap.dll`, `rdpwrap.dll loaded=True`, but
+  `RDP Wrapper INI ... build 19045.3693 supported=False`.
+- **Root cause:** `install-rdpwrap.ps1` checked the INI against the OS registry
+  `CurrentBuild` (19045). Windows 10 22H2 uses `termsrv.dll` version build `19041.x`
+  (shared 19041 binaries) and the RDP Wrapper INI contains `[10.0.19041.*]` sections, so
+  the status check falsely failed even though the wrapper was installed and loaded;
+  autoupdate then ran unnecessarily and still could not find a `19045` section.
+- **Fix:** `install-rdpwrap.ps1` now reads `System32\termsrv.dll` file version, derives
+  both its build prefix and the OS build prefix (`WrapperBuilds`), and checks the INI for
+  either via `Test-IniHasBuild` in both `-Status` and `Assert-IniForBuild`. The status
+  line also prints the `termsrv` version. Verified: Windows PowerShell AST parse; live
+  `-Status` on the Windows 11 host still exits 0 (`termsrv 10.0.22000.1 supported=True`);
+  bundled INI check returns true for simulated Windows 10 (`build 19045`, `termsrv
+  19041.3636`) and Windows 11 (`22000`). Unit `rdpwrap-install-script` 3 +
+  `installer-embedded-scripts` 3 passed; typecheck pass.
+- **Artifact:** `installer/windows/NetPlus-Setup-x64.exe`, 362,654,720 bytes, SHA-256
+  `6cd7cdcb5aa0af3f4b9e8796946fece50dc93e205b098b2fcc281530da9ba6cd`, version
+  `0.1.0-beta.7`, NotSigned. Published GitHub release `v0.1.0-beta.7`.
+- **Not re-run:** actual beta.7 install on the Windows 10 second machine (user to retry);
+  clean-VM/full suite/signing remain open.

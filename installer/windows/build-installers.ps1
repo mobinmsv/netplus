@@ -386,7 +386,7 @@ foreach ($artifact in $artifacts) {
 }
 [System.IO.File]::WriteAllText((Join-Path $OutputDir 'SHA256SUMS'), (($hashLines -join "`n") + "`n"), $script:Utf8NoBom)
 
-$productVersion = '0.1.0-beta.6'
+$productVersion = '0.1.0-beta.7'
 $releaseType = 'internal-evaluation-beta'
 $tested = @(
   'installer source parsed with PowerShell AST parser',

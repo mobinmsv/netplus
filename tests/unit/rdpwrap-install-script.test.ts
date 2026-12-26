@@ -15,6 +15,10 @@ describe("RDP Wrapper host integration", () => {
     expect(script).toContain("Wait-WrapperModuleLoaded");
     expect(script).toContain("Add-MpPreference");
     expect(script).toContain("RDPWrap-with-Autoupdate-v1.4.zip");
+    expect(script).toContain("System32\\termsrv.dll");
+    expect(script).toContain("Get-TermServiceVersion");
+    expect(script).toContain("Test-IniHasBuild");
+    expect(script).toContain("TermServiceVersion");
     expect(readFileSync(resolve(scriptsDir, "configure-host-agent.ps1"), "utf8")).toContain("install-rdpwrap.ps1");
     expect(readFileSync(resolve(scriptsDir, "start-host-agent.ps1"), "utf8")).toContain("install-rdpwrap.ps1");
   });

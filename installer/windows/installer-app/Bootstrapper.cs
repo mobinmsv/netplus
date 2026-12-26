@@ -7,9 +7,9 @@ using System.Reflection;
 [assembly: AssemblyDescription("NetPlus custom installer")]
 [assembly: AssemblyCompany("NetPlus")]
 [assembly: AssemblyProduct("NetPlus")]
-[assembly: AssemblyVersion("0.1.0.6")]
-[assembly: AssemblyFileVersion("0.1.0.6")]
-[assembly: AssemblyInformationalVersion("0.1.0-beta.6")]
+[assembly: AssemblyVersion("0.1.0.7")]
+[assembly: AssemblyFileVersion("0.1.0.7")]
+[assembly: AssemblyInformationalVersion("0.1.0-beta.7")]
 
 namespace NetPlusSetup
 {
