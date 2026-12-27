@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, KeyRound, Loader2, MessageSquare, Mic, MicOff, Minus, Monitor, Plus, Printer, RefreshCw, RotateCcw, Send, ShieldCheck, Video, X } from "lucide-react";
+import { ArrowLeft, Expand, KeyRound, Languages, Loader2, MessageSquare, Mic, MicOff, Minus, Minimize2, Monitor, Plus, Printer, RefreshCw, RotateCcw, Send, ShieldCheck, Video, X } from "lucide-react";
 import { Badge, Button, Dialog, Field, Input, useToast } from "@netplus/ui";
 import { finalizeRdpRecording, get, post, uploadRdpRecordingChunk, wsUrl } from "../lib/api";
 import type { RdpLaunchResponse } from "../../../../packages/shared/src/rdp";
@@ -9,6 +9,13 @@ import { audioDeviceErrorCode, startMicCapture, type MicCapture } from "../lib/p
 import { bytesToBase64, RdpPcmAudioPlayer } from "../lib/rdp-media";
 import { drawCaptureFrame } from "../lib/capture-canvas";
 import { RdpDriveProvider } from "../lib/rdp-drive";
+import {
+  detectInputLanguageFromBrowser,
+  inputLanguageLabel,
+  keyboardLayoutId,
+  otherInputLanguage,
+  type InputLanguage,
+} from "../lib/input-language";
 import { useAuth } from "../lib/auth";
 import {
   forgetPortalPassword,
@@ -187,7 +194,11 @@ export function RdpSessionPage() {
   const autoLoginMarkerRef = React.useRef<string | null>(null);
   const [railWindows, setRailWindows] = React.useState<RemoteAppWindow[]>([]);
   const [railMessage, setRailMessage] = React.useState<string | null>(null);
+  const [isFullscreen, setIsFullscreen] = React.useState(false);
+  const [inputLanguage, setInputLanguage] = React.useState<InputLanguage>("en");
 
+  const pageRef = React.useRef<HTMLDivElement | null>(null);
+  const altShiftLatchRef = React.useRef(false);
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const elementRef = React.useRef<IronRemoteDesktopElement | null>(null);
   const interactionRef = React.useRef<IronUserInteraction | null>(null);
@@ -249,6 +260,96 @@ export function RdpSessionPage() {
     lastChatCountRef.current = 0;
     setCallOpen(false);
   }, []);
+
+  React.useEffect(() => {
+    const onChange = () => setIsFullscreen(document.fullscreenElement === pageRef.current);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  React.useEffect(() => {
+    const container = containerRef.current;
+    if (!container || typeof ResizeObserver === "undefined") return;
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
+    });
+    observer.observe(container);
+    return () => {
+      observer.disconnect();
+      window.cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  React.useEffect(() => {
+    if (!isFullscreen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      void document.exitFullscreen().catch(() => undefined);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [isFullscreen]);
+
+  React.useEffect(() => {
+    if (phase !== "connected" && document.fullscreenElement === pageRef.current) {
+      void document.exitFullscreen().catch(() => undefined);
+    }
+  }, [phase]);
+
+  const toggleFullscreen = React.useCallback(async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+        return;
+      }
+      const root = pageRef.current;
+      if (!root || typeof root.requestFullscreen !== "function") {
+        toast({ title: "مرورگر از حالت تمام‌صفحه پشتیبانی نمی‌کند.", variant: "error" });
+        return;
+      }
+      setChatOpen(false);
+      setCallOpen(false);
+      await root.requestFullscreen();
+    } catch {
+      toast({ title: "ورود به حالت تمام‌صفحه ناموفق بود.", variant: "error" });
+    }
+  }, [toast]);
+
+  React.useEffect(() => {
+    if (phase !== "connected") return;
+    let disposed = false;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (disposed || event.repeat) return;
+      const isAlt = event.code === "AltLeft" || event.code === "AltRight";
+      const isShift = event.code === "ShiftLeft" || event.code === "ShiftRight";
+      if (!((isShift && event.altKey) || (isAlt && event.shiftKey))) return;
+      if (altShiftLatchRef.current) return;
+      altShiftLatchRef.current = true;
+      setInputLanguage((current) => otherInputLanguage(current));
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      const isAlt = event.code === "AltLeft" || event.code === "AltRight";
+      const isShift = event.code === "ShiftLeft" || event.code === "ShiftRight";
+      if ((isAlt && !event.shiftKey) || (isShift && !event.altKey)) altShiftLatchRef.current = false;
+    };
+    const onBlur = () => {
+      altShiftLatchRef.current = false;
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      disposed = true;
+      altShiftLatchRef.current = false;
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [phase]);
 
   const openSideChannel = React.useCallback((launchData: RdpLaunchResponse) => {
     if (!launchData.wsToken || sideSocketRef.current) return;
@@ -640,6 +741,9 @@ export function RdpSessionPage() {
       }
       interactionRef.current = interaction;
       interaction.setEnableClipboard(true);
+      const detectedLanguage = (await detectInputLanguageFromBrowser()) ?? "en";
+      if (attemptRef.current !== attempt) return;
+      setInputLanguage(detectedLanguage);
       const proxyAddress = `${wsUrl(launch.wsPath)}?launch=${encodeURIComponent(launch.launchId)}&ticket=${encodeURIComponent(launch.ticket)}`;
       let builder = interaction
         .configBuilder()
@@ -657,6 +761,7 @@ export function RdpSessionPage() {
           }),
         )
         .withExtension(rdp.gfxH264(true))
+        .withExtension(rdp.keyboardLayout(keyboardLayoutId(detectedLanguage)))
         .withExtension(rdp.clientName("NetPlus"));
       if (launch.mode === "remoteapp" && launch.remoteApp) {
         const remoteApp = launch.remoteApp;
@@ -918,7 +1023,13 @@ export function RdpSessionPage() {
   const busy = phase === "loading" || phase === "connecting";
 
   return (
-    <div className="flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[oklch(0.1_0.02_268)] text-foreground" dir="rtl">
+    <div
+      ref={pageRef}
+      data-testid="rdp-page"
+      className="rdp-root flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[oklch(0.1_0.02_268)] text-foreground"
+      dir="rtl"
+    >
+      {!isFullscreen && (
       <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card/80 px-3 py-2 backdrop-blur">
         <Button variant="ghost" size="sm" onClick={() => navigate("/")} data-testid="rdp-back">
           <ArrowLeft className="size-4 rtl:rotate-180" /> بازگشت به پرتال
@@ -956,6 +1067,19 @@ export function RdpSessionPage() {
           {busy ? <Loader2 className="size-3 animate-spin" /> : <ShieldCheck className="size-3" />}
           {statusLabel(phase)}
         </Badge>
+        {phase === "connected" && (
+          <Badge
+            variant="outline"
+            className="gap-1.5"
+            role="status"
+            aria-live="polite"
+            title="زبان صفحه‌کلید (Alt+Shift)"
+            data-testid="rdp-input-language"
+          >
+            <Languages className="size-3" aria-hidden="true" />
+            {inputLanguageLabel(inputLanguage)}
+          </Badge>
+        )}
         {recordingState === "recording" && (
           <Badge variant="warning" className="gap-1" data-testid="rdp-recording-state">
             در حال ضبط
@@ -994,13 +1118,28 @@ export function RdpSessionPage() {
           </Button>
         )}
         {phase === "connected" && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void toggleFullscreen()}
+            aria-label={isFullscreen ? "خروج از تمام‌صفحه" : "تمام‌صفحه"}
+            aria-pressed={isFullscreen}
+            title={isFullscreen ? "خروج از تمام‌صفحه" : "تمام‌صفحه"}
+            data-testid="rdp-fullscreen"
+          >
+            {isFullscreen ? <Minimize2 className="size-4" /> : <Expand className="size-4" />}
+            {isFullscreen ? "خروج از تمام‌صفحه" : "تمام‌صفحه"}
+          </Button>
+        )}
+        {phase === "connected" && (
           <Button variant="outline" size="sm" onClick={disconnect} data-testid="rdp-disconnect">
             قطع اتصال
           </Button>
         )}
       </header>
+      )}
 
-      {sideNotice && (
+      {!isFullscreen && sideNotice && (
         <div
           role="status"
           className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-warning/10 px-3 py-1.5 text-xs leading-6 text-warning"
@@ -1017,7 +1156,7 @@ export function RdpSessionPage() {
         </div>
       )}
 
-      {printOutputs.length > 0 && (
+      {!isFullscreen && printOutputs.length > 0 && (
         <div
           data-testid="rdp-print-outputs"
           className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card/70 px-3 py-1.5 text-xs"
@@ -1039,7 +1178,7 @@ export function RdpSessionPage() {
         </div>
       )}
 
-      {launch?.mode === "remoteapp" && phase === "connected" && (
+      {!isFullscreen && launch?.mode === "remoteapp" && phase === "connected" && (
         <nav
           aria-label="پنجره‌های RemoteApp"
           data-testid="rdp-rail-toolbar"
@@ -1119,7 +1258,7 @@ export function RdpSessionPage() {
         </nav>
       )}
 
-      <main className="relative min-h-0 flex-1 overflow-hidden bg-black">
+      <main data-rdp-stage className="relative min-h-0 flex-1 overflow-hidden bg-black">
         {launch?.mode === "remoteapp" && launch.wallpaperUrl && (
           <img
             src={launch.wallpaperUrl}

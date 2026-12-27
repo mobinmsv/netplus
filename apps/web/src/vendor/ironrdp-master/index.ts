@@ -50,6 +50,11 @@ export function clientName(name: string): Extension {
   return new Extension("client_name", name);
 }
 
+/** Windows input locale identifier (e.g. 0x409 US, 0x429 Persian) the session starts with. */
+export function keyboardLayout(layoutId: number): Extension {
+  return new Extension("keyboard_layout", layoutId);
+}
+
 /** A program a RemoteApp session starts (MS-RDPERP Client Execute PDU). */
 export interface RemoteApp {
   /** A program path, or `||alias` for a program published under that alias. */

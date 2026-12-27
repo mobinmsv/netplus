@@ -934,3 +934,9 @@
 .remoteapp-window--native .remoteapp-resize-grip {
   display: none;
 }
+
+/* Fullscreen RDP sessions are image-only. The :fullscreen selector keeps the
+   chrome hidden even before React reflects the fullscreen state. */
+.rdp-root:fullscreen > :not([data-rdp-stage]) {
+  display: none !important;
+}

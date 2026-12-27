@@ -1,3 +1,19 @@
+# Next executable — RDP language indicator + image-only fullscreen (2026-12-28)
+
+- Added a `Alt+Shift`-driven `English`/`فارسی` badge in `RdpSessionPage`, synced the remote
+  session's initial keyboard layout (`keyboard_layout` extension, `0x409`/`0x429`), and
+  removed the local-layout character reset. Added fullscreen for desktop and RAIL that hides
+  all chrome (header, notices, print output, RAIL toolbar, badge) and shows only the remote
+  image; Esc exits; `ResizeObserver` refits the canvas.
+- Verified: typecheck, unit 4, web build; local Playwright against the real remote host in
+  both RAIL and desktop modes; real remote Windows 10 Edge RAIL (initial `a` Latin with
+  badge English; after `Alt+Shift` badge فارسی and `a` typed as `ش`; fullscreen image-only,
+  Esc restores). Hot-patched installed remote web `dist` (backups kept), no full reinstall.
+- Evidence: `docs/evidence/rdp-language-fullscreen-2026-12-28.md`.
+- Next: rebuild unified installer on the next release when requested; consider stale
+  `netplustest` session cleanup (manual logoff still required between launches); full
+  suite/E2E, clean-VM, signing, RDS/CAL, TURN/WAN still open.
+
 # Next executable — Windows 10 RDP Wrapper status fix (2026-12-27)
 
 - Beta.6 failed on Windows 10 19045.3693 with RDP Wrapper verification failure even

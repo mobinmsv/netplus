@@ -1,3 +1,23 @@
+## RDP language indicator + image-only fullscreen (2026-12-28)
+
+- `RdpSessionPage.tsx`: added connected-state input language badge (`English`/`فارسی`) toggled
+  once per `Alt+Shift` chord; on connect detects browser layout (or `en`) and sends RDP
+  `keyboard_layout` (`0x409`/`0x429`) so remote starts in the same layout; removed the
+  client-side typed-character/localStorage guess that could contradict the remote session.
+- Added fullscreen button for desktop + RAIL: root requestFullscreen, hides header/notices/
+  print outputs/RAIL toolbar/badge, only remote image visible, Esc exits (also auto-exits on
+  disconnect), ResizeObserver refits canvas; CSS `:fullscreen` fallback hides non-stage
+  children even before React state. Vendored IronRDP wrapper now exposes `keyboardLayout()`.
+- Verified: `pnpm --filter @netplus/web typecheck`; `tests/unit/input-language.test.ts` 4
+  passed; web build; local Playwright against real remote host in RAIL + desktop; real
+  remote Windows 10 Edge RAIL (badge/typing matched before and after `Alt+Shift`, fullscreen
+  image-only, Esc restores). Remote installed web `dist` hot-patched with backups (final
+  `index-DL9GnTBm.js`, `index-BGiJDiLt.css`, chunk `ironrdp-master-BCcDfDhm.js`); no installer
+  rebuild. Evidence: `docs/evidence/rdp-language-fullscreen-2026-12-28.md`.
+- Open: badge is two-state client-side tracking (no RDP `LanguageImeInfo` push; remote layout
+  changes outside `Alt+Shift` not reflected); installer still ships prior web bundle; stale
+  `netplustest` session cleanup remains manual; full suite/E2E not rerun.
+
 ## Windows 10 RDP Wrapper status fix (2026-12-27)
 
 - `install-rdpwrap.ps1` now checks `termsrv.dll` file-version build prefix as well as OS `CurrentBuild`, fixing false-negative RDP Wrapper verification on Windows 10 19045 (termsrv 19041.x). Beta.7 artifact `NetPlus-Setup-x64.exe` 362,654,720 B SHA-256 `6cd7cdcb5aa0af3f4b9e8796946fece50dc93e205b098b2fcc281530da9ba6cd` (NotSigned); GitHub release `v0.1.0-beta.7`. Verified AST, live Win11 `-Status`, simulated Win10 INI match, unit 6, typecheck.
